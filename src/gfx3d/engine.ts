@@ -54,6 +54,7 @@ export interface Frame {
     sky: [number, number, number, number];
     /** The high air and the evening: cirrus 0..1; the pad's floodlights 0..1; 1 when the camera is in the cab. */
     air: [number, number, number, number];
+    cars: Float32Array;                // four vec4s: x, y, z, heading + 8 × paint (x > 1e5: none)
   };
 }
 /** The textures of one stretch of road, laid out by src/drive/world.ts. */
@@ -217,7 +218,7 @@ export class Engine {
       uMode: 3, uSite: [0, 0, 0, -1], uTilt: 0, uPlume: [0, 0, 0, 0], uS1: [1e6, 0, 0], uKick: [0, -1], uPad: [0, 0, 0],
       uCloudN: Math.round(28 + 28 * this.quality), uAtmN: Math.round(10 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uRoadT: [D.road, 4], uProfT: [D.prof, 5], uMaskT: [D.mask, 6], uMask2T: [D.mask2, 7], uGridT: [D.grid, 8], uObjT: [D.objs, 9], uRegT: [D.reg || D.road, 10], uAtlasT: [D.atlas || this.n2, 11], uOccT: [D.occ, 12], uHmax: du.hmax, uDbg: (window as any).__drvDbg || 0,
-      uBox: du.box, uProf: du.profU, uGrid: du.gridU, uReg: du.reg, uTruckP: dv.truck, uTruckM: dv.m, uDrv: dv.drv, uSheep: dv.sheep, uPadP: dv.pad, uBridge: dv.bridge, uBridgeB: dv.bridgeB, uLook: dv.look, uSea0: 0, uWxK: dv.wx, uWxH: dv.sky, uAir: dv.air,
+      uBox: du.box, uProf: du.profU, uGrid: du.gridU, uReg: du.reg, uTruckP: dv.truck, uTruckM: dv.m, uDrv: dv.drv, uSheep: dv.sheep, uPadP: dv.pad, uBridge: dv.bridge, uBridgeB: dv.bridgeB, uLook: dv.look, uSea0: 0, uWxK: dv.wx, uWxH: dv.sky, uAir: dv.air, uCars: dv.cars,
     }, ['uCloudN', 'uAtmN', 'uMode']);
     else this.use('scene', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ,

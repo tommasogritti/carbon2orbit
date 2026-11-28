@@ -206,6 +206,10 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
       gt = yr + (dy > 0 ? Math.min(dy, e * 1.35 + e * e * 0.03) : Math.max(dy, -(e * 0.62 + e * e * 0.012)));
       gt = gt + (h - gt) * sstep(10, 36, e);                                     // the batters meet the hillside within a few tens of metres
       if (!townK && dy > 0.1) gt -= 0.3 * Math.exp(-(((ad - sh - 1.0) / 0.8) ** 2)) * sstep(0.1, 0.6, dy);   // the water table on the high side
+    } else if (ad < 160) {
+      // under a bridge the ground falls away from the abutments, clear of the deck (the elevation model misses a small river's gully)
+      const e = Math.min(s - track.bridge[0], track.bridge[1] - s), under = 1 - sstep(w2 + 2.2, w2 + 6, ad);   // just under the deck and its footpaths
+      gt = h + (Math.min(h, ry - 1.0 - 3.0 * sstep(0, 8, e)) - h) * under;
     }
     road[o] = d; road[o + 1] = s; road[o + 2] = h; road[o + 3] = gt;
     // the sea 255, rivers and lagoons up to 158: a river's own outline wins where the coastline or the elevation model's gaps call it sea

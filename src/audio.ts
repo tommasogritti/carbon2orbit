@@ -116,6 +116,7 @@ export const snd = {
   power: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ f, dur: 0.14, vol: 0.14, at: i * 0.055 })),
   powerEnd: () => { tone({ f: 660, to: 330, dur: 0.25, vol: 0.12 }); },
   secret: () => { [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => tone({ f, dur: 0.6, type: 'sine', vol: 0.12, at: i * 0.09 })); tone({ f: 196, dur: 1.2, vol: 0.16, at: 0.5 }); },
+  whoosh: () => { noise({ dur: 0.35, vol: 0.05, type: 'bandpass', f: 500, to: 900, q: 0.6, a: 0.25 }); noise({ dur: 0.9, vol: 0.09, type: 'bandpass', f: 900, to: 300, q: 0.7, a: 0.02, at: 0.3 }); },   // a car going by the other way
   crash: () => { noise({ dur: 0.7, vol: 0.5, f: 1800, to: 200 }); tone({ f: 200, to: 60, dur: 0.5, type: 'sawtooth', vol: 0.2, lp: 900 }); },
   // the drive: a truck's two-note air horn, a jolt over a cattle stop
   horn: () => { tone({ f: 142, to: 165, dur: 0.6, type: 'sawtooth', vol: 0.16, lp: 2400, a: 0.03 }); tone({ f: 180, to: 208, dur: 0.6, type: 'sawtooth', vol: 0.13, lp: 2400, a: 0.03 }); noise({ dur: 0.5, vol: 0.05, type: 'bandpass', f: 2400, a: 0.03 }); },

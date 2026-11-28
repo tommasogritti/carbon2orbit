@@ -23,8 +23,9 @@ uniform vec3 uTruckP;     // the truck: where it stands (between the rear axles,
 uniform mat3 uTruckM;     // and its axes: right, up, forward
 uniform vec4 uDrv;        // steering angle (rad), wheel turn (rad), brake lights 0..1, how far the load has shifted (m)
 uniform vec4 uSheep[6];   // sheep: x, z, heading, step (x > 1e5: none)
+uniform vec4 uCars[4];    // oncoming cars: x, y, z, and heading + 8 × paint (x > 1e5: none)
 uniform vec4 uPadP;       // the launch pad's deck (x, y, z) and its heading; x > 1e5 off
-uniform vec4 uBridge;     // the bridge: s from, s to (none when from > to), deck thickness, rail height
+uniform vec4 uBridge;     // the bridge: s from, s to (none when from > to), and the heights its box spans (from its piers' feet to over its rails)
 uniform vec4 uBridgeB;    // and the box it stands in: x0, z0, x1, z1
 uniform vec4 uLook;       // dust behind the wheels 0..1, wet road 0..1, how far the wind bends the grass, the stage (0..5)
 uniform float uSea0;      // mean sea level, m (0); kept as a uniform for the tide
@@ -438,8 +439,6 @@ vec2 truckSD(vec3 p){
   float tank = length(vec3(l.x, l.y, max(abs(l.z) - 2.55, 0.0) * 1.7)) - 1.05;
   U(tank, 36.0)
   U(max(sdBox(vec3(l.x, l.y + 0.82, abs(l.z) - 1.6), vec3(0.98, 0.36, 0.2)), 0.98 - length(l.xy)), 37.0)
-  U(max(abs(length(l.xy) - 1.07) - 0.012, abs(abs(l.z) - 1.05) - 0.03), 38.0)
-  U(max(abs(length(l.xy) - 1.07) - 0.012, abs(abs(l.z) - 2.1) - 0.03), 38.0)
   U(sdRoundBox(l - vec3(0.0, -0.2, -3.25), vec3(0.45, 0.4, 0.22), 0.04), 46.0)                         // the valve box, painted
   U(sdCap(l, vec3(-0.3, 0.2, -3.2), vec3(-0.3, 0.9, -3.0), 0.04), 33.0)
   return r;
@@ -460,9 +459,21 @@ vec2 sheepSD(vec3 p, vec4 s, float gy){
     U(sdCap(q, vec3(0.17 * sx, 0.42, 0.34 * sz), vec3(0.17 * sx, 0.03, 0.34 * sz + sw), 0.032), 45.0) }
   return r;
 }
+/** A car on the road: a body, a glasshouse, four wheels, its lamps. Materials 55 + paint / 10, 58 glass, 59 tyres, 60 tail lamps, 60.5 headlamps. */
+vec2 carSD(vec3 p, vec4 c){
+  float ci = floor((c.w + 4.0) / 8.0), h = c.w - ci * 8.0;
+  vec3 q = p - c.xyz; q.xz = rot(h) * q.xz;
+  float body = sdRoundBox(q - vec3(0.0, 0.72, 0.0), vec3(0.86, 0.36, 2.2), 0.18);
+  float cab = max(sdRoundBox(q - vec3(0.0, 1.28, -0.15), vec3(0.78, 0.3, 1.15), 0.2), -(q.y - 1.0));
+  float wh = max(length(vec2(q.y - 0.33, abs(q.z) - 1.35)) - 0.33, abs(abs(q.x) - 0.78) - 0.11);
+  float lamp = sdBox(vec3(abs(q.x) - 0.6, q.y - 0.82, abs(q.z) - 2.36), vec3(0.17, 0.06, 0.03));
+  vec2 r = vec2(body, 55.0 + ci * 0.1); if (cab < r.x) r = vec2(cab, 58.0); if (wh < r.x) r = vec2(wh, 59.0); if (lamp < r.x) r = vec2(lamp, q.z > 0.0 ? 60.5 : 60.0);
+  return r;
+}
 vec2 sceneSD(vec3 p){
   vec2 r = vec2(1e3, 0.0);
   vec2 t = truckSD(p); if (t.x < r.x) r = t;
+  for (int i = 0; i < 4; i++) { if (uCars[i].x > 1e5) continue; float dc = length(p - uCars[i].xyz - vec3(0.0, 0.8, 0.0)); if (dc > 4.0) { r.x = min(r.x, dc - 2.7); continue; } vec2 c = carSD(p, uCars[i]); if (c.x < r.x) r = c; }
   for (int i = 0; i < 6; i++) { if (uSheep[i].x > 1e5) continue; if (length(p.xz - uSheep[i].xy) > 3.0) { r.x = min(r.x, length(p.xz - uSheep[i].xy) - 1.5); continue; } vec2 s = sheepSD(p, uSheep[i], uSheep[i].w > -1e4 ? gH(uSheep[i].xy) : 0.0); if (s.x < r.x) r = s; }
   return r;
 }
@@ -533,6 +544,10 @@ float shapeShadow(vec3 p){
   float s = 1.0;
   vec2 b = sphere(p, uSun, uTruckP + uTruckM * vec3(0.0, 1.8, 1.0), 6.2);
   if (b.y > 0.0) { float t = max(b.x, 0.06); for (int i = 0; i < 20; i++) { float d = truckSD(p + uSun * t).x; s = min(s, 10.0 * d / t); t += clamp(d, 0.05, 1.5); if (s < 0.02 || t > b.y) break; } }
+  for (int i = 0; i < 4; i++) { if (uCars[i].x > 1e5 || s < 0.02) continue; vec3 o = p - uCars[i].xyz; if (dot(o.xz, o.xz) > 900.0) continue;   // a car's shadow: its box
+    float ci = floor((uCars[i].w + 4.0) / 8.0), h = uCars[i].w - ci * 8.0; mat2 R2 = rot(h); vec3 lo = vec3(R2 * o.xz, 0.0).xzy; lo.y = o.y; vec3 ld = vec3(R2 * uSun.xz, 0.0).xzy; ld.y = uSun.y;
+    lo -= vec3(0.0, 0.85, -0.1); vec3 iv = 1.0 / ld, ta = (-vec3(0.88, 0.75, 2.3) - lo) * iv, tb = (vec3(0.88, 0.75, 2.3) - lo) * iv, tn = min(ta, tb), tf = max(ta, tb);
+    if (max(max(tn.x, tn.y), tn.z) < min(min(tf.x, tf.y), tf.z) && min(min(tf.x, tf.y), tf.z) > 0.0) s = min(s, 0.12); }
   if (s > 0.02 && uBridge.x < uBridge.y && inBox(p.xz)) { vec4 R = roadAt(p.xz); if (R.y > uBridge.x - 14.0 && R.y < uBridge.y + 14.0 && abs(R.x) < 22.0) { float t = 0.1; for (int i = 0; i < 14; i++) { float d = bridgeSD(p + uSun * t).x; s = min(s, 12.0 * d / t); t += clamp(d, 0.1, 3.0); if (s < 0.02 || t > 30.0) break; } } }
   if (s > 0.02 && uPadP.x < 1e5) { vec2 c = sphere(p, uSun, uPadP.xyz + vec3(-30.0, 8.0, -10.0), 80.0); if (c.y > 0.0) { float t = max(c.x, 0.2); for (int i = 0; i < 18; i++) { float d = mapPad(padP(p + uSun * t)).x; s = min(s, 8.0 * d / t); t += clamp(d, 0.12, 4.0); if (s < 0.02 || t > c.y) break; } } }
   return clamp(s, 0.0, 1.0);
@@ -787,9 +802,11 @@ void main(){
     if (b.y > 0.0) { float t = max(b.x, 0.0); for (int i = 0; i < 80; i++) { vec2 d = truckSD(ro + rd * t); if (d.x < 0.0008 * t + 0.0005) { tS = t; mS = d.y; break; } t += d.x; if (t > b.y) break; } } }
   for (int i = 0; i < 6; i++) { if (uSheep[i].x > 1e5) continue; vec3 c = vec3(uSheep[i].x, gH(uSheep[i].xy) + 0.6, uSheep[i].y); vec2 b = sphere(ro, rd, c, 1.2);
     if (b.y > 0.0 && b.x < min(tS, tG)) { float t = max(b.x, 0.0); for (int k = 0; k < 40; k++) { vec2 d = sheepSD(ro + rd * t, uSheep[i], c.y - 0.6); if (d.x < 0.001 * t + 0.001) { if (t < tS) { tS = t; mS = d.y + float(i) * 0.01; } break; } t += d.x; if (t > b.y) break; } } }
+  for (int i = 0; i < 4; i++) { if (uCars[i].x > 1e5) continue; vec2 b = sphere(ro, rd, uCars[i].xyz + vec3(0.0, 0.8, 0.0), 2.7);
+    if (b.y > 0.0 && b.x < min(tS, tG)) { float t = max(b.x, 0.0); for (int k = 0; k < 40; k++) { vec2 d = carSD(ro + rd * t, uCars[i]); if (d.x < 0.001 * t + 0.001) { if (t < tS) { tS = t; mS = d.y; } break; } t += d.x; if (t > b.y) break; } } }
   float tB = 1e9, mB = 0.0;
   if (uBridge.x < uBridge.y) {                                                   // the bridge: only inside its box
-    vec3 b0 = vec3(uBridgeB.x, -14.0, uBridgeB.y), b1 = vec3(uBridgeB.z, 14.0, uBridgeB.w), iv = 1.0 / rd, ta = (b0 - ro) * iv, tb = (b1 - ro) * iv, tn = min(ta, tb), tf = max(ta, tb);
+    vec3 b0 = vec3(uBridgeB.x, uBridge.z, uBridgeB.y), b1 = vec3(uBridgeB.z, uBridge.w, uBridgeB.w), iv = 1.0 / rd, ta = (b0 - ro) * iv, tb = (b1 - ro) * iv, tn = min(ta, tb), tf = max(ta, tb);
     float t0 = max(max(tn.x, tn.y), max(tn.z, 0.0)), t1 = min(min(tf.x, tf.y), tf.z);
     if (t1 > t0 && t0 < tG) { float t = t0; for (int i = 0; i < 70; i++) { vec2 d = bridgeSD(ro + rd * t); if (d.x < 0.001 * t + 0.002) { tB = t; mB = d.y; break; } t += clamp(d.x, 0.02, 4.0); if (t > min(t1, tG)) break; } }
   }
@@ -821,10 +838,12 @@ void main(){
         vec4 O = occAt(p.xz); float oTop = O.g * 63.75, oBot = (1.0 - O.r) * 63.75, yy = p.y - g.h, under = oTop > 0.5 && yy < oBot ? 1.0 : 0.0;
         float ao = 1.0 - 0.45 * under - 0.3 * smoothstep(0.5, 9.0, O.a * 63.75) * (1.0 - under);
         if (length(p - uTruckP) < 9.0) ao *= 0.55 + 0.45 * clamp(length(transpose(uTruckM) * (p - uTruckP) * vec3(0.8, 1.0, 0.33)) / 2.6, 0.0, 1.0);
+        for (int i = 0; i < 4; i++) { vec3 o = p - uCars[i].xyz; if (uCars[i].x > 1e5 || dot(o.xz, o.xz) > 16.0) continue; float ci = floor((uCars[i].w + 4.0) / 8.0);
+          vec2 lo = rot(uCars[i].w - ci * 8.0) * o.xz; ao *= mix(0.45, 1.0, smoothstep(0.0, 0.9, length(max(abs(lo) - vec2(0.78, 2.05), 0.0)))); }   // the dark under a car
         rough = mix(rough, mix(0.34, 0.035, smoothstep(0.85, 1.0, wetK)), wetK); spec = mix(spec, 0.5, wetK); alb *= 1.0 - 0.45 * wetK;   // damp is satin; only standing water is a mirror
         col = lit(alb, N, V, rough, spec, sh, ao) + alb / PI * padLamps(p, N);
         if (wetK > 0.01) { vec3 Rw = reflect(rd, vec3(0.0, 1.0, 0.0)); col += wetRefl(p, Rw) * wetK * sqrt(wetK) * (0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0)) * 0.85; }
-        vec4 gv = grassVol(ro, rd, tHit, p, gh, alb, sh); col = col * (1.0 - gv.a) + gv.rgb;
+        vec4 gv = grassVol(ro, rd, tHit, p, gh, alb, sh) * (1.0 - smoothstep(25.0, 44.0, tHit)); col = col * (1.0 - gv.a) + gv.rgb;   // faded out with distance, not cut off at a line
       }
     } else if (tHit == th.t) {
       // ---- a thing by the road
@@ -942,7 +961,9 @@ void main(){
       else if (m < 34.5) { alb = vec3(0.042); rough = 0.85; spec = 0.15; float tr = atan(q.y - 0.52, q.z - (q.z > 2.5 ? 4.85 : q.z > 0.0 ? 0.7 : -0.7)) + uDrv.y; alb *= 0.85 + 0.15 * step(0.5, fract(tr * 18.0 / TAU)); }   // tyres, with their tread
       else if (m < 35.5) { alb = vec3(0.75, 0.76, 0.76); metal = 0.0; rough = 0.35; float a2 = atan(q.y - 0.52, q.z - (q.z > 2.5 ? 4.85 : q.z > 0.0 ? 0.7 : -0.7)) + uDrv.y; alb *= 0.55 + 0.45 * step(0.35, fract(a2 * 5.0 / TAU)); }
       else if (m < 36.5) { alb = vec3(0.8, 0.81, 0.81) * (0.96 + 0.06 * n); rough = 0.3; spec = 0.45; coat = 0.6;    // the tank: white, a satin clear coat, its shell welded in rings
-        float lz = q.z + 0.45; alb *= 1.0 - 0.09 * (1.0 - smoothstep(0.006, 0.016, abs(fract(lz / 1.25 + 0.5) - 0.5) * 1.25)) * step(abs(lz), 2.5); }
+        float lz = q.z + 0.45, fw = max(fp * 1.5, 0.004); alb *= 1.0 - 0.09 * (1.0 - smoothstep(0.006, 0.006 + fw, abs(fract(lz / 1.25 + 0.5) - 0.5) * 1.25)) * step(abs(lz), 2.5) * (1.0 - smoothstep(0.01, 0.03, fp));
+        float st = 1.0 - smoothstep(0.05 - fw * 0.5, 0.05 + fw * 0.5, min(abs(abs(lz) - 1.05), abs(abs(lz) - 2.1)));   // 100 mm webbing   // the ratchet straps, painted on as bands (as rings they were thinner than a pixel's depth)
+        if (st > 0.0) { alb = mix(alb, vec3(0.8, 0.45, 0.03) * (0.85 + 0.2 * n), st); rough = mix(rough, 0.75, st); spec = mix(spec, 0.1, st); coat *= 1.0 - st; } }
       else if (m < 37.5) { alb = vec3(0.05, 0.08, 0.16); rough = 0.5; }
       else if (m < 38.5) { alb = vec3(0.8, 0.45, 0.03); rough = 0.75; spec = 0.1; }
       else if (m < 40.6) { vec3 s = p; alb = vec3(0.6, 0.57, 0.5) * (0.8 + 0.3 * textureLod(uN3, s * 3.0, 0.0).r); rough = 0.95; spec = 0.05; N = normalize(N + (textureLod(uN3, s * 5.0, 0.0).rgb - 0.5) * 0.8); }   // wool, a bit grubby
@@ -956,6 +977,12 @@ void main(){
           if (pq.x < 0.18 && pq.y < 0.07) { alb = vec3(0.85, 0.33, 0.02); if (pq.x > 0.165 || pq.y > 0.055 || (pq.y < 0.035 && fract((f.x - 0.01) / 0.09) < 0.6 && pq.x < 0.145)) alb = vec3(0.02); rough = 0.5; }   // beside them the orange panel, UN 1073
         } }
       else if (m > 43.5 && m < 44.5) { alb = vec3(0.04, 0.035, 0.035); rough = 0.4; spec = 0.4; }
+      else if (m > 54.5) {                                                                  // an oncoming car
+        if (m < 57.5) { vec3 pal[6] = vec3[6](vec3(0.8), vec3(0.55, 0.56, 0.57), vec3(0.06), vec3(0.32, 0.03, 0.03), vec3(0.06, 0.12, 0.3), vec3(0.42, 0.4, 0.35)); alb = pal[int(clamp(fract(m) * 10.0 + 0.5, 0.0, 5.0))]; rough = 0.22; spec = 0.9; coat = 1.0; if (p.y - gH(p.xz) < 0.42) { alb = vec3(0.05); coat = 0.0; } }
+        else if (m < 58.5) { alb = vec3(0.01); glass = 1.0; rough = 0.04; coat = 1.0; }
+        else if (m < 59.5) { alb = vec3(0.04); rough = 0.85; spec = 0.15; }
+        else { bool front = m > 60.25; alb = front ? vec3(0.8) : vec3(0.35, 0.01, 0.005); rough = 0.1; spec = 0.8; emit = (front ? vec3(1.0, 0.92, 0.75) * 2.5 : vec3(0.7, 0.02, 0.01)) * (0.03 + 0.6 * lampsOn()); }
+      }
       else if (m > 44.5) { alb = vec3(0.42, 0.39, 0.34); rough = 0.8; if (dot(p - vec3(0.0), vec3(0.0, 1.0, 0.0)) - gH(p.xz) < 0.08) alb = vec3(0.05); }   // legs, and the hooves
       else if (m < 42.5) { if (q.z < 0.0) { alb = vec3(0.35, 0.01, 0.005); rough = 0.15; spec = 0.8; emit = vec3(0.7, 0.02, 0.01) * (0.04 + 0.5 * lampsOn() + uDrv.z * 1.6); if (abs(abs(q.x) - 0.95) > 0.12) { alb = vec3(0.45, 0.25, 0.02); emit = vec3(0.0); } } else { alb = vec3(0.8); glass = 1.0; rough = 0.08; } }
       else { alb = vec3(0.85, 0.85, 0.8); rough = 0.4; if (abs(q.y - 0.78) < 0.035 && abs(q.x) < 0.2 && fract(q.x * 9.0) > 0.35) alb = vec3(0.04); }   // a plate, white with black characters
@@ -1042,7 +1069,7 @@ void main(){
         if (uWxK.w > 0.0 && a < CB) {
           float c = cloudD(pk + vec3(-WIND.x * 0.3, 1.0, -WIND.y * 0.3) * (CB + 0.3 - a), false);     // the cloud it falls from, upwind
           float dr = uWxK.w * smoothstep(0.04, 0.3, c) * smoothstep(0.0, 0.3, CB - a) * 0.55 * smoothstep(0.05, 0.4, t);
-          if (dr > 0.001) { float al = 1.0 - exp(-dr * dt); RL += T * al * (hc * 0.2 + sc * v * (0.004 + 0.075 * bow)); T *= 1.0 - al; }   // lit from the dark base above, and by the sun where it gets in
+          if (dr > 0.001) { float al = 1.0 - exp(-dr * dt); RL += T * al * (hc * 0.2 + sc * v * (0.004 + 0.075 * bow * smoothstep(1.2, 2.5, t))); T *= 1.0 - al; }   // the bow only in rain beyond the near hills   // lit from the dark base above, and by the sun where it gets in
         }
       }
       vis = vs / max(ws, 1e-6); float tN = min(tA, tH), hN = yk * tN / HS, odN = tN / HZ * (hN > 1e-4 ? (1.0 - exp(-hN)) / hN : 1.0);
