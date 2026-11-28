@@ -190,7 +190,7 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
     const c = cg.near(x, z, 260);
     if (c.i >= 0) { const sg = cg.seg, ax = sg[c.i], az = sg[c.i + 1], ex = sg[c.i + 2] - ax, ez = sg[c.i + 3] - az; const side = (x - ax) * ez - (z - az) * ex; sea = side < 0; // land on the left of a coastline, as the map draws it (north up)
       if (sea) h = Math.min(h, -(0.35 + 0.045 * c.d) * (1 + 0.4 * hash(x * 0.01, z * 0.01))); else if (h < 0.4) h = 0.4 + c.d * 0.04;
-    } else if (seaAt(x, z)) { sea = true; h = Math.min(h, -4); }
+    } else if (seaAt(x, z)) { sea = true; h = Math.min(h, -14); }   // open water, past where the coastline's slope reaches: deep enough that it does not break
     const wa = water[k] / 255; if (wa > 0) h = h * (1 - wa) + Math.min(h, -0.9) * wa;
     h = Math.max(h, -30);
     // hummocks in the paddocks, too small for the elevation model

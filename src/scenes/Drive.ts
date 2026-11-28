@@ -8,8 +8,27 @@ import { buildStage, signAtlas, Stage, Data } from '../drive/world';
 const AUTO = new URLSearchParams(location.search).has('auto');
 const G = 9.81, clamp = Phaser.Math.Clamp, lerp = Phaser.Math.Linear;
 const sstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-/** Early afternoon in late September at Māhia: the sun a little west of north, about 45° up (x east, y up, z south). */
-const SUN0: V3 = norm([-0.35, 0.72, -0.6]);
+/**
+ * The light and the weather along the route, by the kilometre (so every run sees the same): a late-September afternoon
+ * running on to sunset. The sun's height and bearing follow its real path at Māhia that day, each turned up to 15° off
+ * the road's line so it never sits flat behind the camera. Wairoa just after rain, cloud building over State Highway 2,
+ * a shower on the coast road with the sun under the cloud, clearing at Māhia Beach, golden hour on the east coast,
+ * the sun on the horizon at the pad. Columns: km, sun's height (°), bearing (° from north), cloud cover, rain, wet road, wind, cirrus.
+ */
+const SKY: [km: number, el: number, az: number, cover: number, rain: number, wet: number, wind: number, cirrus: number][] = [
+  [0, 33, 300, 0.66, 0, 0.55, 0.6, 0.2], [1.1, 32, 300, 0.66, 0, 0.5, 0.6, 0.2],
+  [25.8, 26, 300, 0.58, 0, 0.12, 0.9, 0.3], [26.65, 25, 300, 0.66, 0.15, 0.15, 1.0, 0.3],
+  [38.3, 19, 296, 0.9, 1, 0.8, 1.2, 0.2], [39.2, 18, 295, 0.86, 0.55, 1, 1.1, 0.2],
+  [46.8, 13, 285, 0.62, 0, 0.7, 0.9, 0.5], [47.75, 12, 284, 0.6, 0, 0.6, 0.9, 0.5],
+  [52.7, 8.5, 276, 0.52, 0, 0.25, 0.8, 0.7], [53.55, 8, 276, 0.52, 0, 0.2, 0.8, 0.7],
+  [82.4, 3.6, 271, 0.46, 0, 0, 0.7, 0.9], [83.4, 2.2, 270, 0.46, 0, 0, 0.6, 0.9],
+];
+export function skyAt(km: number) {
+  let i = 0; while (i < SKY.length - 2 && SKY[i + 1][0] < km) i++;
+  const a = SKY[i], b = SKY[i + 1], u = clamp((km - a[0]) / Math.max(b[0] - a[0], 1e-6), 0, 1), m = (k: number) => lerp(a[k], b[k], u);
+  const el = (m(1) * Math.PI) / 180, az = (m(2) * Math.PI) / 180;
+  return { sun: norm([Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)]) as V3, el: m(1), cover: m(3), rain: m(4), wet: m(5), wind: m(6), cirrus: m(7) };
+}
 const WB = 4.85, GOVERNOR = 25;           // wheelbase, m; heavy vehicles in New Zealand are limited to 90 km/h
 const KEY_G = 0.25;                       // the most a steering key adds sideways at speed, in g: under what strains the load
 /** The road data a level can drive, by name (`params.data`): made by scripts/drive-data.mjs. */
@@ -30,14 +49,14 @@ export class DriveScene extends Phaser.Scene {
   s = 0; d = -1.7; psi = 0; v = 0; steer = 0; curv = 0; key = 0; onRail = false; acc = 0; lat = 0; spin = 0; brake = 0;
   t = 0; clock = 0; started = false; strain = 0; shift = 0; ended = false; fade = 1; fadeDir = -1; cardT = 0; penalty = 0; crashes = 0; stops = 0;
   camMode = 0; camH = 0; camP: V3 = [0, 4, -11]; fresh = true; horn = 0; callText = ''; callT = 0; egg = false; secret = false; bump = 0; dust = 0;
-  sheep: Sheep[] = []; said: Record<string, boolean> = {}; times: number[] = []; sun: V3 = SUN0; notes: Record<string, string> = {};
+  sheep: Sheep[] = []; said: Record<string, boolean> = {}; times: number[] = []; sun: V3 | null = null; notes: Record<string, string> = {};
   eng?: Engine; box?: HTMLDivElement; hudC?: HTMLCanvasElement; diesel?: Loop; tyres?: Loop; sea?: Loop; airhorn?: Loop; botHorn = 0; ready = false; idle = 0; fdt = 1 / 60; lastP = -1; atlas?: HTMLCanvasElement; settle = false;
   constructor() { super('Drive'); }
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
     return { title: 'Drive to the pad', rows: [['↑', 'Accelerate (the truck is governed at 90 km/h)'], ['↓', 'Brake; held at a standstill, reverse'], ['← →', 'Steer. Let go and the truck keeps to the road’s bends and straightens up along it'], ['Space', 'The horn, for as long as you hold it: sheep move off the road for it'], ['Enter', 'Change the camera: behind, low, or from the cab']], note: 'New Zealand drives on the left. Hard corners, bumps at speed and a fast run along the verge strain the load’s straps; the bar on the right shows how much. The verge is rough but drivable; the fence line, the water and a real drop are not. Slow right down for the cattle stop.' };
   }
   init(d: { def: LevelDef }) {
-    this.def = d.def; const p = d.def.params || {}; this.sun = p.sun ? norm(p.sun) : SUN0; this.notes = p.notes || {};
+    this.def = d.def; const p = d.def.params || {}; this.sun = p.sun ? norm(p.sun) : null; this.notes = p.notes || {};
     Object.assign(this, { si: 0, s: 0, d: -1.7, psi: 0, v: 0, steer: 0, curv: 0, key: 0, t: 0, clock: 0, started: false, strain: 0, shift: 0, ended: false, fade: 1, fadeDir: -1, cardT: 0, penalty: 0, crashes: 0, stops: 0, camMode: 0, fresh: true, horn: 0, callText: '', egg: false, secret: false, sheep: [], said: {}, times: [], ready: false, idle: 0, st: undefined });
   }
   create() {
@@ -275,12 +294,16 @@ export class DriveScene extends Phaser.Scene {
     const sheep = new Float32Array(24).fill(0); for (let i = 0; i < 6; i++) { const sh = this.sheep[i]; if (!sh) { sheep[i * 4] = 2e5; continue; } const [sx, sz] = tr.pos(sh.s, sh.d); sheep.set([sx, sz, tr.head(sh.s) + sh.h, sh.step], i * 4); }
     const vx = this.v * fx, vz = this.v * fz, vy = this.v * (F[1] / Math.max(Math.hypot(F[0], F[2]), 0.1));
     const og = [this.world!.stages[this.si].o[0] / 1000, this.world!.stages[this.si].o[1] / 1000];
+    // the light and the weather where the truck is on the route; the exposure opens as the sun goes down and the cloud thickens
+    const sk = skyAt(st.raw.km[0] + this.s / 1000), sun = this.sun || sk.sun, el = Math.max(Math.asin(sun[1]), 0.02);
+    const exposure = 0.42 * Math.pow(0.71 / Math.sin(el), 0.42);
+    const tall = clamp((sk.cover - 0.6) * 3, 0, 1), gap = (0.45 + 0.5 * sk.rain) * sstep(8, 16, sk.el);   // the sun finds a gap while it is high
     return {
       time: this.t, cam: this.camP, look, fov, roll: 0, shake: this.bump * 0.3 + (tr.kind(this.s) & 1 ? clamp(this.v / 25, 0, 1) * 0.05 : 0),
       alt: truck[1] / 1000, travel: [og[0] + x / 1000, og[1] + z / 1000], drop: -vy, speed: [vx / 1000, vz / 1000],
-      sun: this.sun, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
-      exposure: 0.42, flash: 0, grade: [0.1, 1.04, 0.25, 0.5],
-      drive: { truck, m: [...Rt, ...Up, ...F], drv: [this.steer, this.spin, this.brake, this.shift], sheep, pad: st.pad || [2e5, 0, 0, 0], bridge: [tr.bridge[0], tr.bridge[1], 0.9, 1.1], bridgeB: this.bridgeBox(), look: [this.dust, 0, 1, this.si] },
+      sun, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
+      exposure, flash: 0, grade: [0.1, 1.04 + 0.12 * (1 - sstep(4, 20, sk.el)), 0.25, 0.5],
+      drive: { truck, m: [...Rt, ...Up, ...F], drv: [this.steer, this.spin, this.brake, this.shift], sheep, pad: st.pad || [2e5, 0, 0, 0], bridge: [tr.bridge[0], tr.bridge[1], 0.9, 1.1], bridgeB: this.bridgeBox(), look: [this.dust, sk.wet, sk.wind, this.si], wx: [sk.cover, 1, tall, sk.rain], sky: [3.0, gap, 1, sk.rain * 0.8], air: [sk.cirrus, 1 - sstep(5, 9, sk.el), 0, 0] },
     };
   }
   bridgeBox(): [number, number, number, number] {
