@@ -1153,6 +1153,7 @@ in vec2 vUV; out vec4 o;
 uniform sampler2D uTex, uBloom, uBloomS; uniform vec2 uPx; uniform float uExp, uTime, uShake, uFlash, uAspect, uGhost;
 uniform vec4 uGrade;   // vignette, saturation, split tone, sharpening (the drive sets its own; everything else keeps (0.34, 1.06, 1, 0.35))
 uniform float uRain;   // rain falling past the camera, 0..1 (only the drive has any)
+uniform vec4 uToneS, uToneH;   // the drive's grade: shadow tint and lift, highlight tint and the bloom's share (zero elsewhere: the defaults)
 vec3 aces(vec3 x){ x = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * x; vec3 a = x * (x + 0.0245786) - 0.000090537, b = x * (0.983729 * x + 0.4329510) + 0.238081; x = a / b; return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * x, 0.0, 1.0); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
@@ -1163,7 +1164,7 @@ void main(){
   vec3 n = texture(uTex, uv + vec2(uPx.x, 0.0)).rgb + texture(uTex, uv - vec2(uPx.x, 0.0)).rgb + texture(uTex, uv + vec2(0.0, uPx.y)).rgb + texture(uTex, uv - vec2(0.0, uPx.y)).rgb;
   col = max(col + (col - n * 0.25) * uGrade.w, 0.0);                         // sharpen what the upsampling softened
   vec3 bl = texture(uBloom, uv).rgb;
-  col += bl * 0.11;
+  col += bl * 0.11 * (uToneH.w > 0.0 ? uToneH.w : 1.0);
   // ghosts and a halo from the brightest things, through the middle of the lens
   vec2 gv = 0.5 - c; vec3 gh = vec3(0.0);
   gh += texture(uBloomS, 0.5 + (gv - 0.5) * 0.55).rgb * vec3(0.5, 0.75, 1.0) * 0.5;
@@ -1176,7 +1177,9 @@ void main(){
   col = aces(col * 1.7);
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(l), col, uGrade.y) * mix(vec3(1.0), mix(vec3(0.97, 1.0, 1.05), vec3(1.04, 1.0, 0.95), smoothstep(0.1, 0.8, l)), uGrade.z); // cool shadows, warm lights
+  vec3 tS = uToneH.w > 0.0 ? uToneS.rgb : vec3(0.97, 1.0, 1.05), tH = uToneH.w > 0.0 ? uToneH.rgb : vec3(1.04, 1.0, 0.95);
+  col = mix(vec3(l), col, uGrade.y) * mix(vec3(1.0), mix(tS, tH, smoothstep(0.1, 0.8, l)), uGrade.z); // cool shadows, warm lights
+  col += tS * uToneS.w * pow(1.0 - clamp(l, 0.0, 1.0), 4.0);                    // the drive's shadows lifted a touch, in their own colour
   col = pow(max(col, 0.0), vec3(1.0 / 2.2));
   if (uRain > 0.0) {                                                           // rain past the lens: fine streaks, slanting with the wind, the near ones faster
     vec2 q = vec2(vUV.x * uAspect, vUV.y); float r = 0.0;

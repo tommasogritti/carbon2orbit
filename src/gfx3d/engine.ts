@@ -22,6 +22,8 @@ export interface Frame {
   exposure: number; flash: number;
   /** The look of the picture: vignette, saturation, split tone, sharpening. Omitted: (0.34, 1.06, 1, 0.35). */
   grade?: [number, number, number, number];
+  /** The drive's own grade: shadow tint (rgb) and lift, highlight tint (rgb) and the bloom's share. Omitted: the default split tone. */
+  tone?: [number[], number[]];
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };
   /** The drogue still flying above the main chute, 0 to 1. */
@@ -50,7 +52,7 @@ export interface Frame {
     wx: [number, number, number, number];
     /** The sky: how wide the gap in the cloud towards the sun is (km) and how clear, sun shafts 0..1, rain falling at the camera 0..1. */
     sky: [number, number, number, number];
-    /** The high air and the evening: cirrus 0..1; the pad's floodlights 0..1. */
+    /** The high air and the evening: cirrus 0..1; the pad's floodlights 0..1; 1 when the camera is in the cab. */
     air: [number, number, number, number];
   };
 }
@@ -237,7 +239,7 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0 });
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0] });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }
     else if (this.pending && gl.getQueryParameter(this.pending, gl.QUERY_RESULT_AVAILABLE)) {

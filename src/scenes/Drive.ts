@@ -16,11 +16,11 @@ const sstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (
  * the sun on the horizon at the pad. Columns: km, sun's height (°), bearing (° from north), cloud cover, rain, wet road, wind, cirrus.
  */
 const SKY: [km: number, el: number, az: number, cover: number, rain: number, wet: number, wind: number, cirrus: number][] = [
-  [0, 33, 300, 0.66, 0, 0.55, 0.6, 0.2], [1.1, 32, 300, 0.66, 0, 0.5, 0.6, 0.2],
+  [0, 33, 300, 0.66, 0, 0.35, 0.6, 0.2], [1.1, 32, 300, 0.66, 0, 0.3, 0.6, 0.2],
   [25.8, 26, 300, 0.58, 0, 0.12, 0.9, 0.3], [26.65, 25, 300, 0.66, 0.15, 0.15, 1.0, 0.3],
   [38.3, 19, 296, 0.9, 1, 0.8, 1.2, 0.2], [39.2, 18, 295, 0.86, 0.55, 1, 1.1, 0.2],
-  [46.8, 13, 285, 0.62, 0, 0.7, 0.9, 0.5], [47.75, 12, 284, 0.6, 0, 0.6, 0.9, 0.5],
-  [52.7, 8.5, 276, 0.52, 0, 0.25, 0.8, 0.7], [53.55, 8, 276, 0.52, 0, 0.2, 0.8, 0.7],
+  [46.8, 13, 285, 0.55, 0, 0.45, 0.9, 0.5], [47.75, 12, 284, 0.52, 0, 0.35, 0.9, 0.5],
+  [52.7, 8.5, 276, 0.52, 0, 0.08, 0.8, 0.7], [53.55, 8, 276, 0.52, 0, 0.05, 0.8, 0.7],
   [82.4, 3.6, 271, 0.46, 0, 0, 0.7, 0.9], [83.4, 2.2, 270, 0.46, 0, 0, 0.6, 0.9],
 ];
 export function skyAt(km: number) {
@@ -284,9 +284,10 @@ export class DriveScene extends Phaser.Scene {
     const dh = ((h0 - this.camH + Math.PI * 3) % (Math.PI * 2)) - Math.PI; if (!this.scene.isPaused() || this.settle) this.camH += dh * Math.min(1, this.fdt * 2.6);
     const cx = Math.cos(this.camH), cz = Math.sin(this.camH);
     let camO: V3, look: V3, fov: number;
-    if (this.camMode === 0) { camO = [-cx * 15.5, 5.4, -cz * 15.5]; look = [cx * 14, 1.2, cz * 14]; fov = 52 + Math.abs(this.v) * 0.22; }
+    // behind: a longer lens from lower down, a little to the driver's side, so the horizon sits about 40% down and the truck fills the frame
+    if (this.camMode === 0) { camO = [-cx * 18 - cz * 0.5, 5.0, -cz * 18 + cx * 0.5]; look = [cx * 30, 1.5, cz * 30]; fov = 42 + Math.abs(this.v) * 0.18; }
     else if (this.camMode === 1) { camO = [-cx * 13 - cz * 3.2, 1.7, -cz * 13 + cx * 3.2]; look = [cx * 12, 2.0, cz * 12]; fov = 58 + Math.abs(this.v) * 0.25; }
-    else { const off = [Rt[0] * 0.55 + Up[0] * 2.75 + F[0] * 6.2, Rt[1] * 0.55 + Up[1] * 2.75 + F[1] * 6.2, Rt[2] * 0.55 + Up[2] * 2.75 + F[2] * 6.2] as V3; /* the driver's seat: New Zealand trucks are right-hand drive */ camO = off; look = [off[0] + F[0] * 20, off[1] + F[1] * 20 - 0.6, off[2] + F[2] * 20]; fov = 58; }
+    else { const off = [Rt[0] * 0.55 + Up[0] * 2.75 + F[0] * 5.1, Rt[1] * 0.55 + Up[1] * 2.75 + F[1] * 5.1, Rt[2] * 0.55 + Up[2] * 2.75 + F[2] * 5.1] as V3; /* the driver's seat, behind the dash: New Zealand trucks are right-hand drive */ camO = off; look = [off[0] + F[0] * 20, off[1] + F[1] * 20 - 0.6, off[2] + F[2] * 20]; fov = 60; }
     if (this.camMode < 2) { const gy = this.onBridge(this.s) ? tr.height(this.s) : st.ground(x + camO[0], z + camO[2]); camO[1] = Math.max(camO[1], gy - truck[1] + 1.1); }
     // smooth the chase camera's position so a bump does not throw it about
     const k = this.fresh || this.settle ? 1 : 1 - Math.exp(-this.fdt * 7); this.camP = [lerp(this.camP[0], camO[0], k), lerp(this.camP[1], camO[1], k), lerp(this.camP[2], camO[2], k)]; if (this.camMode === 2) this.camP = camO;
@@ -299,12 +300,20 @@ export class DriveScene extends Phaser.Scene {
     const exposure = 0.42 * Math.pow(0.71 / Math.sin(el), 0.42);
     const tall = clamp((sk.cover - 0.6) * 3, 0, 1), gap = (0.45 + 0.5 * sk.rain) * sstep(8, 16, sk.el);   // the sun finds a gap while it is high
     return {
-      time: this.t, cam: this.camP, look, fov, roll: 0, shake: this.bump * 0.3 + (tr.kind(this.s) & 1 ? clamp(this.v / 25, 0, 1) * 0.05 : 0),
+      time: this.t, cam: this.camP, look, fov, roll: this.camMode < 2 ? clamp(-this.lat * 0.0025, -0.01, 0.01) : 0, shake: this.bump * 0.3 + (tr.kind(this.s) & 1 ? clamp(this.v / 25, 0, 1) * 0.05 : 0),
       alt: truck[1] / 1000, travel: [og[0] + x / 1000, og[1] + z / 1000], drop: -vy, speed: [vx / 1000, vz / 1000],
       sun, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
-      exposure, flash: 0, grade: [0.1, 1.04 + 0.12 * (1 - sstep(4, 20, sk.el)), 0.25, 0.5],
-      drive: { truck, m: [...Rt, ...Up, ...F], drv: [this.steer, this.spin, this.brake, this.shift], sheep, pad: st.pad || [2e5, 0, 0, 0], bridge: [tr.bridge[0], tr.bridge[1], 0.9, 1.1], bridgeB: this.bridgeBox(), look: [this.dust, sk.wet, sk.wind, this.si], wx: [sk.cover, 1, tall, sk.rain], sky: [3.0, gap, 1, sk.rain * 0.8], air: [sk.cirrus, 1 - sstep(5, 9, sk.el), 0, 0] },
+      exposure, flash: 0, grade: [0.06, 1.04 + 0.12 * (1 - sstep(4, 20, sk.el)), 0.75, 0.5], tone: this.tone(sk),
+      drive: { truck, m: [...Rt, ...Up, ...F], drv: [this.steer, this.spin, this.brake, this.shift], sheep, pad: st.pad || [2e5, 0, 0, 0], bridge: [tr.bridge[0], tr.bridge[1], 0.9, 1.1], bridgeB: this.bridgeBox(), look: [this.dust, sk.wet, sk.wind, this.si], wx: [sk.cover, 1, tall, sk.rain], sky: [3.0, gap, 1, sk.rain * 0.8], air: [sk.cirrus, 1 - sstep(5, 9, sk.el), this.camMode === 2 ? 1 : 0, 0] },
     };
+  }
+  /** The grade along the route: crisp and a little cool by day, cyan-green shadows under the shower, orange against teal at golden
+      hour, mauve at dusk; shadows lifted a touch towards the sky's colour, and the bloom halved (the white tank is not a lamp). */
+  tone(sk: ReturnType<typeof skyAt>): [number[], number[]] {
+    const w = 1 - sstep(6, 30, sk.el), d = 1 - sstep(2, 6, sk.el), r = sk.rain, mix3 = (a: number[], b: number[], k: number) => a.map((v, i) => lerp(v, b[i], k));
+    let S = mix3([0.97, 1.0, 1.05], [0.9, 0.99, 1.1], w), H = mix3([1.02, 1.0, 0.97], [1.09, 0.97, 0.84], w);
+    S = mix3(S, [0.93, 1.02, 1.05], r); H = mix3(H, [1.05, 1.0, 0.92], r); S = mix3(S, [0.97, 0.95, 1.08], d);
+    return [[...S, 0.012 + 0.012 * w], [...H, 0.5]];   // shadow tint and how far the shadows lift (in its colour); highlight tint and the bloom's share
   }
   bridgeBox(): [number, number, number, number] {
     const tr = this.st!.track; if (tr.bridge[0] >= tr.bridge[1]) return [0, 0, 0, 0];

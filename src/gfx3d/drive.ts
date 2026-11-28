@@ -60,6 +60,7 @@ struct Gnd { float h; float d; float s; float w2; float kind; float base; float 
     exactly as the truck's wheels feel it; only a town's kerbs are added here. */
 float regionH(vec2 xz){
   vec2 u = (xz - uReg.xy) * uReg.zw; float h = textureLod(uRegT, u, 0.0).r;
+  h = mix(h, -12.0, smoothstep(0.0, 0.02, max(max(-u.x, u.x - 1.0), max(-u.y, u.y - 1.0))));   // past the region's edge, sea: not its last row of heights stretched out
   return h + (n2(xz / 1900.0) - 0.5) * 18.0 * smoothstep(5.0, 60.0, h) + (n2(xz / 410.0 + 0.3) - 0.5) * 7.0 * smoothstep(3.0, 30.0, h);
 }
 float kerb(float ad, float w2){ return 0.13 * smoothstep(w2, w2 + 0.03, ad) * (1.0 - smoothstep(w2 + 1.9, w2 + 2.4, ad)); }
@@ -92,6 +93,7 @@ float marchGround(vec3 ro, vec3 rd, float tMax, float jit){
     t += t < 300.0 ? max(hh * 0.5, 0.012 + t * 0.003) : max(hh * 0.65, t * 0.016);
     if (t > tMax) break;
   }
+  if (t < tMax && hp < max(1.5, t * 0.02)) return t;                       // out of steps still skimming a slope: it meets the ground there, not the sky beyond
   float c = ro.y - uSea0, disc = rd.y * rd.y - 4.0 * k * c;               // k t^2 + rd.y t + c = 0
   if (rd.y < 0.0 && disc >= 0.0) { float ts = (-rd.y - sqrt(disc)) / (2.0 * k); if (ts > t * 0.5 && ts < 6e4) return ts; }
   return 1e9;
@@ -131,7 +133,7 @@ float crown(vec3 q, vec3 R, float clump, float seed, int n){
   if (d > 1.6 * clump) return d;
   float n1 = textureLod(uN3, q / (clump * 5.5) + seed, 0.0).r, n2v = textureLod(uN3, q / (clump * 1.6) + seed * 1.7, 0.0).g, n3v = textureLod(uN3, q / (clump * 3.2) + seed * 0.3, 0.0).b;
   d = d + (n1 - 0.5) * clump * 2.6 + (n2v - 0.5) * clump * 1.1 + clump * 0.5;
-  return max(d, (0.36 - n3v) * clump * 3.0 * smoothstep(-clump * 2.5, 0.0, d));       // gaps between the clumps, where the light gets through
+  return max(d, (0.41 - n3v) * clump * 3.0 * smoothstep(-clump * 2.5, 0.0, d));       // gaps between the clumps, where the light and the sky get through
 }
 /** The distance to one object, in its own frame (y up from its foot), and what it is made of. */
 vec2 objSD(vec3 p, vec4 a, vec4 b){
@@ -354,7 +356,8 @@ Hit traceThings(vec3 ro, vec3 rd, float tMax, bool wires){
               if (a.w < 20.5) { float side = float(w) - 0.5; vec3 off = normalize(cross(p1 - p0, vec3(0.0, 1.0, 0.0))) * side * 1.6; q0 = p0 + off; q2 = p1 + off; q1 = (q0 + q2) * 0.5 - vec3(0.0, b.w, 0.0); r = 0.008; }
               else { float y = 0.2 + float(w) * 0.19; q0 = p0 + vec3(0.0, y, 0.0); q2 = p1 + vec3(0.0, y, 0.0); q1 = (q0 + q2) * 0.5 - vec3(0.0, 0.03, 0.0); r = 0.0021; }
               vec2 d1 = wireDist(ro, rd, q0, q1), d2 = wireDist(ro, rd, q1, q2); vec2 dw = d1.x < d2.x ? d1 : d2;
-              if (dw.y < min(h.t, tMax) && dw.y > 0.3) { float fw = foot * dw.y, cov = clamp(2.0 * r / fw, 0.0, 1.0) * (1.0 - smoothstep(r, r + fw, dw.x)); if (cov > wireA) { wireA = cov; wireT = dw.y; wireC = a.w < 20.5 ? vec3(0.03) : vec3(0.16, 0.16, 0.15); } }
+              if (dw.y < min(h.t, tMax) && dw.y > 0.3) { float fw = foot * dw.y; r = max(r, fw * 0.32 * (1.0 - smoothstep(30.0, 90.0, dw.y)));   // never thinner than a third of a pixel near by
+                float cov = clamp(2.0 * r / fw, 0.0, 1.0) * (1.0 - smoothstep(r, r + fw, dw.x)); if (cov > wireA) { wireA = cov; wireT = dw.y; wireC = a.w < 20.5 ? vec3(0.03) : vec3(0.32, 0.33, 0.33); } }
             }
             if (a.w < 20.5) continue;                                 // a power line is only wires; a fence also has battens, below
           }
@@ -385,13 +388,21 @@ vec2 truckSD(vec3 p){
   vec3 q = transpose(uTruckM) * (p - uTruckP);
   vec2 r = vec2(1e3, 0.0);
   if (length(q - vec3(0.0, 1.8, 1.0)) > 7.0) return vec2(length(q - vec3(0.0, 1.8, 1.0)) - 6.5, 0.0);
-  // the cab: a rounded box, its front raked back above the windscreen line, a roof deflector
+  // the cab: a rounded box, its front raked back above the windscreen line, a roof deflector; seen from inside, only what
+  // frames the windscreen: the dash, the A-pillars, the header with the sun visors
   vec3 c = q - vec3(0.0, 2.3, 5.0);
+  if (uAir.z > 0.5) {
+    U(sdRoundBox(q - vec3(0.0, 2.2, 5.78), vec3(1.15, 0.2, 0.2), 0.06), 31.0)                                 // the dash
+    U(sdCap(vec3(abs(q.x), q.y, q.z), vec3(1.17, 2.4, 5.99), vec3(1.15, 3.45, 5.74), 0.045), 31.0)          // A-pillars, in dark trim
+    U(sdBox(q - vec3(0.0, 3.42, 5.6), vec3(1.15, 0.1, 0.3)), 31.0)                                            // the header
+    U(sdRoundBox(q - vec3(0.55, 3.28, 5.55), vec3(0.4, 0.02, 0.16), 0.01), 31.0)                              // the driver's sun visor
+  } else {
   float cab = sdRoundBox(c, vec3(1.2, 1.35, 1.0), 0.16);
   cab = max(cab, dot(c - vec3(0.0, 1.35, 1.0), normalize(vec3(0.0, 0.55, 1.0))) + 0.05);
   U(cab, 30.0)
   U(max(sdRoundBox(c - vec3(0.0, 1.55, -0.15), vec3(1.15, 0.28, 0.8), 0.25), -c.y + 1.4), 30.0)              // the deflector on the roof
   U(sdRoundBox(c - vec3(0.0, 0.32, 1.04), vec3(0.95, 0.42, 0.04), 0.03), 31.0)                              // the grille
+  }
   U(sdRoundBox(q - vec3(0.0, 0.62, 6.08), vec3(1.24, 0.24, 0.14), 0.05), 31.0)                              // bumper
   U(sdRoundBox(vec3(abs(q.x) - 0.92, q.y - 0.86, q.z - 6.16), vec3(0.2, 0.08, 0.03), 0.02), 42.0)           // headlamps
   U(sdBox(vec3(abs(q.x) - 1.27, q.y - 0.85, q.z - 5.2), vec3(0.05, 0.05, 0.45)), 33.0)                       // the steps
@@ -474,8 +485,10 @@ vec3 padLamps(vec3 p, vec3 N){
   if (uAir.y < 0.01 || uPadP.x > 1e5) return vec3(0.0);
   vec3 q = padP(p); if (dot(q.xz + vec2(20.0, 0.0), q.xz + vec2(20.0, 0.0)) > 3.6e4) return vec3(0.0);
   vec3 Nq = N; Nq.xz = rot(uPadP.w) * N.xz; vec3 E = vec3(0.0);
-  for (int i = 0; i < 2; i++) { vec3 d = vec3(-17.4, 20.5, i == 0 ? 16.0 : -16.0) - q; float r2 = dot(d, d); E += max(dot(Nq, d) * inversesqrt(r2), 0.0) / (r2 + 4.0); }
-  return vec3(1.0, 0.85, 0.64) * 1500.0 * uAir.y * E;
+  for (int i = 0; i < 2; i++) { vec3 lp = vec3(-17.4, 20.5, i == 0 ? 16.0 : -16.0), d = lp - q; float r2 = dot(d, d), ir = inversesqrt(r2);
+    float cone = smoothstep(0.8, 0.95, dot(-d * ir, normalize(-lp + vec3(2.0, 0.0, 0.0))));                       // aimed at the launch mount: a pool of light on the apron
+    E += max(dot(Nq, d) * ir, 0.0) / (r2 + 4.0) * (0.25 + 1.75 * cone); }
+  return vec3(1.0, 0.85, 0.64) * 2200.0 * uAir.y * E;
 }
 
 // ---------------------------------------------------------------- light
@@ -488,18 +501,18 @@ float cloudShade(vec3 pk){
 }
 /** A rainbow's colours by the angle from the point opposite the sun: the primary at 40.5–42.4° (violet inside, red outside),
     the secondary at 50.5–53.5° the other way round and fainter, the sky a little brighter inside the primary. */
-vec3 bowBand(float x){ return max(vec3(1.0 - abs(x - 0.9) * 3.2, 1.0 - abs(x - 0.58) * 3.4, 1.0 - abs(x - 0.2) * 3.0), 0.0) * vec3(1.0, 0.85, 1.05); }
+vec3 bowBand(float x){ return max(vec3(1.0 - abs(x - 0.88) * 4.2, 1.0 - abs(x - 0.55) * 4.4, 1.0 - abs(x - 0.2) * 4.0), 0.0) * vec3(1.0, 0.85, 1.05); }
 vec3 bowCol(float th){
   vec3 c = vec3(0.0);
-  float x = (th - 40.4) / 2.0; if (x > -0.4 && x < 1.4) c += bowBand(x);
-  float y = (53.7 - th) / 3.2; if (y > -0.4 && y < 1.4) c += bowBand(y) * 0.4;
+  float x = (th - 40.5) / 1.9; if (x > -0.3 && x < 1.3) c += bowBand(x);
+  float y = (53.6 - th) / 3.0; if (y > -0.3 && y < 1.3) c += bowBand(y) * 0.3;
   return c + vec3(0.1) * smoothstep(40.6, 37.0, th) * smoothstep(20.0, 35.0, th);
 }
 /** The sky's light on a surface: blue from above, green from the ground below; dimmer and warmer as the sun goes down. */
 vec3 skyAmb(vec3 N){
   float k = N.y * 0.5 + 0.5, day = smoothstep(0.03, 0.45, uSun.y);
   vec3 up = mix(vec3(0.27, 0.27, 0.36), vec3(0.2, 0.31, 0.52), day), low = mix(vec3(0.11, 0.11, 0.08), vec3(0.11, 0.14, 0.08), day);
-  return (mix(low, up, k) + sunT(0.5, uSun.y) * vec3(0.13, 0.12, 0.1) * max(dot(N, uSun), 0.0) * 0.5) * SUN * 0.12 * gDay * mix(0.42, 1.0, day);
+  return (mix(low, up, k) + sunT(0.5, uSun.y) * vec3(0.13, 0.12, 0.1) * max(dot(N, uSun), 0.0) * 0.5) * SUN * 0.12 * gDay * mix(0.55, 1.0, day);
 }
 /** Sunlight reaching a point: a march towards the sun over the ground and over the map of what stands on it. */
 float sunVis(vec3 p, float t0){
@@ -526,10 +539,27 @@ float shapeShadow(vec3 p){
 }
 float thingShadow(vec3 p, float far){ return sunVis(p, 0.25) * (far < 600.0 ? shapeShadow(p) : 1.0); }
 /** Light a surface: sun, sky, a little bounce, and a sheen. */
+/** The truck's lamps are on at dusk and in the rain. */
+float lampsOn(){ return max(uAir.y, uWxK.w); }
+/** What wet seal mirrors: the sky, and the truck when the reflected ray meets it, its tail lamps glowing in the wet. */
+vec3 wetRefl(vec3 p, vec3 R){
+  vec3 sky = skyAt(vec3(0.0, 1.0, 0.0), R);
+  vec2 b = sphere(p, R, uTruckP + uTruckM * vec3(0.0, 1.8, 1.0), 6.6); if (b.y < 0.0) return sky;
+  float t = max(b.x, 0.05); vec2 d = vec2(1.0, 0.0); bool hit = false;
+  for (int i = 0; i < 36; i++) { d = truckSD(p + R * t); if (d.x < 0.004 * t + 0.003) { hit = true; break; } t += d.x; if (t > b.y) break; }
+  if (!hit) return sky;
+  vec3 q = p + R * t; vec2 e = vec2(0.01, -0.01);
+  vec3 N = normalize(e.xyy * truckSD(q + e.xyy).x + e.yyx * truckSD(q + e.yyx).x + e.yxy * truckSD(q + e.yxy).x + e.xxx * truckSD(q + e.xxx).x);
+  float m = d.y; vec3 alb = m < 30.5 || (m > 35.5 && m < 36.5) ? vec3(0.75) : m > 37.5 && m < 38.5 ? vec3(0.8, 0.45, 0.03) : vec3(0.04);
+  vec3 col = alb / PI * (sunCol() * max(dot(N, uSun), 0.0) * sunVis(q + N * 0.05, 0.4) + skyAmb(N) * 4.4);
+  if (m > 41.5 && m < 42.5 && (transpose(uTruckM) * (q - uTruckP)).z < 0.0) col += vec3(0.7, 0.02, 0.01) * (0.04 + 0.5 * lampsOn() + uDrv.z * 1.6) * SUN * 0.3;
+  return mix(sky, col, 0.8);                                                       // a wet road is not a mirror: a little of the sky still shows through
+}
 vec3 lit(vec3 alb, vec3 N, vec3 V, float rough, float spec, float sh, float ao){
   vec3 sc = sunCol(); float nl = max(dot(N, uSun), 0.0), nv = max(dot(N, V), 0.03);
   vec3 H = normalize(uSun + V); float nh = max(dot(N, H), 0.0);
-  vec3 col = alb / PI * (sc * nl * sh + skyAmb(N) * ao * 4.4 + vec3(0.07, 0.09, 0.04) * SUN * 0.09 * (1.0 - abs(N.y) * 0.7) * ao * gDay * max(uSun.y, 0.0));
+  vec3 bounce = vec3(0.09, 0.11, 0.05) * sc * max(uSun.y, 0.0) * 0.32 * (0.55 - 0.45 * N.y);   // light off the sunlit ground, warm at sunset: under the eaves, the tank's belly, the trees
+  vec3 col = alb / PI * (sc * nl * sh + skyAmb(N) * ao * 4.4 + bounce * ao);
   col += spec * (0.04 + 0.96 * pow(1.0 - max(dot(H, V), 0.0), 5.0)) * min(ggx(nh, max(rough, 0.15)), 12.0) * 0.25 / max(nv, 0.3) * nl * sh * sc;
   return col;
 }
@@ -553,7 +583,7 @@ vec3 roadAlb(vec3 p, Gnd g, float foot, inout vec3 N, out float rough, out float
     float windrow = smoothstep(w2 - 0.9, w2 - 0.2, ad) * (1.0 - smoothstep(w2 + 0.3, w2 + 0.9, ad)) + exp(-sq(g.d / 0.35)) * 0.6;
     col = mix(col, vec3(0.36, 0.34, 0.29) * (0.7 + 0.6 * nf), windrow * 0.7);                               // loose stones thrown to the edges and the crown
     col *= mix(1.0, 0.55 + 0.9 * nf, fine * 0.9 + mid * 0.1);
-    col = mix(col, vec3(0.2, 0.32, 0.1) * (0.7 + 0.5 * n3), exp(-sq(g.d / 0.3)) * smoothstep(0.55, 0.75, n2(p.xz / 3.0)) * 0.7);   // grass on the crown
+    col = mix(col, vec3(0.1, 0.14, 0.05) * (0.7 + 0.5 * n3), exp(-sq(g.d / 0.25)) * smoothstep(0.55, 0.75, n2(p.xz / 3.0)) * smoothstep(0.4, 0.6, n2(p.xz / 0.45)) * 0.55);   // tufts of grass on the crown
     if (mid > 0.01) { vec2 tg = normalize(vec2(roadAt(p.xz + vec2(0.5, 0.0)).y - s, roadAt(p.xz + vec2(0.0, 0.5)).y - s) + 1e-6);   // corrugations across the wheel tracks
       float corr = cos(s * TAU / 0.62 + n3 * 2.0) * track * mid; N = normalize(N - vec3(tg.x, 0.0, tg.y) * corr * 0.12); }
     float hole = smoothstep(0.7, 0.75, n2(p.xz / 5.1 + 0.7)) * smoothstep(0.4, 0.6, n2(p.xz / 37.0)) * (1.0 - track * 0.3);   // the odd pothole, with water in some
@@ -569,6 +599,7 @@ vec3 roadAlb(vec3 p, Gnd g, float foot, inout vec3 N, out float rough, out float
     float patchK = smoothstep(0.7, 0.72, n2(floor(p.xz / 5.0) / 64.0 + 0.3)) * smoothstep(0.5, 0.6, n2(p.xz / 90.0)); col = mix(col, col * (0.82 + 0.2 * n1), patchK * smoothstep(w2, w2 - 1.0, ad));
     float crack = smoothstep(w2 - 0.25, w2 + 0.05, ad); col = mix(col, vec3(0.2, 0.19, 0.16) * (0.6 + 0.6 * nf), crack * 0.5);   // the edge breaking up
     rough = mix(0.75, 0.45, track * 0.6 + bleed); spec = mix(0.22, 0.4, track);
+    if (fine > 0.05) { float gl = step(0.988, hash12(floor(p.xz / 0.014))) * fine; rough = mix(rough, 0.12, gl); spec = mix(spec, 1.0, gl); }   // the odd chip's face catching the sun
     // markings: edge lines, the centre line (dashed white; yellow where overtaking is not allowed), raised markers
     float lw = 0.1, mk = 0.0; vec3 mc = vec3(0.86, 0.86, 0.82);
     if (bit(g.kind, 8.0)) mk = max(mk, 1.0 - smoothstep(lw * 0.5, lw * 0.5 + foot, abs(ad - (w2 - 0.3))));
@@ -585,7 +616,7 @@ vec3 roadAlb(vec3 p, Gnd g, float foot, inout vec3 N, out float rough, out float
     col = mix(col, mc * (0.85 + 0.15 * n3), mk); rough = mix(rough, 0.5, mk); spec = mix(spec, 0.5, mk);
   }
   if (uLook.y > 0.01) {
-    float pud = smoothstep(0.6, 0.66, n2(p.xz / 7.3 + 0.4) * (0.62 + 0.45 * track) + smoothstep(w2 - 0.9, w2, ad) * 0.18 - gravel * 0.05) * smoothstep(0.35, 0.8, uLook.y);   // water lying in the wheel tracks and along the edge
+    float pud = smoothstep(0.56, 0.67, n2(p.xz / 7.3 + 0.4) * (0.62 + 0.45 * track) + smoothstep(w2 - 0.9, w2, ad) * 0.18 - gravel * 0.05) * smoothstep(0.45, 0.9, uLook.y);   // water lying in the wheel tracks and along the edge, damp round it
     wetK = max(wetK, max(uLook.y * (0.45 + 0.55 * track), pud));
   }
   return col;
@@ -602,16 +633,24 @@ vec3 landAlb(vec3 p, Gnd g, float foot, inout vec3 N, out float rough, out float
   float f40 = n2(p.xz / 40.0 + 0.13) * 0.65 + n2(p.xz / 97.0 + 0.41) * 0.35, f6 = n2(p.xz / 6.0 + 0.77);
   vec3 col = mix(lush, grazed, smoothstep(0.3, 0.72, f40 * 0.6 + paddock * 0.4));
   col = mix(col, clov, smoothstep(0.55, 0.7, n2(p.xz / 3.3 + 0.37)) * 0.45);
+  // paddock by paddock: some shut up for hay, rank and going to seed; some just cut, paler, in mower stripes
+  float farK = 1.0 - smoothstep(1.5, 6.0, foot), away = smoothstep(8.0, 20.0, g.edge);
+  if (paddock < 0.2) { float sd = smoothstep(0.45, 0.7, n2(p.xz / 1.1 + paddock * 9.0)) * farK;
+    col = mix(mix(col, vec3(0.12, 0.13, 0.05), 0.65), vec3(0.3, 0.26, 0.12), sd * 0.45) * mix(1.0, 0.9 + 0.2 * f6, farK); }
+  else if (paddock < 0.33) { float a = paddock * 40.0; vec2 dv = vec2(cos(a), sin(a));
+    col = mix(col, vec3(0.15, 0.17, 0.06), 0.7 * away) * (1.0 + 0.1 * sin(dot(p.xz, dv) * TAU / 5.2) * farK * away); }
+  col = mix(col, dry * 0.8, smoothstep(0.08, 0.3, -N.z) * smoothstep(0.08, 0.2, slope) * 0.35 * smoothstep(0.4, 0.8, f40));   // the north-facing faces dry out first
   float steep = smoothstep(0.1, 0.2, slope), nearSeal = g.edge > 0.0 ? 1.0 - smoothstep(2.0, 5.0, g.edge + (f6 - 0.5) * 1.5) : 0.0;
   float dryF = 0.14 + 0.58 * nearSeal + 0.45 * steep + 0.12 * smoothstep(0.6, 0.9, dot(N, uSun));
   col = mix(col, dry * (0.8 + 0.4 * f6), smoothstep(0.42, 0.7, dryF * (0.65 + 0.7 * f6)));
+  col = mix(col, vec3(0.42, 0.37, 0.21), smoothstep(0.68, 0.8, n2(p.xz / 0.55 + 0.3)) * nearSeal * 0.5 * (1.0 - smoothstep(0.05, 0.4, foot)));   // the verge's seed heads, blond
   float spot = smoothstep(0.8, 0.85, n2(p.xz / 1.9 + 0.71)); col = mix(col, vec3(0.04, 0.09, 0.025), spot * 0.6 * (1.0 - nearSeal));   // dung patches, greener and ranker
   float rush = smoothstep(0.7, 0.8, n2(p.xz / 11.0 + 0.2)) * smoothstep(3.0, 0.5, g.base - g.h + 2.0);
   col = mix(col, vec3(0.07, 0.08, 0.035), rush * 0.6);                                                                     // rushes where it is wet
   col *= 0.82 + 0.36 * n3 * (0.55 + 0.45 * nf);
   grassH = 0.12 + 0.08 * nm + 0.28 * nearSeal;
   // sheep tracks on the grazed faces, well away from the road: short terraces along the contour, in patches, darker risers
-  float terr = smoothstep(0.03, 0.07, slope) * (1.0 - smoothstep(0.16, 0.24, slope)) * smoothstep(0.45, 0.7, n2(p.xz / 45.0 + 0.5)) * smoothstep(12.0, 25.0, g.edge);
+  float terr = smoothstep(0.08, 0.12, slope) * (1.0 - smoothstep(0.18, 0.26, slope)) * smoothstep(0.45, 0.7, n2(p.xz / 45.0 + 0.5)) * smoothstep(12.0, 25.0, g.edge);
   float ct = fract(p.y / 1.5 + (n2(p.xz / 18.0) - 0.5) * 0.4), seg = smoothstep(0.35, 0.55, n2(p.xz / 4.0 + 0.3));
   float stripe = smoothstep(0.0, 0.1, ct) * (1.0 - smoothstep(0.1, 0.24, ct)) * seg;
   col = mix(col, vec3(0.085, 0.075, 0.045), stripe * terr * 0.4); N = normalize(N + vec3(0.0, (stripe - 0.25) * terr * 0.25, 0.0));
@@ -624,7 +663,8 @@ vec3 landAlb(vec3 p, Gnd g, float foot, inout vec3 N, out float rough, out float
   // scrub and bush on the ground under the trees, and bare banks
   col = mix(col, vec3(0.05, 0.07, 0.03) * (0.7 + 0.6 * n3), max(M.g, M.b * 0.8) * 0.85);
   grassH *= 1.0 - max(M.g, M.b) * 0.7;
-  float bare = smoothstep(0.46, 0.78, slope + (n2(p.xz / 31.0 + 0.2) - 0.5) * 0.16) * (1.0 - smoothstep(0.9, 1.0, N.y)), cliff = max(bare, M2.b * smoothstep(0.32, 0.6, slope));
+  float cut = smoothstep(0.5, 1.6, g.base - g.h) * smoothstep(0.14, 0.26, slope) * (1.0 - smoothstep(0.6, 0.0, g.edge));   // a road cutting's face
+  float bare = smoothstep(0.46, 0.78, slope + (n2(p.xz / 31.0 + 0.2) - 0.5) * 0.16) * (1.0 - smoothstep(0.9, 1.0, N.y)), cliff = max(max(bare, M2.b * smoothstep(0.32, 0.6, slope)), cut * (0.75 + 0.25 * n3));
   // the coast's pale mudstone and sandstone: beds that follow the height, runnels down the face, plants on the ledges
   float bedN = n2(vec2(p.y * 0.55 + n2(p.xz / 60.0) * 3.0, (p.x - p.z) * 0.004));
   float run = n2(vec2((p.x + p.z) * 0.35, p.y * 0.04)) * n2(vec2((p.x - p.z) * 1.3, p.y * 0.1));
@@ -633,6 +673,7 @@ vec3 landAlb(vec3 p, Gnd g, float foot, inout vec3 N, out float rough, out float
   papa = mix(papa, vec3(0.3, 0.27, 0.2), smoothstep(0.2, 0.0, p.y - g.base + 0.5) * 0.4);                                      // slumped clay at the foot
   float ledge = smoothstep(0.25, 0.4, N.y) * smoothstep(0.45, 0.65, n2(p.xz / 4.0 + p.y * 0.1));
   vec3 rockc = mix(papa, vec3(0.06, 0.09, 0.035) * (0.7 + 0.6 * n3), ledge * 0.75);
+  rockc *= 1.0 - 0.35 * uLook.y;                                                                                            // papa darkens when it is wet
   col = mix(col, rockc, cliff * (1.0 - M.g * 0.6)); grassH *= 1.0 - cliff;
   N = normalize(N + vec3((run - 0.5) * 0.3, 0.0, (bedN - 0.5) * 0.3) * cliff);
   // sand: Hawke Bay's grey beaches, wet below the tide line
@@ -715,6 +756,7 @@ vec3 waterCol(vec3 p, vec3 rd, float t, Gnd g, float sh){
   float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) * (1.0 - rough * 0.9);
   vec3 R = reflect(rd, N); R.y = abs(R.y);
   vec3 sky = skyAt(normalize(vec3(0.0, 1.0, 0.0)), R);
+  if (calm > 0.0) sky = mix(sky, vec3(0.03, 0.045, 0.022) * (sunCol() * max(uSun.y, 0.0) + skyAmb(up) * 3.0) / PI, smoothstep(0.14, 0.02, R.y));   // a river's banks, mirrored where it looks low
   vec3 H = normalize(uSun + V); float nh = max(dot(N, H), 0.0);
   vec3 sc = sunCol();
   vec3 spec = sc * min(ggx(nh, max(rough, 0.05)), 140.0) * 0.25 / max(nv, 0.15) * (0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0)) * sh * max(uSun.y, 0.0);
@@ -779,9 +821,9 @@ void main(){
         vec4 O = occAt(p.xz); float oTop = O.g * 63.75, oBot = (1.0 - O.r) * 63.75, yy = p.y - g.h, under = oTop > 0.5 && yy < oBot ? 1.0 : 0.0;
         float ao = 1.0 - 0.45 * under - 0.3 * smoothstep(0.5, 9.0, O.a * 63.75) * (1.0 - under);
         if (length(p - uTruckP) < 9.0) ao *= 0.55 + 0.45 * clamp(length(transpose(uTruckM) * (p - uTruckP) * vec3(0.8, 1.0, 0.33)) / 2.6, 0.0, 1.0);
-        rough = mix(rough, mix(0.2, 0.035, smoothstep(0.9, 1.0, wetK)), wetK); spec = mix(spec, 0.5, wetK); alb *= 1.0 - 0.45 * wetK;
+        rough = mix(rough, mix(0.34, 0.035, smoothstep(0.85, 1.0, wetK)), wetK); spec = mix(spec, 0.5, wetK); alb *= 1.0 - 0.45 * wetK;   // damp is satin; only standing water is a mirror
         col = lit(alb, N, V, rough, spec, sh, ao) + alb / PI * padLamps(p, N);
-        if (wetK > 0.01) col += skyAt(vec3(0.0, 1.0, 0.0), reflect(rd, vec3(0.0, 1.0, 0.0))) * wetK * (0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0)) * 0.8;
+        if (wetK > 0.01) { vec3 Rw = reflect(rd, vec3(0.0, 1.0, 0.0)); col += wetRefl(p, Rw) * wetK * sqrt(wetK) * (0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0)) * 0.85; }
         vec4 gv = grassVol(ro, rd, tHit, p, gh, alb, sh); col = col * (1.0 - gv.a) + gv.rgb;
       }
     } else if (tHit == th.t) {
@@ -833,7 +875,7 @@ void main(){
         float sp = fract(m) * 100.0 + 0.001; float ln = textureLod(uN3, q * 1.9 + seed * 7.0, 0.0).g, lf = textureLod(uN3, q * 6.3 + seed, 0.0).r;
         vec3 base = sp < 0.5 ? vec3(0.03, 0.05, 0.03) : sp < 1.5 ? vec3(0.032, 0.055, 0.024) : sp < 2.5 ? vec3(0.036, 0.075, 0.034) : sp < 3.5 ? vec3(0.045, 0.08, 0.022) : sp < 4.5 ? vec3(0.13, 0.15, 0.07) : sp < 5.5 ? vec3(0.07, 0.11, 0.045) : sp < 6.5 ? vec3(0.06, 0.07, 0.04) : vec3(0.05, 0.075, 0.025);
         float outer = clamp(thingSD(p + N * 0.6, id).x / 0.6, 0.0, 1.0);
-        alb = base * (0.55 + 0.9 * ln) * (0.8 + 0.4 * seed) * (0.85 + 0.35 * outer) * mix(vec3(1.0), vec3(1.25, 1.18, 0.75), lf * outer * 0.6);
+        alb = base * (0.6 + 0.8 * ln) * (0.8 + 0.4 * seed) * (0.85 + 0.35 * outer) * mix(vec3(1.0), vec3(1.2, 1.15, 0.8), lf * outer * 0.35);
         float fl = textureLod(uN3, q * 11.0 + seed * 3.0, 0.0).g;
         if (sp > 6.5 && fl > 0.66 && ln > 0.45) alb = vec3(0.5, 0.36, 0.015) * (0.7 + 0.5 * fl);                        // gorse in flower in September, in scattered clusters
         if (sp > 3.5 && sp < 4.5 && q.y < b.y * 0.86) alb = vec3(0.32, 0.26, 0.17) * (0.6 + 0.5 * ln);                  // the cabbage tree's dead leaves
@@ -844,7 +886,7 @@ void main(){
         if (!rightSide) { if (q.y > 0.72 && q.y < 0.86) alb = vec3(0.6, 0.04, 0.03); if (q.y > 0.9 && q.y < 1.06) { alb = vec3(0.95); spec = 0.45; rough = 0.35; } }
         else { if (q.y > 0.94 && q.y < 1.06) alb = vec3(0.6, 0.04, 0.03); if (q.y > 0.8 && q.y < 0.92) { alb = vec3(0.9, 0.7, 0.1); spec = 0.45; rough = 0.35; } }
       }
-      else if (m < 15.5) { alb = vec3(0.32, 0.3, 0.26) * (0.7 + 0.5 * textureLod(uN3, p * vec3(4.0, 0.3, 4.0), 0.0).g); }          // a weathered post, or a fence's battens
+      else if (m < 15.5) { alb = vec3(0.21, 0.19, 0.15) * (0.7 + 0.5 * textureLod(uN3, p * vec3(4.0, 0.3, 4.0), 0.0).g); }          // a weathered post, or a fence's battens: grey-brown timber
       else if (m < 16.5) {         // a sign's face, from the atlas, or its galvanised back (a flat board: its normal is the board's, not the field's)
         { vec2 nz = rot(-b.x) * vec2(0.0, 1.0); float side = sign(dot(vec3(nz.x, 0.0, nz.y), -rd)); N = vec3(nz.x, 0.0, nz.y) * side; NL = vec3(0.0, 0.0, side); }
         float cell = mod(b.w, 64.0); vec3 bq = q - vec3(0.0, 1.6 + b.z, 0.0); float hx2 = b.y, hy2 = b.z; if (b.w > 63.5) { bq.xy = rot(0.7853982) * bq.xy; hx2 *= 0.7071; hy2 *= 0.7071; }
@@ -875,8 +917,9 @@ void main(){
       float ao = clamp(0.4 + 0.6 * thingSD(p + N * 0.5, id).x / 0.5, 0.2, 1.0);
       if (m > 12.5 && m < 13.9) ao = mix(0.45, 1.0, clamp(thingSD(p + N * 0.8, id).x / 0.8, 0.0, 1.0));    // dark only deep in the crown; the outside sees the sky
       col = lit(alb, N, V, rough, spec, sh, ao);
-      col += alb * thru * sunCol() * max(dot(rd, uSun), 0.0) * 0.6 * sh / PI;                                   // the sun through the leaves
+      col += alb * thru * sunCol() * (pow(max(dot(rd, uSun), 0.0), 3.0) * 1.6 + 0.15) * sh / PI * vec3(1.15, 1.2, 0.7);   // the sun through the leaves: they glow yellow-green against it
       if (glass > 0.5) col += skyAt(vec3(0.0, 1.0, 0.0), reflect(rd, N)) * (0.06 + 0.9 * pow(1.0 - max(dot(N, V), 0.0), 5.0));
+      if (glass > 0.5 && (m < 1.5 || (m > 4.5 && m < 5.5))) col += vec3(1.0, 0.62, 0.3) * SUN * 0.05 * step(0.45, fract(seed * 13.1 + floor(q.x / 3.1) * 0.37)) * (1.0 - smoothstep(0.1, 0.24, uSun.y));   // lights on inside as the sun goes down
     } else if (tHit == tS) {
       // ---- the truck, or a sheep
       vec2 e2 = vec2(0.003, 0.0);
@@ -898,15 +941,23 @@ void main(){
       else if (m < 33.5) { alb = vec3(0.45, 0.46, 0.47); metal = 1.0; rough = 0.42; }
       else if (m < 34.5) { alb = vec3(0.042); rough = 0.85; spec = 0.15; float tr = atan(q.y - 0.52, q.z - (q.z > 2.5 ? 4.85 : q.z > 0.0 ? 0.7 : -0.7)) + uDrv.y; alb *= 0.85 + 0.15 * step(0.5, fract(tr * 18.0 / TAU)); }   // tyres, with their tread
       else if (m < 35.5) { alb = vec3(0.75, 0.76, 0.76); metal = 0.0; rough = 0.35; float a2 = atan(q.y - 0.52, q.z - (q.z > 2.5 ? 4.85 : q.z > 0.0 ? 0.7 : -0.7)) + uDrv.y; alb *= 0.55 + 0.45 * step(0.35, fract(a2 * 5.0 / TAU)); }
-      else if (m < 36.5) { alb = vec3(0.8, 0.81, 0.81) * (0.96 + 0.06 * n); rough = 0.42; spec = 0.35; }            // the tank: white, satin
+      else if (m < 36.5) { alb = vec3(0.8, 0.81, 0.81) * (0.96 + 0.06 * n); rough = 0.3; spec = 0.45; coat = 0.6;    // the tank: white, a satin clear coat, its shell welded in rings
+        float lz = q.z + 0.45; alb *= 1.0 - 0.09 * (1.0 - smoothstep(0.006, 0.016, abs(fract(lz / 1.25 + 0.5) - 0.5) * 1.25)) * step(abs(lz), 2.5); }
       else if (m < 37.5) { alb = vec3(0.05, 0.08, 0.16); rough = 0.5; }
       else if (m < 38.5) { alb = vec3(0.8, 0.45, 0.03); rough = 0.75; spec = 0.1; }
       else if (m < 40.6) { vec3 s = p; alb = vec3(0.6, 0.57, 0.5) * (0.8 + 0.3 * textureLod(uN3, s * 3.0, 0.0).r); rough = 0.95; spec = 0.05; N = normalize(N + (textureLod(uN3, s * 5.0, 0.0).rgb - 0.5) * 0.8); }   // wool, a bit grubby
       else if (m < 41.5) { alb = vec3(0.78, 0.75, 0.68); rough = 0.75; }                       // the face
-      else if (m > 45.5 && m < 46.5) { alb = vec3(0.32, 0.33, 0.34); rough = 0.45; spec = 0.5; }
+      else if (m > 45.5 && m < 46.5) { alb = vec3(0.32, 0.33, 0.34); rough = 0.45; spec = 0.5;
+        if (dot(N, uTruckM[2]) < -0.7) {                                                                      // the valve box's back: what the load is, for the emergency services
+          vec2 f = vec2(q.x - uDrv.w, q.y - 2.45);
+          for (int k = 0; k < 2; k++) { vec2 dq = abs(f - vec2(-0.22, k == 0 ? -0.02 : -0.31)); float dm = dq.x + dq.y;
+            if (dm < 0.13) alb = dm > 0.115 ? vec3(0.02) : k == 0 ? vec3(0.02, 0.3, 0.08) : vec3(0.8, 0.62, 0.02); }   // class 2.2 (green) over 5.1 (yellow)
+          vec2 pq = abs(f - vec2(0.19, -0.16));
+          if (pq.x < 0.18 && pq.y < 0.07) { alb = vec3(0.85, 0.33, 0.02); if (pq.x > 0.165 || pq.y > 0.055 || (pq.y < 0.035 && fract((f.x - 0.01) / 0.09) < 0.6 && pq.x < 0.145)) alb = vec3(0.02); rough = 0.5; }   // beside them the orange panel, UN 1073
+        } }
       else if (m > 43.5 && m < 44.5) { alb = vec3(0.04, 0.035, 0.035); rough = 0.4; spec = 0.4; }
       else if (m > 44.5) { alb = vec3(0.42, 0.39, 0.34); rough = 0.8; if (dot(p - vec3(0.0), vec3(0.0, 1.0, 0.0)) - gH(p.xz) < 0.08) alb = vec3(0.05); }   // legs, and the hooves
-      else if (m < 42.5) { if (q.z < 0.0) { alb = vec3(0.35, 0.01, 0.005); rough = 0.15; spec = 0.8; emit = vec3(0.7, 0.02, 0.01) * (0.04 + uDrv.z * 1.6); if (abs(abs(q.x) - 0.95) > 0.12) { alb = vec3(0.45, 0.25, 0.02); emit = vec3(0.0); } } else { alb = vec3(0.8); glass = 1.0; rough = 0.08; } }
+      else if (m < 42.5) { if (q.z < 0.0) { alb = vec3(0.35, 0.01, 0.005); rough = 0.15; spec = 0.8; emit = vec3(0.7, 0.02, 0.01) * (0.04 + 0.5 * lampsOn() + uDrv.z * 1.6); if (abs(abs(q.x) - 0.95) > 0.12) { alb = vec3(0.45, 0.25, 0.02); emit = vec3(0.0); } } else { alb = vec3(0.8); glass = 1.0; rough = 0.08; } }
       else { alb = vec3(0.85, 0.85, 0.8); rough = 0.4; if (abs(q.y - 0.78) < 0.035 && abs(q.x) < 0.2 && fract(q.x * 9.0) > 0.35) alb = vec3(0.04); }   // a plate, white with black characters
       float ts = 1.0; { float t = 0.16; for (int i = 0; i < 24; i++) { float d = sceneSD(p + N * 0.06 + uSun * t).x; ts = min(ts, 10.0 * d / t); t += clamp(d, 0.03, 1.0); if (ts < 0.02 || t > 14.0) break; } }
       sh *= clamp(ts, 0.0, 1.0) * sunVis(p + N * 0.05, 0.4);
@@ -950,7 +1001,7 @@ void main(){
   if (uDbg > 0.5 && max(col.r, max(col.g, col.b)) > 40.0) col = (tHit == tG ? vec3(1, 0, 0) : tHit == th.t ? vec3(0, 1, 0) * (1.0 + th.m) : tHit == tS ? vec3(0, 0, 1) : vec3(1, 1, 0)) * 50.0;
   { vec4 dv = dustVol(ro, rd, tHit > 1e8 ? 1e4 : tHit, jit2); col = col * (1.0 - dv.a) + dv.rgb; }
   // ---- wires in front of whatever is behind them
-  if (wireA > 0.0 && wireT < tHit) { vec3 wc = wireC * (sunCol() * max(uSun.y, 0.0) * 0.5 + skyAmb(vec3(0.0, 1.0, 0.0)) * 2.0) / PI; wc += sunCol() * 0.02 * pow(max(dot(reflect(rd, vec3(0.0, 1.0, 0.0)), uSun), 0.0), 40.0); col = mix(col, wc, wireA * 0.9); }
+  if (wireA > 0.0 && wireT < tHit) { vec3 wc = wireC * (sunCol() * max(uSun.y, 0.0) * 0.5 + skyAmb(vec3(0.0, 1.0, 0.0)) * 2.0) / PI; wc += sunCol() * (0.02 * pow(max(dot(reflect(rd, vec3(0.0, 1.0, 0.0)), uSun), 0.0), 40.0) + 0.05 * pow(max(dot(rd, uSun), 0.0), 6.0) * (wireC.r > 0.1 ? 1.0 : 0.3)); col = mix(col, wc, wireA * 0.9); }   // and the galvanised wire glints against the sun
   // ---- clouds and the air between
   float tKm = min(tHit, 3e6) * 0.001;
   // cirrus, high over the cumulus: streaks that the sun lights long after it has left the low cloud
@@ -991,7 +1042,7 @@ void main(){
         if (uWxK.w > 0.0 && a < CB) {
           float c = cloudD(pk + vec3(-WIND.x * 0.3, 1.0, -WIND.y * 0.3) * (CB + 0.3 - a), false);     // the cloud it falls from, upwind
           float dr = uWxK.w * smoothstep(0.04, 0.3, c) * smoothstep(0.0, 0.3, CB - a) * 0.55 * smoothstep(0.05, 0.4, t);
-          if (dr > 0.001) { float al = 1.0 - exp(-dr * dt); RL += T * al * (hc * 0.2 + sc * v * (0.004 + 0.12 * bow)); T *= 1.0 - al; }   // lit from the dark base above, and by the sun where it gets in
+          if (dr > 0.001) { float al = 1.0 - exp(-dr * dt); RL += T * al * (hc * 0.2 + sc * v * (0.004 + 0.075 * bow)); T *= 1.0 - al; }   // lit from the dark base above, and by the sun where it gets in
         }
       }
       vis = vs / max(ws, 1e-6); float tN = min(tA, tH), hN = yk * tN / HS, odN = tN / HZ * (hN > 1e-4 ? (1.0 - exp(-hN)) / hN : 1.0);
@@ -1001,6 +1052,13 @@ void main(){
     col = col * T + RL;
     col = mix(col, hc, hz);
     }
+  // rain on the windscreen, from the cab: drops that catch the sky's light, darker at their rims
+  if (uAir.z > 0.5 && uWxK.w > 0.01) {
+    vec2 sp = gl_FragCoord.xy / uRes.y * 26.0; vec2 cl = floor(sp), fr = fract(sp) - 0.5; float h = hash12(cl), h2 = hash12(cl + 7.1);
+    vec2 dp = fr - (vec2(h, h2) - 0.5) * 0.6; float rr = 0.08 + 0.14 * h2, dd = length(dp * vec2(1.0, 1.25)) / rr;
+    float drop = step(1.0 - uWxK.w * 0.4, h) * (1.0 - smoothstep(0.8, 1.0, dd));
+    col = mix(col, col * 0.88 + skyAt(vec3(0.0, 1.0, 0.0), normalize(vec3(-rd.x, 0.4 + dp.y, -rd.z))) * 0.1 * (1.0 - dd * 0.6), drop) * (1.0 - 0.18 * drop * smoothstep(0.55, 0.95, dd));
+  }
   o = vec4(min(col, vec3(30000.0)), depth);
 }`;
 
