@@ -31,7 +31,9 @@ uniform vec4 uLook;       // dust behind the wheels 0..1, wet road 0..1, how far
 uniform float uSea0;      // mean sea level, m (0); kept as a uniform for the tide
 uniform float uHmax;      // nothing on the stage or in the region stands higher
 uniform float uDbg;       // dev: paint over-bright pixels by what they are
-uniform sampler2D uOccT;  // what stands, as heights: lowest leaf or eave (inverted), top, how solid, the top blurred
+uniform sampler2D uLineT; // the road's centre line, a texel a point 4 m apart: x, z
+uniform sampler2D uOccT;
+uniform sampler2D uPrevT; uniform mat3 uPrevCM; uniform vec3 uPrevEye; uniform float uPrevTan, uPrevOk;   // the last frame, its depth in alpha, and its camera: for reflections  // what stands, as heights: lowest leaf or eave (inverted), top, how solid, the top blurred
 
 #define TAU 6.2831853
 const float RE = 6.36e6;
@@ -65,10 +67,20 @@ float regionH(vec2 xz){
   return h + (n2(xz / 1900.0) - 0.5) * 18.0 * smoothstep(5.0, 60.0, h) + (n2(xz / 410.0 + 0.3) - 0.5) * 7.0 * smoothstep(3.0, 30.0, h);
 }
 float kerb(float ad, float w2){ return 0.13 * smoothstep(w2, w2 + 0.03, ad) * (1.0 - smoothstep(w2 + 1.9, w2 + 2.4, ad)); }
+/** Where a point lies from the road's centre line, exactly: across (signed as the bake signs it) and along. The road texture's
+    own distance is only as good as its metre texels, which stepped the seal's edge and set its lines wobbling. */
+vec2 lineAt(float j){ return texelFetch(uLineT, ivec2(int(clamp(j, 0.0, uProf.z - 1.0)), 0), 0).xy; }
+vec2 exactRoad(vec2 xz, float s){
+  float j0 = floor((s - uProf.x - 2.0) / 4.0), bd = 1e9, bs = s, sg = 1.0;
+  for (int k = -1; k <= 1; k++) { float j = j0 + float(k); vec2 a = lineAt(j), ab = lineAt(j + 1.0) - a; float u = clamp(dot(xz - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0); vec2 dv = xz - a - ab * u; float dd = dot(dv, dv);
+    if (dd < bd) { bd = dd; bs = uProf.x + 2.0 + (j + u) * 4.0; sg = ab.x * dv.y - ab.y * dv.x < 0.0 ? -1.0 : 1.0; } }
+  return vec2(sqrt(bd) * sg, bs);
+}
 Gnd ground(vec2 xz){
   Gnd g; g.d = 1e4; g.s = 0.0; g.w2 = 3.0; g.kind = 0.0; g.edge = 1e4;
   if (!inBox(xz)) { g.h = regionH(xz); g.base = g.h; return g; }
   vec4 R = roadAt(xz);
+  if (abs(R.x) < 24.0) R.xy = exactRoad(xz, R.y);
   g.d = R.x; g.s = R.y; g.base = R.z; g.h = R.w; g.edge = abs(R.x) - 3.0;
   if (abs(R.x) < 30.0) { vec4 P = profAt(R.y); g.w2 = P.x * 0.5; g.kind = P.y; g.edge = abs(R.x) - g.w2; if (bit(P.y, 16.0)) g.h += kerb(abs(R.x), g.w2); }
   return g;
@@ -194,9 +206,11 @@ vec2 objSD(vec3 p, vec4 a, vec4 b){
       trunk = sdCap(w, vec3(0.0), vec3(0.0, hgt * 0.86, 0.0), mix(0.34, 0.1, q.y / hgt) * max(cr, 2.5) / 4.5);
       trunk = min(trunk, sdCap(w, vec3(0.0, hgt * 0.55, 0.0), vec3(cr * 0.7, hgt * 0.68, cr * 0.2), 0.12));
       cr2 = crown(w - vec3(0.0, hgt * 0.72, 0.0), vec3(cr, hgt * 0.26, cr), 1.1, seed, 7);
-    } else if (sp < 1.5) {  // macrocarpa: massive, dense, low-branching, flat-topped with age
-      trunk = min(sdCap(w, vec3(0.0), vec3(0.4, hgt * 0.45, 0.0), 0.5 * cr / 5.0), sdCap(w, vec3(0.0, 1.5, 0.0), vec3(-cr * 0.5, hgt * 0.5, cr * 0.3), 0.3));
-      cr2 = crown(w - vec3(0.0, hgt * 0.55, 0.0), vec3(cr, hgt * 0.46, cr * 0.92), 0.95, seed, 7);
+    } else if (sp < 1.5) {  // macrocarpa: massive, dense, low-branching, flat-topped with age, leaning and shorn down the wind
+      vec2 wl = rot(b.x) * WIND; vec3 wm = w; wm.xz -= wl * max(w.y, 0.0) * 0.18;
+      trunk = min(sdCap(wm, vec3(0.0), vec3(0.4, hgt * 0.45, 0.0), 0.5 * cr / 5.0), sdCap(wm, vec3(0.0, 1.5, 0.0), vec3(-cr * 0.5, hgt * 0.5, cr * 0.3), 0.3));
+      cr2 = crown(wm - vec3(0.0, hgt * 0.55, 0.0), vec3(cr * 1.08, hgt * 0.46, cr), 0.95, seed, 7);
+      cr2 = max(cr2, (wm.y - hgt * 0.88 + dot(wm.xz, wl) * 0.22) * 0.8);
     } else if (sp < 2.5) {  // Norfolk Island pine: a straight stem; tiers of five or six level branches, each a brush of foliage, upturned at the tip
       trunk = sdCap(w, vec3(0.0), vec3(0.0, hgt, 0.0), mix(0.45, 0.07, q.y / hgt));
       float tier = 1.25 + 0.15 * sin(seed * 3.0), y0 = hgt * 0.28, ti = clamp(floor((w.y - y0) / tier + 0.5), 0.0, floor((hgt - y0) / tier));
@@ -215,13 +229,13 @@ vec2 objSD(vec3 p, vec4 a, vec4 b){
       trunk = min(sdCap(w, vec3(0.0), vec3(0.5, hgt * 0.42, 0.2), 0.32 * max(cr, 3.0) / 4.5), min(sdCap(w, vec3(0.3, hgt * 0.3, 0.1), vec3(-cr * 0.55, hgt * 0.55, -cr * 0.2), 0.18), sdCap(w, vec3(0.3, hgt * 0.32, 0.1), vec3(cr * 0.5, hgt * 0.6, cr * 0.35), 0.16)));
       cr2 = crown(w - vec3(0.0, hgt * 0.53, 0.0), vec3(cr, hgt * 0.44, cr * 0.95), 0.75, seed, 7);
     } else if (sp < 4.5) {  // cabbage tree, tī kōuka: a slender trunk forking into arms, each with a ball of long sword leaves and a skirt of dead ones
-      trunk = sdCap(w, vec3(0.0), vec3(0.0, hgt * 0.58, 0.0), 0.17);
+      trunk = sdCap(w, vec3(0.0), vec3(0.0, hgt * 0.58, 0.0), 0.12);
       for (int j = 0; j < 3; j++) { float an = float(j) * 2.1 + seed; vec3 tip = vec3(cos(an) * 0.95, hgt * (0.86 + 0.07 * float(j == 1)), sin(an) * 0.95);
-        trunk = min(trunk, sdCap(w, vec3(0.0, hgt * 0.58, 0.0), tip, 0.1));
+        trunk = min(trunk, sdCap(w, vec3(0.0, hgt * 0.58, 0.0), tip, 0.07));
         vec3 l = w - tip - vec3(0.0, 0.3, 0.0); float rl = length(l); vec3 dn = l / max(rl, 1e-3);
-        float sp2 = textureLod(uN3, dn * 3.2 + seed + float(j), 0.0).r * 0.6 + textureLod(uN3, dn * 7.5 + seed, 0.0).g * 0.4;
-        float ball = rl - 0.95 * (0.55 + 0.6 * smoothstep(0.35, 0.75, sp2)) * (dn.y < -0.3 ? 0.75 : 1.0);
-        cr2 = min(cr2, ball * 0.6);
+        float sp2 = textureLod(uN3, dn * 7.0 + seed + float(j), 0.0).r * 0.75 + textureLod(uN3, dn * 15.0 + seed, 0.0).g * 0.25;   // a burst of sword leaves: spikes, not a ball
+        float ball = rl - 0.95 * (0.32 + 0.85 * pow(smoothstep(0.3, 0.8, sp2), 1.5)) * (dn.y < -0.3 ? 0.7 : 1.0);
+        cr2 = min(cr2, ball * 0.55);
         trunk = min(trunk, sdEll(l + vec3(0.0, 0.55, 0.0), vec3(0.32, 0.5, 0.32)) + 0.02); }        // the dead leaves hanging under each head
     } else if (sp < 5.5) {  // a palm: a stout trunk and a burst of arching fronds
       trunk = sdCap(w, vec3(0.0), vec3(0.0, hgt, 0.0), 0.24);
@@ -554,11 +568,26 @@ float shapeShadow(vec3 p){
 }
 float thingShadow(vec3 p, float far){ return sunVis(p, 0.25) * (far < 600.0 ? shapeShadow(p) : 1.0); }
 /** Light a surface: sun, sky, a little bounce, and a sheen. */
+/** A reflection from the last frame: march the reflected ray, look each step up where the last camera saw it, and stop where it
+    passed behind what that camera saw. The fade at the picture's edges keeps the misses from showing. */
+vec4 ssr(vec3 p, vec3 R, float jit){
+  if (uPrevOk < 0.5) return vec4(0.0);
+  float t = 0.4 + 0.6 * jit, asp = uRes.x / uRes.y;
+  for (int i = 0; i < 20; i++) {
+    vec3 x = p + R * t, v = x - uPrevEye, l = v * uPrevCM; if (l.z < 0.3) return vec4(0.0);
+    vec2 uv = l.xy / (l.z * uPrevTan * vec2(asp, 1.0)) * 0.5 + 0.5; if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
+    vec4 sp = textureLod(uPrevT, uv, 0.0); float sd = sp.a < 0.0 ? -sp.a : sp.a >= 2950.0 ? 1e9 : sp.a * 1000.0, vd = length(v);
+    if (vd > sd + 0.05 && vd < sd + max(1.2, t * 0.12)) return vec4(sp.rgb, smoothstep(0.0, 0.08, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y))));
+    t += 0.35 + t * 0.16; if (t > 140.0) break;
+  }
+  return vec4(0.0);
+}
 /** The truck's lamps are on at dusk and in the rain. */
 float lampsOn(){ return max(uAir.y, uWxK.w); }
 /** What wet seal mirrors: the sky, and the truck when the reflected ray meets it, its tail lamps glowing in the wet. */
 vec3 wetRefl(vec3 p, vec3 R){
   vec3 sky = skyAt(vec3(0.0, 1.0, 0.0), R);
+  vec4 rs = ssr(p, R, ign(gl_FragCoord.xy + 3.0, uFrame)); sky = mix(sky, rs.rgb, rs.a * 0.9);                 // the posts, the trees, the hills, from the last frame
   vec2 b = sphere(p, R, uTruckP + uTruckM * vec3(0.0, 1.8, 1.0), 6.6); if (b.y < 0.0) return sky;
   float t = max(b.x, 0.05); vec2 d = vec2(1.0, 0.0); bool hit = false;
   for (int i = 0; i < 36; i++) { d = truckSD(p + R * t); if (d.x < 0.004 * t + 0.003) { hit = true; break; } t += d.x; if (t > b.y) break; }
@@ -707,6 +736,13 @@ vec3 landAlb(vec3 p, Gnd g, float foot, inout vec3 N, out float rough, out float
     col = mix(col, vec3(0.3, 0.28, 0.26) * (0.6 + 0.7 * nf), bal * 0.9); grassH *= 1.0 - bal * 0.85;
     float rail = 1.0 - smoothstep(0.035, 0.035 + foot, abs(rd - 0.534)); col = mix(col, vec3(0.22, 0.12, 0.06), rail * 0.9);
   }
+  // stock on the far paddocks: sheep in mobs, pale specks; cattle in some paddocks, dark; too far off to need more than that
+  if (foot > 0.05 && foot < 1.0 && g.edge > 25.0 && slope < 0.32 && grassH > 0.05) {
+    float mob = smoothstep(0.6, 0.74, n2(p.xz / 260.0 + paddock * 3.7));
+    if (mob > 0.0) { vec2 cc = floor(p.xz / 4.0), ff = fract(p.xz / 4.0) - 0.5, oo = (vec2(hash12(cc + 3.1), hash12(cc + 7.7)) - 0.5) * 0.5;
+      float cow = step(0.72, paddock), r = length((ff - oo) * vec2(1.0, 1.7)) * 4.0, size = cow > 0.5 ? 0.85 : 0.5;
+      float an = step(hash12(cc + 1.3), mob * 0.45) * (1.0 - smoothstep(size - foot * 0.5, size + foot * 0.5, r)) * smoothstep(0.05, 0.1, foot);
+      col = mix(col, cow > 0.5 ? vec3(0.04, 0.03, 0.025) : vec3(0.6, 0.58, 0.5), an); grassH *= 1.0 - an; } }
   // a gust laying the grass over shows its paler side, in bands running down the wind; and the rain darkens everything a little
   float gu = gustAt(p.xz) * smoothstep(0.05, 0.14, grassH) * (1.0 - smoothstep(0.8, 4.0, foot));
   col = mix(col, col * vec3(1.34, 1.36, 1.14) + vec3(0.012, 0.014, 0.004), gu * 0.6);
@@ -760,6 +796,9 @@ vec3 waterCol(vec3 p, vec3 rd, float t, Gnd g, float sh){
   vec3 up = vec3(0.0, 1.0, 0.0); float foot = t * 2.0 * uTan / uRes.y / max(-rd.y, 0.03);
   float mr = maskAt(p.xz).r, depth = max(-g.base, 0.0), calm = mr > 0.3 && mr < 0.8 ? 1.0 : 0.0;   // rivers and lagoons are still
   float unres; vec2 gs = waveSlope(p.xz + uWave, foot, unres) * (1.0 - calm * 0.85);
+  // Hawke Bay's swell: long crests running in from the south-east, about 72 m apart (a deep-water wave of that length moves at 10 m/s)
+  vec2 SWD = vec2(-0.55, -0.835); float phs = dot(p.xz, SWD) * TAU / 72.0 - uTime * 0.92 + n2(p.xz / 520.0) * 2.5, swk = (1.0 - calm) * smoothstep(1.5, 7.0, depth) * (1.0 - smoothstep(300.0, 1600.0, t));
+  gs += SWD * cos(phs) * 0.055 * swk;
   // the swell steepens and breaks as the bottom comes up: bands of white water running in to the beach
   float shoal = smoothstep(6.0, 0.4, depth) * (1.0 - calm);
   float ph = depth * 1.1 - uTime * 0.55 + n2(p.xz / 60.0) * 3.0;
@@ -772,6 +811,7 @@ vec3 waterCol(vec3 p, vec3 rd, float t, Gnd g, float sh){
   vec3 R = reflect(rd, N); R.y = abs(R.y);
   vec3 sky = skyAt(normalize(vec3(0.0, 1.0, 0.0)), R);
   if (calm > 0.0) sky = mix(sky, vec3(0.03, 0.045, 0.022) * (sunCol() * max(uSun.y, 0.0) + skyAmb(up) * 3.0) / PI, smoothstep(0.14, 0.02, R.y));   // a river's banks, mirrored where it looks low
+  if (t < 900.0) { vec4 rs = ssr(p, R, ign(gl_FragCoord.xy + 5.0, uFrame)); sky = mix(sky, rs.rgb, rs.a * (calm > 0.0 ? 0.95 : 0.6) * (1.0 - rough)); }   // and what stands on them, from the last frame
   vec3 H = normalize(uSun + V); float nh = max(dot(N, H), 0.0);
   vec3 sc = sunCol();
   vec3 spec = sc * min(ggx(nh, max(rough, 0.05)), 140.0) * 0.25 / max(nv, 0.15) * (0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0)) * sh * max(uSun.y, 0.0);
@@ -779,6 +819,7 @@ vec3 waterCol(vec3 p, vec3 rd, float t, Gnd g, float sh){
   vec3 deep = mix(vec3(0.006, 0.03, 0.066), vec3(0.008, 0.04, 0.07), n2(p.xz / 3000.0));
   vec3 shallow = calm > 0.0 ? vec3(0.085, 0.07, 0.035) : vec3(0.06, 0.18, 0.17);                         // the river silty olive; the bay turquoise over sand
   vec3 wc = calm > 0.0 ? shallow : mix(deep, shallow, smoothstep(9.0, 1.0, depth)) + vec3(0.03, 0.025, 0.015) * shoal * 0.8;        // sand stirred up in the surf
+  wc *= 1.0 + 0.16 * sin(phs) * swk;                                                                                    // light through the crests, dark in the troughs
   vec3 col = wc * E / PI * 1.5 * (1.0 - F) + sky * F + spec;
   return mix(col, vec3(0.85, 0.87, 0.86) * E / PI, foam);
 }
@@ -825,7 +866,7 @@ void main(){
     if (tHit == tG) {
       Gnd g = ground(p.xz);
       bool water = g.h < uSea0 - 0.02;
-      float e = max(0.02, fp * 1.5);
+      float e = max(fp * 1.5, mix(0.02, 0.55, smoothstep(g.w2 + 0.5, g.w2 + 3.0, abs(g.d))));   // off the seal, a normal over a texel: no facets on the batters
       if (water) { sh *= thingShadow(p, tHit); col = waterCol(p, rd, tHit, g, sh); }
       else {
         vec3 N = normalize(vec3(gH(p.xz - vec2(e, 0.0)) - gH(p.xz + vec2(e, 0.0)), 2.0 * e, gH(p.xz - vec2(0.0, e)) - gH(p.xz + vec2(0.0, e))));
@@ -860,13 +901,18 @@ void main(){
         if (wall) { N = normalize(N + vec3(0.0, (0.5 - wb) * 0.5, 0.0)); alb *= 0.82 + 0.18 * smoothstep(0.0, 0.2, wb); }
         vec2 f = abs(NL.x) > 0.5 ? vec2(q.z, q.y) : vec2(q.x, q.y); float wl = abs(NL.x) > 0.5 ? b.z : b.y;
         float cx = fract(f.x / 3.1 + seed) - 0.5, frame = step(abs(cx), 0.2) * step(abs(f.y - 1.6), 0.62), pane = step(abs(cx), 0.18) * step(abs(f.y - 1.6), 0.56);
-        if (wall && frame > 0.5 && abs(f.x) < wl - 0.6) { alb = vec3(0.85); if (pane > 0.5 && abs(fract(cx * 2.0 + 0.5) - 0.5) > 0.03) { alb = vec3(0.012, 0.014, 0.018); glass = 1.0; rough = 0.04; } }
+        if (wall && frame > 0.5 && abs(f.x) < wl - 0.6) { alb = vec3(0.85); if (pane > 0.5 && abs(fract(cx * 2.0 + 0.5) - 0.5) > 0.03) { alb = vec3(0.012, 0.014, 0.018); glass = 1.0; rough = 0.04;
+          if (fract(seed * 5.3 + floor(f.x / 3.1) * 0.29) > 0.5) alb = mix(alb, vec3(0.32, 0.24, 0.16), 0.12 * smoothstep(0.1, 0.0, abs(cx) - 0.1)); } }   // net curtains behind some of them
+        if (wall && q.y > mod(b.w, 16.0) - 0.22) alb = vec3(0.82, 0.82, 0.78);                                                        // the fascia board under the eaves
         if (wall && abs(f.x - wl * 0.35) < 0.45 && f.y < 2.05 && NL.z > 0.5) alb = pal[int(fract(seed * 3.3) * 5.99)] * 0.5;
         if (q.y < 0.42) alb = vec3(0.12, 0.11, 0.1);
       } else if (m < 2.5) {        // corrugated iron roof: red, green, grey, or plain galvanised
         vec3 pal[5] = vec3[5](vec3(0.32, 0.07, 0.05), vec3(0.12, 0.2, 0.13), vec3(0.22, 0.23, 0.24), vec3(0.45, 0.46, 0.46), vec3(0.08, 0.09, 0.11));
         alb = pal[int(fract(seed * 7.3) * 4.99)] * (0.85 + 0.25 * n);
         float cor = sin((abs(b.y) > abs(b.z) ? q.x : q.z) * TAU / 0.076); N = normalize(N + (abs(b.y) > abs(b.z) ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0)) * cor * 0.12 * (1.0 - smoothstep(0.02, 0.2, fp)));
+        float rn = textureLod(uN3, q * vec3(0.9, 0.3, 0.9) + seed * 5.0, 0.0).g, ln2 = textureLod(uN3, q * 2.6 + seed, 0.0).r;
+        alb = mix(alb, vec3(0.3, 0.13, 0.05) * (0.7 + 0.5 * rn), smoothstep(0.62, 0.8, rn) * 0.55);                 // rust where the paint has gone
+        alb = mix(alb, vec3(0.42, 0.42, 0.32), smoothstep(0.7, 0.82, ln2) * 0.4);                                     // lichen, pale grey-green
         rough = 0.4; spec = 0.6;
       } else if (m < 3.5) { alb = vec3(0.45, 0.25, 0.18) * (0.8 + 0.3 * n); }
       else if (m < 4.5) {         // a shed's corrugated walls
@@ -898,6 +944,7 @@ void main(){
         float fl = textureLod(uN3, q * 11.0 + seed * 3.0, 0.0).g;
         if (sp > 6.5 && fl > 0.66 && ln > 0.45) alb = vec3(0.5, 0.36, 0.015) * (0.7 + 0.5 * fl);                        // gorse in flower in September, in scattered clusters
         if (sp > 3.5 && sp < 4.5 && q.y < b.y * 0.86) alb = vec3(0.32, 0.26, 0.17) * (0.6 + 0.5 * ln);                  // the cabbage tree's dead leaves
+        if (sp > 2.5 && sp < 3.5) { alb = mix(alb, vec3(0.05, 0.072, 0.042) * (0.6 + 0.8 * ln), 0.5); alb = mix(alb, alb * vec3(1.7, 1.65, 1.5), smoothstep(-0.1, -0.5, NL.y) * outer); }   // pōhutukawa and the like: grey-green, silvery beneath
         N = normalize(N + (textureLod(uN3, q * 3.1, 0.0).rgb - 0.5) * 1.6); rough = 0.7; spec = sp > 2.5 && sp < 3.5 ? 0.45 : 0.25; thru = 0.45;
       }
       else if (m < 14.9) {         // an edge marker post: white, a red band, a reflector (white on the left of the road, yellow on the right)

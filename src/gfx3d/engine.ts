@@ -24,6 +24,8 @@ export interface Frame {
   grade?: [number, number, number, number];
   /** The drive's own grade: shadow tint (rgb) and lift, highlight tint (rgb) and the bloom's share. Omitted: the default split tone. */
   tone?: [number[], number[]];
+  /** The drive's lens: motion blur (the share of a frame the shutter is open), focus distance (m), depth-of-field strength. */
+  lens?: [number, number, number, number];
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };
   /** The drogue still flying above the main chute, 0 to 1. */
@@ -65,6 +67,7 @@ export interface DriveTex {
   objs: Float32Array; objRows: number;                                      // 4096 x objRows
   region?: { h: Float32Array; nx: number; nz: number };
   atlas?: TexImageSource;
+  line: Float32Array;                                                       // rows x 1: the road's centre line, x and z
   box: [number, number, number, number]; profU: [number, number, number, number]; gridU: [number, number, number, number]; reg: [number, number, number, number];
 }
 
@@ -89,7 +92,7 @@ export class Engine {
   private progs: Record<string, Prog> = {};
   private n3!: WebGLTexture; private wx!: WebGLTexture; private n2!: WebGLTexture;
   private sceneT?: Target; private hist: Target[] = []; private bloom: Target[] = [];
-  private frame = 0; private prev?: { m: number[]; cam: V3 }; private reset = true; private last = -1;
+  private frame = 0; private prev?: { m: number[]; cam: V3; eye?: V3; tan?: number }; private reset = true; private last = -1;
   private timer: any; private query: WebGLQuery | null = null; private pending: WebGLQuery | null = null;
   /** Share of the canvas's pixels the scene is ray-marched at; the engine moves it to hold the frame time. */
   scale = 0.72; gpuMs = 0; quality = 1; lost = false;
@@ -178,6 +181,7 @@ export class Engine {
     tex('mask2', d.n, d.n, gl.RGBA, gl.RGBA8, gl.UNSIGNED_BYTE, d.mask2, true);
     tex('occ', d.n, d.n, gl.RGBA, gl.RGBA8, gl.UNSIGNED_BYTE, d.occ, true);
     tex('prof', d.rows, 1, gl.RGBA, gl.RGBA32F, gl.FLOAT, d.prof, true);
+    tex('line', d.rows, 1, gl.RGBA, gl.RGBA32F, gl.FLOAT, d.line, false);
     tex('grid', d.cells * 2, d.cells, gl.RGBA, gl.RGBA32F, gl.FLOAT, d.grid, false);
     tex('objs', 4096, d.objRows, gl.RGBA, gl.RGBA32F, gl.FLOAT, d.objs, false);
     if (d.region) tex('reg', d.region.nx, d.region.nz, gl.RED, gl.R32F, gl.FLOAT, d.region.h, true);
@@ -212,13 +216,16 @@ export class Engine {
     const jit = [hal((this.frame % 16) + 1, 2) - 0.5, hal((this.frame % 16) + 1, 3) - 0.5];
     const camAlt = f.alt + f.cam[1] / 1000, camXZ = [f.travel[0] + f.cam[0] / 1000 + 600, f.travel[1] + f.cam[2] / 1000 + 900];
     if (this.timer && !this.pending && !this.query) { this.query = gl.createQuery(); gl.beginQuery(this.timer.TIME_ELAPSED_EXT, this.query!); }
+    const [h0, h1] = this.frame % 2 ? [this.hist[0], this.hist[1]] : [this.hist[1], this.hist[0]], pv = this.prev || { m, cam: f.cam }, dt = this.last < 0 || this.reset ? 1 / 60 : Math.min(Math.max(f.time - this.last, 0), 0.1); // the scene's own clock: the display may refresh at 60, 120 or anything else
     const dv = f.drive, du = this.du, D = this.dt;
+    const eye: V3 = dv ? [dv.truck[0] + f.cam[0], dv.truck[1] + f.cam[1], dv.truck[2] + f.cam[2]] : f.cam;
     if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 3, uSite: [0, 0, 0, -1], uTilt: 0, uPlume: [0, 0, 0, 0], uS1: [1e6, 0, 0], uKick: [0, -1], uPad: [0, 0, 0],
       uCloudN: Math.round(28 + 28 * this.quality), uAtmN: Math.round(10 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
-      uRoadT: [D.road, 4], uProfT: [D.prof, 5], uMaskT: [D.mask, 6], uMask2T: [D.mask2, 7], uGridT: [D.grid, 8], uObjT: [D.objs, 9], uRegT: [D.reg || D.road, 10], uAtlasT: [D.atlas || this.n2, 11], uOccT: [D.occ, 12], uHmax: du.hmax, uDbg: (window as any).__drvDbg || 0,
+      uRoadT: [D.road, 4], uProfT: [D.prof, 5], uMaskT: [D.mask, 6], uMask2T: [D.mask2, 7], uGridT: [D.grid, 8], uObjT: [D.objs, 9], uRegT: [D.reg || D.road, 10], uAtlasT: [D.atlas || this.n2, 11], uOccT: [D.occ, 12], uLineT: [D.line, 13], uHmax: du.hmax, uDbg: (window as any).__drvDbg || 0,
       uBox: du.box, uProf: du.profU, uGrid: du.gridU, uReg: du.reg, uTruckP: dv.truck, uTruckM: dv.m, uDrv: dv.drv, uSheep: dv.sheep, uPadP: dv.pad, uBridge: dv.bridge, uBridgeB: dv.bridgeB, uLook: dv.look, uSea0: 0, uWxK: dv.wx, uWxH: dv.sky, uAir: dv.air, uCars: dv.cars,
+      uPrevT: [h0.tex, 14], uPrevCM: pv.m, uPrevEye: pv.eye || eye, uPrevTan: pv.tan || tan, uPrevOk: this.reset || !this.prev ? 0 : 1,
     }, ['uCloudN', 'uAtmN', 'uMode']);
     else this.use('scene', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ,
@@ -229,18 +236,18 @@ export class Engine {
     }, ['uCloudN', 'uAtmN', 'uMode']);
     this.draw(st);
     // gather it at full size over time
-    const [h0, h1] = this.frame % 2 ? [this.hist[0], this.hist[1]] : [this.hist[1], this.hist[0]], pv = this.prev || { m, cam: f.cam }, dt = this.last < 0 || this.reset ? 1 / 60 : Math.min(Math.max(f.time - this.last, 0), 0.1); // the scene's own clock: the display may refresh at 60, 120 or anything else
     this.last = f.time;
     const camD = sub(f.cam, pv.cam), worldD: V3 = [camD[0] + f.speed[0] * 1000 * dt, camD[1] - f.drop * dt, camD[2] + f.speed[1] * 1000 * dt];
     this.use('taa', { uCur: [st.tex, 0], uHist: [h0.tex, 1], uCurRes: [st.w, st.h], uJit: jit, uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uAspect: W / H, uReset: this.reset ? 1 : 0 });
-    this.draw(h1); this.prev = { m, cam: f.cam }; this.reset = false;
+    this.draw(h1); this.prev = { m, cam: f.cam, eye, tan }; this.reset = false;
     // bloom: down the chain and back up
     let src = h1;
     this.bloom.forEach((b, i) => { this.use('down', { uTex: [src.tex, 0], uPx: [1 / src.w, 1 / src.h], uFirst: i ? 0 : 1, uKnee: 1.1 / Math.max(f.exposure, 0.01) }); this.draw(b); src = b; });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0] });
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+      uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0] });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }
     else if (this.pending && gl.getQueryParameter(this.pending, gl.QUERY_RESULT_AVAILABLE)) {

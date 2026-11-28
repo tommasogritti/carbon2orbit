@@ -429,11 +429,13 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
   things.forEach((t, i) => { const o = ((Math.floor(i / 2048) * 4096) + (i % 2048) * 2) * 4; objs.set([t.x, t.z, t.y, t.k, t.a, t.b, t.c, t.d], o); });
   // ---- the road's table
   const prof = new Float32Array(track.n * 4); for (let j = 0; j < track.n; j++) prof.set([track.w[j], track.k[j], track.centre[j], track.y[j]], j * 4);
+  // and its centre line, point by point, for the shader to measure the seal's edge exactly (the road texture's metre texels stepped it)
+  const line = new Float32Array(track.n * 4); for (let j = 0; j < track.n; j++) line.set([track.x[j], track.z[j], 0, 0], j * 4);
   // ---- the region: the far hills and coasts
   const RG = data.region, rh = i16(RG.h), reg = new Float32Array(RG.nx * RG.nz); for (let i = 0; i < rh.length; i++) reg[i] = rh[i] === -32768 ? -12 : rh[i] / 10;
   const ox = raw.o[0], oz = raw.o[1];
   const texs: DriveTex = {
-    road, mask, mask2, occ, n: N, prof, hmax: Math.max(hmax, 650), rows: track.n, grid, cells, objs, objRows: rows, region: { h: reg, nx: RG.nx, nz: RG.nz }, atlas,
+    road, mask, mask2, occ, n: N, prof, line, hmax: Math.max(hmax, 650), rows: track.n, grid, cells, objs, objRows: rows, region: { h: reg, nx: RG.nx, nz: RG.nz }, atlas,
     box: [bx, bz, 1 / size, size], profU: [track.s0 - 2, 1 / (track.n * 4), track.n, track.len], gridU: [bx, bz, CELL, cells],
     reg: [RG.x0 - ox, RG.z0 - oz, 1 / (RG.nx * RG.step), 1 / (RG.nz * RG.step)],
   };

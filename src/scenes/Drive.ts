@@ -332,6 +332,7 @@ export class DriveScene extends Phaser.Scene {
       time: this.t, cam: this.camP, look, fov, roll: this.camMode < 2 ? clamp(-this.lat * 0.0025, -0.01, 0.01) : 0, shake: this.bump * 0.3 + (tr.kind(this.s) & 1 ? clamp(this.v / 25, 0, 1) * 0.05 : 0),
       alt: truck[1] / 1000, travel: [og[0] + x / 1000, og[1] + z / 1000], drop: -vy, speed: [vx / 1000, vz / 1000],
       sun, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
+      lens: [0.5, this.camMode === 1 ? 14 : 35, this.camMode === 1 ? 1.6 : this.camMode === 2 ? 0.9 : 0, 0],   // a half-frame shutter; depth of field only from low down and from the cab
       exposure, flash: 0, grade: [0.06, 1.04 + 0.12 * (1 - sstep(4, 20, sk.el)), 0.75, 0.5], tone: this.tone(sk),
       drive: { truck, m: [...Rt, ...Up, ...F], drv: [this.steer, this.spin, this.brake, this.shift], sheep, pad: st.pad || [2e5, 0, 0, 0], bridge: [tr.bridge[0], tr.bridge[1], ...this.bridgeY()], bridgeB: this.bridgeBox(), look: [this.dust, sk.wet, sk.wind, this.si], wx: [sk.cover, 1, tall, sk.rain], sky: [3.0, gap, 1, sk.rain * 0.8], air: [sk.cirrus, 1 - sstep(5, 9, sk.el), this.camMode === 2 ? 1 : 0, 0], cars },
     };

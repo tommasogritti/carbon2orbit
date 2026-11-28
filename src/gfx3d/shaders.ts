@@ -1120,7 +1120,7 @@ void main(){
   if (uReset > 0.5 || pl.z <= 0.0 || any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0)))) w = 1.0;
   vec3 h = tm(texture(uHist, puv).rgb);
   h = clamp(h, m1 - sg * 1.35 - 0.002, m1 + sg * 1.35 + 0.002);
-  o = vec4(itm(mix(h, c, w)), 1.0);
+  o = vec4(itm(mix(h, c, w)), texture(uCur, (floor(uv * uCurRes) + 0.5) * px).a);   // the depth rides along in alpha: the drive's reflections read it next frame
 }`;
 
 export const DOWN = `#version 300 es
@@ -1154,6 +1154,10 @@ uniform sampler2D uTex, uBloom, uBloomS; uniform vec2 uPx; uniform float uExp, u
 uniform vec4 uGrade;   // vignette, saturation, split tone, sharpening (the drive sets its own; everything else keeps (0.34, 1.06, 1, 0.35))
 uniform float uRain;   // rain falling past the camera, 0..1 (only the drive has any)
 uniform vec4 uToneS, uToneH;   // the drive's grade: shadow tint and lift, highlight tint and the bloom's share (zero elsewhere: the defaults)
+uniform sampler2D uDepth; uniform mat3 uCamM, uPrevM; uniform vec3 uCamD, uWorldD; uniform float uTan;
+uniform vec4 uLens;            // the drive's lens: motion blur (the share of a frame), focus distance (m), depth-of-field strength (zero elsewhere)
+float distAt(vec2 u){ float dn = texture(uDepth, u).a; return dn < 0.0 ? -dn : dn >= 2950.0 ? 1e7 : dn * 1000.0; }
+float cocAt(float d){ return clamp(abs(1.0 / max(d, 0.05) - 1.0 / uLens.y) * uLens.z, 0.0, 1.0) * 5.0; }   // the circle of confusion grows with the difference in dioptres from the focus
 vec3 aces(vec3 x){ x = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * x; vec3 a = x * (x + 0.0245786) - 0.000090537, b = x * (0.983729 * x + 0.4329510) + 0.238081; x = a / b; return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * x, 0.0, 1.0); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
@@ -1161,6 +1165,18 @@ void main(){
   vec2 uv = 0.5 + c * (1.0 - 0.018 * r2 - uShake * 0.01 * r2);              // a little barrel, more under load
   vec2 ca = c * (0.0005 + 0.003 * uShake) * (0.4 + r2 * 2.2);
   vec3 col = vec3(texture(uTex, uv + ca).r, texture(uTex, uv).g, texture(uTex, uv - ca).b);
+  if (uLens.z > 0.0) {                                                         // depth of field: a disc as wide as the pixel's circle of confusion; what is sharp in front does not smear
+    float coc = cocAt(distAt(uv));
+    if (coc > 0.4) { vec3 acc = col; float ws = 1.0;
+      for (int i = 0; i < 10; i++) { float a = float(i) * 2.39996 + 0.7, r = sqrt((float(i) + 0.5) / 10.0); vec2 o2 = vec2(cos(a), sin(a)) * r * coc * uPx;
+        float wg = smoothstep(r * coc - 1.0, r * coc + 0.5, cocAt(distAt(uv + o2)) + 0.5); acc += texture(uTex, uv + o2).rgb * wg; ws += wg; }
+      col = acc / ws; } }
+  if (uLens.x > 0.0) {                                                         // motion blur: along the pixel's own motion since the last frame; the truck, moving with the camera, stays sharp
+    float dn = texture(uDepth, uv).a; vec3 dir = normalize(uCamM * vec3((uv * 2.0 - 1.0) * vec2(uAspect, 1.0) * uTan, 1.0));
+    vec3 P = dn < 0.0 ? dir * (-dn) + uCamD : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD;
+    vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5, vel = (uv - puv) * uLens.x;
+    float L = length(vel * vec2(uAspect, 1.0)); vel *= min(1.0, 0.03 / max(L, 1e-5));
+    if (L > 0.0012 && pl.z > 0.0) { vec3 acc = col; for (int i = 1; i < 7; i++) acc += texture(uTex, uv - vel * (float(i) / 6.0 - 0.5)).rgb; col = acc / 7.0; } }
   vec3 n = texture(uTex, uv + vec2(uPx.x, 0.0)).rgb + texture(uTex, uv - vec2(uPx.x, 0.0)).rgb + texture(uTex, uv + vec2(0.0, uPx.y)).rgb + texture(uTex, uv - vec2(0.0, uPx.y)).rgb;
   col = max(col + (col - n * 0.25) * uGrade.w, 0.0);                         // sharpen what the upsampling softened
   vec3 bl = texture(uBloom, uv).rgb;
