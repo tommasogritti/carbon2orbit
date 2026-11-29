@@ -603,8 +603,8 @@ const USA = [-124.7, 48.4, -123, 49, -95, 49, -89.5, 48, -84.5, 46.5, -82.5, 45.
 // The rest of North America, which only the 3D map (XG graphics) shows: the plain map's chart is flat and ends at the
 // USA's borders, but seen from orbit the land must go on. Canada (with Alaska) shares the USA's northern border point for
 // point and runs north into the chart's sky band, under where space is drawn. Mexico and Central America share the
-// southern border, down to Panama. Newfoundland and most of Greenland lie past the chart's east edge, where the 3D map's
-// land goes on (looks/map.ts WORLD_W).
+// southern border, down to Panama. Newfoundland, most of Greenland and Iceland lie past the chart's east edge, where the
+// 3D map's land goes on (looks/map.ts WORLD_W).
 const NORTH = [
   -124.7, 48.4, -125.6, 48.9, -127.3, 50, -128.4, 50.8, -127.6, 51.6, -128.4, 52.6, -129.7, 53.6, -130.3, 54.4, -131.6, 55.3, -133.6, 56.5, -135.6, 57.8, -136.7, 58.4, -138.6, 59.2, -139.8, 59.7, -141.6, 60, -143.9, 60, -146.3, 60.6, -148.4, 60.1, -149.7, 59.6, -151.5, 59.2, -152.6, 58.4, -153.9, 57.4, -156.3, 56.2, -158.9, 55.4, -161.6, 55, -164.4, 54.5, -164.8, 54.9, // the Pacific coast, and the Gulf of Alaska
   -162.2, 55.9, -159.6, 56.9, -157.9, 58, -157, 58.8, -158.8, 58.6, -160.8, 58.6, -162.1, 59.6, -164.2, 60.3, -165.3, 61.2, -165, 62.6, -164, 63.2, -161.2, 63.6, -161, 64.4, -163.5, 64.5, -165.4, 64.6, -166.6, 65.2, -168, 65.6, -166.2, 66.2, -163.9, 66.6, -162.3, 66.9, -164, 67.6, -166.4, 68.3, -165.2, 68.9, -163, 69.6, -161.6, 70.3, -158.7, 70.9, -156.8, 71.3, // the Bering Sea
@@ -630,6 +630,7 @@ const GREENLAND = [
   -69.5, 79.2, -65, 80.5, -61, 81.8, -56, 82.2, -50, 82.5, -40, 83.4, -33.6, 83.6, -25, 83.2, -21, 82, -12.2, 81.6, // Nares Strait and Peary Land
   -17, 80, -18, 78.5, -19, 77, -18.4, 75, -20, 74, -21.8, 72.5, -22, 70.4, -24, 69, -28, 68.2, -32.5, 67.6, -34, 66, -37.6, 65.6, -40, 64.6, -41, 63, -42.5, 61.5, -43, 60.3, // the east coast
 ];
+const ICELAND = [-22.7, 63.8, -21.9, 64.15, -22.4, 64.4, -24, 64.85, -22.5, 65, -22, 65.4, -24.5, 65.5, -24, 66, -22.4, 66.45, -21.5, 65.7, -20.5, 66.1, -19.5, 65.8, -18.9, 66.15, -18.2, 66.15, -16.5, 66.2, -16, 66.55, -15, 66.3, -14.6, 66.4, -14.6, 65.6, -13.6, 65.2, -14, 64.7, -14.9, 64.3, -16.6, 63.8, -18, 63.45, -19, 63.4, -20.2, 63.6, -21.5, 63.85];
 let greenland: number[] | undefined;
 /** Whether a chart point is on Greenland: the 3D map's land lays its ice sheet there. */
 export const onGreenland = (x: number, y: number) => inside((greenland ??= proj(GREENLAND, us)), x, y);
@@ -701,7 +702,7 @@ export function drawMap(real: C2, w: number, h: number, part = 31) {
   text(c, '(not to scale)', 400, 312, 3.6, 'rgba(180,215,255,.35)', 500);
   c.save(); c.translate(500, 395); el(c, 0, 0, 13, 13, 'rgba(10,30,70,.35)', 'rgba(200,225,255,.5)', 0.4); for (let i = 0; i < 8; i++) { c.rotate(Math.PI / 4); poly(c, [0, -12 + (i % 2) * 5, 1.6, 0, -1.6, 0], i % 2 ? 'rgba(200,225,255,.45)' : 'rgba(235,245,255,.85)'); } c.rotate(0); text(c, 'N', 0, -16.5, 4.5, 'rgba(235,245,255,.85)', 700); c.restore();
   // the rest of North America (last, so the plain map's own drawing above is as it always was)
-  if (part & 32) { c = pick(32); for (const p of [NORTH, SOUTH, NEWFOUNDLAND, GREENLAND, ...ARCTIC]) landmass(c, proj(p, us), '#c9b877', '#8f9a58', sea); }
+  if (part & 32) { c = pick(32); for (const p of [NORTH, SOUTH, NEWFOUNDLAND, GREENLAND, ICELAND, ...ARCTIC]) landmass(c, proj(p, us), '#c9b877', '#8f9a58', sea); }
   if (part & 64) { c = pick(64); text(c, 'CANADA', ...us(-104, 54.6), 7, 'rgba(60,50,25,.6)', 700); text(c, 'MEXICO', ...us(-102.4, 24.6), 6, 'rgba(60,50,25,.6)', 700); }
 }
 function inside(pts: number[], x: number, y: number) { let hit = false; for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) { const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit; } return hit; }

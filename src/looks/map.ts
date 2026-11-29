@@ -87,7 +87,9 @@ const RANGES: [number[], number[], number, number][] = [
   [us(-64.6, 59.9), us(-62.4, 57.8), 2.6, 0.45], [us(-62.5, 66.5), us(-78, 72.4), 3.5, 0.6], [us(-64, 82.4), us(-80, 79), 4, 0.6], [us(-71, 44.6), us(-65, 48.8), 3.5, 0.2], // the Torngats, Baffin's and Ellesmere's mountains, the Appalachians into the Gaspé
   [us(-115.7, 31.6), us(-110.5, 24.3), 2.4, 0.4], [us(-109, 30.8), us(-104.4, 21.8), 6, 0.6], [us(-101.4, 26.8), us(-97.8, 20.6), 4, 0.55], [us(-104.8, 19.8), us(-96.8, 19), 3, 0.5], [us(-102, 18.2), us(-95.6, 16.5), 3, 0.5], // Baja, the Sierras Madre, the volcanic belt
   [us(-93.4, 15.8), us(-86, 13.2), 3, 0.55], [us(-85.6, 11.6), us(-82.6, 8.8), 2, 0.45], // the highlands of Central America
+  [us(-21.5, 64.7), us(-15.5, 65.1), 4, 0.3], // Iceland's
 ];
+const ICE_CAPS = [[...us(-16.7, 64.4), 5.5, 2.4], [...us(-20.1, 64.65), 1.6, 1.3], [...us(-18.8, 64.8), 1.4, 1], [...us(-19.1, 63.65), 1.3, 0.8]]; // Iceland's: Vatnajökull, Langjökull, Hofsjökull, Mýrdalsjökull
 const PEAKS = [us(-97.27, 19.03), us(-98.62, 19.02), us(-99.76, 19.1), us(-103.62, 19.51)]; // Orizaba, Popocatépetl, Toluca, Colima
 const LAKES_N = [[734, 203, 14, 3.6], [756, 217, 4.4, 8], [761, 230, 9, 2.2], [775, 223, 5.6, 2], [693, 177, 2.4, 8], [623, 129.5, 11, 3], [596, 107, 9, 4.5], [643, 142, 5, 1.4], [743, 389, 2.6, 2.4]]; // Superior, Huron, Erie, Ontario, Winnipeg, Great Slave, Great Bear, Athabasca, Nicaragua
 const TUNDRA: V3 = [118, 112, 86];
@@ -159,7 +161,7 @@ function* terrainJob(world: boolean): Generator<void, HTMLCanvasElement, void> {
     const u = px / R, v = py / R, shore = cl((A(near, u, v) - 0.5) * 2.2), inland = cl((A(far, u, v) - 0.5) * 2.2);
     const wx = u + A(bx, u, v), wy = v + A(by, u, v), broad = A(lie, u, v), along = A(rise, u, v), mid = n(wx * 0.16 + 30, wy * 0.16, 4), fine = n(u * 0.7, v * 0.7 + 20, 3);
     const r0 = 1 - Math.abs(2 * n(wx * 0.3 + 40, wy * 0.3, 4) - 1), ridge = r0 * r0; // crest lines
-    let range = 0, m = 0.5, red = 0, snow = 0, lake = false, iceSheet = 0;
+    let range = 0, m = 0.5, red = 0, snow = 0, lake = false, iceSheet = 0, capIce = 0;
     if (u < 46) { // Australia: green along the coast, red earth behind the Divide
       range = 0.3 * bell(seg(u, v, DIVIDE[0], DIVIDE[1]), 3);
       m = 0.1 + 0.62 * ss(16, 35, u) + (broad - 0.5) * 0.3; red = 1;
@@ -180,12 +182,16 @@ function* terrainJob(world: boolean): Generator<void, HTMLCanvasElement, void> {
         m += (0.88 + (broad - 0.5) * 0.4 - m) * ss(47.5, 52, lat) * (1 - open); m += (0.4 + (broad - 0.5) * 0.3 - m) * open; // the boreal forest, open on the prairies
         m += (0.86 + (broad - 0.5) * 0.3 - m) * 0.85 * ss(23.5, 17, lat); red *= ss(19, 25, lat) * (0.45 + 0.55 * ss(29, 32.5, lat)); // the tropics; and Mexico's deserts are paler than the red rock north of the border
         cold[i] = ss(tree - 1.5, tree + 2.5, lat); ice[i] = 0.75 * ss(73, 80, lat);
+        for (const [x, y, rx, ry] of ICE_CAPS) if (Math.abs(u - x) < rx * 1.5 && Math.abs(v - y) < ry * 1.5) { // an ice cap: no ellipse either
+          const k = ss(1.15, 0.7, ((u - x) / rx) ** 2 + ((v - y) / ry) ** 2 + (mid - 0.5) * 0.6); ice[i] = Math.max(ice[i], k); capIce = Math.max(capIce, k);
+        }
         const gi = A(gl, u, v); if (gi > 0.01) { iceSheet = gi * ss(0.58, 0.74, A(far, u, v)); ice[i] = Math.max(ice[i], iceSheet); snow += 2 * iceSheet; } // Greenland: an ice sheet, inside a rocky margin free of it
       }
     }
     for (const [x, y, rx, ry] of lakeList) if (Math.abs(v - y) < ry * 1.2 && Math.abs(u - x) < rx * 1.5 && ((u - x - 0.3 * rx * Math.sin(((v - y) / ry) * 2.2)) / rx) ** 2 + ((v - y) / ry) ** 2 < 0.55 + 0.5 * mid + 0.3 * fine) lake = true; // no lake is an ellipse
     hgt[i] = lake ? 0.02 : Math.pow(shore, 0.6) * (0.08 + 0.16 * broad + 0.1 * mid * inland + Math.min(1.1, range) * (0.12 + 0.78 * ridge)) + fine * 0.05;
     if (iceSheet) hgt[i] += (0.1 + 0.42 * ss(0.62, 0.98, A(far, u, v)) - hgt[i]) * iceSheet; // under the ice the ground is a smooth dome, about 3 km high in the middle
+    if (capIce) hgt[i] += 0.12 * capIce; // and an ice cap stands over the highland it covers
     wet[i] = lake ? -1 : Math.max(0.01, m + (fine - 0.5) * 0.2); dry[i] = red; cap[i] = Math.min(1, snow * 1.3);
   } }
   // then its colour, and the shade its slope takes from a sun in the north-west
