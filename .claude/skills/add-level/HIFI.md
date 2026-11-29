@@ -37,6 +37,15 @@ The look changes how a level looks, never what it says or how it plays.
 
 7. **Show it.** Take the after shots at the same three moments (`hifi-after-<id>-<moment>`) and put each pair in front of the owner. Commit with a message that names the level.
 
+## XG: a platform theme's set in 3D
+
+A platform theme can also have its place drawn by the 3D renderer in XG graphics, under the play (Archimedes, theme `stennis`, is the worked example). How it fits together is "Platform levels in XG" in [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md). The theme needs its HD look first: XG keeps the look's lighting of the sprites.
+
+1. **Look at the real places first.** Find photographs of what the level shows (a search in Chrome is enough; keep the captures in the scratchpad, never in the repo, since only mission patches may be committed) and have them reviewed against the game's shots by an art director: Archimedes' set was rebuilt from such a review (the sideways-firing engine became a silver engine with a blue bell, a Mach disk and an orange tail; LC-3's water tower is navy, not white). Say on screen and in the code where the game stylises.
+2. **Lay the set out from the plain backdrop.** Every landmark and word of the theme's plain layers gets a place in depth. A thing that should pass as it does on the HD layer `w` units wide stands at the depth where its parallax matches: the layer scrolls `w − 320` units over the level, so its factor is `k = (w − 320) · 0.08 / (level width in metres − 25.6)`, its depth `z = −BACK · (1/k − 1)`, and a point at `X` on the layer goes at `x = (0.08 X − 12.8) / k + 12.8` metres, `0.08 / k` metres to each of the layer's units. Nearer or farther is fine where it reads better (Stennis puts the A-3 stand across the water).
+3. **Write it.** A set number in `PLATFORM_3D` (`src/gfxTiers.ts`); its boards and lettering in `SIGNS` and its light, weather and exposure in `SETS` (`src/scenes/platform3d.ts`); its groups' boxes in `plGroups()` and a `pl<Set>(p, best)` in `src/gfx3d/platform.ts`, each group behind its own `NEAR(...)` box, called from `plSD()` for its set. Then `npm run readme`. Done when the level opens in XG with no shader error in the console and every plain object and word is in the picture.
+4. **Check it** in a visible tab, or add `&fast=2` to the address so the game keeps stepping in a hidden one: `window.__plat3d.shot()` for pictures at the start, the middle and the set piece; `window.__platDbg` to time its parts; the bot's three stars in SD, HD and XG; and the cost at the engine's starting scale (`eng.scale = 0.72`), which should stay near the drive's.
+
 ## Rules
 
 - **Everything is drawn in code.** No downloaded images, textures or fonts.

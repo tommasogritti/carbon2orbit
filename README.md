@@ -105,7 +105,7 @@ All 38 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 33 | Five channels, one Q&A | 2026 | YouTube | Story card |  |
 | 34 | VICTUS HAZE | 2026 | LC-1, Māhia | Mini-game: race the count | SD · HD |
 | 35 | The Mountain God Rises | 2026 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 36 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD |
+| 36 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD · XG |
 | 37 | Chill Down | 2026 | LC-3, Wallops Island, Virginia | Mini-game: cryogenic fluids console | SD |
 | 38 | Neutron: first flight (locked until it flies) | no earlier than 2027 | LC-3, Wallops Island, Virginia | Launch control |  |
 
