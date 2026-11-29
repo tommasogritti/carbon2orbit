@@ -58,8 +58,8 @@ export class Map3D {
     for (let i = 0; i < n; i++) { const a = L.alb[i * 4 + 3] / 255; hgt[i] = -0.4 + (Math.max(L.hgt[i] * HS, 0.04) + 0.4) * a; hl[i * 2] = hgt[i]; hl[i * 2 + 1] = L.lake[i] / 255; }
     const { near, far } = coastFields(), coast = new Uint8Array(MAPW * MAPH * 2);
     for (let i = 0; i < MAPW * MAPH; i++) { coast[i * 2] = Math.round(near[i] * 255); coast[i * 2 + 1] = Math.round(far[i] * 255); }
-    // what is painted on the chart: the names, pins and compass of the plain map (not those in its sky); the trails follow (painter())
-    this.paintC = sheet(MAPW, MAPH, L.R, (c) => { c.save(); c.beginPath(); c.rect(0, SKY, MAPW, MAPH - SKY); c.clip(); drawMap(c, MAPW, MAPH, 4); c.restore(); });
+    // what is painted on the chart: the names, pins and compass of the plain map (not those in its sky), and the names of the lands only this map has; the trails follow (painter())
+    this.paintC = sheet(MAPW, MAPH, L.R, (c) => { c.save(); c.beginPath(); c.rect(0, SKY, MAPW, MAPH - SKY); c.clip(); drawMap(c, MAPW, MAPH, 4 | 64); c.restore(); });
     this.pc = this.paintC.getContext('2d')!;
     this.tex = { w: L.w, h: L.h, alb: L.alb, hgt: hl, cw: MAPW, ch: MAPH, coast, paint: this.paintC };
     // the Moon and Mars, as the plain map draws them, to hang in the sky
