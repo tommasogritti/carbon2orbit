@@ -46,7 +46,7 @@ type Pt = { x: number; y: number };
  * The 3D picture is drawn under Phaser's canvas, which is left clear while the map is shown.
  */
 export class Map3D {
-  eng: Engine; box!: HTMLDivElement; paintC: HTMLCanvasElement; pc: CanvasRenderingContext2D; hgt: Float32Array; tw: number; th: number;
+  eng: Engine; box!: HTMLDivElement; paintC: HTMLCanvasElement; pc: CanvasRenderingContext2D; hgt: Float32Array; tw: number; th: number; cw: number;
   things: { o: Thing; lift: number }[] = []; lifts = new Map<Phaser.GameObjects.GameObject, number>(); saved: number[] = [];
   t = 0; last = -1; sky = 0; tu: number; tv: number; f?: Frame; off = false; frames = 0; ms = 0;
   /** The camera: height (km), how far below the horizontal it looks, vertical field of view (degrees). */
@@ -62,14 +62,14 @@ export class Map3D {
     this.eng = getEngine();
     this.tu = at.x; this.tv = Math.max(at.y, SKY + 40);
     // the land: its colour, and its height in km with the sea below zero, so the coast is where the height crosses it
-    const L = landFields(), n = L.w * L.h, hgt = (this.hgt = new Float32Array(n)), hl = new Float32Array(n * 2); this.tw = L.w; this.th = L.h;
+    const L = landFields(), n = L.w * L.h, hgt = (this.hgt = new Float32Array(n)), hl = new Float32Array(n * 2), CW = (this.cw = L.w / L.R); this.tw = L.w; this.th = L.h; // CW: the land reaches past the chart's east edge
     for (let i = 0; i < n; i++) { const a = L.alb[i * 4 + 3] / 255; hgt[i] = -0.4 + (Math.max(L.hgt[i] * HS, 0.04) + 0.4) * a; hl[i * 2] = hgt[i]; hl[i * 2 + 1] = L.lake[i] / 255; }
-    const { near, far } = coastFields(), coast = new Uint8Array(MAPW * MAPH * 2);
-    for (let i = 0; i < MAPW * MAPH; i++) { coast[i * 2] = Math.round(near[i] * 255); coast[i * 2 + 1] = Math.round(far[i] * 255); }
+    const { near, far } = coastFields(), coast = new Uint8Array(CW * MAPH * 2);
+    for (let i = 0; i < CW * MAPH; i++) { coast[i * 2] = Math.round(near[i] * 255); coast[i * 2 + 1] = Math.round(far[i] * 255); }
     // what is painted on the chart: the names, pins and compass of the plain map (not those in its sky), and the names of the lands only this map has; the trails follow (painter())
-    this.paintC = sheet(MAPW, MAPH, L.R, (c) => { c.save(); c.beginPath(); c.rect(0, SKY, MAPW, MAPH - SKY); c.clip(); drawMap(c, MAPW, MAPH, 4 | 64); c.restore(); });
+    this.paintC = sheet(CW, MAPH, L.R, (c) => { c.save(); c.beginPath(); c.rect(0, SKY, CW, MAPH - SKY); c.clip(); drawMap(c, MAPW, MAPH, 4 | 64); c.restore(); });
     this.pc = this.paintC.getContext('2d')!;
-    this.tex = { w: L.w, h: L.h, alb: L.alb, hgt: hl, cw: MAPW, ch: MAPH, coast, paint: this.paintC };
+    this.tex = { w: L.w, h: L.h, alb: L.alb, hgt: hl, cw: CW, ch: MAPH, coast, paint: this.paintC };
     // the Moon and Mars, as the plain map draws them, to hang in the sky
     for (const [key, x, y, w, h] of [['x3_moon', 430, 60, 64, 60], ['x3_mars', 764, 32, 40, 40]] as [string, number, number, number, number][]) {
       if (!sc.textures.exists(key)) sc.textures.addCanvas(key, sheet(w, h, D, (c) => { c.translate(w / 2 - x, h / 2 - y); drawMap(c, MAPW, MAPH, 2 | 4); }));
@@ -129,7 +129,7 @@ export class Map3D {
   }
   /** How high the ground stands at a chart point, km (0 at sea). */
   ground(u: number, v: number) {
-    const R = this.tw / MAPW, x = clamp(u * R, 0, this.tw - 1.001), y = clamp(v * R, 0, this.th - 1.001), xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, i = yi * this.tw + xi, h = this.hgt;
+    const R = this.tw / this.cw, x = clamp(u * R, 0, this.tw - 1.001), y = clamp(v * R, 0, this.th - 1.001), xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, i = yi * this.tw + xi, h = this.hgt;
     return Math.max(0, h[i] * (1 - fx) * (1 - fy) + h[i + 1] * fx * (1 - fy) + h[i + this.tw] * (1 - fx) * fy + h[i + this.tw + 1] * fx * fy);
   }
   /** Follow the marker, and set up this frame's camera. */
@@ -152,7 +152,7 @@ export class Map3D {
       sun: norm([-0.5, 0.62, -0.6]), body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0],
       chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null, exposure: 0.34, flash: 0,
       grade: [0.3, 1.16, 1, 0.3],
-      map: { globe: [...E, ...U, ...Sz], chart: [U0, V0, CPR, K], size: [MAPW, MAPH, HMAX, BUMP], paint: [2.6, 0, 0, 0], wx: [0.3, 0.6, 0, 0] },
+      map: { globe: [...E, ...U, ...Sz], chart: [U0, V0, CPR, K], size: [this.cw, MAPH, HMAX, BUMP], paint: [2.6, 0, 0, 0], wx: [0.3, 0.6, 0, 0] },
     };
   }
   /** Where a chart point (at a height, km) is seen: in the main camera's units, and how much nearer or farther than the marker it is. */

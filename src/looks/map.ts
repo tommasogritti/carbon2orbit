@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { D, S, C2, el, line, lg, rg, rng, drawMap, MAPW, MAPH, nz, us } from '../art';
+import { D, S, C2, el, line, lg, rg, rng, drawMap, MAPW, MAPH, nz, us, onGreenland } from '../art';
 import { texAt, soft, add, halo, sheet } from '../hifi';
 import type { Look } from '../hifi';
 
@@ -14,6 +14,8 @@ import type { Look } from '../hifi';
 // The map is read constantly, so every name, pin, node and tag is as it was: names and pins are the plain drawing's
 // own (`drawMap`, in parts), at full sharpness, and the grade leaves colour fringing and heavy bloom out.
 const W = MAPW, H = MAPH, SEA0 = 150;
+/** How far east the 3D map's land reaches, in chart units: past the chart's own edge, to Newfoundland and over Greenland. */
+export const WORLD_W = MAPW + 240;
 const CITIES = [nz(174.76, -36.85), nz(174.78, -41.29), nz(170.5, -45.87), nz(168.35, -46.41), us(-118.2, 33.8), us(-74, 40.7)];
 const SITES = [nz(177.87, -39.26), nz(175.82, -36.6), nz(172.75, -43.8), us(-75.45, 37.9), us(-89.6, 30.4)]; // Māhia, Great Mercury, Kaitorete, Wallops, Stennis
 
@@ -57,10 +59,10 @@ const bell = (d: number, w: number) => Math.exp(-(d * d) / (w * w));
 /** The coasts as two soft fields, one unit to the cell: `near` (the land's own edge, a few units either way) and `far` (the shelf out to sea, and how far inland a place is). 0.5 is the shore. `world`: the 3D map's, with the rest of North America. */
 const coast: { near: Float32Array; far: Float32Array }[] = [];
 function coasts(world = false) {
-  const k = world ? 1 : 0; if (coast[k]) return coast[k];
-  const cv = (world ? readable : sheet)(W, H, 1, (t) => drawMap(t, W, H, world ? 8 | 32 : 8)), d = cv.getContext('2d')!.getImageData(0, 0, W, H).data, m = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) m[i] = d[i * 4 + 3] / 255;
-  return (coast[k] = { near: blurred(m, W, H, 2), far: blurred(m, W, H, 9) });
+  const k = world ? 1 : 0, fw = world ? WORLD_W : W; if (coast[k]) return coast[k];
+  const cv = (world ? readable : sheet)(fw, H, 1, (t) => drawMap(t, W, H, world ? 8 | 32 : 8)), d = cv.getContext('2d')!.getImageData(0, 0, fw, H).data, m = new Float32Array(fw * H);
+  for (let i = 0; i < fw * H; i++) m[i] = d[i * 4 + 3] / 255;
+  return (coast[k] = { near: blurred(m, fw, H, 2), far: blurred(m, fw, H, 9) });
 }
 /** As `sheet`, but kept in memory rather than on the graphics card, so reading it back is quick: the 3D map's land is read point by point, and it is worked out while the game is drawing (a card's canvas can take most of a second to read the first time). */
 function readable(w: number, h: number, res: number, fn: (c: C2) => void) {
@@ -68,10 +70,10 @@ function readable(w: number, h: number, res: number, fn: (c: C2) => void) {
   const c = cv.getContext('2d', { willReadFrequently: true })!; c.scale(res, res); c.lineJoin = 'round'; c.lineCap = 'round'; fn(c);
   return cv;
 }
-const at = (f: Float32Array, x: number, y: number) => { // a field, read between its cells
-  x = x < 0 ? 0 : x > W - 1.001 ? W - 1.001 : x; y = y < 0 ? 0 : y > H - 1.001 ? H - 1.001 : y;
-  const xi = x | 0, yi = y | 0, u = x - xi, v = y - yi, i = yi * W + xi;
-  return f[i] + (f[i + 1] - f[i]) * u + (f[i + W] - f[i]) * v + (f[i] - f[i + 1] - f[i + W] + f[i + W + 1]) * u * v;
+const at = (f: Float32Array, x: number, y: number, fw = W) => { // a field `fw` cells wide, read between its cells
+  x = x < 0 ? 0 : x > fw - 1.001 ? fw - 1.001 : x; y = y < 0 ? 0 : y > H - 1.001 ? H - 1.001 : y;
+  const xi = x | 0, yi = y | 0, u = x - xi, v = y - yi, i = yi * fw + xi;
+  return f[i] + (f[i + 1] - f[i]) * u + (f[i + fw] - f[i]) * v + (f[i] - f[i + 1] - f[i + fw] + f[i + fw + 1]) * u * v;
 };
 
 // the ranges, as the stretches they run along, and the lakes big enough to see from up here: [x, y, half its width, half its height]
@@ -122,7 +124,8 @@ export const coastFields = () => coasts(true);
 function terrain(world = false) { const job = terrainJob(world); for (;;) { const r = job.next(); if (r.done) return r.value; } }
 /** terrain(), in steps: it stops after every few rows, so it can be worked out a few milliseconds at a time (landStep) and the game goes on drawing between. */
 function* terrainJob(world: boolean): Generator<void, HTMLCanvasElement, void> {
-  const R = 3, w = W * R, h = H * R, cv = (world ? readable : sheet)(W, H, R, (t) => drawMap(t, W, H, world ? 8 | 32 : 8)), cx = cv.getContext('2d')!, im = cx.getImageData(0, 0, w, h), d = im.data;
+  const FW = world ? WORLD_W : W, A = (f: Float32Array, x: number, y: number) => at(f, x, y, FW); // the fields' width: the 3D map's reach further east
+  const R = 3, w = FW * R, h = H * R, cv = (world ? readable : sheet)(FW, H, R, (t) => drawMap(t, W, H, world ? 8 | 32 : 8)), cx = cv.getContext('2d')!, im = cx.getImageData(0, 0, w, h), d = im.data;
   yield;
   const { near, far } = coasts(world);
   yield;
@@ -132,10 +135,12 @@ function* terrainJob(world: boolean): Generator<void, HTMLCanvasElement, void> {
   yield;
   const keepC = (i: number, c: V3) => { if (!alb) return; const a = d[i * 4 + 3] / 255; alb[i * 4] = c[0] * a; alb[i * 4 + 1] = c[1] * a; alb[i * 4 + 2] = c[2] * a; alb[i * 4 + 3] = d[i * 4 + 3]; };
   // what changes slowly across the land is worked out once to the unit, and read between the cells: how the noise is bent (so no ridge runs straight), the broad lie of the country, and how a range rises and falls along its length
-  const bx = new Float32Array(W * H), by = new Float32Array(W * H), lie = new Float32Array(W * H), rise = new Float32Array(W * H);
-  const more = world ? new Float32Array(W * H) : undefined, moreSnow = world ? new Float32Array(W * H) : undefined; // and the 3D map's further ranges, and how much snow they keep
-  for (let y = 0; y < H; y++) { if (y % 16 === 0) yield; for (let x = 0; x < W; x++) {
-    const j = y * W + x; if (far[j] < 0.02) continue;
+  const bx = new Float32Array(FW * H), by = new Float32Array(FW * H), lie = new Float32Array(FW * H), rise = new Float32Array(FW * H);
+  const more = world ? new Float32Array(FW * H) : undefined, moreSnow = world ? new Float32Array(FW * H) : undefined; // and the 3D map's further ranges, and how much snow they keep
+  const gl = world ? new Float32Array(FW * H) : undefined; // and where Greenland is, which its ice sheet covers
+  for (let y = 0; y < H; y++) { if (y % 16 === 0) yield; for (let x = 0; x < FW; x++) {
+    const j = y * FW + x; if (far[j] < 0.02) continue;
+    if (gl && x >= 780 && y <= 150 && onGreenland(x, y)) gl[j] = 1;
     bx[j] = (n(x * 0.05 + 7, y * 0.05, 3) - 0.5) * 16; by[j] = (n(x * 0.05, y * 0.05 + 9, 3) - 0.5) * 16;
     lie[j] = n((x + bx[j]) * 0.045, (y + by[j]) * 0.045, 5); rise[j] = 0.55 + 0.9 * n(x * 0.07 + 3, y * 0.07 + 8, 2);
     if (more && moreSnow && x >= 340) {
@@ -151,10 +156,10 @@ function* terrainJob(world: boolean): Generator<void, HTMLCanvasElement, void> {
   // first the lie of the land: how high each point stands, how much rain it gets, how red its earth is, whether its peaks keep their snow
   for (let py = 0; py < h; py++) { if (py % 8 === 0) yield; for (let px = 0; px < w; px++) {
     const i = py * w + px; if (!d[i * 4 + 3]) continue;
-    const u = px / R, v = py / R, shore = cl((at(near, u, v) - 0.5) * 2.2), inland = cl((at(far, u, v) - 0.5) * 2.2);
-    const wx = u + at(bx, u, v), wy = v + at(by, u, v), broad = at(lie, u, v), along = at(rise, u, v), mid = n(wx * 0.16 + 30, wy * 0.16, 4), fine = n(u * 0.7, v * 0.7 + 20, 3);
+    const u = px / R, v = py / R, shore = cl((A(near, u, v) - 0.5) * 2.2), inland = cl((A(far, u, v) - 0.5) * 2.2);
+    const wx = u + A(bx, u, v), wy = v + A(by, u, v), broad = A(lie, u, v), along = A(rise, u, v), mid = n(wx * 0.16 + 30, wy * 0.16, 4), fine = n(u * 0.7, v * 0.7 + 20, 3);
     const r0 = 1 - Math.abs(2 * n(wx * 0.3 + 40, wy * 0.3, 4) - 1), ridge = r0 * r0; // crest lines
-    let range = 0, m = 0.5, red = 0, snow = 0, lake = false;
+    let range = 0, m = 0.5, red = 0, snow = 0, lake = false, iceSheet = 0;
     if (u < 46) { // Australia: green along the coast, red earth behind the Divide
       range = 0.3 * bell(seg(u, v, DIVIDE[0], DIVIDE[1]), 3);
       m = 0.1 + 0.62 * ss(16, 35, u) + (broad - 0.5) * 0.3; red = 1;
@@ -168,17 +173,19 @@ function* terrainJob(world: boolean): Generator<void, HTMLCanvasElement, void> {
       snow = 0.4 * rock * ss(36, 44, lat) + 0.4 * sierra * ss(36, 41, lat);
       m = Math.max(0.1 + 0.76 * ss(-106, -90, lon), 0.86 * ss(-119.5, -122.6, lon) * ss(38.5, 43.5, lat)) + (broad - 0.5) * 0.4 + (mid - 0.5) * 0.3 - 0.2 * bell(lon + 91, 7) * bell(lat - 41.5, 4.5); // the corn belt is paler than the forest round it
       red = ss(39, 33, lat) * ss(-99, -108, lon) * 0.8;
-      if (cold && ice && more && moreSnow) {
-        range += at(more, u, v) * along; snow += at(moreSnow, u, v);
+      if (cold && ice && more && moreSnow && gl) {
+        range += A(more, u, v) * along; snow += A(moreSnow, u, v);
         const plains = ss(55, 51.5, lat) * ss(-117, -112, lon) * ss(-95, -99.5, lon), tree = lon < -95 ? 58 + 10 * ss(-95, -135, lon) : 58 - 3 * ss(-95, -64, lon); // the prairies, and the tree line
         const open = plains * ss(47, 50, lat);
         m += (0.88 + (broad - 0.5) * 0.4 - m) * ss(47.5, 52, lat) * (1 - open); m += (0.4 + (broad - 0.5) * 0.3 - m) * open; // the boreal forest, open on the prairies
         m += (0.86 + (broad - 0.5) * 0.3 - m) * 0.85 * ss(23.5, 17, lat); red *= ss(19, 25, lat) * (0.45 + 0.55 * ss(29, 32.5, lat)); // the tropics; and Mexico's deserts are paler than the red rock north of the border
         cold[i] = ss(tree - 1.5, tree + 2.5, lat); ice[i] = 0.75 * ss(73, 80, lat);
+        const gi = A(gl, u, v); if (gi > 0.01) { iceSheet = gi * ss(0.58, 0.74, A(far, u, v)); ice[i] = Math.max(ice[i], iceSheet); snow += 2 * iceSheet; } // Greenland: an ice sheet, inside a rocky margin free of it
       }
     }
     for (const [x, y, rx, ry] of lakeList) if (Math.abs(v - y) < ry * 1.2 && Math.abs(u - x) < rx * 1.5 && ((u - x - 0.3 * rx * Math.sin(((v - y) / ry) * 2.2)) / rx) ** 2 + ((v - y) / ry) ** 2 < 0.55 + 0.5 * mid + 0.3 * fine) lake = true; // no lake is an ellipse
     hgt[i] = lake ? 0.02 : Math.pow(shore, 0.6) * (0.08 + 0.16 * broad + 0.1 * mid * inland + Math.min(1.1, range) * (0.12 + 0.78 * ridge)) + fine * 0.05;
+    if (iceSheet) hgt[i] += (0.1 + 0.42 * ss(0.62, 0.98, A(far, u, v)) - hgt[i]) * iceSheet; // under the ice the ground is a smooth dome, about 3 km high in the middle
     wet[i] = lake ? -1 : Math.max(0.01, m + (fine - 0.5) * 0.2); dry[i] = red; cap[i] = Math.min(1, snow * 1.3);
   } }
   // then its colour, and the shade its slope takes from a sun in the north-west
@@ -191,10 +198,10 @@ function* terrainJob(world: boolean): Generator<void, HTMLCanvasElement, void> {
       c = mix(mix(DESERT, RED, dry[i]), TAWNY, ss(0.04, 0.34, m)); c = mix(c, CROP, ss(0.3, 0.5, m)); c = mix(c, PASTURE, ss(0.46, 0.64, m)); c = mix(c, BUSH, ss(0.62, 0.8, m)); c = mix(c, FOREST, ss(0.78, 1, m));
       c = mix(c, FOREST, 0.55 * ss(0.5, 0.7, m) * ss(0.16, 0.3, k) * (1 - ss(0.44, 0.58, k)));  // bush on the flanks of the ranges
       if (cold && ice) { c = mix(c, TUNDRA, 0.85 * cold[i]); c = mix(c, SNOW, ice[i]); }          // past the tree line, and the high Arctic's ice
-      c = mix(c, ROCK, 0.8 * ss(0.44, 0.62, k));
+      c = mix(c, ROCK, 0.8 * ss(0.44, 0.62, k) * (ice ? 1 - ice[i] : 1));                        // (no bare rock on the ice)
       c = mix(c, SNOW, cap[i] * ss(0.6, 0.74, k));                                              // snow where the range is high and cold enough to keep it
       const slope = (hgt[i + 1] - hgt[i - 1] + hgt[i + w] - hgt[i - w]) * 9, lit = Math.max(0.46, Math.min(1.5, 0.94 + slope)) * mottle;
-      c = mix(c, SAND, 0.5 * ss(0.16, 0.02, cl((at(near, u, v) - 0.5) * 2.2)));                 // the beach
+      c = mix(c, SAND, 0.5 * ss(0.16, 0.02, cl((A(near, u, v) - 0.5) * 2.2)));                 // the beach
       keepC(i, c);
       c = [c[0] * lit, c[1] * lit, c[2] * lit];
     }
