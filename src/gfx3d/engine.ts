@@ -61,6 +61,7 @@ export interface Frame {
     signA: Float32Array; signB: Float32Array; signUV: Float32Array; // 16 vec4s each: the boards and the lettering
     signBox: Float32Array;                                          // 2 vec4s: the box the boards stand in (middle, half size)
     pipe: [number, number, number, number];                         // the overhead cryogenic line the ice drops from: x of each (1e6: none), its height
+    hero: [number, number, number, number];                         // the hero, for its shadow: x, the feet's height (m), 1 when there is one
     k: [number, number, number, number];                            // the level's length (m), the set, the atlas's width and height
     wx: [number, number, number, number]; sky: [number, number, number, number]; // the weather, as the drive has it
   };
@@ -287,7 +288,7 @@ export class Engine {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: 0,
       uCloudN: Math.round(28 + 28 * this.quality), uAtmN: Math.round(10 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
-      uGround: pl.ground, uPlats: pl.plats, uFire: pl.fire, uSignA: pl.signA, uSignB: pl.signB, uSignUV: pl.signUV, uSignBox: pl.signBox, uSignT: [this.signT, 4], uPlatK: pl.k, uWxK: pl.wx, uWxH: pl.sky, uPipe: pl.pipe, uDbg: (window as any).__platDbg || 0,
+      uGround: pl.ground, uPlats: pl.plats, uFire: pl.fire, uSignA: pl.signA, uSignB: pl.signB, uSignUV: pl.signUV, uSignBox: pl.signBox, uSignT: [this.signT, 4], uPlatK: pl.k, uWxK: pl.wx, uWxH: pl.sky, uPipe: pl.pipe, uHero: pl.hero, uDbg: (window as any).__platDbg || 0,
       uPrevT: [h0.tex, 14], uPrevCM: pv.m, uPrevEye: pv.eye || eye, uPrevTan: pv.tan || tan, uPrevOk: this.reset || !this.prev ? 0 : 1,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (dv && du) this.use('drive', {
