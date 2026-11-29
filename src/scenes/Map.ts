@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, T, just, save, persist, DEV, free, setFree, showCard, closeCard, overlayOpen, toast, srcLinks, watchLink, patchImg, cardPhoto, KIND_LABEL, SCENE_FOR, img, panel, hero, hotkeys, xgOn } from '../core';
+import { W, H, T, just, save, persist, DEV, free, setFree, showCard, closeCard, overlayOpen, toast, srcLinks, watchLink, patchImg, cardPhoto, KIND_LABEL, SCENE_FOR, img, panel, hero, hotkeys, xgOn, gfxMode } from '../core';
 import { D, S, MAPW, MAPH, BUST_URL, BUSTS, DIAGRAMS } from '../art';
 import { LEVELS, BONUS, PEOPLE, CHARACTERS, LevelDef } from '../content';
 import { snd, music, stopLoops } from '../audio';
@@ -46,7 +46,7 @@ export function openLevel(scene: Phaser.Scene, def: LevelDef) {
     const skip = { label: 'Skip (dev)', alt: true, fn: () => { save.done[def.id] = save.done[def.id] || 1; save.at = def.id; persist(); scene.scene.restart({ title: false }); } };
     // a level told in 3D in XG graphics shows its fallback's controls when the 3D telling will not run (SD, HD, no WebGL2)
     const how = def.params?.walkHow && !(xgOn() && can3d()) ? def.params.walkHow : def.how;
-    showCard(head + cast + mateCast + diagram + `<p class="how">How to play: ${how}</p>` + watchLink(def) + srcLinks(def.sources), [{ label: 'Start', fn: () => { if (!DEV) count('start', def.id); scene.scene.start(SCENE_FOR[def.mechanic!], { def }); } }, back, ...(DEV ? [skip] : [])], cardPhoto(def));
+    showCard(head + cast + mateCast + diagram + `<p class="how">How to play: ${how}</p>` + watchLink(def) + srcLinks(def.sources), [{ label: 'Start', fn: () => { if (!DEV) count('start', def.id, { free: free.on, gfx: gfxMode() }); scene.scene.start(SCENE_FOR[def.mechanic!], { def }); } }, back, ...(DEV ? [skip] : [])], cardPhoto(def));
   }
 }
 

@@ -1,4 +1,5 @@
-// The private view of the anonymous play counts: who played each day, by country and by level.
+// The private view of the anonymous play counts: who played each day, by country and by level, on the story path or in
+// free play, and in which graphics mode.
 //   GET /stats                                   -> the page (stats.html); it holds no numbers itself
 //   GET /stats.json?from=YYYY-MM-DD&to=YYYY-MM-DD -> the numbers, only with "Authorization: Bearer <STATS_TOKEN>"
 // Both answer 404 until the STATS_TOKEN secret is set (leaderboard/README.md), so a copy without one shows nothing.
@@ -24,6 +25,9 @@ async function same(a, b) {
 }
 
 const sum = (event, stars) => `SUM(CASE WHEN event = '${event}'${stars ? ` AND stars = ${stars}` : ''} THEN n ELSE 0 END)`;
+/** Every count in the range: plays_by_mode, and beside it plays_by_country, which holds the counts from before the way of playing and the graphics mode were recorded (both empty). */
+const PLAYS = `(SELECT day, country, level, event, stars, play, gfx, n FROM plays_by_mode WHERE day BETWEEN ?1 AND ?2
+  UNION ALL SELECT day, country, level, event, stars, '' AS play, '' AS gfx, n FROM plays_by_country WHERE day BETWEEN ?1 AND ?2)`;
 
 export async function stats(request, env, url, path) {
   if (!env.STATS_TOKEN) return reply({ error: 'not found' }, 404);
@@ -40,13 +44,14 @@ export async function stats(request, env, url, path) {
 
   let found;
   try { found = await env.DB.batch([
-    env.DB.prepare(`SELECT day, country, ${sum('start')} AS starts, ${sum('finish')} AS finishes, ${sum('fail')} AS fails FROM plays_by_country WHERE day BETWEEN ?1 AND ?2 GROUP BY day, country`).bind(from, to),
+    env.DB.prepare(`SELECT day, country, ${sum('start')} AS starts, ${sum('finish')} AS finishes, ${sum('fail')} AS fails FROM ${PLAYS} GROUP BY day, country`).bind(from, to),
     env.DB.prepare('SELECT day, country, n FROM players WHERE day BETWEEN ?1 AND ?2').bind(from, to),
-    env.DB.prepare(`SELECT level, country, ${sum('start')} AS starts, ${sum('finish')} AS finishes, ${sum('fail')} AS fails, ${sum('finish', 1)} AS s1, ${sum('finish', 2)} AS s2, ${sum('finish', 3)} AS s3 FROM plays_by_country WHERE day BETWEEN ?1 AND ?2 GROUP BY level, country`).bind(from, to),
-    env.DB.prepare('SELECT MIN(day) AS day FROM plays_by_country'),
+    env.DB.prepare(`SELECT level, country, play, gfx, ${sum('start')} AS starts, ${sum('finish')} AS finishes, ${sum('fail')} AS fails, ${sum('finish', 1)} AS s1, ${sum('finish', 2)} AS s2, ${sum('finish', 3)} AS s3 FROM ${PLAYS} GROUP BY level, country, play, gfx`).bind(from, to),
+    env.DB.prepare('SELECT MIN(day) AS day FROM (SELECT MIN(day) AS day FROM plays_by_mode UNION ALL SELECT MIN(day) FROM plays_by_country)'),
     env.DB.prepare('SELECT MIN(day) AS day FROM players'),
-  ]); } catch { return reply({ error: 'the play-count tables are missing: run migrate-country.sql (leaderboard/README.md)' }, 503); }
-  const [plays, players, levels, first, playersFrom] = found;
+    env.DB.prepare("SELECT MIN(day) AS day FROM plays_by_mode WHERE gfx <> ''"),
+  ]); } catch { return reply({ error: 'a play-count table is missing: run migrate-mode.sql, and migrate-country.sql first on a database from before 23 November 2026 (leaderboard/README.md)' }, 503); }
+  const [plays, players, levels, first, playersFrom, modesFrom] = found;
 
   // One row per day and country, with that day's players beside its plays.
   const rows = new Map();
@@ -62,6 +67,7 @@ export async function stats(request, env, url, path) {
     from, to, today,
     first: first.results[0]?.day || null,             // the first day with any count
     playersFrom: playersFrom.results[0]?.day || null, // the first day players were counted (plays go back further)
+    modesFrom: modesFrom.results[0]?.day || null,     // the first day a play came with its way of playing and graphics mode
     days: [...rows.values()].sort((a, b) => a.day.localeCompare(b.day) || a.country.localeCompare(b.country)),
     levels: levels.results,
   }, 200);

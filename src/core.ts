@@ -4,7 +4,7 @@ import { speedFactor, levelPoints } from '../leaderboard/src/rules.js';
 import type { LevelDef } from './content';
 import { D, S, UI, BUSTS } from './art';
 import { beep, snd, music, stopLoops, unlock, muted, setMuted, nextSoundtrack } from './audio';
-import { count } from './stats';
+import { count, type Played } from './stats';
 import { can3d } from './gfx3d/engine';
 
 /** `?clean=1` leaves Rocket Lab's mission patches and the optional local photos out, for footage without their artwork. */
@@ -245,6 +245,14 @@ export const hifiOn = () => gfx !== 'standard';
 /** True when the player wants, and the browser can run, the 3D telling of a level that has one. */
 export const xgOn = () => gfx === 'xg' && can3d();
 const gfxNow = (): Gfx => (gfx === 'xg' && !can3d() ? 'high' : gfx);
+/** The graphics mode in effect, as the play counts name it (stats.ts): XG only where the browser can run it. */
+export const gfxMode = () => GFX_NAME[gfxNow()][0].toLowerCase() as Played['gfx'];
+/** The mode the running level started in: a change inside a level waits for its next start (toggleGfx), so a finish reports this one. */
+let levelGfx: Played['gfx'] | undefined;
+/** Once the scenes exist (Boot): every level scene, as it starts, notes the graphics it was started in. */
+export function noteLevelGfx(game: Phaser.Game) {
+  for (const s of game.scene.getScenes(false)) s.events.on(Phaser.Scenes.Events.CREATE, () => { if ((s as any).def) levelGfx = gfxMode(); });
+}
 function showGfx() { const b = document.getElementById('gfx'); if (b) { b.textContent = GFX_NAME[gfxNow()][0]; b.classList.toggle('on', gfxNow() !== 'standard'); } }
 function toggleGfx(game: Phaser.Game) {
   const order: Gfx[] = can3d() ? ['standard', 'high', 'xg'] : ['standard', 'high'];
@@ -374,7 +382,7 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
     return showCard(`<div class="kicker">${def.title.toUpperCase()} · NEXT ACT</div><h1>${r.title}</h1><p>${r.text}</p>${nxt.intro ? `<p class="fact">${nxt.intro}</p>` : ''}${nxt.how ? `<p class="how">How to play: ${nxt.how}</p>` : ''}`, [{ label: 'Continue', fn: go }]);
   }
   if (r.success && def._stars !== undefined) r = { ...r, stars: Math.min(def._stars, r.stars || 1), egg: r.egg || def._egg };
-  if (!DEV) count(r.success ? 'finish' : 'fail', def.id, r.success ? r.stars || 1 : 0);
+  if (!DEV) count(r.success ? 'finish' : 'fail', def.id, { free: free.on, gfx: levelGfx ?? gfxMode() }, r.success ? r.stars || 1 : 0);
   stopLoops(); music.stop(0.3); if (r.success) snd.win(); else snd.lose();
   // points for the level: stars × 100, scaled by the average game speed it was played at; the best run is kept
   const avg = runAverage(), factor = speedFactor(avg) as number, earned = r.success ? (levelPoints(r.stars || 1, avg) as number) : 0;

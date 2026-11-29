@@ -1,7 +1,7 @@
 // Carbon to Orbit leaderboard: a Cloudflare Worker in front of a D1 (SQLite) database.
 //   GET  /scores?season=0.2&limit=20   -> { season, scores: [{ name, score, stars, levels, at }] }
 //   POST /scores  { season, version, name, score, stars, levels, eggs, secrets, people } -> { ok, rank, best }
-//   POST /events  { season, level, event, stars, first? }  -> 204; adds one to the day's anonymous play counts
+//   POST /events  { season, level, event, stars, play, gfx, first? }  -> 204; adds one to the day's anonymous play counts
 //   GET  /stats, /stats.json           -> the private page of players and plays per day and country (stats.js)
 // One row per (season, name): a submission only replaces it when the score is higher.
 import { validate, SEASON_RE } from './rules.js';
@@ -22,13 +22,15 @@ function allowOrigin(origin, allowed) {
 }
 
 /**
- * POST /events, sent by the game as a beacon: { season, level, event: start|finish|fail, stars, first? }. Adds one to
- * that day's total for the country the request came from. `first: 1` rides on a browser's first level start of the day
- * and adds one to the day's players. Nothing that identifies a player is sent or stored: no name, id or cookie, and the
+ * POST /events, sent by the game as a beacon: { season, level, event: start|finish|fail, stars, play: story|free,
+ * gfx: sd|hd|xg, first? }. Adds one to that day's total for the country the request came from, the way the level was
+ * played (on the story path or in free play) and the graphics mode it was played in; a game from before those were
+ * sent leaves them out, and they are kept as empty. `first: 1` rides on a browser's first level start of the day and
+ * adds one to the day's players. Nothing that identifies a player is sent or stored: no name, id or cookie, and the
  * IP address is never read. A browser beacon from a site that is not allowed is refused; the reply has no body, since
  * beacons ignore it.
  */
-const EVENTS = new Set(['start', 'finish', 'fail']);
+const EVENTS = new Set(['start', 'finish', 'fail']), PLAYS = new Set(['story', 'free']), GFX = new Set(['sd', 'hd', 'xg']);
 /** The country Cloudflare saw the request arrive from: two letters, or XX when it cannot tell (or for Tor). */
 const countryOf = (request) => { const c = request.cf?.country; return typeof c === 'string' && /^[A-Z]{2}$/.test(c) ? c : 'XX'; };
 async function countEvent(request, env) {
@@ -41,13 +43,20 @@ async function countEvent(request, env) {
   const stars = Number.isInteger(b?.stars) ? b.stars : 0;
   if (!SEASON_RE.test(b?.season || '') || !/^[a-z0-9-]{1,48}$/.test(b?.level || '') || !EVENTS.has(b?.event) || stars < 0 || stars > 3) return new Response(null, { status: 400 });
   const day = new Date().toISOString().slice(0, 10), country = countryOf(request), won = b.event === 'finish' ? stars : 0;
-  const add = [env.DB.prepare('INSERT INTO plays_by_country (day, season, country, level, event, stars, n) VALUES (?, ?, ?, ?, ?, ?, 1) ON CONFLICT(day, season, country, level, event, stars) DO UPDATE SET n = n + 1')
-    .bind(day, b.season, country, b.level, b.event, won)];
-  if (b.event === 'start' && b.first === 1) add.push(env.DB.prepare('INSERT INTO players (day, country, n) VALUES (?, ?, 1) ON CONFLICT(day, country) DO UPDATE SET n = n + 1').bind(day, country));
-  try { await env.DB.batch(add); } catch {
-    // A database that migrate-country.sql has not reached yet: keep counting the old way, so no play is lost.
-    await env.DB.prepare('INSERT INTO plays (day, season, level, event, stars, n) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(day, season, level, event, stars) DO UPDATE SET n = n + 1')
-      .bind(day, b.season, b.level, b.event, won).run();
+  const play = PLAYS.has(b.play) ? b.play : '', gfx = GFX.has(b.gfx) ? b.gfx : '';
+  const player = b.event === 'start' && b.first === 1 ? [env.DB.prepare('INSERT INTO players (day, country, n) VALUES (?, ?, 1) ON CONFLICT(day, country) DO UPDATE SET n = n + 1').bind(day, country)] : [];
+  // Newest table first. A database that a migration has not reached yet keeps counting into the table it has, so no
+  // play is lost: plays_by_country before migrate-mode.sql (without the mode), plays before migrate-country.sql.
+  const tries = [
+    () => [env.DB.prepare('INSERT INTO plays_by_mode (day, season, country, level, event, stars, play, gfx, n) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT(day, season, country, level, event, stars, play, gfx) DO UPDATE SET n = n + 1')
+      .bind(day, b.season, country, b.level, b.event, won, play, gfx), ...player],
+    () => [env.DB.prepare('INSERT INTO plays_by_country (day, season, country, level, event, stars, n) VALUES (?, ?, ?, ?, ?, ?, 1) ON CONFLICT(day, season, country, level, event, stars) DO UPDATE SET n = n + 1')
+      .bind(day, b.season, country, b.level, b.event, won), ...player],
+    () => [env.DB.prepare('INSERT INTO plays (day, season, level, event, stars, n) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(day, season, level, event, stars) DO UPDATE SET n = n + 1')
+      .bind(day, b.season, b.level, b.event, won)],
+  ];
+  for (const [i, batch] of tries.entries()) {
+    try { await env.DB.batch(batch()); break; } catch (e) { if (i === tries.length - 1) throw e; }
   }
   return new Response(null, { status: 204 });
 }

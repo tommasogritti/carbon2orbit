@@ -3,7 +3,7 @@ import '@fontsource/chakra-petch/500.css';
 import '@fontsource/chakra-petch/600.css';
 import '@fontsource/chakra-petch/700.css';
 import './style.css';
-import { W, H, initInput, save, resetSave, closeCard, SCENE_FOR, PATCHES, speed, trackRun, overlayOpen } from './core';
+import { W, H, initInput, save, resetSave, closeCard, SCENE_FOR, PATCHES, speed, trackRun, overlayOpen, noteLevelGfx } from './core';
 import { makeArt, D } from './art';
 import { makeBackdrops } from './backdrops';
 import { recStream, unlock, audioState, renderMusic } from './audio';
@@ -41,6 +41,7 @@ class Boot extends Phaser.Scene {
   preload() { for (const [id, url] of Object.entries(PATCHES)) this.load.image('patch_' + id, url); } // mission patches, for the fairing decal
   create() {
     makeArt(this); makeCreators(this); makeBackdrops(this);
+    noteLevelGfx(this.game); // every scene exists by now
     const q = new URLSearchParams(location.search);
     const lvl = q.get('level');
     if (lvl && byId(lvl)) this.scene.start(SCENE_FOR[byId(lvl).mechanic!], { def: byId(lvl) });
