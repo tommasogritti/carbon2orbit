@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { W, H, HX, hifiOn } from './core';
+import { W, H, HX, hifiOn, xgOn, SCENE_FOR } from './core';
+import { actTiers } from './gfxTiers';
 import { D, S, C2, lg, rg } from './art';
 import { fxSprite, FxKind } from './hifiFx';
 
@@ -436,5 +437,14 @@ export class HiFi {
 
 /** The hi-fi layer for a level, or undefined when its theme has no look or the player chose standard graphics. A single-screen scene leaves `world` out. */
 export function hifi(scene: Phaser.Scene, look: Look | undefined, world: World = { LW: W }) {
+  if (import.meta.env.DEV) checkTiers(scene, !!look);
   return look && hifiOn() ? new HiFi(scene, look, world) : undefined;
+}
+/** Development only: say so when a level's scene and gfxTiers.ts disagree on whether it has a look, so the free-play list and the README stay true. */
+function checkTiers(scene: Phaser.Scene, has: boolean) {
+  const def = (scene as any).def as { id: string; params?: any } | undefined, mechanic = Object.keys(SCENE_FOR).find((m) => SCENE_FOR[m] === scene.scene.key);
+  if (!def || !mechanic) return; // the title and the map
+  const t = actTiers({ id: def.id, mechanic, params: def.params });
+  if (t.xg && xgOn()) return; // in XG the 3D telling takes the place of the look
+  if (t.hd !== has) console.warn(`${def.id} (${mechanic}): the scene ${has ? 'has a' : 'has no'} hi-fi look, but src/gfxTiers.ts says it ${t.hd ? 'has one' : 'has none'}. Change the rule there.`);
 }

@@ -9,6 +9,7 @@ import { showCredits } from '../contributors';
 import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
+import { tiers, tierNames } from '../gfxTiers';
 
 const ZOOM = 2.5; // the map is shown wider than gameplay scenes so the geography reads at a glance
 /** Only announced things are locked. A chapter that is still unfolding (in-progress) can be played up to where the story has got to. */
@@ -80,7 +81,9 @@ export function showPicker(scene: MapScene) {
   const year = (d: LevelDef) => d.date.match(/\d{4}/)?.[0] ?? d.date;
   const chip = (d: LevelDef, sub: string) => {
     const locked = !playable(d), seen = save.done[d.id] || save.met[d.id];
-    return `<button class="pick" data-id="${d.id}"${locked ? ' disabled' : ''}><i class="k-${locked ? 'locked' : d.kind}"></i><b>${d.title}</b><small>${locked ? 'coming ' + d.date : sub}${seen ? ' · ✓' : ''}</small></button>`;
+    const t = locked ? undefined : tiers(d), gfx = t ? tierNames(t) : [];
+    const tags = gfx.length ? `<span class="gfx" title="Graphics: ${gfx.join(', ')}">${gfx.map((g) => `<em class="g-${g.toLowerCase()}">${g}</em>`).join('')}</span>` : '';
+    return `<button class="pick" data-id="${d.id}"${locked ? ' disabled' : ''}><i class="k-${locked ? 'locked' : d.kind}"></i><b>${d.title}</b><small><span>${locked ? 'coming ' + d.date : sub}${seen ? ' · ✓' : ''}</span>${tags}</small></button>`;
   };
   const byKind = (): [string, LevelDef[]][] => [
     ['Platform levels', LEVELS.filter((d) => d.kind === 'platform')], ['Launch control', LEVELS.filter((d) => d.kind === 'launch')],
@@ -98,7 +101,7 @@ export function showPicker(scene: MapScene) {
   const seg = (o: typeof pickOrder, label: string) => `<button class="sort${pickOrder === o ? ' on' : ''}" data-order="${o}" aria-pressed="${pickOrder === o}">${label}</button>`;
   showCard(
     `<div class="kicker"><span class="badge k-free">FREE PLAY</span>NOTHING IS SCORED</div><h1>Pick a level</h1>` +
-    `<p>Every level, story card and person is open, in any order. Stars, points and secrets are not kept, and your story save stays as it was. ✓ marks what you have already played.</p>` +
+    `<p>Every level, story card and person is open, in any order. Stars, points and secrets are not kept, and your story save stays as it was. ✓ marks what you have already played. SD, HD and XG are the graphics each level has (G switches them): HD adds light, depth and reflections; XG draws it in 3D.</p>` +
     `<div class="sorts" role="group" aria-label="Sort the list">Sort: ${seg('kind', 'By kind')}${seg('date', 'By date')}</div>` +
     `<div class="picker">${list()}</div>`,
     [{ label: 'Back to the map', fn: () => {} }, { label: 'Leave free play', alt: true, fn: () => { setFree(false); scene.scene.restart({ title: false }); } }],

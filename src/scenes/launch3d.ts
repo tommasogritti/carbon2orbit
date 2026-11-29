@@ -3,6 +3,7 @@ import { hero } from '../core';
 import * as L from '../launchSim';
 import { getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
 import { DEPLOY_DIR } from './Launch';
+import { SITES_3D_AT } from '../gfxTiers';
 import type { LaunchScene } from './Launch';
 
 const DEG = Math.PI / 180, clamp = Phaser.Math.Clamp, lerp = Phaser.Math.Linear;
@@ -13,8 +14,8 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const km = (m: number) => (m / 1000).toFixed(0);
 
-/** The coast each site is drawn as (the game's own, not a map): 1 a headland with cliffs, 2 a flat shore; and how high the pad stands, km. */
-export const SITES_3D: Record<string, { kind: number; padKm: number }> = { mahia: { kind: 1, padKm: 0.1 }, wallops: { kind: 2, padKm: 0.004 } };
+/** The coast each site in `SITES_3D_AT` (gfxTiers.ts, which says which levels have XG) is drawn as (the game's own, not a map): 1 a headland with cliffs, 2 a flat shore; and how high the pad stands, km. */
+export const SITES_3D: Record<(typeof SITES_3D_AT)[number], { kind: number; padKm: number }> = { mahia: { kind: 1, padKm: 0.1 }, wallops: { kind: 2, padKm: 0.004 } };
 /** The light: where the sun is, the exposure, and how much the pad's floodlights are on. */
 const LIGHT = {
   day: { sun: norm([-0.42, 0.6, 0.62]), exp: 0.27, lamps: 0 },
