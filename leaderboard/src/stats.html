@@ -59,6 +59,10 @@
   tbody tr:last-child td { border-bottom: 0; }
   td.zero { color: var(--muted); }
   td.total { font-weight: 600; }
+  th.sep, td.sep { border-left: 1px solid var(--grid); }
+  .pair { display: grid; gap: 18px; }
+  .meter { display: inline-block; width: 56px; height: 6px; border-radius: 3px; background: var(--grid); margin-left: 8px; vertical-align: middle; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--series); border-radius: 3px; }
   td a { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--axis); cursor: pointer; }
   #gate { max-width: 420px; }
   #gate input { width: 100%; border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; background: var(--surface); margin: 10px 0; }
@@ -69,7 +73,7 @@
 <body>
 <main>
   <h1>Carbon to Orbit: who played</h1>
-  <p class="sub">Anonymous daily counts by country. Days are UTC. A player is a browser's first level start of the day.</p>
+  <p class="sub">Anonymous daily counts by country, way of playing and graphics mode. Days are UTC. A player is a browser's first level start of the day.</p>
 
   <form id="gate" class="card" hidden>
     <h2>Stats token</h2>
@@ -115,8 +119,14 @@
     </section>
 
     <section class="card">
+      <h2 id="modes-title">How they played</h2>
+      <p class="note" id="modes-note"></p>
+      <div class="pair"><div class="scroll"><table id="ways"></table></div><div class="scroll"><table id="gfx"></table></div></div>
+    </section>
+
+    <section class="card">
       <h2 id="levels-title">By level</h2>
-      <p class="note">How often each level was started, finished and failed, and with how many stars. One player retrying five times is five starts.</p>
+      <p class="note">How often each level was started, finished and failed, and with how many stars; then the share of its starts made in free play, and in each graphics mode. One player retrying five times is five starts, and a retry from the result card is not a start.</p>
       <div class="scroll"><table id="levels"></table></div>
     </section>
   </div>
@@ -208,6 +218,8 @@ function render() {
   $('days-title').textContent = METRIC[m] + ' by day and country';
   dayTable(days, ranked, m);
   countryTable(ranked, totals);
+  $('modes-title').textContent = 'How they played' + where;
+  modeTables();
   $('levels-title').textContent = 'By level' + where;
   levelTable();
 }
@@ -284,7 +296,7 @@ function num(v, cls, heat) {
   return td;
 }
 function head(table, cols) {
-  const tr = el('tr'); for (const c of cols) { const th = el('th', Array.isArray(c) ? c[0] : c); if (Array.isArray(c)) th.title = c[1]; tr.append(th); }
+  const tr = el('tr'); for (const c of cols) { const th = el('th', Array.isArray(c) ? c[0] : c); if (Array.isArray(c)) { th.title = c[1]; if (c[2]) th.className = c[2]; } tr.append(th); }
   const thead = el('thead'); thead.append(tr); table.replaceChildren(thead); const body = el('tbody'); table.append(body); return body;
 }
 
@@ -316,21 +328,64 @@ function countryTable(ranked, totals) {
   if (!ranked.length) { const td = el('td', 'Nothing counted in this range yet.', 'zero'); td.colSpan = 6; const tr = el('tr'); tr.append(td); body.append(tr); }
 }
 
+// The ways of playing and the graphics modes, as the Worker stores them; '' is a play that came without them.
+const WAYS = [['story', 'Story path', 'The levels in order, scored and saved'], ['free', 'Free play', 'Every level open from the list (P); nothing scored or saved']];
+const GFX = [['sd', 'SD', 'Standard graphics: the plain look'], ['hd', 'HD', 'High graphics: the hi-fi look, where a level has one'], ['xg', 'XG', 'Extreme graphics: HD, and 3D where a level has it']];
+/** The level rows of the chosen country. */
+const levelRows = () => D.levels.filter((r) => state.country == null || r.country === state.country);
+
+/** A share of a whole, as a whole percentage; a dash when the whole is nothing. `heat` washes the cell like num(). */
+function share(part, whole, unit, heat) {
+  const td = el('td', whole ? Math.round(part / whole * 100) + '%' : '–', part ? '' : 'zero');
+  if (whole) td.title = fmt(part) + ' of ' + fmt(whole) + ' ' + unit;
+  if (heat && part && whole) td.style.background = 'color-mix(in srgb, var(--series) ' + Math.round(6 + 30 * part / whole) + '%, transparent)';
+  return td;
+}
+
+function modeTables() {
+  const blank = () => ({ starts: 0, finishes: 0, fails: 0 });
+  const ways = new Map([...WAYS.map(([k]) => [k, blank()]), ['', blank()]]), gfx = new Map([...GFX.map(([k]) => [k, blank()]), ['', blank()]]);
+  for (const r of levelRows()) for (const [m, k] of [[ways, r.play], [gfx, r.gfx]]) { const t = m.get(k) || m.get(''); t.starts += r.starts; t.finishes += r.finishes; t.fails += r.fails; }
+  const from = D.modesFrom && D.modesFrom > D.from ? D.modesFrom : null;
+  $('modes-note').textContent = (!D.modesFrom ? 'Nothing counted with its way of playing or graphics mode yet: they are counted from the first play after this version of the game went live. '
+    : from ? 'Counted since ' + dayName(from) + '; earlier plays are under Not recorded, and the shares leave them out. ' : '')
+    + 'Graphics is the mode the player had chosen (G, or the button under the game); XG counts only where the browser can run it, and a level shows the richest look it has up to that mode.';
+  const fill = (table, head0, list, m) => {
+    const body = head(table, [head0, 'Starts', 'Finished', 'Failed', ['Finish rate', 'Finished, as a share of starts'], ['Share of starts', 'Of the starts that recorded it']]);
+    const known = list.reduce((s, [k]) => s + m.get(k).starts, 0);
+    for (const [k, name, about] of [...list, ['', 'Not recorded', 'Plays from before this was counted, or from a game that did not say']]) {
+      const t = m.get(k);
+      if (k === '' && !t.starts && !t.finishes && !t.fails) continue;
+      const tr = el('tr'), label = el('td', name); label.title = about;
+      const pct = el('td', k === '' || !known ? '–' : Math.round(t.starts / known * 100) + '%', k === '' || !t.starts ? 'zero' : '');
+      if (k !== '' && known) { const bar = el('span', null, 'meter'), fillIn = el('i'); fillIn.style.width = (t.starts / known * 100) + '%'; bar.append(fillIn); pct.append(bar); }
+      tr.append(label, num(t.starts, 'total'), num(t.finishes), num(t.fails), el('td', t.starts ? Math.round(t.finishes / t.starts * 100) + '%' : '–'), pct);
+      body.append(tr);
+    }
+  };
+  fill($('ways'), 'Way of playing', WAYS, ways);
+  fill($('gfx'), 'Graphics', GFX, gfx);
+}
+
 function levelTable() {
   const by = new Map();
-  for (const r of D.levels) {
-    if (state.country != null && r.country !== state.country) continue;
-    const t = by.get(r.level) || { starts: 0, finishes: 0, fails: 0, s1: 0, s2: 0, s3: 0 };
-    for (const k in t) t[k] += r[k];
+  for (const r of levelRows()) {
+    const t = by.get(r.level) || { starts: 0, finishes: 0, fails: 0, s1: 0, s2: 0, s3: 0, story: 0, free: 0, sd: 0, hd: 0, xg: 0 };
+    for (const k of ['starts', 'finishes', 'fails', 's1', 's2', 's3']) t[k] += r[k];
+    if (r.play in t) t[r.play] += r.starts;
+    if (r.gfx in t) t[r.gfx] += r.starts;
     by.set(r.level, t);
   }
-  const body = head($('levels'), ['Level', 'Starts', 'Finished', 'Failed', ['Finish rate', 'Finished, as a share of starts'], '★', '★★', '★★★']);
+  const body = head($('levels'), ['Level', 'Starts', 'Finished', 'Failed', ['Finish rate', 'Finished, as a share of starts'], '★', '★★', '★★★',
+    ['Free play', 'Share of its starts made in free play, of those that recorded it', 'sep'], ...GFX.map(([, name]) => [name, 'Share of its starts in ' + name + ' graphics, of those that recorded it'])]);
   for (const [level, t] of [...by].sort((a, b) => b[1].starts - a[1].starts || a[0].localeCompare(b[0]))) {
-    const tr = el('tr');
-    tr.append(el('td', level), num(t.starts, 'total'), num(t.finishes), num(t.fails), el('td', t.starts ? Math.round(t.finishes / t.starts * 100) + '%' : '–'), num(t.s1), num(t.s2), num(t.s3));
+    const tr = el('tr'), ways = t.story + t.free, gfx = t.sd + t.hd + t.xg, free = share(t.free, ways, 'starts');
+    free.classList.add('sep');
+    tr.append(el('td', level), num(t.starts, 'total'), num(t.finishes), num(t.fails), el('td', t.starts ? Math.round(t.finishes / t.starts * 100) + '%' : '–'), num(t.s1), num(t.s2), num(t.s3),
+      free, ...GFX.map(([k]) => share(t[k], gfx, 'starts', true)));
     body.append(tr);
   }
-  if (!by.size) { const td = el('td', 'Nothing counted in this range yet.', 'zero'); td.colSpan = 8; const tr = el('tr'); tr.append(td); body.append(tr); }
+  if (!by.size) { const td = el('td', 'Nothing counted in this range yet.', 'zero'); td.colSpan = 12; const tr = el('tr'); tr.append(td); body.append(tr); }
 }
 
 $('gate').addEventListener('submit', (e) => {
