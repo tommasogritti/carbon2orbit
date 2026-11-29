@@ -73,7 +73,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'atea-1', kind: 'launch', mechanic: 'launch', status: 'flown', role: 'Founder · Rocket Lab, 2009',
-    title: 'Ātea-1', date: '2009-11-30', place: 'Great Mercury Island', map: { x: 206, y: 188 },
+    title: 'Ātea-1', date: '2009-11-30', place: 'Great Mercury Island', map: { x: 222, y: 196 },
     intro: 'A 6.5-metre, 60 kg sounding rocket stands on a private island off the Coromandel. The local iwi have named it Manu Karere, “Bird Messenger”. It is a boosted dart with no guidance at all: once it leaves the rail, the only steering is the wind. Your job: get the dart past the Kármán line at 100 km, where space is internationally taken to begin, and bring it down inside the range.',
     how: 'A sounding rocket is aimed, not flown. ↑ ↓ set the rail elevation; the TRAJECTORY plot shows the flight predicted for the wind at this moment (an unguided rocket weathercocks into the wind as it leaves the rail). Get the apogee over the 100 km line and the impact inside the green 35–65 km safety zone, then press Space to start the count. Enter holds the count if a gust takes it out of limits. At burnout press Space at once to release the dart: the spent booster is nothing but drag.',
     fact: 'Ātea is Māori for “space”. The launch site was Sir Michael Fay’s privately owned island. A fuel-coupler fault held the count on launch day until a spare part arrived by helicopter.',
@@ -148,7 +148,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'its-a-test', kind: 'launch', mechanic: 'launch', status: 'flown',
-    title: 'It’s a Test', date: '2017-05-25', place: 'LC-1, Māhia', map: { x: 237, y: 270 },
+    title: 'It’s a Test', date: '2017-05-25', place: 'LC-1, Māhia', map: { x: 212, y: 272 },
     intro: 'Flight one. A black carbon-composite rocket, 17 m tall and barely wider than a doorway, with nine Rutherfords underneath. The name says it all: nobody is promising orbit today.',
     how: 'You are launch director and flight controller. THE COUNT: stations report go or no-go. If one turns red, press Enter to call a hold before the auto-sequencer has to. At T-0 Space releases the hold-downs. STAGE 1: ← → pitch the vehicle. Keep the white needle on the green cue of the flight director: straight up, a small pitch-over, then a gravity turn with the nose on the velocity vector. ↑ ↓ throttle: ease off so dynamic pressure stays under its limit through Max-Q, then throttle back up. Flying off the cue in thick air builds Q-alpha load. SEQUENCE: Space commands each event when it is prompted: stage separation after MECO, stage-2 ignition, fairing jettison once heating is below 1,135 W/m², and the battery hot-swap. Enter is SECO.',
     fact: 'Electron’s mission names became a running joke with fans: “Still Testing”, “It’s Business Time”, “Pics Or It Didn’t Happen”, “Running Out Of Fingers” (flight 10), “Running Out Of Toes” (flight 20).',
@@ -158,7 +158,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'still-testing', kind: 'launch', mechanic: 'launch', status: 'flown',
-    title: 'Still Testing', date: '2018-01-21', place: 'LC-1, Māhia', map: { x: 260, y: 246 },
+    title: 'Still Testing', date: '2018-01-21', place: 'LC-1, Māhia', map: { x: 230, y: 270 },
     intro: 'Flight two. Three customer CubeSats for Planet and Spire are aboard, plus two things nobody outside the company knows about yet. The first attempt, in December 2017, aborted at T-2 seconds with the engines already lit. Take it all the way this time.',
     how: 'Fly it as before: call the count, ← → on the flight-director cue, ↑ ↓ throttle through Max-Q, Space for separation, stage-2 ignition, fairing and hot-swap. This time go all the way: watch the predicted apogee (AP) climb and press Enter for SECO as it reaches 500 km. Then the kick stage: hold Space to burn Curie, centred on apogee, until perigee comes up to meet it, and press Enter to deploy the Lemur-2s.',
     fact: 'The secret passengers: a brand-new kick stage with its own Curie engine, and the Humanity Star, a one-metre carbon-fibre geodesic sphere with 65 mirror panels meant to be seen from the ground.',
@@ -170,7 +170,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'its-business-time', kind: 'launch', mechanic: 'launch', status: 'flown',
-    title: 'It’s Business Time', date: '2018-11-11', place: 'LC-1, Māhia', map: { x: 284, y: 262 },
+    title: 'It’s Business Time', date: '2018-11-11', place: 'LC-1, Māhia', map: { x: 236, y: 240 },
     intro: 'Flight three, and the first fully commercial one: six satellites and a drag-sail experiment, for Spire, Fleet Space, GeoOptics and a student CubeSat programme in Irvine, California. The mission should have flown in April. A first-stage motor controller behaved oddly in a wet dress rehearsal, did it again on the pad in June, and the launch window was given up. Now it is November, and one small kick stage has to hand out every satellite in turn.',
     how: 'The first count will not go to plan. After that, fly it as before: Enter holds the count, ← → on the flight-director cue, ↑ ↓ throttle through Max-Q, Space for each sequence event, Enter for SECO at 500 km apogee, hold Space to circularise with Curie at apogee, Enter when the orbit is round. New here, the DEPLOY SEQUENCE: ← → turn the kick stage until the white dispenser line sits on the green marker, let the body rate settle, then Space releases the next satellite. Every release kicks the stage, so steady it again. A release off the line risks recontact and costs a star.',
     fact: 'Stage two left the stack in a 210 × 500 km orbit inclined 85°; the Curie kick stage circularised it at 500 km before letting anything go. Fleet Space’s two Proximas only joined the manifest about a fortnight before launch. The mission name is widely reported to be a nod to “Business Time” by the New Zealand comedy duo Flight of the Conchords.',
@@ -290,7 +290,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'lc-2', kind: 'launch', mechanic: 'launch', status: 'flown',
-    title: 'Virginia Is For Launch Lovers', date: '2023-01-24', place: 'LC-2, Wallops Island, Virginia', map: { x: 806, y: 240 },
+    title: 'Virginia Is For Launch Lovers', date: '2023-01-24', place: 'LC-2, Wallops Island, Virginia', map: { x: 800, y: 238 },
     intro: 'Launch Complex 2 has stood ready on Wallops Island since December 2019, next to the Antares pad at the Mid-Atlantic Regional Spaceport. What it lacked was permission. A rocket leaving here has to carry NASA’s new autonomous flight termination unit: software that tracks the vehicle by GPS and ends the flight by itself if it strays from a pre-set corridor, with no range officer holding a button. Getting that software certified took years. Then, in December 2022, upper-level winds kept Electron on the pad night after night. After 32 launches from New Zealand, fly the first one from American soil.',
     how: 'The procedure you know, at dusk, with one more thing watching: the AFTS. The red lines on the TRAJECTORY plot are its corridor, and the read-out above the plot shows how much margin is left. Wander outside and you have a few seconds to get back before the rocket ends its own flight, so stay on the flight-director cue. (The corridor, the margin and the grace period are the game’s picture of what the real unit does.) Enter for SECO at 550 km apogee, hold Space to circularise at apogee, then release the three satellites with the DEPLOY SEQUENCE (← → to the green marker, Space when the stage is steady).',
     fact: 'Electron had carried Rocket Lab’s own autonomous flight termination system from Māhia since flight 10, “Running Out Of Fingers”, in December 2019, after four flights with it riding along in shadow mode. This was the first flight anywhere of NASA’s unit, which was fully certified on 3 March 2023.',
@@ -323,7 +323,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'haste', kind: 'launch', mechanic: 'launch', status: 'flown',
-    title: 'Scout’s Arrow', date: '2023-06-18', place: 'LC-2, Wallops Island, Virginia', map: { x: 834, y: 226 },
+    title: 'Scout’s Arrow', date: '2023-06-18', place: 'LC-2, Wallops Island, Virginia', map: { x: 788, y: 272 },
     intro: 'In April 2023 Rocket Lab announces HASTE, the Hypersonic Accelerator Suborbital Test Electron: the same carbon-composite rocket and Rutherford engines, with a modified third stage, room for up to 700 kg, and no intention of reaching orbit. A hypersonic test article has to be thrown into the upper atmosphere at an exact speed, height and attitude, and that is the service on offer. Two months after the announcement the first one stands on the pad at Wallops, for a customer nobody is naming tonight. Fly it low, fast and precise, and let go at the right moment.',
     how: 'A night launch, with the AFTS corridor (red lines) watching. Stage 1 as usual. Stage 2 flies a low, flat profile: stay on the cue, jettison the fairing when heating allows, hot-swap the batteries. There is no orbit to aim for. Enter commands SECO as the SPEED reaches 6,000 m/s (↓ throttle down for a finer cut). Then coast over the top: ← → keep the white needle on the yellow velocity ring, and press Space to release the test article as the altitude falls through the 92.5–87.5 km window. You are scored on cutoff speed, release altitude and angle of attack.',
     fact: 'Rocket Lab publishes HASTE’s envelope: about 700 kg of payload, released at 80 km and up, at anything from 3 to more than 7.5 km/s, with the release attitude tailored to the test. What “Scout’s Arrow” carried and the profile it flew were never published, so the speed and altitude targets in this level are the game’s own.',
@@ -334,7 +334,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'paschens-law', kind: 'launch', mechanic: 'launch', status: 'flown',
-    title: 'Paschen’s Law', date: '2023-09-19', place: 'LC-1, Māhia', map: { x: 312, y: 284 },
+    title: 'Paschen’s Law', date: '2023-09-19', place: 'LC-1, Māhia', map: { x: 248, y: 274 },
     intro: 'Twenty orbital missions in a row have worked. On 19 September 2023 Electron’s 41st flight, “We Will Never Desert You”, carries a radar satellite for Capella Space. Lift-off, Max-Q and stage separation go as they always do. Then the second stage lights, and seconds later it has no power at all. This level has three acts: fly flight 41 to the moment it is lost, find out in the laboratory why, and fly the return to flight.',
     how: 'Act one. Fly it as you always do: Enter holds the count, ← → on the cue, ↑ ↓ through Max-Q, Space for stage separation and stage-2 ignition. What happens next is history, not your flying.',
     fact: 'The numbers from Rocket Lab’s account: 151 seconds into the flight the second stage’s high voltage “anomalously fell sharply”, and in less than a second the stage had lost all power. It ended a run of 20 successful orbital missions in a row, and 37 Electron successes in all.',
@@ -363,7 +363,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'beginning-of-the-swarm', kind: 'launch', mechanic: 'launch', status: 'flown',
-    title: 'Beginning Of The Swarm', date: '2024-04-23', place: 'LC-1, Māhia', map: { x: 310, y: 240 },
+    title: 'Beginning Of The Swarm', date: '2024-04-23', place: 'LC-1, Māhia', map: { x: 254, y: 238 },
     intro: 'One rocket, two customers, and they want to be 480 kilometres apart. NEONSAT-1, an Earth-observation satellite from Korea’s KAIST and the first of a planned constellation of eleven, is going to 520 km. NASA’s Advanced Composite Solar Sail System, a spacecraft that Rocket Lab described as about the size of a toaster, with a sail to unfurl, needs to be far higher, at 1,000 km, where there is almost no air left to drag on it. So the kick stage has a busy day: Curie will be lit four times.',
     how: 'Fly the ascent as before: Enter holds the count, ← → on the cue, ↑ ↓ through Max-Q, Space for each event, Enter for SECO at 520 km apogee. Then the kick stage follows the FLIGHT PLAN listed on the left. Hold Space to burn; Enter confirms each step once the engine is off. Circularise at 520 km and release NEONSAT-1. Burn again until the apogee reads 1,000 km, coast up to it, circularise there, and release the solar sail. Last, the de-orbit burn: the stage turns round and Curie fires against the direction of travel to pull the perigee down, so the empty stage comes home sooner. Three stars for both payloads within 15 km of their orbits and the stage brought down.',
     fact: 'Rocket Lab’s plan for the day listed four Curie ignitions: one to circularise for NEONSAT-1, one to raise the apogee to 1,000 km, a third to circularise there, and a fourth for the de-orbit burn. It wrote the mission name with its initials alongside, B.T.S, and left it at that.',
@@ -592,7 +592,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'the-mountain-god-rises', kind: 'launch', mechanic: 'launch', status: 'flown',
-    title: 'The Mountain God Rises', date: '2026-11-14', place: 'LC-1, Māhia', map: { x: 248, y: 294 },
+    title: 'The Mountain God Rises', date: '2026-11-14', place: 'LC-1, Māhia', map: { x: 196, y: 262 },
     intro: 'Launch number one hundred. A Japanese radar satellite for iQPS sits under the fairing, another in the long “God” series of mission names. Nine years after “It’s a Test”, fly the hundredth Electron like it is routine.',
     how: 'The full procedure, in the early evening light. Call the count (Enter holds), ← → on the cue, ↑ ↓ throttle through Max-Q, Space for each sequence event, Enter for SECO at 575 km apogee, then hold Space to circularise with Curie at apogee and Enter to deploy.',
     fact: 'The iQPS missions are all named for gods: The Moon God Awakens, The Lightning God Reigns, The Sea God Sees, The Mountain God Guards… and the Owl missions for Synspective’s StriX satellites are a whole genre of puns.',
@@ -642,7 +642,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 'neutron', kind: 'launch', mechanic: 'launch', status: 'announced',
-    title: 'Neutron: first flight', date: 'no earlier than 2027', place: 'LC-3, Wallops Island, Virginia', map: { x: 802, y: 270 },
+    title: 'Neutron: first flight', date: 'no earlier than 2027', place: 'LC-3, Wallops Island, Virginia', map: { x: 806, y: 268 },
     intro: 'The medium-lift rocket: 43 m tall, 13 tonnes to low Earth orbit, a carbon-composite first stage 7 m across on nine methane-fuelled Archimedes engines, and a “Hungry Hippo” fairing that stays attached, opens its jaws to let the second stage out, and flies home with the booster. The landing platform is a 122 m barge named Return On Investment. Neutron has not flown yet, and this game will not pretend otherwise.',
     fact: 'In October 2026 Rocket Lab reported that a manufacturing process issue had left voids in parts of a composite propellant tank dome for the first stage. It has refined the process and is making a replacement forward dome; the tank still has to be assembled and tested. First flight is now no earlier than 2027.',
     after: '',

@@ -10,6 +10,7 @@ import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
 import { tiers, tierNames } from '../gfxTiers';
+import { Map3D, Painter, map3dReady, prepare3d } from './map3d';
 
 const ZOOM = 2.5; // the map is shown wider than gameplay scenes so the geography reads at a glance
 /** Only announced things are locked. A chapter that is still unfolding (in-progress) can be played up to where the story has got to. */
@@ -127,26 +128,35 @@ function arc(a: { x: number; y: number }, b: { x: number; y: number }, t: number
   return { x: u * u * a.x + 2 * u * t * mx + t * t * b.x, y: u * u * a.y + 2 * u * t * my + t * t * b.y };
 }
 
+/** The HD map as it was last drawn, held over the 3D one while it starts (MapScene.later3d), then faded away. */
+let still: HTMLImageElement | undefined;
+
 export class MapScene extends Phaser.Scene {
-  cur: LevelDef = LEVELS[0]; pre = ''; lastStep = 0; tag!: Phaser.GameObjects.Container; marker!: Phaser.GameObjects.Image; ring!: Phaser.GameObjects.Image; moving = false; hf?: HiFi; banner!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text; badge!: Phaser.GameObjects.Image;
+  cur: LevelDef = LEVELS[0]; pre = ''; lastStep = 0; tag!: Phaser.GameObjects.Container; marker!: Phaser.GameObjects.Image; ring!: Phaser.GameObjects.Image; moving = false; hf?: HiFi; x3?: Map3D; banner!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text; badge!: Phaser.GameObjects.Image;
   constructor() { super('Map'); }
   create(data: { title?: boolean; pick?: boolean }) {
     this.moving = false;
     stopLoops(); music.play('map');
     const cam = this.cameras.main; cam.setZoom(ZOOM).setBounds(0, 0, MAPW, MAPH);
+    // XG graphics: the 3D renderer draws the land, the sea, the air and the cloud from orbit (map3d.ts), and the trails are painted on its chart.
+    // The first time, its land is not worked out yet: the map is the HD one until it is (later3d()).
+    const want3d = xgOn() && can3d(), x3 = this.x3 = want3d && map3dReady() ? this.make3d() : undefined, lift = <G extends Phaser.GameObjects.GameObject>(o: G, dy: number) => (x3?.lift(o, dy), o); // lift: how far above its node a thing stands on the screen
     // the hi-fi look (looks/map.ts) redraws the map and the clouds, and lights what the scene tags; the HUD camera below is the scene's own
-    const hf = (this.hf = hifi(this, LOOKS.map, { LW: MAPW, ownHud: true })), K = (k: string) => (hf ? hf.key(k) : k);
-    const map = img(this, 0, 0, K('map')).setOrigin(0); hf?.tag({ map });
-    // drifting clouds and their shadows on the sea
-    for (let i = 0; i < 7; i++) {
-      const y = 170 + ((i * 97) % 240), x0 = (i * 173) % MAPW;
-      const c = img(this, x0, y, K('cloud' + (1 + (i % 3)))).setAlpha(0.55).setDepth(8); hf?.tag({ ['cloud' + i]: c });
-      this.tweens.add({ targets: c, x: x0 + 140, duration: 60000 + i * 9000, yoyo: true, repeat: -1 });
+    const hf = (this.hf = x3 ? undefined : hifi(this, LOOKS.map, { LW: MAPW, ownHud: true })), K = (k: string) => (hf ? hf.key(k) : k);
+    if (!x3) {
+      const map = img(this, 0, 0, K('map')).setOrigin(0); hf?.tag({ map });
+      // drifting clouds and their shadows on the sea
+      for (let i = 0; i < 7; i++) {
+        const y = 170 + ((i * 97) % 240), x0 = (i * 173) % MAPW;
+        const c = img(this, x0, y, K('cloud' + (1 + (i % 3)))).setAlpha(0.55).setDepth(8); hf?.tag({ ['cloud' + i]: c });
+        this.tweens.add({ targets: c, x: x0 + 140, duration: 60000 + i * 9000, yoyo: true, repeat: -1 });
+      }
     }
     // path
-    const lit = hf ? this.add.graphics().setBlendMode('ADD') : undefined, pg = this.add.graphics(); // hi-fi: a soft light under every open trail
+    const lit = hf ? this.add.graphics().setBlendMode('ADD') : undefined, gfx = x3 ? undefined : this.add.graphics(), pg: Painter = x3 ? x3.painter() : gfx!; // hi-fi: a soft light under every open trail
     LEVELS.forEach((d, i) => {
       if (!i) return; const a = LEVELS[i - 1].map, b = d.map, open = isOpen(i);
+      if (x3?.skyTrail(a, b, open ? 0xffe98a : 0x8fa3c8, open ? 1 : 0.7)) return; // XG: a trail to a node in the sky rises into it (map3d.ts)
       const n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y) / 5);
       for (let k = 1; k < n; k++) { const p = arc(a, b, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(open ? 0xffe98a : 0x8fa3c8, open ? 1 : 0.7).fillCircle(p.x, p.y, 0.95); if (open) lit?.fillStyle(0xffc84a, 0.11).fillCircle(p.x, p.y, 2); }
     });
@@ -154,39 +164,41 @@ export class MapScene extends Phaser.Scene {
       const open = isOpen(i);
       const n = img(this, d.map.x, d.map.y, playable(d) ? 'n_' + d.kind : 'n_locked').setDepth(3);
       if (!open) n.setTint(0x8f9bb5).setAlpha(0.85); else hf?.glow(n, 0xbfdcff, 2.3, 0.2);
-      if (save.done[d.id]) img(this, d.map.x + 6.5, d.map.y - 6.5, 'check').setDepth(4);
+      if (save.done[d.id]) lift(img(this, d.map.x + 6.5, d.map.y - 6.5, 'check').setDepth(4), -6.5);
     });
     for (const b of found()) { // secret branches: a blue trail off the parent node, and a glow
       const a = parentOf(b).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, b.map.x, b.map.y) / 5);
-      for (let k = 1; k < n; k++) { const p = arc(a, b.map, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(0x7fd0ff).fillCircle(p.x, p.y, 0.95); lit?.fillStyle(0x4aa8ff, 0.14).fillCircle(p.x, p.y, 2); }
+      if (!x3?.skyTrail(a, b.map, 0x7fd0ff, 1)) for (let k = 1; k < n; k++) { const p = arc(a, b.map, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(0x7fd0ff).fillCircle(p.x, p.y, 0.95); lit?.fillStyle(0x4aa8ff, 0.14).fillCircle(p.x, p.y, 2); }
       const glow = img(this, b.map.x, b.map.y, 'puff').setScale(S * 2.2).setTint(0x7fd0ff).setBlendMode('ADD').setDepth(2);
       this.tweens.add({ targets: glow, alpha: 0.35, scale: S * 2.8, duration: 900, yoyo: true, repeat: -1 });
       img(this, b.map.x, b.map.y, 'n_' + b.kind).setDepth(3);
-      if (save.done[b.id]) img(this, b.map.x + 6.5, b.map.y - 6.5, 'check').setDepth(4);
-      else T(this, b.map.x, b.map.y + 13, 'SECRET', '#bfe9ff', 5, '700').setOrigin(0.5).setDepth(4).setShadow(0, 1, '#000', 2);
+      if (save.done[b.id]) lift(img(this, b.map.x + 6.5, b.map.y - 6.5, 'check').setDepth(4), -6.5);
+      else lift(T(this, b.map.x, b.map.y + 13, 'SECRET', '#bfe9ff', 5, '700').setOrigin(0.5).setDepth(4).setShadow(0, 1, '#000', 2), 13);
     }
     for (const p of folk()) { // people: a violet trail and a small figure
       const a = parentOf(p).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, p.map.x, p.map.y) / 5);
-      for (let k = 1; k < n; k++) { const q = arc(a, p.map, k / n); pg.fillStyle(0x0b0c12, 0.4).fillCircle(q.x, q.y + 0.5, 1.1); pg.fillStyle(0xc9a8ff, 0.9).fillCircle(q.x, q.y, 0.75); lit?.fillStyle(0x9a6aff, 0.12).fillCircle(q.x, q.y, 1.8); }
+      if (!x3?.skyTrail(a, p.map, 0xc9a8ff, 0.9, 0.75)) for (let k = 1; k < n; k++) { const q = arc(a, p.map, k / n); pg.fillStyle(0x0b0c12, 0.4).fillCircle(q.x, q.y + 0.5, 1.1); pg.fillStyle(0xc9a8ff, 0.9).fillCircle(q.x, q.y, 0.75); lit?.fillStyle(0x9a6aff, 0.12).fillCircle(q.x, q.y, 1.8); }
       if (p.portrait !== undefined) img(this, p.map.x, p.map.y, p.portrait + 'peter_chip').setScale(S * 0.62).setDepth(3); else img(this, p.map.x, p.map.y, 'n_person').setDepth(3);
-      if (save.met[p.id]) img(this, p.map.x + 6.5, p.map.y - 6.5, 'check').setDepth(4);
+      if (save.met[p.id]) lift(img(this, p.map.x + 6.5, p.map.y - 6.5, 'check').setDepth(4), -6.5);
     }
     // The trails are thousands of dots, which cost a good part of a frame every time they are drawn, so they are drawn
     // once, into a texture at three times the map's units (the camera shows 2.5 screen pixels per unit, so they stay sharp).
-    for (const g of lit ? [lit, pg] : [pg]) {
+    if (gfx) for (const g of lit ? [lit, gfx] : [gfx]) {
       const rt = this.add.renderTexture(0, 0, MAPW * 3, MAPH * 3).setOrigin(0).setScale(1 / 3); if (g === lit) rt.setBlendMode('ADD');
       rt.draw(g.setScale(3)); g.destroy();
     }
     this.cur = nodes().find((d) => d.id === ((free.on && free.at) || save.at)) || LEVELS[0];
     const m = this.cur.map;
-    this.ring = img(this, m.x, m.y - 0.5, 'ring').setDepth(2);
+    this.ring = lift(img(this, m.x, m.y - 0.5, 'ring').setDepth(2), -0.5);
     this.tweens.add({ targets: this.ring, scale: S * 1.25, alpha: 0.25, duration: 700, yoyo: true, repeat: -1 });
     const me = hero(); this.pre = me.pre;
-    this.marker = img(this, m.x, m.y - 5, me.pre + 'peter0').setOrigin(0.5, 1).setScale(S * 1.05).setDepth(6);
+    this.marker = lift(img(this, m.x, m.y - 5, me.pre + 'peter0').setOrigin(0.5, 1).setScale(S * 1.05).setDepth(6), -5);
     this.tweens.add({ targets: this.marker, scaleY: S * 1.0, duration: 420, yoyo: true, repeat: -1 });
     const tg = this.add.graphics(); tg.fillStyle(0x0b0e18, 0.85).fillRoundedRect(-21, -5.5, 42, 11, 5.5); tg.lineStyle(0.5, 0xffffff, 0.4).strokeRoundedRect(-21, -5.5, 42, 11, 5.5);
-    this.tag = this.add.container(m.x, m.y - 48, [tg, T(this, 0, 0, me.name, '#ffffff', 6.4, '700').setOrigin(0.5)]).setDepth(7);
-    cam.startFollow(this.marker, false, 0.12, 0.12, 0, -26); hf?.tag({ marker: this.marker, ring: this.ring });
+    this.tag = lift(this.add.container(m.x, m.y - 48, [tg, T(this, 0, 0, me.name, '#ffffff', 6.4, '700').setOrigin(0.5)]).setDepth(7), -48);
+    if (x3) cam.removeBounds().centerOn((W * D) / 2 / ZOOM, (H * D) / 2 / ZOOM); // XG: the main camera stands still, and map3d.ts puts each thing where it is seen
+    else cam.startFollow(this.marker, false, 0.12, 0.12, 0, -26);
+    hf?.tag({ marker: this.marker, ring: this.ring });
     if (save.done['still-testing']) { // the Humanity Star crosses the sky once you have put it there
       const hs = img(this, -10, 126, 'puff').setScale(S * 0.5).setBlendMode('ADD');
       this.tweens.add({ targets: hs, x: MAPW + 10, y: 92, duration: 14000, repeat: -1, repeatDelay: 3000 });
@@ -208,7 +220,7 @@ export class MapScene extends Phaser.Scene {
     // the level to play next wears a bouncing tag, and N walks straight to it
     const nxt = this.nextUp();
     if (nxt) {
-      const tagN = T(this, nxt.map.x, nxt.map.y - 12, 'NEXT ▼', '#ffe98a', 5.4, '700').setOrigin(0.5, 1).setDepth(5).setShadow(0, 1, '#000', 3);
+      const tagN = lift(T(this, nxt.map.x, nxt.map.y - 12, 'NEXT ▼', '#ffe98a', 5.4, '700').setOrigin(0.5, 1).setDepth(5).setShadow(0, 1, '#000', 3), -12);
       this.tweens.add({ targets: tagN, y: tagN.y - 3, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       const halo = img(this, nxt.map.x, nxt.map.y, 'puff').setScale(S * 1.8).setTint(0xffe98a).setBlendMode('ADD').setDepth(2).setAlpha(0.7);
       this.tweens.add({ targets: halo, alpha: 0.2, scale: S * 2.5, duration: 800, yoyo: true, repeat: -1 });
@@ -221,9 +233,44 @@ export class MapScene extends Phaser.Scene {
     hf?.set({ moving: 0 }); hf?.ready();
     cam.ignore(hud);
     this.cameras.add(0, 0, W * D, H * D).setZoom(D).centerOn(W / 2, H / 2).ignore(this.children.list.filter((o) => !hud.includes(o))); // everything that is not HUD is the map's
+    x3?.ready(this.children.list.filter((o) => !hud.includes(o)));
+    if (want3d && !x3 && !map3dReady()) this.later3d();
+    if (still) { // the HD map as it was, held over this one as it starts: it fades once the 3D map has drawn a few frames
+      const pic = still; still = undefined; let n = 0;
+      const fade = () => { if (this.x3 && ++n < 4) return; this.game.events.off('postrender', fade); pic.style.opacity = '0'; setTimeout(() => pic.remove(), 900); };
+      this.game.events.on('postrender', fade);
+      this.events.once('shutdown', () => { this.game.events.off('postrender', fade); pic.remove(); });
+    }
     this.refresh();
     if (data?.title) this.titleCard();
     else if (data?.pick) showPicker(this);
+  }
+  /**
+   * XG graphics, the first time the map is shown: the 3D map's land takes about half a second to work out, so the HD map
+   * is shown, and can be walked, while it is worked out between its frames. Once it is ready, and the marker stands still
+   * with nothing open over the map, the scene starts again in 3D under a picture of the HD map, which then fades away.
+   */
+  later3d() {
+    let ready = false;
+    const tick = () => {
+      if (!ready) { ready = prepare3d(6); return; } // about 6 ms of it after each step of the game
+      if (this.moving || overlayOpen()) return;
+      this.game.events.off('poststep', tick);
+      this.game.renderer.snapshot((shot) => {
+        if (!this.scene.isActive()) return;
+        const pic = shot as HTMLImageElement, stage = document.getElementById('stage')!, r = this.game.canvas.getBoundingClientRect(), s = stage.getBoundingClientRect();
+        pic.style.cssText = `position:absolute;left:${r.left - s.left}px;top:${r.top - s.top}px;width:${r.width}px;height:${r.height}px;z-index:3;pointer-events:none;transition:opacity .8s ease`; // over the game, under any card
+        stage.appendChild(pic); still = pic;
+        this.scene.restart({});
+      });
+    };
+    this.game.events.on('poststep', tick);
+    this.events.once('shutdown', () => this.game.events.off('poststep', tick)); // into a level first: the work goes on the next time the map is shown
+  }
+  /** The 3D map, or nothing if the renderer cannot start here (then the map is the HD one). */
+  make3d() {
+    try { const at = (nodes().find((d) => d.id === ((free.on && free.at) || save.at)) || LEVELS[0]).map; return new Map3D(this, { x: at.x, y: at.y }); }
+    catch (e) { console.error(e); return undefined; }
   }
   titleCard() {
     showCard(
@@ -280,18 +327,19 @@ export class MapScene extends Phaser.Scene {
     return pts;
   }
   walkTo(dest: LevelDef) {
-    // Follow the trails, unless they wander far round (the story path zigzags across the map by date): then the
-    // marker walks straight to the node the arrow pointed at, instead of passing every stop in between.
+    // Follow the trails to a neighbour, or past one stop. A longer way (N to the next level, often far off), or one
+    // that wanders far round (the story path zigzags across the map by date), is walked straight to the node instead
+    // of rushing through every stop in between; and a long walk takes longer, up to 3.6 s, rather than going faster.
     let pts = this.route(this.cur, dest);
-    const direct = Phaser.Math.Distance.Between(this.cur.map.x, this.cur.map.y, dest.map.x, dest.map.y);
+    const direct = Phaser.Math.Distance.Between(this.cur.map.x, this.cur.map.y, dest.map.x, dest.map.y), legs = Math.round(pts.length / 13); // route() lays 13 points a leg
     let trail = 0; for (let k = 1; k < pts.length; k++) trail += Phaser.Math.Distance.Between(pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y);
-    if (trail > Math.max(direct * 2.5, direct + 60)) { pts = []; for (let k = 0; k <= 16; k++) pts.push(arc(this.cur.map, dest.map, k / 16)); }
+    if (legs > 2 || trail > Math.max(direct * 2.5, direct + 60)) { pts = []; for (let k = 0; k <= 16; k++) pts.push(arc(this.cur.map, dest.map, k / 16)); }
     const len = [0];
     for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Phaser.Math.Distance.Between(pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y));
     const total = len[len.length - 1] || 1, o = { t: 0 };
     this.moving = true; snd.move(); this.ring.setVisible(false);
     this.tweens.add({
-      targets: o, t: 1, duration: Phaser.Math.Clamp(260 + total * 5, 320, 2000), ease: 'Sine.easeInOut',
+      targets: o, t: 1, duration: Phaser.Math.Clamp(260 + total * 5, 320, 3600), ease: 'Sine.easeInOut',
       onUpdate: () => {
         if (this.time.now - this.lastStep > 190) { this.lastStep = this.time.now; snd.step(); }
         const at = o.t * total; let k = 1; while (k < len.length - 1 && len[k] < at) k++;
