@@ -31,11 +31,15 @@ export function skyAt(km: number) {
 }
 const WB = 4.85, GOVERNOR = 25;           // wheelbase, m; heavy vehicles in New Zealand are limited to 90 km/h
 const KEY_G = 0.25;                       // the most a steering key adds sideways at speed, in g: under what strains the load
+const RAIL = 1.75, HALF = 1.25, DECK = 1.9; // a bridge's rail and the deck's edge, past the lane's edge; half the truck's width (m)
+const BREAK_V = 3.0;                      // come at a bridge's rail faster than this sideways (m/s, 11 km/h: 50 km/h at 12°) and it gives way
 /** The road data a level can drive, by name (`params.data`): made by scripts/drive-data.mjs. */
 const DATA: Record<string, () => Promise<{ default: unknown }>> = { mahia: () => import('../drive/stages.json') };
 
 interface Sheep { s: number; d: number; h: number; step: number; mode: 0 | 1 | 2; t: number }
 interface Car { s: number; d: number; v: number; c: number; passed: boolean }
+/** The truck going over the side of a bridge: along the road and out from it, falling, tipping towards the drop; then what it lands in. */
+interface Fall { t: number; s0: number; side: number; s: number; d: number; head: number; w: number; u: number; y: number; vy: number; roll: number; wr: number; hit: number; water: boolean; cam: V3; at: V3 }
 
 /**
  * Road to Māhia as a drive: a truck with the pad's liquid-oxygen tank on its deck, from Wairoa to Launch Complex 1, over
@@ -50,6 +54,7 @@ export class DriveScene extends Phaser.Scene {
   s = 0; d = -1.7; psi = 0; v = 0; steer = 0; curv = 0; key = 0; onRail = false; acc = 0; lat = 0; spin = 0; brake = 0;
   t = 0; clock = 0; started = false; strain = 0; shift = 0; ended = false; fade = 1; fadeDir = -1; cardT = 0; penalty = 0; crashes = 0; stops = 0;
   camMode = 0; camH = 0; camP: V3 = [0, 4, -11]; fresh = true; horn = 0; callText = ''; callT = 0; egg = false; secret = false; bump = 0; dust = 0;
+  fall: Fall | null = null; gap: [number, number, number] = [0, -1, 0];
   sheep: Sheep[] = []; cars: Car[] = []; carT = 3; said: Record<string, boolean> = {}; times: number[] = []; sun: V3 | null = null; notes: Record<string, string> = {};
   eng?: Engine; box?: HTMLDivElement; hudC?: HTMLCanvasElement; diesel?: Loop; tyres?: Loop; sea?: Loop; airhorn?: Loop; botHorn = 0; ready = false; idle = 0; fdt = 1 / 60; lastP = -1; atlas?: HTMLCanvasElement; settle = false;
   constructor() { super('Drive'); }
@@ -58,7 +63,7 @@ export class DriveScene extends Phaser.Scene {
   }
   init(d: { def: LevelDef }) {
     this.def = d.def; const p = d.def.params || {}; this.sun = p.sun ? norm(p.sun) : null; this.notes = p.notes || {};
-    Object.assign(this, { si: 0, s: 0, d: -1.7, psi: 0, v: 0, steer: 0, curv: 0, key: 0, t: 0, clock: 0, started: false, strain: 0, shift: 0, ended: false, fade: 1, fadeDir: -1, cardT: 0, penalty: 0, crashes: 0, stops: 0, camMode: 0, fresh: true, horn: 0, callText: '', egg: false, secret: false, sheep: [], said: {}, times: [], ready: false, idle: 0, st: undefined });
+    Object.assign(this, { si: 0, s: 0, d: -1.7, psi: 0, v: 0, steer: 0, curv: 0, key: 0, t: 0, clock: 0, started: false, strain: 0, shift: 0, ended: false, fade: 1, fadeDir: -1, cardT: 0, penalty: 0, crashes: 0, stops: 0, fall: null, gap: [0, -1, 0], camMode: 0, fresh: true, horn: 0, callText: '', egg: false, secret: false, sheep: [], said: {}, times: [], ready: false, idle: 0, st: undefined });
   }
   create() {
     const fb = SCENE_FOR[this.def.params?.fallback as string] as string | undefined, fdef = { ...this.def, params: this.def.params?.walk, how: this.def.params?.walkHow || this.def.how };
@@ -86,7 +91,7 @@ export class DriveScene extends Phaser.Scene {
     const w2 = st.track.width(0) / 2;
     this.s = 0; this.d = st.track.kind(0) & 1 ? 0 : -w2 / 2; this.psi = 0; this.steer = 0; this.curv = 0; this.key = 0; this.v = i === 0 ? 0 : Math.min(this.v, 15);
     this.camH = st.track.head(0); this.fresh = true; this.cardT = 0; this.fade = 1; this.fadeDir = -1;
-    this.sheep = []; this.cars = []; this.carT = 2 + Math.random() * 4;
+    this.sheep = []; this.cars = []; this.carT = 2 + Math.random() * 4; this.fall = null; this.gap = [0, -1, 0];
     if (st.raw.id === 'onenui') for (let k = 0; k < 6; k++) { const s = 300 + k * 85 + Math.random() * 30; this.sheep.push({ s, d: (k % 2 ? 1 : -1) * (st.track.width(s) / 2 + 3 + Math.random() * 6), h: Math.random() * 6.28, step: 0, mode: 0, t: 0 }); }
     this.callText = ''; this.said = {};
   }
@@ -121,6 +126,7 @@ export class DriveScene extends Phaser.Scene {
     }
     this.cardT += dt;
     if (this.ended) { this.v = Math.max(0, this.v - 6 * dt); this.audioStep(dt); return; }
+    if (this.fall) { this.falling(dt); this.audioStep(dt); return; }
     const w2 = tr.width(this.s) / 2, kind = tr.kind(this.s), gravel = !!(kind & 1), town = !!(kind & 16);
     // ---- the keys, or the bot
     let thr = held('up') ? 1 : 0, brk = held('down') ? 1 : 0, str = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
@@ -181,12 +187,20 @@ export class DriveScene extends Phaser.Scene {
     if (st.cattle !== undefined && this.s > st.cattle - 140 && this.s < st.cattle - 20) this.say('cattleAhead', 'Cattle stop ahead · slow to 25 km/h');
     for (const [cs, apex, adv, signed] of st.curves) if (this.s > cs && this.s < apex + 10 && this.v * 3.6 > adv - 6) { this.say('adv' + cs, signed ? `${adv} km/h bend: a loaded truck takes it 10 under the sign` : `Tight corner ahead · ${adv - 10} km/h at most with this load`); break; }
     // ---- off the road: into the fence, the bank or over the edge
-    // a bridge has rails: scrape along them; elsewhere only the fence line, a real drop, a steep bank or the water stops the truck
-    const onBridge = this.onBridge(this.s);
-    const railNow = onBridge && off > 1.3;
+    // a bridge has rails, which the truck's side meets first at its front corner when it comes at them on an angle. Gently, and it
+    // scrapes along them; hard, and they give way and the truck goes over the edge. Elsewhere only the fence line, a real drop,
+    // a steep bank or the water stops the truck
+    const onBridge = this.onBridge(this.s), side = Math.sign(this.d) || 1, nose = Math.max(0, Math.sin(this.psi) * side) * 6.2;
+    const reach = ad + nose + HALF, inGap = onBridge && side === this.gap[2] && this.s + 6 > this.gap[0] && this.s < this.gap[1];
+    if (inGap && ad + 1.0 > w2 + DECK) return this.over(side, false);            // where the rail is gone, nothing holds the truck on the deck
+    const lim = w2 + RAIL - 0.05, railNow = onBridge && !inGap && reach > lim - (this.onRail ? 0.25 : 0);   // still against it until steered 25 cm clear
     if (railNow) {   // the knock strains the load once, by how fast the truck came at the rail; the scrape itself costs speed
-      if (!this.onRail) this.strain = Math.min(1, this.strain + Math.min(0.06, Math.abs(this.v * Math.sin(this.psi)) * 0.03));
-      this.d = Math.sign(this.d) * (w2 + 1.3); this.psi *= 1 - Math.min(1, dt * 6); this.v *= 1 - Math.min(1, dt * 0.8); this.bump = Math.max(this.bump, 0.3); this.say('rail' + Math.floor(this.s / 50), 'Scraping the bridge rail');
+      const into = this.v * Math.sin(this.psi) * side;
+      if (!this.onRail && into > BREAK_V) return this.over(side, true);
+      if (!this.onRail) this.strain = Math.min(1, this.strain + Math.min(0.06, Math.abs(into) * 0.03));
+      if (reach > lim || into > 0) this.d = side * (lim - HALF - nose);   // pressed against it, the rear swings out as the truck straightens along it
+      if (into > 0) this.psi *= 1 - Math.min(1, dt * 6);
+      this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), (0.6 + 4 * Math.max(0, into)) * dt); this.bump = Math.max(this.bump, 0.3); this.say('rail' + Math.floor(this.s / 50), 'Scraping the bridge rail');   // the scrape drags, the harder the more it is steered into
     }
     this.onRail = railNow;
     const [x, z] = tr.pos(this.s, this.d), gy = this.yAt(this.s, this.d), ry = tr.height(this.s), dy = gy - ry;
@@ -249,8 +263,51 @@ export class DriveScene extends Phaser.Scene {
   /** The height of what the wheels stand on at distance s along the road and d across it. */
   yAt(s: number, d: number) {
     const tr = this.st!.track, w2 = tr.width(s) / 2;
-    if (this.onBridge(s) && Math.abs(d) < w2 + 1.8) return tr.height(s) + (Math.abs(d) > w2 ? 0.16 : 0.02);
+    if (this.onBridge(s)) return tr.height(s) + (Math.abs(d) > w2 ? 0.16 : 0.02);   // the rail keeps the truck on the deck (a sample past it would tip the truck over the side)
     const [x, z] = tr.pos(s, d); return this.st!.ground(x, z);
+  }
+  /** Over the side of a bridge: through its rail (broken, when the truck came at it hard) or where it is already gone. The truck
+      carries on along its line and out, tips towards the drop as its outer wheels leave the deck, and falls; the camera stays on
+      the bridge and watches it go. */
+  over(side: number, broke: boolean) {
+    const tr = this.st!.track, [x, z] = tr.pos(this.s, this.d), h = tr.head(this.s) + this.psi;
+    if (broke) { this.gap = [this.s + 3, this.s + 17, side]; snd.crash(); }
+    const cx = Math.cos(this.camH), cz = Math.sin(this.camH), cw: V3 = this.camMode === 2 ? [x - cx * 18 - cz * 0.5, tr.height(this.s) + 5, z - cz * 18 + cx * 0.5] : [x + this.camP[0], tr.height(this.s) + 0.02 + this.camP[1], z + this.camP[2]];
+    this.fall = { t: 0, s0: this.s, side, s: this.s, d: this.d, head: h, w: this.v * Math.cos(this.psi), u: Math.max(this.v * Math.sin(this.psi) * side, 1.2), y: tr.height(this.s) + 0.02 + 1.6, vy: 0, roll: 0, wr: 0, hit: -1, water: false, cam: cw, at: [0, 0, 0] };
+    this.onRail = false; this.bump = 1; this.callText = broke ? 'Through the bridge rail' : 'Over the side of the bridge'; this.callT = 0;
+  }
+  falling(dt: number) {
+    const f = this.fall!, st = this.st!, tr = st.track, w2 = tr.width(f.s) / 2; f.t += dt; this.clock += dt;
+    const out = Math.abs(f.d), deck = tr.height(f.s) + 0.02 + 1.6;
+    if (f.hit < 0) {
+      f.s += f.w * dt; f.d += f.side * f.u * dt;
+      const held = this.onBridge(f.s) && out < w2 + DECK && f.y >= deck - 0.05;                      // the centre of the truck still over the deck
+      if (held) { f.y = deck; f.vy = 0; f.w *= 1 - Math.min(1, dt * 0.6); if (out + 1.0 > w2 + DECK) f.wr += f.side * 2.5 * dt; }   // the outer wheels off the edge: it tips
+      else { f.vy -= G * dt; f.y += f.vy * dt; f.wr = clamp(f.wr + f.side * 0.4 * dt, -1.1, 1.1); }
+      f.roll += f.wr * dt;
+      const [x, z] = tr.pos(f.s, f.d), g = st.ground(x, z), water = g < 0.3, surf = water ? 0 : g;
+      if (!held && f.y - 1.3 < surf) {                                                                 // into the river (or onto the gully's floor)
+        f.hit = f.t; f.water = water; f.at = [x, surf, z]; f.vy *= water ? 0.25 : 0; f.w *= water ? 0.4 : 0; f.u *= water ? 0.4 : 0; f.wr *= water ? 0.5 : 0.2;
+        if (water) snd.splash(); else snd.crash(); this.bump = 1;
+        this.callText = water ? 'Into the river' : 'Into the gully'; this.callT = 0;
+      }
+      if (f.t > 6 && f.hit < 0) { f.hit = f.t; f.water = water; f.at = [x, surf, z]; }
+      this.v = held ? f.w : 0;
+    } else {
+      const k = Math.exp(-dt * 2.5); f.w *= k; f.u *= k; f.s += f.w * dt; f.d += f.side * f.u * dt; f.wr += ((f.side * 1.57 - f.roll) * 3 - f.wr * 2.5) * dt; f.roll += f.wr * dt;   // and it comes to rest on its side
+      if (f.water) { f.vy += ((-0.5 - f.y) * 5 - f.vy * 2.5) * dt; f.y += f.vy * dt; }                // it settles low in the water, the tank's side showing
+      if (f.t - f.hit > 2.8) { this.fall = null; this.s = f.s0; this.crash(f.water ? 'Through the bridge rail and into the river' : 'Through the bridge rail and into the gully'); }
+    }
+  }
+  /** The truck's place and axes while it falls: turned about its middle (1.6 m up, 1 m ahead of the rear axles). */
+  fallPose() {
+    const f = this.fall!, tr = this.st!.track, [x, z] = tr.pos(f.s, f.d), F0: V3 = [Math.cos(f.head), 0, Math.sin(f.head)], R0: V3 = [-F0[2], 0, F0[0]];
+    const cr = Math.cos(f.roll), sr = Math.sin(f.roll), Up1: V3 = [R0[0] * sr, cr, R0[2] * sr], Rt: V3 = [R0[0] * cr, -sr, R0[2] * cr];   // rolled towards the drop
+    const p = 0.3 * Math.min(1, Math.abs(f.roll) / 1.4), cp = Math.cos(p), sp = Math.sin(p);                                         // and a little nose-down
+    const F: V3 = [F0[0] * cp - Up1[0] * sp, -Up1[1] * sp, F0[2] * cp - Up1[2] * sp], Up: V3 = [Up1[0] * cp + F0[0] * sp, Up1[1] * cp, Up1[2] * cp + F0[2] * sp];
+    const mid: V3 = [x, f.y, z], truck: V3 = [mid[0] - Up[0] * 1.6 - F[0] * 1.0, mid[1] - Up[1] * 1.6 - F[1] * 1.0, mid[2] - Up[2] * 1.6 - F[2] * 1.0];
+    const vel: V3 = f.hit >= 0 && !f.water ? [0, 0, 0] : [F0[0] * f.w + R0[0] * f.side * f.u, f.vy, F0[2] * f.w + R0[2] * f.side * f.u];
+    return { truck, Rt, Up, F, mid, vel };
   }
   crash(why: string) {
     if (this.fadeDir > 0) return;
@@ -304,8 +361,8 @@ export class DriveScene extends Phaser.Scene {
     const rollA = Math.atan2(yr - yl, 2.0) + bodyRoll, Rt0: V3 = [-F[2], 0, F[0]], Rn = norm(Rt0);
     const up0: V3 = [Rn[1] * F[2] - Rn[2] * F[1], Rn[2] * F[0] - Rn[0] * F[2], Rn[0] * F[1] - Rn[1] * F[0]];
     const cr = Math.cos(rollA), sr = Math.sin(rollA);
-    const Rt: V3 = [Rn[0] * cr + up0[0] * sr, Rn[1] * cr + up0[1] * sr, Rn[2] * cr + up0[2] * sr], Up: V3 = [up0[0] * cr - Rn[0] * sr, up0[1] * cr - Rn[1] * sr, up0[2] * cr - Rn[2] * sr];
-    const truck: V3 = [x, yb + 0.02, z];
+    let Rt: V3 = [Rn[0] * cr + up0[0] * sr, Rn[1] * cr + up0[1] * sr, Rn[2] * cr + up0[2] * sr], Up: V3 = [up0[0] * cr - Rn[0] * sr, up0[1] * cr - Rn[1] * sr, up0[2] * cr - Rn[2] * sr];
+    let truck: V3 = [x, yb + 0.02, z];
     // the camera: behind and above, lagging the truck's turns a little; or low and wide; or from the cab
     if (this.fresh || this.settle) this.camH = h0;
     const dh = ((h0 - this.camH + Math.PI * 3) % (Math.PI * 2)) - Math.PI; if (!this.scene.isPaused() || this.settle) this.camH += dh * Math.min(1, this.fdt * 2.6);
@@ -319,22 +376,29 @@ export class DriveScene extends Phaser.Scene {
     // smooth the chase camera's position so a bump does not throw it about
     const k = this.fresh || this.settle ? 1 : 1 - Math.exp(-this.fdt * 7); this.camP = [lerp(this.camP[0], camO[0], k), lerp(this.camP[1], camO[1], k), lerp(this.camP[2], camO[2], k)]; if (this.camMode === 2) this.camP = camO;
     this.fresh = false;
+    let vx = this.v * fx, vz = this.v * fz, vy = this.v * (F[1] / Math.max(Math.hypot(F[0], F[2]), 0.1));
+    // over the side of a bridge: the truck as it falls, watched from the broken rail; the camera goes there from where it was and keeps a little behind
+    if (this.fall) {
+      const f = this.fall, P = this.fallPose(), w2 = tr.width(f.s0) / 2, sv = Math.max(f.s0 - 4, Math.min(f.s - 15, tr.bridge[1])), [ax, az] = tr.pos(sv, f.side * (w2 + 0.9)), k = sstep(0.15, 1.5, f.t);
+      const cw: V3 = [lerp(f.cam[0], ax, k), lerp(f.cam[1], tr.height(sv) + 7, k), lerp(f.cam[2], az, k)];
+      ({ truck, Rt, Up, F } = P); [vx, vy, vz] = P.vel; this.camP = [cw[0] - truck[0], cw[1] - truck[1], cw[2] - truck[2]]; look = [P.mid[0] - truck[0], P.mid[1] - 1.0 - truck[1], P.mid[2] - truck[2]]; fov = 50;
+    }
     // the oncoming cars, facing back down the road
     const cars = new Float32Array(16); for (let i = 0; i < 4; i++) { const c = this.cars[i]; if (!c) { cars[i * 4] = 2e5; continue; } const [cx2, cz2] = tr.pos(c.s, c.d), h = ((tr.head(c.s) + Math.PI * 0.5 + Math.PI * 3) % (Math.PI * 2)) - Math.PI; cars.set([cx2, this.yAt(c.s, c.d), cz2, h + 8 * c.c], i * 4); }
     const sheep = new Float32Array(24).fill(0); for (let i = 0; i < 6; i++) { const sh = this.sheep[i]; if (!sh) { sheep[i * 4] = 2e5; continue; } const [sx, sz] = tr.pos(sh.s, sh.d); sheep.set([sx, sz, tr.head(sh.s) + sh.h, sh.step], i * 4); }
-    const vx = this.v * fx, vz = this.v * fz, vy = this.v * (F[1] / Math.max(Math.hypot(F[0], F[2]), 0.1));
     const og = [this.world!.stages[this.si].o[0] / 1000, this.world!.stages[this.si].o[1] / 1000];
     // the light and the weather where the truck is on the route; the exposure opens as the sun goes down and the cloud thickens
     const sk = skyAt(st.raw.km[0] + this.s / 1000), sun = this.sun || sk.sun, el = Math.max(Math.asin(sun[1]), 0.02);
     const exposure = 0.42 * Math.pow(0.71 / Math.sin(el), 0.42);
     const tall = clamp((sk.cover - 0.6) * 3, 0, 1), gap = (0.45 + 0.5 * sk.rain) * sstep(8, 16, sk.el);   // the sun finds a gap while it is high
     return {
-      time: this.t, cam: this.camP, look, fov, roll: this.camMode < 2 ? clamp(-this.lat * 0.0025, -0.01, 0.01) : 0, shake: this.bump * 0.3 + (tr.kind(this.s) & 1 ? clamp(this.v / 25, 0, 1) * 0.05 : 0),
-      alt: truck[1] / 1000, travel: [og[0] + x / 1000, og[1] + z / 1000], drop: -vy, speed: [vx / 1000, vz / 1000],
+      time: this.t, cam: this.camP, look, fov, roll: this.camMode < 2 && !this.fall ? clamp(-this.lat * 0.0025, -0.01, 0.01) : 0, shake: this.bump * 0.3 + (tr.kind(this.s) & 1 ? clamp(this.v / 25, 0, 1) * 0.05 : 0),
+      alt: truck[1] / 1000, travel: [og[0] + truck[0] / 1000, og[1] + truck[2] / 1000], drop: -vy, speed: [vx / 1000, vz / 1000],
       sun, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
-      lens: [0.5, this.camMode === 1 ? 14 : 35, this.camMode === 1 ? 1.6 : this.camMode === 2 ? 0.9 : 0, 0],   // a half-frame shutter; depth of field only from low down and from the cab
+      lens: [0.5, this.camMode === 1 ? 14 : 35, this.fall ? 0 : this.camMode === 1 ? 1.6 : this.camMode === 2 ? 0.9 : 0, 0],   // a half-frame shutter; depth of field only from low down and from the cab
       exposure, flash: 0, grade: [0.06, 1.04 + 0.12 * (1 - sstep(4, 20, sk.el)), 0.75, 0.5], tone: this.tone(sk),
-      drive: { truck, m: [...Rt, ...Up, ...F], drv: [this.steer, this.spin, this.brake, this.shift], sheep, pad: st.pad || [2e5, 0, 0, 0], bridge: [tr.bridge[0], tr.bridge[1], ...this.bridgeY()], bridgeB: this.bridgeBox(), look: [this.dust, sk.wet, sk.wind, this.si], wx: [sk.cover, 1, tall, sk.rain], sky: [3.0, gap, 1, sk.rain * 0.8], air: [sk.cirrus, 1 - sstep(5, 9, sk.el), this.camMode === 2 ? 1 : 0, 0], cars },
+      drive: { truck, m: [...Rt, ...Up, ...F], drv: [this.steer, this.spin, this.brake, this.shift], sheep, pad: st.pad || [2e5, 0, 0, 0], bridge: [tr.bridge[0], tr.bridge[1], ...this.bridgeY()], bridgeB: this.bridgeBox(), look: [this.dust, sk.wet, sk.wind, this.si], wx: [sk.cover, 1, tall, sk.rain], sky: [3.0, gap, 1, sk.rain * 0.8], air: [sk.cirrus, 1 - sstep(5, 9, sk.el), this.camMode === 2 && !this.fall ? 1 : 0, 0], cars,
+        gap: [this.gap[0], this.gap[1], this.gap[2], 0], splash: this.fall && this.fall.hit >= 0 ? [...this.fall.at, this.fall.t - this.fall.hit + (this.fall.water ? 0 : 100)] : [0, 0, 0, -1] },
     };
   }
   /** The grade along the route: crisp and a little cool by day, cyan-green shadows under the shower, orange against teal at golden
