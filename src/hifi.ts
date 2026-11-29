@@ -247,7 +247,12 @@ export class HiFi {
   private lamps: { l: Phaser.GameObjects.Light; def: LightDef; f: number; k: number }[] = []; private heroLamp?: Phaser.GameObjects.Light; private hero?: Sprite; private dust?: Phaser.GameObjects.Particles.ParticleEmitter;
   private flaring: { g: Sprite; l?: Phaser.GameObjects.Light; d: FlareDef; ph: number }[] = []; private still: boolean; private sorted = false; private lateHud = false; private post?: HiFiPost;
   private sunAt?: number[]; private lens?: number; private trauma = 0; private glare = 0; private waves: { x: number; y: number; power: number; age: number }[] = []; private drawn: Sprite[] = [];
-  constructor(readonly scene: Phaser.Scene, readonly look: Look, readonly world: World) {
+  /**
+   * `sprites`: XG graphics, where the 3D renderer draws the place (scenes/platform3d.ts). The layer then does only what is
+   * about the scene's own sprites: their lighting, the hero's stand-in, shadows and glows. No backdrop, no look of its own
+   * (`live`, `step`), no shader sprites, no HUD camera and no post pass: the 3D picture has its own.
+   */
+  constructor(readonly scene: Phaser.Scene, readonly look: Look, readonly world: World, readonly sprites = false) {
     this.gl = scene.game.renderer.type === Phaser.WEBGL; this.tiles = look.tiles || ''; this.still = world.LW <= W;
     if (!scene.textures.exists('hf_shadow')) {
       texAt(scene, 'hf_shadow', 24, 6, 2, (c) => { const g = c.createRadialGradient(12, 3, 0, 12, 3, 12); g.addColorStop(0, 'rgba(2,3,10,.75)'); g.addColorStop(0.6, 'rgba(2,3,10,.28)'); g.addColorStop(1, 'rgba(2,3,10,0)'); c.save(); c.translate(0, 2.25); c.scale(1, 0.25); c.fillStyle = g; c.fillRect(0, -9, 24, 24); c.restore(); });
@@ -257,14 +262,14 @@ export class HiFi {
     if (!BUILT.has(look)) { BUILT.add(look); look.build(scene); }
     if (this.gl) {
       // the HUD gets a camera of its own, so bloom, grade and grain stay on the world; until `ready` sorts them, new objects belong to the play camera
-      if (!world.ownHud) {
+      if (!world.ownHud && !sprites) {
         this.ui = scene.cameras.add(0, 0, W * D, H * D).setZoom(D).setName('hud');
         if (this.still) this.ui.centerOn(W / 2, H / 2); // a single-screen scene draws its HUD in world units, like everything else in it
         scene.events.on('addedtoscene', this.claim, this);
       }
       if (look.ambient !== undefined) scene.lights.enable().setAmbientColor(look.ambient);
       const pm = (scene.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer).pipelines;
-      if (!pm.postPipelineClasses.has('HiFiPost')) pm.addPostPipeline('HiFiPost', HiFiPost);
+      if (!sprites && !pm.postPipelineClasses.has('HiFiPost')) pm.addPostPipeline('HiFiPost', HiFiPost);
     }
     scene.events.on('postupdate', this.step, this);
     scene.events.once('shutdown', this.stop, this);
@@ -310,7 +315,7 @@ export class HiFi {
    * A sprite drawn by a shader of its own (hifiFx.ts), `w` by `h` units: place, turn, tint and fade it like any image, and
    * hand it its numbers with `fxSet()`. Without WebGL there is none, and the look keeps its plain stand-in.
    */
-  fx(kind: FxKind, x: number, y: number, w: number, h: number) { if (!this.gl) return undefined; const o = fxSprite(this.scene, kind, x, y, w, h); this.drawn.push(o); return o; }
+  fx(kind: FxKind, x: number, y: number, w: number, h: number) { if (!this.gl || this.sprites) return undefined; const o = fxSprite(this.scene, kind, x, y, w, h); this.drawn.push(o); return o; }
   private stop() {
     this.scene.events.off('addedtoscene', this.claim, this); this.scene.events.off('postupdate', this.step, this);
     if (this.gl && this.look.ambient !== undefined) this.scene.lights.disable();
@@ -327,6 +332,7 @@ export class HiFi {
   }
   /** Builds the parallax stack, in place of a theme's plain layers. */
   backdrop() {
+    if (this.sprites) return;
     this.look.layers.forEach((l, i) => { const o = this.on(l.w, 0, l.y || 0, l.key).setOrigin(0).setDepth(l.depth ?? -10 + i * 0.5).setAlpha(l.alpha ?? 1); if (l.add) o.setBlendMode('ADD'); if (l.lit) this.shade(o); });
   }
   private lit(o: Sprite) { if (this.gl && this.look.ambient !== undefined) o.setPipeline('Light2D'); return o; }
@@ -365,10 +371,10 @@ export class HiFi {
     for (const t of o.solids || []) this.lit(t as Sprite);
     for (const p of [...(o.props || []), ...(look.deco ? o.deco || [] : [])]) { bevelNormals(s, p.texture.key); this.lit(p); }
     // pits: the floor's reflection strip must not shine in them
-    const pit = look.pit === undefined ? 'hf_pit' : look.pit;
+    const pit = this.sprites ? null : look.pit === undefined ? 'hf_pit' : look.pit;
     if (pit) for (const [x0, x1] of this.pits()) s.add.image(x0, H - 36, pit).setOrigin(0).setScale((x1 - x0) / 8, 0.5).setDepth(0.6);
-    if (look.reflect && w.ground && w.TS) this.on(look.reflect.w, 0, w.ground[0][2] * w.TS, look.reflect.key).setOrigin(0).setDepth(0.5).setBlendMode('ADD').setAlpha(look.reflect.alpha);
-    if (look.motes) this.own.add(s.add.particles(0, 0, 'puff', { x: { min: 0, max: w.LW }, y: { min: 18, max: 138 }, lifespan: { min: 5000, max: 9000 }, speedX: { min: -3, max: 5 }, speedY: { min: -2.5, max: 1.5 }, scale: { min: S * 0.05, max: S * 0.16 }, alpha: { values: [0, 0.7, 0.5, 0.7, 0] } as any, tint: look.motes.tint, blendMode: 'ADD', frequency: 7000 / look.motes.count, advance: 6000 }).setDepth(7));
+    if (look.reflect && w.ground && w.TS && !this.sprites) this.on(look.reflect.w, 0, w.ground[0][2] * w.TS, look.reflect.key).setOrigin(0).setDepth(0.5).setBlendMode('ADD').setAlpha(look.reflect.alpha);
+    if (look.motes && !this.sprites) this.own.add(s.add.particles(0, 0, 'puff', { x: { min: 0, max: w.LW }, y: { min: 18, max: 138 }, lifespan: { min: 5000, max: 9000 }, speedX: { min: -3, max: 5 }, speedY: { min: -2.5, max: 1.5 }, scale: { min: S * 0.05, max: S * 0.16 }, alpha: { values: [0, 0.7, 0.5, 0.7, 0] } as any, tint: look.motes.tint, blendMode: 'ADD', frequency: 7000 / look.motes.count, advance: 6000 }).setDepth(7));
     if (o.hero) this.dust = s.add.particles(0, 0, 'puff', { speedX: { min: -16, max: 16 }, speedY: { min: -14, max: -3 }, lifespan: { min: 260, max: 460 }, scale: { start: S * 0.22, end: S * 0.6 }, alpha: { start: 0.32, end: 0 }, tint: 0xb8c0dc, emitting: false }).setDepth(4.5);
     if (this.gl) {
       if (look.ambient !== undefined) for (const d of look.lights || []) this.lamps.push({ l: s.lights.addLight(d.x, d.y, d.r, d.color, d.i), def: d, f: d.w ? this.f(d.w) : 1, k: 1 });
@@ -376,9 +382,9 @@ export class HiFi {
       // everything pinned to the screen is HUD: it leaves the play camera for the HUD camera
       if (this.ui) for (const c of s.children.list as any[]) if (c.scrollFactorX === 0 && !this.own.has(c)) c.cameraFilter = cam.id;
       this.hud(...(o.hud || []));
-      cam.setPostPipeline('HiFiPost'); this.post = cam.getPostPipeline('HiFiPost') as HiFiPost; this.post.grade = look.grade; this.post.heat = [0.5, 0.5, 0.1, 0]; this.post.sun = [0.5, 0.5, 0.12, 1.2, 0, 0, 0]; this.post.shake = [0, 0, 0]; this.post.flash = 0; this.post.streak = undefined; this.post.shocks = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+      if (!this.sprites) { cam.setPostPipeline('HiFiPost'); this.post = cam.getPostPipeline('HiFiPost') as HiFiPost; this.post.grade = look.grade; this.post.heat = [0.5, 0.5, 0.1, 0]; this.post.sun = [0.5, 0.5, 0.12, 1.2, 0, 0, 0]; this.post.shake = [0, 0, 0]; this.post.flash = 0; this.post.streak = undefined; this.post.shocks = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; }
     }
-    look.live?.(this);
+    if (!this.sprites) look.live?.(this);
     this.sorted = true; this.lateHud = !!o.lateHud; // the look's own things are world; what the scene adds later is as it said
   }
   /** Top of the surface under a point, or undefined over a pit; `ground` says whether it is the floor (which reflects) or a platform. */
@@ -423,7 +429,7 @@ export class HiFi {
       }
       return true;
     });
-    this.look.step?.(this, dt);
+    if (!this.sprites) this.look.step?.(this, dt);
     this.drawn = this.drawn.filter((o) => { if (!o.active) return false; (o.pipelineData as any).t = this.t; return true; });
     const p = this.post; if (!p) return;
     const v = s.cameras.main.worldView, sx = (x: number) => (x - v.x) / v.width, sy = (y: number) => 1 - (y - v.y) / v.height, q = this.trauma * this.trauma, t = this.t;
@@ -435,10 +441,10 @@ export class HiFi {
   }
 }
 
-/** The hi-fi layer for a level, or undefined when its theme has no look or the player chose standard graphics. A single-screen scene leaves `world` out. */
-export function hifi(scene: Phaser.Scene, look: Look | undefined, world: World = { LW: W }) {
+/** The hi-fi layer for a level, or undefined when its theme has no look or the player chose standard graphics. A single-screen scene leaves `world` out; `sprites` is XG's share of it (HiFi). */
+export function hifi(scene: Phaser.Scene, look: Look | undefined, world: World = { LW: W }, sprites = false) {
   if (import.meta.env.DEV) checkTiers(scene, !!look);
-  return look && hifiOn() ? new HiFi(scene, look, world) : undefined;
+  return look && hifiOn() ? new HiFi(scene, look, world, sprites) : undefined;
 }
 /** Development only: say so when a level's scene and gfxTiers.ts disagree on whether it has a look, so the free-play list and the README stay true. */
 function checkTiers(scene: Phaser.Scene, has: boolean) {

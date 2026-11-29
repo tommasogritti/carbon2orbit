@@ -5,6 +5,7 @@
 import { VERT, GEN_N3, GEN_WX, GEN_N2, SCENE, TAA, DOWN, UP, POST } from './shaders';
 import { DRIVE } from './drive';
 import { MAP } from './map';
+import { PLAT } from './platform';
 
 export type V3 = [number, number, number];
 /** What the scene hands the renderer for one frame. Lengths in metres from the vehicle unless said otherwise. */
@@ -52,6 +53,15 @@ export interface Frame {
     chart: [number, number, number, number]; // the chart point at longitude and latitude 0 (u, v), chart units to the radian, km to the chart unit
     size: [number, number, number, number];  // the chart's width and height in units, the highest ground (km), how much steeper the light makes the slopes
     paint: [number, number, number, number]; // how brightly what is painted on the chart glows of itself
+  };
+  /** A platform level's set (scenes/platform3d.ts): the world is the level's, in metres; `cam` is where the camera stands in it. */
+  plat?: {
+    ground: Float32Array; plats: Float32Array; fire: Float32Array;   // 8, 12 and 2 vec4s: the ground, the platforms, the test positions
+    signA: Float32Array; signB: Float32Array; signUV: Float32Array; // 16 vec4s each: the boards and the lettering
+    signBox: Float32Array;                                          // 2 vec4s: the box the boards stand in (middle, half size)
+    pipe: [number, number, number, number];                         // the overhead cryogenic line the ice drops from: x of each (1e6: none), its height
+    k: [number, number, number, number];                            // the level's length (m), the set, the atlas's width and height
+    wx: [number, number, number, number]; sky: [number, number, number, number]; // the weather, as the drive has it
   };
   drive?: {
     truck: V3; m: number[];            // where the truck stands, and its axes (right, up, forward) as nine numbers
@@ -181,6 +191,18 @@ export class Engine {
   private dt: Record<string, WebGLTexture> = {}; private du?: DriveTex;
   /** Build the drive's program (once: it takes a moment), so the level can say so while it waits. */
   drive() { if (!this.progs.drive) this.progs.drive = this.program(DRIVE, 'drive'); }
+  private signT: WebGLTexture | null = null;
+  /** Build the platform sets' program (once: it takes a moment); it throws if the program does not compile. */
+  plat() { if (!this.progs.plat) this.progs.plat = this.program(PLAT, 'plat'); }
+  /** Hand the platform set the faces of its boards and its lettering, one canvas. */
+  setPlat(atlas: TexImageSource) {
+    const gl = this.gl; this.plat(); if (this.signT) gl.deleteTexture(this.signT);
+    const t = (this.signT = gl.createTexture()!); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, atlas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.reset = true;
+  }
   private mt: Record<string, WebGLTexture> = {};
   /** Build the map's program (once), and hand it the chart's textures. */
   setMap(m: MapTex) {
@@ -260,6 +282,13 @@ export class Engine {
       uCloudN: Math.round(40 + 32 * this.quality), uAtmN: Math.round(12 + 12 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uMAlbT: [MT.alb, 4], uMHgtT: [MT.hgt, 5], uMCoastT: [MT.coast, 6], uMPaintT: [MT.paint, 7], uGlobe: mp.globe, uChart: mp.chart, uChartS: mp.size, uPaint: mp.paint,
     }, ['uCloudN', 'uAtmN', 'uMode']);
+    else if (f.plat && this.progs.plat && this.signT) { const pl = f.plat; this.use('plat', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
+      uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: 0,
+      uCloudN: Math.round(28 + 28 * this.quality), uAtmN: Math.round(10 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
+      uGround: pl.ground, uPlats: pl.plats, uFire: pl.fire, uSignA: pl.signA, uSignB: pl.signB, uSignUV: pl.signUV, uSignBox: pl.signBox, uSignT: [this.signT, 4], uPlatK: pl.k, uWxK: pl.wx, uWxH: pl.sky, uPipe: pl.pipe, uDbg: (window as any).__platDbg || 0,
+      uPrevT: [h0.tex, 14], uPrevCM: pv.m, uPrevEye: pv.eye || eye, uPrevTan: pv.tan || tan, uPrevOk: this.reset || !this.prev ? 0 : 1,
+    }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 3, uSite: [0, 0, 0, -1], uTilt: 0, uPlume: [0, 0, 0, 0], uS1: [1e6, 0, 0], uKick: [0, -1], uPad: [0, 0, 0],
@@ -287,7 +316,7 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
       uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0] });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }

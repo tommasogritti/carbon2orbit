@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, img, fix, panel, who, hero, HX, HY } from '../core';
+import { W, H, T, held, just, finish, img, fix, panel, who, hero, HX, HY, xgOn } from '../core';
 import { D, S, Fit } from '../art';
 import { CHARACTERS } from '../content';
 import type { LevelDef, Character } from '../content';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
+import { can3d } from '../gfx3d/engine';
+import { Platform3D } from './platform3d';
+import { PLATFORM_3D } from '../gfxTiers';
 
 const TS = 16;
 const AUTO = new URLSearchParams(location.search).has('auto');
@@ -55,15 +58,21 @@ const TH0 = (k: string) => THEMES[k];
 const BOP: Record<string, string> = { ruru: 'Ruru off into the dark', alarm: 'Snoozed', merch: 'Folded flat', scooter: 'Scooter: kill switch hit', drawerbot: 'Drawer shut', ram: 'Ram sent packing', gull: 'Shoo!', redtape: 'Red tape cut', bear: 'Bear squeezed', sander: 'Sander unplugged', roll: 'Roll stopped', dust: 'Dust cleared', crab: 'Crab back in the bay', void: 'Void closed up' };
 export class PlatformScene extends Phaser.Scene {
   def!: LevelDef; p: any; me!: Phaser.Physics.Arcade.Sprite; solids!: Phaser.Physics.Arcade.StaticGroup;
-  hf?: HiFi; deco: Phaser.GameObjects.Image[] = []; amb?: Loop; jet?: Loop; power: Fit | 'C' = ''; buddy?: Phaser.GameObjects.Image; buddyPre = ''; powerT = 0; powerMax = 1; dbl = false; secret = false; pwHud!: Phaser.GameObjects.Graphics; pwIcon!: Phaser.GameObjects.Image; pwText!: Phaser.GameObjects.Text; jetFx?: Phaser.GameObjects.Particles.ParticleEmitter; wasDown = true; inv = 0; bopped = 0; belts: { x0: number; x1: number; y: number; dir: number; o: Phaser.GameObjects.TileSprite }[] = []; fires: { x: number; t: number; fx: Phaser.GameObjects.Particles.ParticleEmitter; lamp: Phaser.GameObjects.Arc; on: boolean }[] = []; roar?: Loop; jetFxM?: Phaser.GameObjects.Particles.ParticleEmitter; foes: Foe[] = []; droppers: { x: number; t: number; gy: number; live: Phaser.Physics.Arcade.Image[]; hold?: number }[] = []; mate?: Reporter; eggObj?: Phaser.Physics.Arcade.Image; secretObj?: Phaser.Physics.Arcade.Image; pre = ''; got = 0; egg = false; hud!: Phaser.GameObjects.Text; msg!: Phaser.GameObjects.Text; safe = { x: 24, y: 100 }; done = false; stun = 0; t0 = 0; falls = 0;
+  hf?: HiFi; deco: Phaser.GameObjects.Image[] = []; amb?: Loop; jet?: Loop; power: Fit | 'C' = ''; buddy?: Phaser.GameObjects.Image; buddyPre = ''; powerT = 0; powerMax = 1; dbl = false; secret = false; pwHud!: Phaser.GameObjects.Graphics; pwIcon!: Phaser.GameObjects.Image; pwText!: Phaser.GameObjects.Text; jetFx?: Phaser.GameObjects.Particles.ParticleEmitter; wasDown = true; inv = 0; bopped = 0; belts: { x0: number; x1: number; y: number; dir: number; o: Phaser.GameObjects.TileSprite }[] = []; fires: { x: number; gy: number; t: number; fx: Phaser.GameObjects.Particles.ParticleEmitter; lamp: Phaser.GameObjects.Arc; on: boolean }[] = []; roar?: Loop; jetFxM?: Phaser.GameObjects.Particles.ParticleEmitter; foes: Foe[] = []; droppers: { x: number; t: number; gy: number; live: Phaser.Physics.Arcade.Image[]; hold?: number }[] = []; mate?: Reporter; eggObj?: Phaser.Physics.Arcade.Image; secretObj?: Phaser.Physics.Arcade.Image; pre = ''; got = 0; egg = false; hud!: Phaser.GameObjects.Text; msg!: Phaser.GameObjects.Text; safe = { x: 24, y: 100 }; done = false; stun = 0; t0 = 0; falls = 0;
+  /** XG graphics: the set drawn in 3D under the scene (platform3d.ts), for a theme in PLATFORM_3D (gfxTiers.ts). */
+  x3?: Platform3D;
   doors: Door[] = []; clock?: Phaser.GameObjects.Text; lowerI = 0; screen?: { rocket: Phaser.GameObjects.Image; x: number; y: number };
   constructor() { super('Platform'); }
-  init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.got = 0; this.egg = false; this.done = false; this.stun = 0; this.falls = 0; this.safe = { x: 24, y: 100 }; this.sheepList = []; this.foes = []; this.droppers = []; this.belts = []; this.fires = []; this.doors = []; this.clock = undefined; this.screen = undefined; this.lowerI = 0; this.inv = 0; this.bopped = 0; this.hits = []; this.botWait = 0; this.power = ''; this.powerT = 0; this.dbl = false; this.secret = false; this.buddy = undefined; this.mate = undefined; this.eggObj = this.secretObj = undefined; }
+  init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.got = 0; this.egg = false; this.done = false; this.stun = 0; this.falls = 0; this.safe = { x: 24, y: 100 }; this.sheepList = []; this.foes = []; this.droppers = []; this.belts = []; this.fires = []; this.doors = []; this.clock = undefined; this.screen = undefined; this.lowerI = 0; this.inv = 0; this.bopped = 0; this.hits = []; this.botWait = 0; this.power = ''; this.powerT = 0; this.dbl = false; this.secret = false; this.buddy = undefined; this.mate = undefined; this.eggObj = this.secretObj = undefined; this.x3 = undefined; }
   create() {
     const p = this.p, LW = p.width * TS, th = p.theme as string;
     const TH = THEMES[th];
-    // a theme with a `hifi` look gets the cinematic layer (hifi.ts): its own backdrop, tiles and lighting, the same play
-    const hf = (this.hf = hifi(this, LOOKS[TH.hifi || ''], { LW, TS, ground: p.ground, plats: p.plats })), tl = hf ? hf.tiles : TH.tiles;
+    // XG graphics: a theme with a 3D set has it drawn under the scene (platform3d.ts); if the program cannot be built, HD as before
+    let x3: Platform3D | undefined;
+    if (xgOn() && can3d() && PLATFORM_3D[th]) try { x3 = new Platform3D(this, PLATFORM_3D[th]); } catch (e) { console.error(e); }
+    this.x3 = x3;
+    // a theme with a `hifi` look gets the cinematic layer (hifi.ts): its own backdrop, tiles and lighting, the same play; in XG only what it does for the sprites
+    const hf = (this.hf = hifi(this, LOOKS[TH.hifi || ''], { LW, TS, ground: p.ground, plats: p.plats }, !!x3)), tl = hf ? hf.tiles : TH.tiles;
     const me = hero(this.def, !!TH.young), pre = (this.pre = me.pre); // Peter is the 1990s apprentice in the workshop; a level's own lead comes as they are
     this.t0 = 0; // seconds of play so far: counted in update, so time spent paused (controls panel) is not charged
     stopLoops(); music.play(TH.music);
@@ -73,14 +82,15 @@ export class PlatformScene extends Phaser.Scene {
     // far backdrop with slow parallax; a scroll factor f needs an offset of HX * (1 - f) under the zoomed camera
     // a layer w units wide scrolls just fast enough to show all of itself over the level; factor f needs an offset of HX * (1 - f)
     const layer = (key: string, w: number, depth: number) => { const f = (w - W) / (LW - W); return img(this, HX * (1 - f), 0, key).setOrigin(0).setScrollFactor(f, 1).setDepth(depth); };
-    if (hf) hf.backdrop(); else TH.layers.forEach(([key, w], i) => layer(key, w, -10 + i));
-    if (th === 'mahia') for (let i = 0; i < 5; i++) { const c = img(this, HX * 0.65 + 60 + i * 150, 22 + (i % 3) * 12, 'cloud' + (1 + (i % 3))).setScrollFactor(0.35, 1).setAlpha(0.9).setDepth(-9.5); hf?.tag({ ['cloud' + i]: c }); this.tweens.add({ targets: c, x: c.x + 30, duration: 20000 + i * 4000, yoyo: true, repeat: -1 }); }
+    if (x3) { /* the 3D set is the backdrop */ } else if (hf) hf.backdrop(); else TH.layers.forEach(([key, w], i) => layer(key, w, -10 + i));
+    if (th === 'mahia' && !x3) for (let i = 0; i < 5; i++) { const c = img(this, HX * 0.65 + 60 + i * 150, 22 + (i % 3) * 12, 'cloud' + (1 + (i % 3))).setScrollFactor(0.35, 1).setAlpha(0.9).setDepth(-9.5); hf?.tag({ ['cloud' + i]: c }); this.tweens.add({ targets: c, x: c.x + 30, duration: 20000 + i * 4000, yoyo: true, repeat: -1 }); }
     this.solids = this.physics.add.staticGroup();
     for (const [x0, x1, row] of p.ground as number[][])
       for (let x = x0; x <= x1; x++) for (let y = row; y < 12; y++)
         (this.solids.create(x * TS + 8, y * TS + 8, y > row ? `t_${tl}_fill` : 't_' + tl) as Phaser.Physics.Arcade.Image).setScale(S).refreshBody();
     for (const [x, row, w] of p.plats as number[][]) for (let i = 0; i < w; i++)
       (this.solids.create((x + i) * TS + 8, row * TS + 3, 'p_' + tl) as Phaser.Physics.Arcade.Image).setScale(S).refreshBody();
+    if (x3) for (const o of this.solids.getChildren() as Phaser.Physics.Arcade.Image[]) o.setVisible(false); // the 3D set draws the ground and the platforms; the bodies stay
     // conveyors: a moving strip laid over ground or platform tiles; standing on one carries you along
     for (const [x0, x1, row, dir] of (p.belts || []) as number[][]) this.belts.push({ x0: x0 * TS, x1: (x1 + 1) * TS, y: row * TS, dir, o: this.add.tileSprite(x0 * TS, row * TS, (x1 - x0 + 1) * TS * D, 5 * D, 'belt').setOrigin(0).setScale(S).setDepth(1).setFlipX(dir < 0) });
     // test positions: an engine over the trench that fires on a cycle. Cross between firings.
@@ -89,7 +99,8 @@ export class PlatformScene extends Phaser.Scene {
       const stand = img(this, x, gy, 'firestand').setOrigin(0.5, 1).setDepth(1);
       const fx = this.add.particles(x, gy - 54, 'puff', { speedY: { min: 150, max: 230 }, speedX: { min: -9, max: 9 }, lifespan: { min: 200, max: 290 }, scale: { start: S * 0.75, end: S * 0.25 }, color: [0xffffff, 0xcfe9ff, 0x7fb4ff, 0x3f6fd0], alpha: { start: 1, end: 0 }, blendMode: 'ADD', frequency: 8, quantity: 2, emitting: false }).setDepth(3);
       hf?.tag({ ['fire' + i]: stand, ['flame' + i]: fx }); // a look lights the stand, lights the place from it while it burns, and may draw the flame itself
-      this.fires.push({ x, t: i * 1.3, fx, lamp: this.add.circle(x - 9.4, gy - 48.6, 1.2, 0x7cc56b).setDepth(2), on: false });
+      if (x3) { stand.setVisible(false); fx.setVisible(false); } // in XG the stand and its flame are the 3D set's
+      this.fires.push({ x, gy, t: i * 1.3, fx, lamp: this.add.circle(x - 9.4, gy - 48.6, 1.2, 0x7cc56b).setDepth(2), on: false });
     });
     if (this.fires.length) this.roar = loop('rumble');
     const groundRow = (tx: number) => (p.ground as number[][]).find(([a, b]) => tx >= a && tx <= b)?.[2] ?? 9;
@@ -208,6 +219,7 @@ export class PlatformScene extends Phaser.Scene {
     this.plan();
     this.refresh();
     hf?.ready({ hero: this.me, solids: this.solids.getChildren(), props: [goal], deco });
+    x3?.ready();
   }
   /** For the controls panel: the keys, plus what this level's own power-ups do. */
   help() {
