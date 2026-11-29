@@ -53,6 +53,7 @@ export interface Frame {
     chart: [number, number, number, number]; // the chart point at longitude and latitude 0 (u, v), chart units to the radian, km to the chart unit
     size: [number, number, number, number];  // the chart's width and height in units, the highest ground (km), how much steeper the light makes the slopes
     paint: [number, number, number, number]; // how brightly what is painted on the chart glows of itself
+    wx: [number, number, number, number];    // the weather, as the drive has it: cloud cover, how far that overrides the weather map, towering cloud, rain
   };
   /** A platform level's set (scenes/platform3d.ts): the world is the level's, in metres; `cam` is where the camera stands in it. */
   plat?: {
@@ -280,7 +281,7 @@ export class Engine {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: f.alt * 1000,
       uCloudN: Math.round(40 + 32 * this.quality), uAtmN: Math.round(12 + 12 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
-      uMAlbT: [MT.alb, 4], uMHgtT: [MT.hgt, 5], uMCoastT: [MT.coast, 6], uMPaintT: [MT.paint, 7], uGlobe: mp.globe, uChart: mp.chart, uChartS: mp.size, uPaint: mp.paint,
+      uMAlbT: [MT.alb, 4], uMHgtT: [MT.hgt, 5], uMCoastT: [MT.coast, 6], uMPaintT: [MT.paint, 7], uGlobe: mp.globe, uChart: mp.chart, uChartS: mp.size, uPaint: mp.paint, uWxK: mp.wx,
     }, ['uCloudN', 'uAtmN', 'uMode']);
     else if (f.plat && this.progs.plat && this.signT) { const pl = f.plat; this.use('plat', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
