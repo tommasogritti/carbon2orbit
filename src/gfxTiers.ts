@@ -17,7 +17,7 @@ export interface Act { id: string; mechanic?: string; params?: any }
 /** Launch sites drawn in 3D in XG graphics: `SITES_3D` (`scenes/launch3d.ts`) holds how each is drawn. */
 export const SITES_3D_AT = ['mahia', 'wallops'] as const;
 /** Platform themes drawn in 3D in XG graphics, and which set of `gfx3d/platform.ts` each is (its `uPlatK.y`); `scenes/platform3d.ts` draws them. */
-export const PLATFORM_3D: Record<string, number> = { stennis: 1 };
+export const PLATFORM_3D: Record<string, number> = { stennis: 1, workshop: 2, factory: 3, listing: 4, control: 5 };
 /** Launch sites with a hi-fi look: the day sky, the site, the clouds and space are redrawn, and the consoles move to the HUD camera. */
 const SITE_LOOK: Record<string, string> = { island: 'mercury' };
 /** A flight with its own light at a shared site: Launch Complex 1 on the day and at the hour each mission flew (looks/lc1.ts). */
