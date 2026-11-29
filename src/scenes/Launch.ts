@@ -8,6 +8,7 @@ import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
 import { Launch3D, SITES_3D } from './launch3d';
+import { launchLook } from '../gfxTiers';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 const DEG = Math.PI / 180, RX = 154; // the rocket's screen column
@@ -30,21 +31,6 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-NZ');
 /** One step of a kick-stage flight plan: burn to circularise at apogee, raise apogee, lower perigee, or let a payload go. */
 interface PlanStep { do: 'circ' | 'raise' | 'lower' | 'deploy'; alt?: number; name?: string; mass?: number }
 const STEP_LABEL = (st: PlanStep) => st.do === 'circ' ? `CIRCULARISE AT ${fmt(st.alt!)} km` : st.do === 'raise' ? `RAISE APOGEE TO ${fmt(st.alt!)} km` : st.do === 'lower' ? `DE-ORBIT BURN · PERIGEE ${fmt(st.alt!)} km` : `DEPLOY ${st.name!.toUpperCase()}`;
-/** Launch sites with a hi-fi look (hifiLooks.ts): the day sky, the site, the clouds and space are redrawn, and the consoles move to the HUD camera. */
-const SITE_LOOK: Record<string, string> = { island: 'mercury' };
-/** A flight with its own light at a shared site: Launch Complex 1 on the day and at the hour each mission flew (looks/lc1.ts). */
-const LEVEL_LOOK: Record<string, string> = {
-  'its-a-test': 'lc1-test', 'still-testing': 'lc1-still', 'its-business-time': 'lc1-business',
-  'paschens-law': 'lc1-moongod',
-  'beginning-of-the-swarm': 'lc1-swarm',
-  'the-mountain-god-rises': 'lc1-hundred',
-};
-/** Flights that left after sunset, each with the evening it had (looks/evening.ts); any other dusk or night flight keeps the plain look. */
-const EVE_LOOK: Record<string, string> = {
-  'lc-2': 'wallops-dusk',
-  haste: 'wallops-night',
-  'paschens-law': 'lc1-desert',
-};
 const TIMELINE: [string, string, number][] = [['maxq', 'MAX-Q', -1], ['meco', 'MECO', 1], ['fairing', 'FAIRING', -1], ['swap', 'HOT-SWAP', 1], ['seco', 'SECO', -1]];
 
 /**
@@ -91,7 +77,7 @@ export class LaunchScene extends Phaser.Scene {
     this.rumble = loop('rumble'); this.sea = loop('sea'); this.sea.set(0.8);
     const night = !!this.p.night, dusk = !!this.p.dusk, two = !this.ung;
     const xg = xgOn() && can3d() && two && !!SITES_3D[this.p.site]; // XG graphics: the count and the climb are drawn in 3D (launch3d.ts), over this scene
-    const hf = (this.hf = hifi(this, xg ? undefined : LOOKS[(night || dusk ? EVE_LOOK[this.def.id] : LEVEL_LOOK[this.def.id] || SITE_LOOK[this.p.site]) || ''])), K = (k: string) => (hf ? hf.key(k) : k); // a look redraws these by name
+    const hf = (this.hf = hifi(this, xg ? undefined : LOOKS[launchLook(this.def.id, this.p) || ''])), K = (k: string) => (hf ? hf.key(k) : k); // a look redraws these by name; which look is in gfxTiers.ts
     const sky = img(this, 0, 0, K(night ? 'sky_night' : dusk ? 'sky_dusk' : 'sky_day')).setOrigin(0);
     this.dark = this.add.rectangle(0, 0, W, H, 0x04050c, 0).setOrigin(0);
     this.stars = img(this, 0, 0, K('stars')).setOrigin(0).setAlpha(0);

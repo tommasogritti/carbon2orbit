@@ -108,6 +108,7 @@ uniform float uPay;              // what rides on the kick stage: 0 one satellit
 uniform vec2 uKick;             // the kick stage on its own: 0 no, 1 with its payload, 2 without; and how far the last payload let go has drifted, m (negative: none)
 uniform int uCloudN, uAtmN;
 uniform sampler3D uN3; uniform sampler2D uWx, uN2;
+uniform vec4 uWxK, uWxH, uAir;  // the drive's weather (zero everywhere else): cover, how far it overrides the map, towering cloud, rain; the gap towards the sun (km wide, how clear), shafts, rain at the camera; cirrus
 uniform sampler2D uPatchT; uniform float uPatchA;   // the mission patch on the fairing: its picture, and its height over its width (0: none)
 
 #define PI 3.14159265
@@ -153,7 +154,7 @@ void scatter(vec3 p0, vec3 rd, float tMax, float jit, int N, out vec3 L, out vec
     if (u < f) { float k = 1.0 - u / f; tn = t0 + (tm - t0) * (1.0 - k * k); } else { float k = (u - f) / (1.0 - f + 1e-6); tn = tm + (t1 - tm) * k * k; }
     float dt = tn - tp, t = tp + dt * jit; tp = tn;
     vec3 p = oc + rd * t; float r = length(p), a = r - RG;
-    float dr = exp(-a / 8.0), dm = exp(-a / 1.2), dz = max(0.0, 1.0 - abs(a - 25.0) / 15.0);
+    float dr = exp(-a / 8.0), dm = exp(-a / 1.2) * (1.0 - 0.45 * uWxK.y), dz = max(0.0, 1.0 - abs(a - 25.0) / 15.0);   // the drive's air, washed by the showers, has less aerosol
     vec3 ext = BR * dr + (BM + BMA) * dm + BO * dz;
     vec3 S = (BR * dr * (phR + 0.035) * 1.5 + BM * dm * phM) * sunT(a, dot(p, uSun) / r) * SUN;
     vec3 Ts = exp(-ext * dt);
@@ -168,12 +169,20 @@ float cloudD(vec3 p, bool fine){
   vec2 w = p.xz + uXZ;
   vec4 wx = textureLod(uWx, w / 2400.0, 0.0), w2 = textureLod(uWx, w.yx / 613.0 + 0.21, 0.0);   // the weather, and a second reading at another scale
   float tall = wx.g * wx.g * smoothstep(0.25, 0.7, w2.a + wx.g * 0.5);
+  tall = max(tall, uWxK.z * smoothstep(0.45, 0.8, w2.g * 0.6 + w2.r * 0.6));    // the drive's showers: towers here and there
   float top = mix(1.7 + 1.3 * w2.g, CTOP, tall), hf = (a - CB) / (top - CB);
   if (hf > 1.0) return 0.0;
   float cov = wx.r * mix(1.0, 0.2 + wx.b * 1.1, 0.65 * (1.0 - wx.g));       // open cells where the cloud is low
   cov = clamp(cov * (0.75 + 0.9 * w2.r) + (w2.b - 0.45) * 0.35 * smoothstep(0.05, 0.4, wx.r) + 0.10 * w2.a, 0.0, 1.0);
+  if (uWxK.y > 0.0) {
+    cov = mix(cov, clamp(uWxK.x + (w2.r - 0.5) * 0.3 + (wx.b - 0.5) * 0.2 + tall * 0.15, 0.0, 1.0), uWxK.y);   // the cover a stretch of the drive has
+    // a gap towards the sun, so the sun reaches the road between the showers: round the line from the camera to the sun
+    vec2 sd = uSun.xz / max(uSun.y, 0.035), g0 = sd * (CB - uAlt), gb = sd * (3.5 - CB), pa = p.xz - g0;
+    float gd = length(pa - gb * clamp(dot(pa, gb) / dot(gb, gb), 0.0, 1.0));
+    cov *= 1.0 - uWxH.y * (1.0 - smoothstep(uWxH.x * 0.45, uWxH.x, gd + (w2.b - 0.5) * uWxH.x * 0.6));
+  }
   if (cov < 0.02) return 0.0;
-  float shape = smoothstep(0.0, 0.14, hf) * (1.0 - smoothstep(0.5 + 0.3 * tall, 1.0, hf));
+  float shape = smoothstep(0.0, mix(0.14, min(0.14, 0.3 / (top - CB)), uWxK.y), hf) * (1.0 - smoothstep(0.5 + 0.3 * tall, 1.0, hf));   // the drive's towers keep a firm base
   vec3 q = vec3(w.x, a * 1.4, w.y) + vec3(w2.b - 0.5, 0.0, w2.g - 0.5) * 14.0;   // pushed about, so the noise's own tile never shows
   float base = textureLod(uN3, q / 15.0 + vec3(0.0, 0.0, uTime * 0.0004), 0.0).r * 0.5 + textureLod(uN3, q.zyx / 41.0 + 0.37, 0.0).r * 0.3 + textureLod(uN3, q / 113.0 + 0.71, 0.0).r * 0.2;
   float thr = 1.0 - cov * 0.8; float d = clamp((base * shape - thr) / (1.0 - thr), 0.0, 1.0);
@@ -206,10 +215,11 @@ vec4 clouds(vec3 rd, float tMax, float jit, out float tC){
       float od = 0.0, ls = 0.11;
       for (int j = 0; j < 5; j++) { od += cloudD(p + uSun * ls * (float(j) + 0.6), false) * ls * (j == 4 ? 3.0 : 1.0); ls *= 1.9; }
       float tau = od * SIG;
-      float lightT = exp(-tau) + 0.5 * exp(-tau * 0.35) + 0.25 * exp(-tau * 0.09);
+      float lightT = exp(-tau) + 0.5 * exp(-tau * 0.35) + 0.25 * exp(-tau * 0.09) + 0.16 * uWxK.y * (1.0 - smoothstep(0.05, 0.35, uSun.y));   // the drive at sunset: light round the cloud's edges
       float a = altOf(p), hf = clamp((a - CB) / 5.0, 0.0, 1.0);
       vec3 sunC = sunT(a, uSun.y) * SUN;
-      vec3 lum = sunC * 0.17 * lightT * ph + (vec3(0.26, 0.38, 0.62) * (0.35 + 0.65 * hf) + vec3(0.10, 0.13, 0.17) * (1.0 - hf)) * SUN * 0.07 * gDay;
+      vec3 lum = sunC * 0.17 * (1.0 + 0.8 * uWxK.y) * lightT * ph + (vec3(0.26, 0.38, 0.62) * (0.35 + 0.65 * hf) + vec3(0.10, 0.13, 0.17) * (1.0 - hf)) * SUN * 0.07 * gDay
+        * (1.0 - uWxK.y * (0.3 + 0.45 * smoothstep(0.6, 0.95, uWxK.x) * (1.0 - hf))) * mix(1.0, mix(0.42, 1.0, smoothstep(0.03, 0.45, uSun.y)), uWxK.y);   // the drive's cumulus: sunlit tops, dark bases under a shower, dimmer at sunset
       float Ts = exp(-d * SIG * dt);
       L += T * lum * (1.0 - Ts);
       if (first && T * Ts < 0.6) { tC = t; first = false; }
@@ -693,7 +703,7 @@ vec2 mapPad(vec3 p){
   U(max(sdBox(b - vec3(0.0, 9.0, 0.0), vec3(15.5, 3.0, 9.5)), abs(b.y - 7.0 - (9.0 - abs(b.z)) * 0.26) * 0.96 - 0.07), 7.0)   // the roof sheet, oversailing
   U(sdBox(b - vec3(-19.0, 2.1, 2.0), vec3(4.0, 2.1, 6.0)), 4.0)
   U(min(length(b - vec3(-19.0, 6.6, 2.0)) - 1.5, sdCyl(b - vec3(-19.0, 4.7, 2.0), 0.25, 0.6)), 5.0)
-  U(sdSeg(vec3(p.x, p.y, abs(p.z - 24.0) - 2.4), vec3(-22.0, 2.4, 0.0), vec3(-34.0, 2.4, 0.0)) - 1.7, 5.0)   // propellant tanks on saddles
+  if (uMode != 3) U(sdSeg(vec3(p.x, p.y, abs(p.z - 24.0) - 2.4), vec3(-22.0, 2.4, 0.0), vec3(-34.0, 2.4, 0.0)) - 1.7, 5.0)   // propellant tanks on saddles (in the drive, which brings one, the saddles stand empty)
   U(sdBox(vec3(abs(p.x + 28.0) - 4.0, p.y - 0.5, abs(p.z - 24.0) - 2.4), vec3(0.25, 0.5, 1.5)), 1.0)
   return r;
 }
@@ -1110,7 +1120,7 @@ void main(){
   if (uReset > 0.5 || pl.z <= 0.0 || any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0)))) w = 1.0;
   vec3 h = tm(texture(uHist, puv).rgb);
   h = clamp(h, m1 - sg * 1.35 - 0.002, m1 + sg * 1.35 + 0.002);
-  o = vec4(itm(mix(h, c, w)), 1.0);
+  o = vec4(itm(mix(h, c, w)), texture(uCur, (floor(uv * uCurRes) + 0.5) * px).a);   // the depth rides along in alpha: the drive's reflections read it next frame
 }`;
 
 export const DOWN = `#version 300 es
@@ -1141,6 +1151,13 @@ export const POST = `#version 300 es
 precision highp float;
 in vec2 vUV; out vec4 o;
 uniform sampler2D uTex, uBloom, uBloomS; uniform vec2 uPx; uniform float uExp, uTime, uShake, uFlash, uAspect, uGhost;
+uniform vec4 uGrade;   // vignette, saturation, split tone, sharpening (the drive sets its own; everything else keeps (0.34, 1.06, 1, 0.35))
+uniform float uRain;   // rain falling past the camera, 0..1 (only the drive has any)
+uniform vec4 uToneS, uToneH;   // the drive's grade: shadow tint and lift, highlight tint and the bloom's share (zero elsewhere: the defaults)
+uniform sampler2D uDepth; uniform mat3 uCamM, uPrevM; uniform vec3 uCamD, uWorldD; uniform float uTan;
+uniform vec4 uLens;            // the drive's lens: motion blur (the share of a frame), focus distance (m), depth-of-field strength (zero elsewhere)
+float distAt(vec2 u){ float dn = texture(uDepth, u).a; return dn < 0.0 ? -dn : dn >= 2950.0 ? 1e7 : dn * 1000.0; }
+float cocAt(float d){ return clamp(abs(1.0 / max(d, 0.05) - 1.0 / uLens.y) * uLens.z, 0.0, 1.0) * 5.0; }   // the circle of confusion grows with the difference in dioptres from the focus
 vec3 aces(vec3 x){ x = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * x; vec3 a = x * (x + 0.0245786) - 0.000090537, b = x * (0.983729 * x + 0.4329510) + 0.238081; x = a / b; return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * x, 0.0, 1.0); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
@@ -1148,10 +1165,22 @@ void main(){
   vec2 uv = 0.5 + c * (1.0 - 0.018 * r2 - uShake * 0.01 * r2);              // a little barrel, more under load
   vec2 ca = c * (0.0005 + 0.003 * uShake) * (0.4 + r2 * 2.2);
   vec3 col = vec3(texture(uTex, uv + ca).r, texture(uTex, uv).g, texture(uTex, uv - ca).b);
+  if (uLens.z > 0.0) {                                                         // depth of field: a disc as wide as the pixel's circle of confusion; what is sharp in front does not smear
+    float coc = cocAt(distAt(uv));
+    if (coc > 0.4) { vec3 acc = col; float ws = 1.0;
+      for (int i = 0; i < 10; i++) { float a = float(i) * 2.39996 + 0.7, r = sqrt((float(i) + 0.5) / 10.0); vec2 o2 = vec2(cos(a), sin(a)) * r * coc * uPx;
+        float wg = smoothstep(r * coc - 1.0, r * coc + 0.5, cocAt(distAt(uv + o2)) + 0.5); acc += texture(uTex, uv + o2).rgb * wg; ws += wg; }
+      col = acc / ws; } }
+  if (uLens.x > 0.0) {                                                         // motion blur: along the pixel's own motion since the last frame; the truck, moving with the camera, stays sharp
+    float dn = texture(uDepth, uv).a; vec3 dir = normalize(uCamM * vec3((uv * 2.0 - 1.0) * vec2(uAspect, 1.0) * uTan, 1.0));
+    vec3 P = dn < 0.0 ? dir * (-dn) + uCamD : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD;
+    vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5, vel = (uv - puv) * uLens.x;
+    float L = length(vel * vec2(uAspect, 1.0)); vel *= min(1.0, 0.03 / max(L, 1e-5));
+    if (L > 0.0012 && pl.z > 0.0) { vec3 acc = col; for (int i = 1; i < 7; i++) acc += texture(uTex, uv - vel * (float(i) / 6.0 - 0.5)).rgb; col = acc / 7.0; } }
   vec3 n = texture(uTex, uv + vec2(uPx.x, 0.0)).rgb + texture(uTex, uv - vec2(uPx.x, 0.0)).rgb + texture(uTex, uv + vec2(0.0, uPx.y)).rgb + texture(uTex, uv - vec2(0.0, uPx.y)).rgb;
-  col = max(col + (col - n * 0.25) * 0.35, 0.0);                             // sharpen what the upsampling softened
+  col = max(col + (col - n * 0.25) * uGrade.w, 0.0);                         // sharpen what the upsampling softened
   vec3 bl = texture(uBloom, uv).rgb;
-  col += bl * 0.11;
+  col += bl * 0.11 * (uToneH.w > 0.0 ? uToneH.w : 1.0);
   // ghosts and a halo from the brightest things, through the middle of the lens
   vec2 gv = 0.5 - c; vec3 gh = vec3(0.0);
   gh += texture(uBloomS, 0.5 + (gv - 0.5) * 0.55).rgb * vec3(0.5, 0.75, 1.0) * 0.5;
@@ -1160,12 +1189,24 @@ void main(){
   col += max(gh - uGhost, 0.0) * 0.03 * smoothstep(0.75, 0.2, sqrt(r2));
   col += max(texture(uBloomS, vec2(uv.x * 0.35 + 0.325, uv.y)).rgb - uGhost * 0.5, 0.0) * vec3(0.5, 0.7, 1.0) * 0.02;  // the sideways streak of the lens
   col *= uExp * (1.0 + uFlash * 2.5);
-  col *= mix(1.0, 0.66, smoothstep(0.15, 1.1, r2));
+  col *= mix(1.0, 1.0 - uGrade.x, smoothstep(0.15, 1.1, r2));
   col = aces(col * 1.7);
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(l), col, 1.06) * mix(vec3(0.97, 1.0, 1.05), vec3(1.04, 1.0, 0.95), smoothstep(0.1, 0.8, l)); // cool shadows, warm lights
+  vec3 tS = uToneH.w > 0.0 ? uToneS.rgb : vec3(0.97, 1.0, 1.05), tH = uToneH.w > 0.0 ? uToneH.rgb : vec3(1.04, 1.0, 0.95);
+  col = mix(vec3(l), col, uGrade.y) * mix(vec3(1.0), mix(tS, tH, smoothstep(0.1, 0.8, l)), uGrade.z); // cool shadows, warm lights
+  col += tS * uToneS.w * pow(1.0 - clamp(l, 0.0, 1.0), 4.0);                    // the drive's shadows lifted a touch, in their own colour
   col = pow(max(col, 0.0), vec3(1.0 / 2.2));
+  if (uRain > 0.0) {                                                           // rain past the lens: fine streaks, slanting with the wind, the near ones faster
+    vec2 q = vec2(vUV.x * uAspect, vUV.y); float r = 0.0;
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i), k = 1.0 + fi * 0.8;
+      vec2 sp = vec2((q.x + q.y * 0.16) * 70.0 * k, q.y * 2.6 * k + uTime * (7.5 - fi * 1.8));
+      vec2 cl = floor(sp), fr = fract(sp); float h = hash(cl + fi * 17.0), x0 = 0.2 + 0.6 * fract(h * 7.31);
+      r += step(0.86, h) * (1.0 - smoothstep(0.0, 0.07 + fi * 0.02, abs(fr.x - x0))) * smoothstep(0.0, 0.35, fr.y) * (1.0 - smoothstep(0.55, 1.0, fr.y)) * (0.55 - fi * 0.13);
+    }
+    col += r * uRain * (0.05 + 0.1 * l);
+  }
   col += (hash(gl_FragCoord.xy + fract(uTime) * 91.7) - 0.5) * 0.022 + (hash(gl_FragCoord.yx * 1.3 + 3.1) - 0.5) / 255.0;
   o = vec4(col, 1.0);
 }`;

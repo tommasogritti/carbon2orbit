@@ -1,5 +1,5 @@
 // Writes the README's level table and the level counts (README badge and the About text in index.html) from
-// src/content.ts, so they always match the game. `npm run readme` rewrites them; `npm run readme -- --check` only
+// src/content.ts, and each level's graphics from src/gfxTiers.ts, so they always match the game. `npm run readme` rewrites them; `npm run readme -- --check` only
 // reports, and exits 1 when either file is out of date. Bundles content.ts on the fly, like scripts/launch-sim.mjs.
 import { build } from 'vite';
 import { pathToFileURL } from 'node:url';
@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const out = mkdtempSync(join(tmpdir(), 'readme-'));
-await build({ logLevel: 'silent', build: { lib: { entry: 'src/content.ts', formats: ['es'], fileName: 'content' }, outDir: out, emptyOutDir: false } });
+await build({ logLevel: 'silent', build: { lib: { entry: { content: 'src/content.ts', gfxTiers: 'src/gfxTiers.ts' }, formats: ['es'], fileName: (_, name) => `${name}.js` }, outDir: out, emptyOutDir: false } });
 const { LEVELS, BONUS, PEOPLE, CHARACTERS } = await import(pathToFileURL(join(out, 'content.js')).href);
+const { tiers, tierNames } = await import(pathToFileURL(join(out, 'gfxTiers.js')).href);
 
 // What the player does, per mechanic. A new mechanic must be added here, or the script stops.
 const PLAY = {
@@ -19,7 +20,7 @@ const PLAY = {
   'countdown-race': 'Mini-game: race the count', 'orbit-ops': 'Mini-game: spacecraft burns', 'dual-count': 'Mini-game: two launch counts',
   'arc-lab': 'Mini-game: lab experiment', 'edit-bay': 'Mini-game: edit an interview', 'slot-finder': 'Mini-game: find a meeting slot',
   'hat-trick': 'Mini-game: blend and eat a hat', 'fit-out': 'Mini-game: shipyard crane and thruster trial', sandbar: 'Mini-game: a party against the tide',
-  'chill-down': 'Mini-game: cryogenic fluids console', descent: 'Mini-game: booster re-entry in 3D', catch: 'Mini-game: helicopter catch in 3D',
+  'chill-down': 'Mini-game: cryogenic fluids console', descent: 'Mini-game: booster re-entry in 3D', catch: 'Mini-game: helicopter catch in 3D', drive: 'Mini-game: a drive along the real road in 3D',
 };
 const PLAYABLE = new Set(['platform', 'launch', 'minigame']);
 const clean = (s) => String(s).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\|/g, '\\|');
@@ -43,14 +44,16 @@ const notes = (l) => [
   l.status === 'announced' && 'locked until it flies',
 ].filter(Boolean).join('; ');
 
-const rows = LEVELS.map((l, i) => `| ${i + 1} | ${clean(l.title)}${notes(l) ? ` (${notes(l)})` : ''} | ${year(l.date)} | ${where(l.place)} | ${play(l)} |`);
-const secrets = BONUS.map((l) => `| ${clean(l.title)} | ${PLAYABLE.has(l.kind) ? play(l) : 'Story card'} | ${title(l.parent)} |`);
+// the graphics a playable level has (src/gfxTiers.ts); a story card has none, and a locked level shows none yet
+const gfx = (l) => { const t = PLAYABLE.has(l.kind) && l.status !== 'announced' ? tiers(l) : undefined; return t ? tierNames(t).join(' · ') : ''; };
+const rows = LEVELS.map((l, i) => `| ${i + 1} | ${clean(l.title)}${notes(l) ? ` (${notes(l)})` : ''} | ${year(l.date)} | ${where(l.place)} | ${play(l)} | ${gfx(l)} |`);
+const secrets = BONUS.map((l) => `| ${clean(l.title)} | ${PLAYABLE.has(l.kind) ? play(l) : 'Story card'} | ${gfx(l)} | ${title(l.parent)} |`);
 const people = PEOPLE.map((l) => `| ${clean(l.title)} | ${year(l.date)} | ${title(l.parent)} |`);
 const table = [
-  `All ${LEVELS.length} stops on the map, in story order:`, '',
-  '| # | Level | Year | Where | Play |', '| --- | --- | --- | --- | --- |', ...rows, '',
+  `All ${LEVELS.length} stops on the map, in story order. Graphics are the tiers G switches between: every level plays in SD, the plain look; HD adds light, depth and reflections; XG draws the level, or part of it, in 3D.`, '',
+  '| # | Level | Year | Where | Play | Graphics |', '| --- | --- | --- | --- | --- | --- |', ...rows, '',
   'Secrets, unlocked by finding a hidden blueprint:', '',
-  '| Secret | Play | Found in |', '| --- | --- | --- |', ...secrets, '',
+  '| Secret | Play | Graphics | Found in |', '| --- | --- | --- | --- |', ...secrets, '',
   'People to meet, on small nodes beside the path:', '',
   '| Person | Year | Beside |', '| --- | --- | --- |', ...people,
 ].join('\n');
