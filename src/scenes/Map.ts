@@ -156,6 +156,7 @@ export class MapScene extends Phaser.Scene {
     const lit = hf ? this.add.graphics().setBlendMode('ADD') : undefined, gfx = x3 ? undefined : this.add.graphics(), pg: Painter = x3 ? x3.painter() : gfx!; // hi-fi: a soft light under every open trail
     LEVELS.forEach((d, i) => {
       if (!i) return; const a = LEVELS[i - 1].map, b = d.map, open = isOpen(i);
+      if (x3?.skyTrail(a, b, open ? 0xffe98a : 0x8fa3c8, open ? 1 : 0.7)) return; // XG: a trail to a node in the sky rises into it (map3d.ts)
       const n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y) / 5);
       for (let k = 1; k < n; k++) { const p = arc(a, b, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(open ? 0xffe98a : 0x8fa3c8, open ? 1 : 0.7).fillCircle(p.x, p.y, 0.95); if (open) lit?.fillStyle(0xffc84a, 0.11).fillCircle(p.x, p.y, 2); }
     });
@@ -167,7 +168,7 @@ export class MapScene extends Phaser.Scene {
     });
     for (const b of found()) { // secret branches: a blue trail off the parent node, and a glow
       const a = parentOf(b).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, b.map.x, b.map.y) / 5);
-      for (let k = 1; k < n; k++) { const p = arc(a, b.map, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(0x7fd0ff).fillCircle(p.x, p.y, 0.95); lit?.fillStyle(0x4aa8ff, 0.14).fillCircle(p.x, p.y, 2); }
+      if (!x3?.skyTrail(a, b.map, 0x7fd0ff, 1)) for (let k = 1; k < n; k++) { const p = arc(a, b.map, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(0x7fd0ff).fillCircle(p.x, p.y, 0.95); lit?.fillStyle(0x4aa8ff, 0.14).fillCircle(p.x, p.y, 2); }
       const glow = img(this, b.map.x, b.map.y, 'puff').setScale(S * 2.2).setTint(0x7fd0ff).setBlendMode('ADD').setDepth(2);
       this.tweens.add({ targets: glow, alpha: 0.35, scale: S * 2.8, duration: 900, yoyo: true, repeat: -1 });
       img(this, b.map.x, b.map.y, 'n_' + b.kind).setDepth(3);
@@ -176,7 +177,7 @@ export class MapScene extends Phaser.Scene {
     }
     for (const p of folk()) { // people: a violet trail and a small figure
       const a = parentOf(p).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, p.map.x, p.map.y) / 5);
-      for (let k = 1; k < n; k++) { const q = arc(a, p.map, k / n); pg.fillStyle(0x0b0c12, 0.4).fillCircle(q.x, q.y + 0.5, 1.1); pg.fillStyle(0xc9a8ff, 0.9).fillCircle(q.x, q.y, 0.75); lit?.fillStyle(0x9a6aff, 0.12).fillCircle(q.x, q.y, 1.8); }
+      if (!x3?.skyTrail(a, p.map, 0xc9a8ff, 0.9, 0.75)) for (let k = 1; k < n; k++) { const q = arc(a, p.map, k / n); pg.fillStyle(0x0b0c12, 0.4).fillCircle(q.x, q.y + 0.5, 1.1); pg.fillStyle(0xc9a8ff, 0.9).fillCircle(q.x, q.y, 0.75); lit?.fillStyle(0x9a6aff, 0.12).fillCircle(q.x, q.y, 1.8); }
       if (p.portrait !== undefined) img(this, p.map.x, p.map.y, p.portrait + 'peter_chip').setScale(S * 0.62).setDepth(3); else img(this, p.map.x, p.map.y, 'n_person').setDepth(3);
       if (save.met[p.id]) lift(img(this, p.map.x + 6.5, p.map.y - 6.5, 'check').setDepth(4), -6.5);
     }

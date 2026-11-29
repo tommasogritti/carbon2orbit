@@ -35,6 +35,7 @@ export const prepare3d = landStep;
 /** Draws into a canvas as the map's trails are drawn into Phaser's graphics (Map.ts), so they can be painted on the chart. */
 export interface Painter { fillStyle(color: number, alpha?: number): Painter; fillCircle(x: number, y: number, r: number): Painter }
 type Thing = Phaser.GameObjects.GameObject & { x: number; y: number; scaleX: number; scaleY: number; visible: boolean };
+type Pt = { x: number; y: number };
 
 /**
  * The world map drawn by the game's own 3D renderer (src/gfx3d), for XG graphics: the chart seen from orbit, with the
@@ -54,6 +55,8 @@ export class Map3D {
   // what the last frame's camera was, to place the scene's things
   camW: V = [0, 0, 0]; ax: [V, V, V] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]; rt: V = [1, 0, 0]; up: V = [0, 1, 0]; fw: V = [0, 0, 1]; tan = 1; dT = 1; horY = 0;
   bg0: any;
+  /** The trails to the nodes in the sky (skyTrail()), drawn where they are seen each frame rather than painted on the chart. */
+  trails: { a: Pt; b: Pt; col: number; alpha: number; r: number }[] = []; trailG: Phaser.GameObjects.Graphics;
   constructor(public sc: MapScene, at: { x: number; y: number }) {
     const t0 = performance.now();
     this.eng = getEngine();
@@ -72,6 +75,7 @@ export class Map3D {
       if (!sc.textures.exists(key)) sc.textures.addCanvas(key, sheet(w, h, D, (c) => { c.translate(w / 2 - x, h / 2 - y); drawMap(c, MAPW, MAPH, 2 | 4); }));
       sc.add.image(x, y, key).setScale(S).setDepth(1);
     }
+    this.trailG = sc.add.graphics().setDepth(2.5); // over the rings, under the nodes
     this.ms = performance.now() - t0;
   }
   tex: MapTex;
@@ -86,11 +90,20 @@ export class Map3D {
     };
     return p;
   }
+  /**
+   * A trail with an end in the sky: it is not painted on the chart (whose sky is not ground), but drawn each frame from
+   * where its ends are seen, rising from the ground like a launch, straight up and then over to the node above the
+   * horizon. False, and nothing taken, when both its ends are on the ground.
+   */
+  skyTrail(a: Pt, b: Pt, col: number, alpha: number, r = 0.95) {
+    if (a.y >= SKY && b.y >= SKY) return false;
+    this.trails.push({ a, b, col, alpha, r }); return true;
+  }
   /** The scene has made everything: hand the engine the chart, and start drawing. `things` is everything the main camera shows. */
   ready(things: Phaser.GameObjects.GameObject[]) {
     const sc = this.sc, t0 = performance.now();
     this.eng.setMap(this.tex);
-    for (const o of things) if ('x' in o && 'scaleX' in o) this.things.push({ o: o as Thing, lift: this.lifts.get(o) || 0 });
+    for (const o of things) if (o !== this.trailG && 'x' in o && 'scaleX' in o) this.things.push({ o: o as Thing, lift: this.lifts.get(o) || 0 });
     const box = (this.box = document.createElement('div')); box.id = 'gfx3d';
     box.style.cssText = 'position:absolute;z-index:-1;pointer-events:none;overflow:hidden;background:#05060c'; // under Phaser's canvas
     this.eng.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; box.appendChild(this.eng.canvas);
@@ -148,18 +161,36 @@ export class Map3D {
     const z = dot(q, this.fw); if (z < 1) return undefined;
     return { x: (PX / 2 + (dot(q, this.rt) / (z * this.tan)) * (PY / 2)) / ZOOM, y: (PY / 2 - (dot(q, this.up) / (z * this.tan)) * (PY / 2)) / ZOOM, k: clamp(this.dT / z, 0.72, 1.3) };
   }
-  /** Just before the scene is drawn: move its things to where they are seen. */
+  /** Where a chart point is seen: on the ground, or, above the chart's sky line, in the plain map's sky fitted into what the camera sees over the horizon. */
+  seen(u: number, v: number) {
+    if (v >= SKY) return this.project(u, v, this.ground(u, v));
+    const s = this.project(u, SKY, 0);
+    return s && { x: s.x, y: this.horY - 4 - ((SKY - v) / SKY) * Math.max(this.horY - 26, 6), k: 1 };
+  }
+  /** Just before the scene is drawn: move its things to where they are seen, and draw the trails to the sky between them. */
   place() {
     if (this.off) return;
     this.step();
     const sv = this.saved; sv.length = 0;
     for (const { o, lift } of this.things) {
       sv.push(o.x, o.y, o.scaleX, o.scaleY, o.visible ? 1 : 0);
-      const v = o.y - lift;
-      let s = v < SKY ? this.project(o.x, SKY, 0) : this.project(o.x, v, this.ground(o.x, v));
-      if (s && v < SKY) s = { x: s.x, y: this.horY - 4 - ((SKY - v) / SKY) * Math.max(this.horY - 26, 6), k: 1 }; // the sky: the plain map's, fitted into what the camera sees over the horizon
+      const s = this.seen(o.x, o.y - lift);
       if (!s) { o.visible = false; continue; }
       o.x = s.x; o.y = s.y + lift * s.k; o.scaleX *= s.k; o.scaleY *= s.k;
+    }
+    const g = this.trailG.clear();
+    for (const { a, b, col, alpha, r } of this.trails) {
+      const pa = this.seen(a.x, a.y), pb = this.seen(b.x, b.y); if (!pa || !pb) continue;
+      // from the end on the ground (if one is) straight up, then over toward the end in the sky; between two in the sky, a low arch
+      const up = a.y >= SKY ? [pa, pb] : b.y >= SKY ? [pb, pa] : undefined, [p, q] = up || [pa, pb];
+      const c = up ? { x: p.x, y: q.y + (p.y - q.y) * 0.3 } : { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - Math.hypot(q.x - p.x, q.y - p.y) * 0.12 };
+      const at = (t: number) => { const u = 1 - t; return { x: u * u * p.x + 2 * u * t * c.x + t * t * q.x, y: u * u * p.y + 2 * u * t * c.y + t * t * q.y }; };
+      let len = 0; for (let k = 1, o: Pt = p; k <= 16; k++) { const n = at(k / 16); len += Math.hypot(n.x - o.x, n.y - o.y); o = n; }
+      const n = Math.max(3, Math.round(len / 4.5)); // about as far apart as the dots painted on the ground
+      for (let k = 1; k < n; k++) {
+        const t = k / n, d = at(t), sz = p.k + (q.k - p.k) * t;
+        g.fillStyle(col, alpha * 0.22).fillCircle(d.x, d.y, 2.1 * r * sz); g.fillStyle(col, alpha).fillCircle(d.x, d.y, 0.9 * r * sz);
+      }
     }
   }
   /** Just after: put them back, for the scene's own logic and tweens. */
