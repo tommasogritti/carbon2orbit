@@ -10,7 +10,7 @@ import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
 import { tiers, tierNames } from '../gfxTiers';
-import { Map3D, Painter } from './map3d';
+import { Map3D, Painter, map3dReady, prepare3d } from './map3d';
 
 const ZOOM = 2.5; // the map is shown wider than gameplay scenes so the geography reads at a glance
 /** Only announced things are locked. A chapter that is still unfolding (in-progress) can be played up to where the story has got to. */
@@ -128,6 +128,9 @@ function arc(a: { x: number; y: number }, b: { x: number; y: number }, t: number
   return { x: u * u * a.x + 2 * u * t * mx + t * t * b.x, y: u * u * a.y + 2 * u * t * my + t * t * b.y };
 }
 
+/** The HD map as it was last drawn, held over the 3D one while it starts (MapScene.later3d), then faded away. */
+let still: HTMLImageElement | undefined;
+
 export class MapScene extends Phaser.Scene {
   cur: LevelDef = LEVELS[0]; pre = ''; lastStep = 0; tag!: Phaser.GameObjects.Container; marker!: Phaser.GameObjects.Image; ring!: Phaser.GameObjects.Image; moving = false; hf?: HiFi; x3?: Map3D; banner!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text; badge!: Phaser.GameObjects.Image;
   constructor() { super('Map'); }
@@ -135,8 +138,9 @@ export class MapScene extends Phaser.Scene {
     this.moving = false;
     stopLoops(); music.play('map');
     const cam = this.cameras.main; cam.setZoom(ZOOM).setBounds(0, 0, MAPW, MAPH);
-    // XG graphics: the 3D renderer draws the land, the sea, the air and the cloud from orbit (map3d.ts), and the trails are painted on its chart
-    const x3 = this.x3 = xgOn() && can3d() ? this.make3d() : undefined, lift = <G extends Phaser.GameObjects.GameObject>(o: G, dy: number) => (x3?.lift(o, dy), o); // lift: how far above its node a thing stands on the screen
+    // XG graphics: the 3D renderer draws the land, the sea, the air and the cloud from orbit (map3d.ts), and the trails are painted on its chart.
+    // The first time, its land is not worked out yet: the map is the HD one until it is (later3d()).
+    const want3d = xgOn() && can3d(), x3 = this.x3 = want3d && map3dReady() ? this.make3d() : undefined, lift = <G extends Phaser.GameObjects.GameObject>(o: G, dy: number) => (x3?.lift(o, dy), o); // lift: how far above its node a thing stands on the screen
     // the hi-fi look (looks/map.ts) redraws the map and the clouds, and lights what the scene tags; the HUD camera below is the scene's own
     const hf = (this.hf = x3 ? undefined : hifi(this, LOOKS.map, { LW: MAPW, ownHud: true })), K = (k: string) => (hf ? hf.key(k) : k);
     if (!x3) {
@@ -152,6 +156,7 @@ export class MapScene extends Phaser.Scene {
     const lit = hf ? this.add.graphics().setBlendMode('ADD') : undefined, gfx = x3 ? undefined : this.add.graphics(), pg: Painter = x3 ? x3.painter() : gfx!; // hi-fi: a soft light under every open trail
     LEVELS.forEach((d, i) => {
       if (!i) return; const a = LEVELS[i - 1].map, b = d.map, open = isOpen(i);
+      if (x3?.skyTrail(a, b, open ? 0xffe98a : 0x8fa3c8, open ? 1 : 0.7)) return; // XG: a trail to a node in the sky rises into it (map3d.ts)
       const n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y) / 5);
       for (let k = 1; k < n; k++) { const p = arc(a, b, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(open ? 0xffe98a : 0x8fa3c8, open ? 1 : 0.7).fillCircle(p.x, p.y, 0.95); if (open) lit?.fillStyle(0xffc84a, 0.11).fillCircle(p.x, p.y, 2); }
     });
@@ -163,7 +168,7 @@ export class MapScene extends Phaser.Scene {
     });
     for (const b of found()) { // secret branches: a blue trail off the parent node, and a glow
       const a = parentOf(b).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, b.map.x, b.map.y) / 5);
-      for (let k = 1; k < n; k++) { const p = arc(a, b.map, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(0x7fd0ff).fillCircle(p.x, p.y, 0.95); lit?.fillStyle(0x4aa8ff, 0.14).fillCircle(p.x, p.y, 2); }
+      if (!x3?.skyTrail(a, b.map, 0x7fd0ff, 1)) for (let k = 1; k < n; k++) { const p = arc(a, b.map, k / n); pg.fillStyle(0x0b0c12, 0.5).fillCircle(p.x, p.y + 0.5, 1.3); pg.fillStyle(0x7fd0ff).fillCircle(p.x, p.y, 0.95); lit?.fillStyle(0x4aa8ff, 0.14).fillCircle(p.x, p.y, 2); }
       const glow = img(this, b.map.x, b.map.y, 'puff').setScale(S * 2.2).setTint(0x7fd0ff).setBlendMode('ADD').setDepth(2);
       this.tweens.add({ targets: glow, alpha: 0.35, scale: S * 2.8, duration: 900, yoyo: true, repeat: -1 });
       img(this, b.map.x, b.map.y, 'n_' + b.kind).setDepth(3);
@@ -172,7 +177,7 @@ export class MapScene extends Phaser.Scene {
     }
     for (const p of folk()) { // people: a violet trail and a small figure
       const a = parentOf(p).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, p.map.x, p.map.y) / 5);
-      for (let k = 1; k < n; k++) { const q = arc(a, p.map, k / n); pg.fillStyle(0x0b0c12, 0.4).fillCircle(q.x, q.y + 0.5, 1.1); pg.fillStyle(0xc9a8ff, 0.9).fillCircle(q.x, q.y, 0.75); lit?.fillStyle(0x9a6aff, 0.12).fillCircle(q.x, q.y, 1.8); }
+      if (!x3?.skyTrail(a, p.map, 0xc9a8ff, 0.9, 0.75)) for (let k = 1; k < n; k++) { const q = arc(a, p.map, k / n); pg.fillStyle(0x0b0c12, 0.4).fillCircle(q.x, q.y + 0.5, 1.1); pg.fillStyle(0xc9a8ff, 0.9).fillCircle(q.x, q.y, 0.75); lit?.fillStyle(0x9a6aff, 0.12).fillCircle(q.x, q.y, 1.8); }
       if (p.portrait !== undefined) img(this, p.map.x, p.map.y, p.portrait + 'peter_chip').setScale(S * 0.62).setDepth(3); else img(this, p.map.x, p.map.y, 'n_person').setDepth(3);
       if (save.met[p.id]) lift(img(this, p.map.x + 6.5, p.map.y - 6.5, 'check').setDepth(4), -6.5);
     }
@@ -229,9 +234,38 @@ export class MapScene extends Phaser.Scene {
     cam.ignore(hud);
     this.cameras.add(0, 0, W * D, H * D).setZoom(D).centerOn(W / 2, H / 2).ignore(this.children.list.filter((o) => !hud.includes(o))); // everything that is not HUD is the map's
     x3?.ready(this.children.list.filter((o) => !hud.includes(o)));
+    if (want3d && !x3 && !map3dReady()) this.later3d();
+    if (still) { // the HD map as it was, held over this one as it starts: it fades once the 3D map has drawn a few frames
+      const pic = still; still = undefined; let n = 0;
+      const fade = () => { if (this.x3 && ++n < 4) return; this.game.events.off('postrender', fade); pic.style.opacity = '0'; setTimeout(() => pic.remove(), 900); };
+      this.game.events.on('postrender', fade);
+      this.events.once('shutdown', () => { this.game.events.off('postrender', fade); pic.remove(); });
+    }
     this.refresh();
     if (data?.title) this.titleCard();
     else if (data?.pick) showPicker(this);
+  }
+  /**
+   * XG graphics, the first time the map is shown: the 3D map's land takes about half a second to work out, so the HD map
+   * is shown, and can be walked, while it is worked out between its frames. Once it is ready, and the marker stands still
+   * with nothing open over the map, the scene starts again in 3D under a picture of the HD map, which then fades away.
+   */
+  later3d() {
+    let ready = false;
+    const tick = () => {
+      if (!ready) { ready = prepare3d(6); return; } // about 6 ms of it after each step of the game
+      if (this.moving || overlayOpen()) return;
+      this.game.events.off('poststep', tick);
+      this.game.renderer.snapshot((shot) => {
+        if (!this.scene.isActive()) return;
+        const pic = shot as HTMLImageElement, stage = document.getElementById('stage')!, r = this.game.canvas.getBoundingClientRect(), s = stage.getBoundingClientRect();
+        pic.style.cssText = `position:absolute;left:${r.left - s.left}px;top:${r.top - s.top}px;width:${r.width}px;height:${r.height}px;z-index:3;pointer-events:none;transition:opacity .8s ease`; // over the game, under any card
+        stage.appendChild(pic); still = pic;
+        this.scene.restart({});
+      });
+    };
+    this.game.events.on('poststep', tick);
+    this.events.once('shutdown', () => this.game.events.off('poststep', tick)); // into a level first: the work goes on the next time the map is shown
   }
   /** The 3D map, or nothing if the renderer cannot start here (then the map is the HD one). */
   make3d() {
