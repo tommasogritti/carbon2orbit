@@ -4,6 +4,7 @@
 // Frame: scene at reduced size, jittered, in HDR -> temporal upsampling -> bloom chain -> lens and film.
 import { VERT, GEN_N3, GEN_WX, GEN_N2, SCENE, TAA, DOWN, UP, POST } from './shaders';
 import { DRIVE } from './drive';
+import { MAP } from './map';
 
 export type V3 = [number, number, number];
 /** What the scene hands the renderer for one frame. Lengths in metres from the vehicle unless said otherwise. */
@@ -45,6 +46,13 @@ export interface Frame {
     mode?: number; north?: number;
   };
   /** A drive along a road, at ground level (scenes/Drive.ts): the world is the stage's, in metres from its origin; `cam` is from the truck. */
+  /** The world map from orbit (scenes/map3d.ts): the camera's frame in the planet's, and how the chart lies on it. `cam` is 0: the camera is where the map's frame starts. */
+  map?: {
+    globe: number[];                   // the camera's east, up and south in the planet's frame, nine numbers
+    chart: [number, number, number, number]; // the chart point at longitude and latitude 0 (u, v), chart units to the radian, km to the chart unit
+    size: [number, number, number, number];  // the chart's width and height in units, the highest ground (km), how much steeper the light makes the slopes
+    paint: [number, number, number, number]; // how brightly what is painted on the chart glows of itself
+  };
   drive?: {
     truck: V3; m: number[];            // where the truck stands, and its axes (right, up, forward) as nine numbers
     drv: [number, number, number, number]; // steering angle, wheel turn, brake lights, how far the load has shifted
@@ -57,9 +65,17 @@ export interface Frame {
     /** The high air and the evening: cirrus 0..1; the pad's floodlights 0..1; 1 when the camera is in the cab. */
     air: [number, number, number, number];
     cars: Float32Array;                // four vec4s: x, y, z, heading + 8 × paint (x > 1e5: none)
+    /** A stretch of bridge rail the truck has gone through: s from, s to, side (+1 right, -1 left; 0 none). And where it went in: x, y, z, seconds since (< 0 none; + 100 on dry ground). */
+    gap: [number, number, number, number]; splash: [number, number, number, number];
   };
 }
 /** The textures of one stretch of road, laid out by src/drive/world.ts. */
+/** The map's textures, laid out by scenes/map3d.ts from the HD look's land (looks/map.ts). */
+export interface MapTex {
+  w: number; h: number; alb: Uint8ClampedArray; hgt: Float32Array;   // w x h: colour (RGBA), and height and lakes (two floats a texel)
+  cw: number; ch: number; coast: Uint8Array;                         // cw x ch: the coasts' near and far fields (two bytes a texel)
+  paint: TexImageSource;                                             // w x h, what is painted on the chart
+}
 export interface DriveTex {
   road: Float32Array; mask: Uint8Array; mask2: Uint8Array; occ: Uint8Array; n: number; hmax: number; // n x n over the stage's box; the highest ground or thing
   prof: Float32Array; rows: number;                                         // per 4 m of road
@@ -165,6 +181,24 @@ export class Engine {
   private dt: Record<string, WebGLTexture> = {}; private du?: DriveTex;
   /** Build the drive's program (once: it takes a moment), so the level can say so while it waits. */
   drive() { if (!this.progs.drive) this.progs.drive = this.program(DRIVE, 'drive'); }
+  private mt: Record<string, WebGLTexture> = {};
+  /** Build the map's program (once), and hand it the chart's textures. */
+  setMap(m: MapTex) {
+    const gl = this.gl; if (!this.progs.map) this.progs.map = this.program(MAP, 'map');
+    const tex = (key: string, mip: boolean, up: () => void) => {
+      if (this.mt[key]) gl.deleteTexture(this.mt[key]);
+      const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); up();
+      if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.mt[key] = t;
+    };
+    tex('alb', true, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.alb));
+    tex('hgt', false, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, m.w, m.h, 0, gl.RG, gl.FLOAT, m.hgt));
+    tex('coast', false, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, m.cw, m.ch, 0, gl.RG, gl.UNSIGNED_BYTE, m.coast));
+    tex('paint', true, () => { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, m.paint); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); });
+    this.reset = true;
+  }
   /** Hand the engine the textures of the stretch of road being driven. */
   setDrive(d: DriveTex) {
     const gl = this.gl; this.drive(); this.du = d;
@@ -219,12 +253,19 @@ export class Engine {
     const [h0, h1] = this.frame % 2 ? [this.hist[0], this.hist[1]] : [this.hist[1], this.hist[0]], pv = this.prev || { m, cam: f.cam }, dt = this.last < 0 || this.reset ? 1 / 60 : Math.min(Math.max(f.time - this.last, 0), 0.1); // the scene's own clock: the display may refresh at 60, 120 or anything else
     const dv = f.drive, du = this.du, D = this.dt;
     const eye: V3 = dv ? [dv.truck[0] + f.cam[0], dv.truck[1] + f.cam[1], dv.truck[2] + f.cam[2]] : f.cam;
-    if (dv && du) this.use('drive', {
+    const mp = f.map, MT = this.mt;
+    if (mp && this.progs.map) this.use('map', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
+      uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: f.alt * 1000,
+      uCloudN: Math.round(40 + 32 * this.quality), uAtmN: Math.round(12 + 12 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
+      uMAlbT: [MT.alb, 4], uMHgtT: [MT.hgt, 5], uMCoastT: [MT.coast, 6], uMPaintT: [MT.paint, 7], uGlobe: mp.globe, uChart: mp.chart, uChartS: mp.size, uPaint: mp.paint,
+    }, ['uCloudN', 'uAtmN', 'uMode']);
+    else if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 3, uSite: [0, 0, 0, -1], uTilt: 0, uPlume: [0, 0, 0, 0], uS1: [1e6, 0, 0], uKick: [0, -1], uPad: [0, 0, 0],
       uCloudN: Math.round(28 + 28 * this.quality), uAtmN: Math.round(10 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uRoadT: [D.road, 4], uProfT: [D.prof, 5], uMaskT: [D.mask, 6], uMask2T: [D.mask2, 7], uGridT: [D.grid, 8], uObjT: [D.objs, 9], uRegT: [D.reg || D.road, 10], uAtlasT: [D.atlas || this.n2, 11], uOccT: [D.occ, 12], uLineT: [D.line, 13], uHmax: du.hmax, uDbg: (window as any).__drvDbg || 0,
-      uBox: du.box, uProf: du.profU, uGrid: du.gridU, uReg: du.reg, uTruckP: dv.truck, uTruckM: dv.m, uDrv: dv.drv, uSheep: dv.sheep, uPadP: dv.pad, uBridge: dv.bridge, uBridgeB: dv.bridgeB, uLook: dv.look, uSea0: 0, uWxK: dv.wx, uWxH: dv.sky, uAir: dv.air, uCars: dv.cars,
+      uBox: du.box, uProf: du.profU, uGrid: du.gridU, uReg: du.reg, uTruckP: dv.truck, uTruckM: dv.m, uDrv: dv.drv, uSheep: dv.sheep, uPadP: dv.pad, uBridge: dv.bridge, uBridgeB: dv.bridgeB, uLook: dv.look, uSea0: 0, uWxK: dv.wx, uWxH: dv.sky, uAir: dv.air, uCars: dv.cars, uGap: dv.gap, uPlunge: dv.splash,
       uPrevT: [h0.tex, 14], uPrevCM: pv.m, uPrevEye: pv.eye || eye, uPrevTan: pv.tan || tan, uPrevOk: this.reset || !this.prev ? 0 : 1,
     }, ['uCloudN', 'uAtmN', 'uMode']);
     else this.use('scene', {

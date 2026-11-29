@@ -27,6 +27,8 @@ uniform vec4 uCars[4];    // oncoming cars: x, y, z, and heading + 8 × paint (x
 uniform vec4 uPadP;       // the launch pad's deck (x, y, z) and its heading; x > 1e5 off
 uniform vec4 uBridge;     // the bridge: s from, s to (none when from > to), and the heights its box spans (from its piers' feet to over its rails)
 uniform vec4 uBridgeB;    // and the box it stands in: x0, z0, x1, z1
+uniform vec4 uGap;        // a stretch of the bridge's rail the truck went through: s from, s to, side (+1 right, -1 left; 0 none)
+uniform vec4 uPlunge;     // where the truck went in: x, y, z, seconds since (< 0 none; + 100 on dry ground, where it throws up dust)
 uniform vec4 uLook;       // dust behind the wheels 0..1, wet road 0..1, how far the wind bends the grass, the stage (0..5)
 uniform float uSea0;      // mean sea level, m (0); kept as a uniform for the tide
 uniform float uHmax;      // nothing on the stage or in the region stands higher
@@ -500,6 +502,12 @@ vec2 bridgeSD(vec3 p){
   float path = max(max(abs(ad - w2 - 0.9) - 0.9, abs(y - 0.08) - 0.08), along);
   float post = max(max(abs(ad - w2 - 1.75) - 0.05, abs(mod(R.y, 2.1) - 1.05) - 0.05), max(abs(y - 0.6) - 0.55, along));
   float rail = max(length(vec2(ad - w2 - 1.75, y - 1.12)) - 0.05, along); rail = min(rail, max(length(vec2(ad - w2 - 1.75, y - 0.62)) - 0.03, along));
+  if (R.x * uGap.z > 0.0) {                                                     // where a truck went through: the posts and rails gone, their ends bent out over the edge
+    if (R.y > uGap.x && R.y < uGap.y) { post = 1e3; rail = 1e3; }
+    vec3 b = vec3(ad - w2 - 1.75, y, R.y);
+    for (int e = 0; e < 2; e++) { float s0 = e == 0 ? uGap.x : uGap.y, k = e == 0 ? 1.0 : -1.0;
+      rail = min(rail, sdCap(b, vec3(0.0, 1.12, s0), vec3(1.0, 0.3, s0 + k * 1.7), 0.05)); rail = min(rail, sdCap(b, vec3(0.0, 0.62, s0), vec3(0.7, -0.1, s0 + k * 1.2), 0.03)); }
+  }
   float pier = max(max(length(vec2(ad - w2 * 0.6, mod(R.y - uBridge.x, 18.5) - 9.25)) - 0.6, y + 0.4), -y - 12.0); pier = max(pier, along + 2.0);
   vec2 r = vec2(deck, 50.0); if (path < r.x) r = vec2(path, 51.0); if (min(post, rail) < r.x) r = vec2(min(post, rail), 52.0); if (pier < r.x) r = vec2(pier, 50.0);
   return r;
@@ -791,6 +799,31 @@ vec4 dustVol(vec3 ro, vec3 rd, float tHit, float jit){
   }
   return vec4(L, 1.0 - T);
 }
+/** The splash where the truck went into the river: a crown of spray thrown up and falling back, drifting downwind; on dry ground, dust. */
+vec4 sprayVol(vec3 ro, vec3 rd, float tHit, float jit){
+  if (uPlunge.w < 0.0) return vec4(0.0);
+  float dry = step(50.0, uPlunge.w), a = uPlunge.w - dry * 100.0; if (a > 4.5) return vec4(0.0);
+  vec3 c = uPlunge.xyz;
+  vec2 b = sphere(ro, rd, c + vec3(0.0, 3.0, 0.0), 10.0); if (b.y < 0.0 || b.x > tHit) return vec4(0.0);
+  float t0 = max(b.x, 0.0), t1 = min(b.y, tHit), dt = (t1 - t0) / 16.0; float T = 1.0; vec3 L = vec3(0.0);
+  float R0 = 1.2 + 5.0 * (1.0 - exp(-a * 1.6)), top = (7.0 - 3.5 * dry) * sin(clamp(a / 1.7, 0.0, 1.0) * PI) + 0.3, fade = exp(-a * 1.35) * smoothstep(0.0, 0.05, a);   // thrown up, then falling back
+  vec3 sc = sunCol(), alb = mix(vec3(0.9, 0.92, 0.93), vec3(0.55, 0.48, 0.38), dry);
+  for (int i = 0; i < 16; i++) {
+    float tt = t0 + dt * (float(i) + jit); vec3 p = ro + rd * tt, q = p - c; q.xz -= WIND * a * 1.2;
+    if (q.y < -0.4) continue;
+    float r = length(q.xz), hy = max(q.y, 0.0);
+    float ring = exp(-sq((r - R0) / (0.55 + 0.35 * a))) * exp(-sq(hy / max(top * 0.8, 0.3)));            // the crown, spreading
+    float core = exp(-sq(r / (0.9 + 0.5 * a))) * smoothstep(top + 1.0, top * 0.4, hy) * 0.6;              // a column up the middle
+    float mist = exp(-sq(r / (3.0 + 2.0 * a))) * exp(-hy / 1.3) * 0.12 * smoothstep(0.3, 1.2, a);          // and what drifts over the water after
+    float n = textureLod(uN3, q * vec3(0.32, 0.11, 0.32) + vec3(0.0, a * 0.35, 0.0), 0.0).r * 0.6 + textureLod(uN3, p * 0.8 + a * 0.2, 0.0).g * 0.4;   // streaks, falling
+    float dens = ((ring + core) * smoothstep(0.42, 0.78, n) * 2.6 + mist * smoothstep(0.2, 0.7, n)) * fade;
+    if (dens < 0.002) continue;
+    float al = 1.0 - exp(-dens * dt);
+    vec3 cl = alb * (sc * (0.4 + 0.5 * hg(dot(rd, uSun), 0.5)) * max(uSun.y, 0.1) + skyAmb(vec3(0.0, 1.0, 0.0)) * 2.5) / PI;
+    L += T * cl * al; T *= 1.0 - al; if (T < 0.04) break;
+  }
+  return vec4(L, 1.0 - T);
+}
 /** The sea and the water inland: Hawke Bay's swell, its surf on the beaches and the rocks, the river's still water. */
 vec3 waterCol(vec3 p, vec3 rd, float t, Gnd g, float sh){
   vec3 up = vec3(0.0, 1.0, 0.0); float foot = t * 2.0 * uTan / uRes.y / max(-rd.y, 0.03);
@@ -806,6 +839,8 @@ vec3 waterCol(vec3 p, vec3 rd, float t, Gnd g, float sh){
   vec3 N = normalize(up + vec3(-gs.x, 0.0, -gs.y)); float rough = sqrt(1.3 * sqrt(unres) + 0.012) * (1.0 - calm * 0.6);
   float lace = n2(p.xz / 7.0 + uTime * vec2(0.01, 0.02)) * n2(p.xz / 2.3 - uTime * 0.03);
   float foam = clamp(crest * (0.6 + 0.8 * lace) + smoothstep(0.9, 0.0, depth) * (0.4 + 0.6 * lace) * (1.0 - calm) + smoothstep(0.55, 0.75, lace) * 0.06, 0.0, 1.0);
+  if (uPlunge.w >= 0.0 && uPlunge.w < 50.0) { float a = uPlunge.w, r = length(p.xz - uPlunge.xz);   // the truck's splash: a ring of white water spreading, foam where it went in
+    foam = max(foam, (exp(-sq((r - 1.5 - 3.4 * a) / (0.7 + 0.35 * a))) * 0.9 + smoothstep(2.5 + 1.5 * a, 0.0, r) * 0.75) * exp(-a * 0.3) * (0.5 + 0.5 * lace)); }
   vec3 V = -rd; float nv = max(dot(N, V), 0.02);
   float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) * (1.0 - rough * 0.9);
   vec3 R = reflect(rd, N); R.y = abs(R.y);
@@ -849,7 +884,7 @@ void main(){
   if (uBridge.x < uBridge.y) {                                                   // the bridge: only inside its box
     vec3 b0 = vec3(uBridgeB.x, uBridge.z, uBridgeB.y), b1 = vec3(uBridgeB.z, uBridge.w, uBridgeB.w), iv = 1.0 / rd, ta = (b0 - ro) * iv, tb = (b1 - ro) * iv, tn = min(ta, tb), tf = max(ta, tb);
     float t0 = max(max(tn.x, tn.y), max(tn.z, 0.0)), t1 = min(min(tf.x, tf.y), tf.z);
-    if (t1 > t0 && t0 < tG) { float t = t0; for (int i = 0; i < 70; i++) { vec2 d = bridgeSD(ro + rd * t); if (d.x < 0.001 * t + 0.002) { tB = t; mB = d.y; break; } t += clamp(d.x, 0.02, 4.0); if (t > min(t1, tG)) break; } }
+    if (t1 > t0 && t0 < tG) { float t = t0; for (int i = 0; i < 140; i++) { vec2 d = bridgeSD(ro + rd * t); if (d.x < 0.001 * t + 0.002) { tB = t; mB = d.y; break; } t += clamp(d.x, 0.02, 4.0); if (t > min(t1, tG)) break; } }
   }
   float tP = 1e9, mP = 0.0;
   if (uPadP.x < 1e5) { vec2 b = sphere(ro, rd, uPadP.xyz + vec3(0.0, 10.0, 0.0), 95.0); if (b.y > 0.0) { float t = max(b.x, 0.0); for (int i = 0; i < 90; i++) { vec2 d = mapPad(padP(ro + rd * t)); if (d.x < 0.0012 * t) { tP = t; mP = d.y; break; } t += d.x; if (t > b.y) break; } } }
@@ -1074,6 +1109,7 @@ void main(){
   }
   if (uDbg > 0.5 && max(col.r, max(col.g, col.b)) > 40.0) col = (tHit == tG ? vec3(1, 0, 0) : tHit == th.t ? vec3(0, 1, 0) * (1.0 + th.m) : tHit == tS ? vec3(0, 0, 1) : vec3(1, 1, 0)) * 50.0;
   { vec4 dv = dustVol(ro, rd, tHit > 1e8 ? 1e4 : tHit, jit2); col = col * (1.0 - dv.a) + dv.rgb; }
+  { vec4 sv = sprayVol(ro, rd, tHit > 1e8 ? 1e4 : tHit, jit2); col = col * (1.0 - sv.a) + sv.rgb; }
   // ---- wires in front of whatever is behind them
   if (wireA > 0.0 && wireT < tHit) { vec3 wc = wireC * (sunCol() * max(uSun.y, 0.0) * 0.5 + skyAmb(vec3(0.0, 1.0, 0.0)) * 2.0) / PI; wc += sunCol() * (0.02 * pow(max(dot(reflect(rd, vec3(0.0, 1.0, 0.0)), uSun), 0.0), 40.0) + 0.05 * pow(max(dot(rd, uSun), 0.0), 6.0) * (wireC.r > 0.1 ? 1.0 : 0.3)); col = mix(col, wc, wireA * 0.9); }   // and the galvanised wire glints against the sun
   // ---- clouds and the air between
