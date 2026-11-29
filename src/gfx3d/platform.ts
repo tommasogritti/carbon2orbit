@@ -20,9 +20,9 @@ const PLAT_CODE = /* glsl */ `
 uniform vec4 uGround[8];    // the ground: x0, x1, its top (x0 > x1: none); in order along x
 uniform vec4 uPlats[12];    // platforms: x0, x1, top, thickness
 uniform vec4 uFire[2];      // test positions: x, the ground's top, how hard the engine burns 0..1, seconds into its cycle (x > 1e5: none)
-uniform vec4 uSignA[16];    // boards and lettering: where the face's middle is, and how far in front of or behind it lettering may land
-uniform vec4 uSignB[16];    // their half width and half height; 1 a board on two posts, 0 lettering on whatever stands there (x <= 0: none)
-uniform vec4 uSignUV[16];   // and where each face is in the atlas: u0, v0, u1, v1 (v0 the top)
+uniform vec4 uSignA[32];    // boards and lettering: where the face's middle is, and how far in front of or behind it lettering may land
+uniform vec4 uSignB[32];    // their half width and half height; 1 a board on two posts, 0 lettering on whatever stands there (x <= 0: none)
+uniform vec4 uSignUV[32];   // and where each face is in the atlas: u0, v0, u1, v1 (v0 the top)
 uniform sampler2D uSignT;
 uniform vec4 uPlatK;        // the level's length; the set; the atlas's width and height in texels
 uniform vec4 uPipe;         // the overhead cryogenic line the ice falls from: the x of each (1e6: none), its height
@@ -374,7 +374,7 @@ vec2 plSD(vec3 p){
       } }
     }
   } }
-  if ((gMask & 2) != 0) { NEAR(sdBox(p - gC[1], gH[1])) for (int i = 0; i < 16; i++) { vec4 B = uSignB[i]; if (B.x <= 0.0 || B.z < 0.5) break;
+  if ((gMask & 2) != 0) { NEAR(sdBox(p - gC[1], gH[1])) for (int i = 0; i < 32; i++) { vec4 B = uSignB[i]; if (B.x <= 0.0 || B.z < 0.5) break;
     vec3 q = p - uSignA[i].xyz;
     { NEAR(sdBox(q - vec3(0.0, -0.5 * uSignA[i].y, 0.0), vec3(B.x + 0.3, 0.5 * uSignA[i].y + B.y + 0.3, 0.4))) {
       UN(sdBox(q, vec3(B.x + 0.06, B.y + 0.06, 0.04)) - 0.01, 9.0)
@@ -435,7 +435,7 @@ vec3 plLampE(vec3 p, vec3 N){
 /** A board's face or lettering painted on what is there; a = how much of it shows. */
 vec4 plLetters(vec3 p, vec3 N, float t){
   if (N.z < 0.35) return vec4(0.0);
-  for (int i = 0; i < 16; i++) { vec4 B = uSignB[i]; if (B.x <= 0.0) break; vec4 A = uSignA[i];
+  for (int i = 0; i < 32; i++) { vec4 B = uSignB[i]; if (B.x <= 0.0) break; vec4 A = uSignA[i];
     if (abs(p.z - A.z) > A.w) continue;
     vec2 d = (p.xy - A.xy) / B.xy; if (abs(d.x) > 1.0 || abs(d.y) > 1.0) continue;
     vec4 R = uSignUV[i]; vec2 uv = mix(R.xy, R.zw, vec2(d.x * 0.5 + 0.5, 0.5 - d.y * 0.5));

@@ -70,7 +70,7 @@ All 38 stops on the map, in story order. Graphics are the tiers G switches betwe
 
 | # | Level | Year | Where | Play | Graphics |
 | --- | --- | --- | --- | --- | --- |
-| 1 | The Rocket Bike | 1995–2000 | Dunedin, Aotearoa New Zealand | Platform | SD · HD |
+| 1 | The Rocket Bike | 1995–2000 | Dunedin, Aotearoa New Zealand | Platform | SD · HD · XG |
 | 2 | Rocket Lab is founded | 2006 | Auckland | Story card |  |
 | 3 | Ātea-1 | 2009 | Great Mercury Island | Launch control | SD · HD |
 | 4 | Rutherford hot-fire | 2013–2016 | Auckland test stand | Mini-game: engine hot-fire | SD · HD |
@@ -79,11 +79,11 @@ All 38 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 7 | It’s a Test | 2017 | LC-1, Māhia | Launch control | SD · HD · XG |
 | 8 | Still Testing | 2018 | LC-1, Māhia | Launch control | SD · HD · XG |
 | 9 | It’s Business Time | 2018 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 10 | Rosie the Robot (with Ashlee Vance as a running mate) | 2019 | Auckland production complex | Platform | SD · HD |
+| 10 | Rosie the Robot (with Ashlee Vance as a running mate) | 2019 | Auckland production complex | Platform | SD · HD · XG |
 | 11 | Pics Or It Didn’t Happen | 2020 | LC-1, Māhia → mission control, Auckland | Mini-game: failure investigation | SD · HD |
 | 12 | Return To Sender | 2020 | Pacific Ocean, downrange of Māhia | Mini-game: booster re-entry in 3D | SD · HD · XG |
 | 13 | Eating the Hat | 2021 | Long Beach, California | Mini-game: blend and eat a hat | SD · HD |
-| 14 | RKLB rings the bell (played as Adam Spice; with Peter Beck as a running mate) | 2021 | Long Beach, California | Platform | SD · HD |
+| 14 | RKLB rings the bell (played as Adam Spice; with Peter Beck as a running mate) | 2021 | Long Beach, California | Platform | SD · HD · XG |
 | 15 | There And Back Again | 2022 | Pacific Ocean, off Māhia | Mini-game: helicopter catch in 3D | SD · HD · XG |
 | 16 | CAPSTONE to the Moon | 2022 | LC-1 → lunar transfer | Mini-game: orbit raising | SD · HD |
 | 17 | Virginia Is For Launch Lovers | 2023 | LC-2, Wallops Island, Virginia | Launch control | SD · HD · XG |
@@ -93,7 +93,7 @@ All 38 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 21 | Paschen’s Law | 2023 | LC-1, Māhia | Launch control, then lab experiment | SD · HD · XG |
 | 22 | Beginning Of The Swarm | 2024 | LC-1, Māhia | Launch control | SD · HD · XG |
 | 23 | Sir Peter | 2024 | Aotearoa New Zealand | Story card |  |
-| 24 | No Time Toulouse (with Madison Malone as a running mate) | 2024 | Rocket Lab mission control, Mount Wellington, Auckland | Platform | SD · HD |
+| 24 | No Time Toulouse (with Madison Malone as a running mate) | 2024 | Rocket Lab mission control, Mount Wellington, Auckland | Platform | SD · HD · XG |
 | 25 | Wild Wild Space | 2024 | HBO and Max | Story card |  |
 | 26 | Four channels, one call | 2024 | YouTube | Mini-game: edit an interview | SD · HD |
 | 27 | Forbes counts a billionaire | 2024 | Forbes estimate | Story card |  |
