@@ -252,8 +252,8 @@ function toggleGfx(game: Phaser.Game) {
   try { localStorage.setItem(GFX_KEY, gfx); } catch { /* private mode */ }
   const sc = game.scene.getScenes(true)[0] as any, label = `Graphics: ${GFX_NAME[gfx][0]} · ${GFX_NAME[gfx][1]}`;
   if (!sc) return toast(label);
-  // The map and the title screen lose nothing by being rebuilt, so they switch at once.
-  if (sc.scene.key === 'Map') { toast(label); return sc.scene.restart({ title: false }); }
+  // The map and the title screen lose nothing by being rebuilt, so they switch at once (the map flies into XG: MapScene.regfx).
+  if (sc.scene.key === 'Map') { toast(label); return sc.regfx(); }
   if (sc.scene.key === 'Title') { toast(label); return sc.scene.restart(); }
   if (!sc.def || overlayOpen()) return toast(label + (sc.def ? ' · from the next start of a level' : ''));
   // Inside a level the run would be lost, so ask first.

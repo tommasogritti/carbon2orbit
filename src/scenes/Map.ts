@@ -10,9 +10,11 @@ import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
 import { tiers, tierNames } from '../gfxTiers';
-import { Map3D, Painter, map3dReady, prepare3d } from './map3d';
+import { Map3D, Painter, Still, map3dReady, prepare3d, cover, foldIn } from './map3d';
 
 const ZOOM = 2.5; // the map is shown wider than gameplay scenes so the geography reads at a glance
+/** How far below the marker the flat map's camera looks (it follows the marker), in map units. */
+const FOLLOW = 26;
 /** Only announced things are locked. A chapter that is still unfolding (in-progress) can be played up to where the story has got to. */
 const playable = (d: LevelDef) => d.status !== 'announced';
 /** A node is open when every earlier flown node is done (Super Mario World style linear path). */
@@ -128,8 +130,11 @@ function arc(a: { x: number; y: number }, b: { x: number; y: number }, t: number
   return { x: u * u * a.x + 2 * u * t * mx + t * t * b.x, y: u * u * a.y + 2 * u * t * my + t * t * b.y };
 }
 
-/** The HD map as it was last drawn, held over the 3D one while it starts (MapScene.later3d), then faded away. */
-let still: HTMLImageElement | undefined;
+/**
+ * The map as it was last drawn, held over the new one while it starts: the HD map, opened by the 3D one's intro
+ * (MapScene.later3d, Map3D.intro), or (fold) the 3D map, closed in on the marker by the flat one (Map3D.leave, foldIn).
+ */
+let still: (Still & { say: boolean; fold?: boolean }) | undefined;
 
 export class MapScene extends Phaser.Scene {
   cur: LevelDef = LEVELS[0]; pre = ''; lastStep = 0; tag!: Phaser.GameObjects.Container; marker!: Phaser.GameObjects.Image; ring!: Phaser.GameObjects.Image; moving = false; hf?: HiFi; x3?: Map3D; banner!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text; badge!: Phaser.GameObjects.Image;
@@ -197,7 +202,7 @@ export class MapScene extends Phaser.Scene {
     const tg = this.add.graphics(); tg.fillStyle(0x0b0e18, 0.85).fillRoundedRect(-21, -5.5, 42, 11, 5.5); tg.lineStyle(0.5, 0xffffff, 0.4).strokeRoundedRect(-21, -5.5, 42, 11, 5.5);
     this.tag = lift(this.add.container(m.x, m.y - 48, [tg, T(this, 0, 0, me.name, '#ffffff', 6.4, '700').setOrigin(0.5)]).setDepth(7), -48);
     if (x3) cam.removeBounds().centerOn((W * D) / 2 / ZOOM, (H * D) / 2 / ZOOM); // XG: the main camera stands still, and map3d.ts puts each thing where it is seen
-    else cam.startFollow(this.marker, false, 0.12, 0.12, 0, -26);
+    else cam.startFollow(this.marker, false, 0.12, 0.12, 0, -FOLLOW);
     hf?.tag({ marker: this.marker, ring: this.ring });
     if (save.done['still-testing']) { // the Humanity Star crosses the sky once you have put it there
       const hs = img(this, -10, 126, 'puff').setScale(S * 0.5).setBlendMode('ADD');
@@ -227,7 +232,7 @@ export class MapScene extends Phaser.Scene {
     }
     hotkeys.KeyL = () => showBoard();
     hotkeys.KeyC = () => showCredits(this.game);
-    hotkeys.KeyN = () => { const n = this.nextUp(); if (n && n !== this.cur && !this.moving) this.walkTo(n); };
+    hotkeys.KeyN = () => { const n = this.nextUp(); if (n && n !== this.cur && !this.moving && !this.x3?.xo) this.walkTo(n); };
     hotkeys.KeyP = () => freePlay(this.game);
     this.events.once('shutdown', () => { hotkeys.KeyN = undefined; hotkeys.KeyL = undefined; hotkeys.KeyC = undefined; hotkeys.KeyP = undefined; });
     hf?.set({ moving: 0 }); hf?.ready();
@@ -235,37 +240,53 @@ export class MapScene extends Phaser.Scene {
     this.cameras.add(0, 0, W * D, H * D).setZoom(D).centerOn(W / 2, H / 2).ignore(this.children.list.filter((o) => !hud.includes(o))); // everything that is not HUD is the map's
     x3?.ready(this.children.list.filter((o) => !hud.includes(o)));
     if (want3d && !x3 && !map3dReady()) this.later3d();
-    if (still) { // the HD map as it was, held over this one as it starts: it fades once the 3D map has drawn a few frames
-      const pic = still; still = undefined; let n = 0;
-      const fade = () => { if (this.x3 && ++n < 4) return; this.game.events.off('postrender', fade); pic.style.opacity = '0'; setTimeout(() => pic.remove(), 900); };
-      this.game.events.on('postrender', fade);
-      this.events.once('shutdown', () => { this.game.events.off('postrender', fade); pic.remove(); });
+    if (still) { // the map as it was, held over this one as it starts: the 3D map comes in from the HD one, the flat map folds the 3D one away, or (if neither came) it fades
+      const s = still; still = undefined;
+      if (x3 && !s.fold) { x3.intro(s); if (s.say) toast('Graphics: XG · the map in 3D, G to change'); }
+      else if (s.fold && !x3) foldIn(this, s);
+      else { s.pic.style.opacity = '0'; setTimeout(() => s.pic.remove(), 900); }
     }
     this.refresh();
     if (data?.title) this.titleCard();
     else if (data?.pick) showPicker(this);
   }
   /**
-   * XG graphics, the first time the map is shown: the 3D map's land takes about half a second to work out, so the HD map
-   * is shown, and can be walked, while it is worked out between its frames. Once it is ready, and the marker stands still
-   * with nothing open over the map, the scene starts again in 3D under a picture of the HD map, which then fades away.
+   * XG graphics, from the HD map: the first time the map is shown in XG, or G pressed on it. The 3D map's land takes
+   * about half a second to work out the first time, so the HD map is shown, and can be walked, while it is worked out
+   * between its frames. Once it is ready, and the marker stands still with nothing open over the map, the scene starts
+   * again in 3D under a picture of the HD map and where its camera was, and comes in from it (Map3D.intro).
+   * `say`: tell the player what happened (G already did).
    */
-  later3d() {
+  later3d(say = true) {
     let ready = false;
     const tick = () => {
       if (!ready) { ready = prepare3d(6); return; } // about 6 ms of it after each step of the game
       if (this.moving || overlayOpen()) return;
       this.game.events.off('poststep', tick);
+      const v = this.cameras.main.worldView, from = { x: v.centerX, y: v.centerY }, at = { x: (this.marker.x - v.x) / v.width, y: (this.marker.y - 7 - v.y) / v.height }; // at: the marker, as a share of the picture
       this.game.renderer.snapshot((shot) => {
         if (!this.scene.isActive()) return;
-        const pic = shot as HTMLImageElement, stage = document.getElementById('stage')!, r = this.game.canvas.getBoundingClientRect(), s = stage.getBoundingClientRect();
-        pic.style.cssText = `position:absolute;left:${r.left - s.left}px;top:${r.top - s.top}px;width:${r.width}px;height:${r.height}px;z-index:3;pointer-events:none;transition:opacity .8s ease`; // over the game, under any card
-        stage.appendChild(pic); still = pic;
+        const pic = shot as HTMLImageElement; cover(this.game, pic); still = { pic, from, at, say };
         this.scene.restart({});
       });
     };
     this.game.events.on('poststep', tick);
     this.events.once('shutdown', () => this.game.events.off('poststep', tick)); // into a level first: the work goes on the next time the map is shown
+  }
+  /**
+   * G on the map: into XG from the HD map by its intro (later3d); out of XG by the 3D map's climb back up to where the
+   * flat map is seen from (Map3D.leave), then the flat map closing its picture in on the marker (foldIn); anything else
+   * by starting again.
+   */
+  regfx() {
+    if (this.x3) return this.x3.leave(!xgOn(), (pic) => { cover(this.game, pic); still = { pic, ...this.flatView(), say: false, fold: true }; this.scene.restart({}); });
+    if (xgOn() && this.hf) return this.later3d(false);
+    this.scene.restart({ title: false });
+  }
+  /** Where the flat map's camera looks with the marker where it is (from, the middle of its view), and where the marker is in its picture (at, a share of it). */
+  flatView() {
+    const hw = (W * D) / ZOOM / 2, hh = (H * D) / ZOOM / 2, m = this.marker, from = { x: Phaser.Math.Clamp(m.x, hw, MAPW - hw), y: Phaser.Math.Clamp(m.y + FOLLOW, hh, MAPH - hh) };
+    return { from, at: { x: (m.x - from.x + hw) / (2 * hw), y: (m.y - 7 - from.y + hh) / (2 * hh) } };
   }
   /** The 3D map, or nothing if the renderer cannot start here (then the map is the HD one). */
   make3d() {
@@ -352,7 +373,7 @@ export class MapScene extends Phaser.Scene {
   }
   update() {
     this.tag.setPosition(this.marker.x, this.marker.y - 43); this.hf?.set({ moving: this.moving ? 1 : 0 });
-    if (this.moving) return;
+    if (this.moving || this.x3?.xo) return; // walking, or on the way out of XG
     const dx = (just('right') ? 1 : 0) - (just('left') ? 1 : 0), dy = (just('down') ? 1 : 0) - (just('up') ? 1 : 0);
     if (dx || dy) { const to = this.pick(dx, dy); if (to) this.walkTo(to); }
     else if (just('b') || just('a')) { snd.select(); openLevel(this, this.cur); }

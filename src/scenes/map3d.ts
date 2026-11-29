@@ -4,6 +4,7 @@ import { D, S, MAPW, MAPH, drawMap } from '../art';
 import { sheet } from '../hifi';
 import { landFields, coastFields, landReady, landStep } from '../looks/map';
 import { getEngine, Engine, Frame, V3, MapTex } from '../gfx3d/engine';
+import { snd } from '../audio';
 import type { MapScene } from './Map';
 
 const DEG = Math.PI / 180, clamp = Phaser.Math.Clamp;
@@ -17,6 +18,66 @@ const HS = 5.5, HMAX = 7.5, BUMP = 1.6;
 const SKY = 150;
 /** How the main camera shows the map (Map.ts): screen pixels to the unit. */
 const ZOOM = 2.5, PX = W * D, PY = H * D;
+/**
+ * The way into XG from the HD map (intro()), seconds: a ring of light opens the HD map's picture from the marker outward,
+ * over RING; the camera leaves at DIVE0 and takes DIVE to come down to its own place. It starts as high as the 3D chart
+ * is seen at the HD map's scale from (step()), looking down at TOP (not quite straight: the camera's frame needs a horizon).
+ * The way out to a flat map (leave()) is the way in backwards: the camera climbs back up there over CLIMB, and the ring
+ * closes the 3D picture in on the marker over FOLD (foldIn()).
+ */
+const RING = 1.05, DIVE0 = 0.5, DIVE = 2.7, TOP = 88 * DEG, CLIMB = 1.6, FOLD = 1.0;
+const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+/**
+ * A picture of the map as it was, laid over the game while it changes between the flat map and the 3D one (Map.ts):
+ * the chart point at the middle of the flat map's view (from), and where the marker is in the picture (at, a share of it).
+ */
+export interface Still { pic: HTMLElement; from: Pt; at: Pt }
+/** The player asked for less motion: the map's pictures only fade. */
+const calmer = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Lay a picture of the game over it, where its canvas is on the page: over the game, under any card. */
+export function cover(game: Phaser.Game, pic: HTMLElement) {
+  const stage = document.getElementById('stage')!, r = game.canvas.getBoundingClientRect(), s = stage.getBoundingClientRect();
+  pic.style.cssText = `position:absolute;left:${r.left - s.left}px;top:${r.top - s.top}px;width:${r.width}px;height:${r.height}px;z-index:3;pointer-events:none;transition:opacity .8s ease`;
+  stage.appendChild(pic);
+}
+/** The band of light for the ring over a still (ring()): laid over it, the same size. */
+function veil(pic: HTMLElement) {
+  const glow = document.createElement('div');
+  glow.style.cssText = pic.style.cssText; Object.assign(glow.style, { transition: 'none', mixBlendMode: 'screen' });
+  Object.assign(pic.style, { transition: 'none', opacity: '1' }); pic.after(glow);
+  return glow;
+}
+/**
+ * The ring of light over a still, p (0 to 1) of the way: it opens from the marker out past the corners with the picture
+ * gone inside it, or (fold) closes from past the corners in on the marker with the picture left only inside it. Its edge
+ * is a band of light, which fades at the end. calm: the picture only fades.
+ */
+function ring(s: Still, glow: HTMLElement, p: number, fold: boolean, calm: boolean) {
+  const pic = s.pic;
+  if (calm) { pic.style.opacity = String(1 - smooth(0, 1, p)); return; }
+  const w = pic.clientWidth || 1, h = pic.clientHeight || 1, x = s.at.x * w, y = s.at.y * h, f = 0.05 * Math.hypot(w, h), u = w / 100;
+  const R = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + f, r = R * (fold ? 1 - p ** 1.6 : 1 - (1 - p) ** 2), c = r - f * 0.5, a = 1 - smooth(fold ? 0.8 : 0.6, 1, p);
+  const at = `circle at ${x.toFixed(1)}px ${y.toFixed(1)}px`, [k0, k1] = fold ? ['#000', 'transparent'] : ['transparent', '#000'], mask = `radial-gradient(${at}, ${k0} ${(r - f).toFixed(1)}px, ${k1} ${r.toFixed(1)}px)`;
+  pic.style.setProperty('mask-image', mask); pic.style.setProperty('-webkit-mask-image', mask);
+  const px = (k: number) => (c + k * u).toFixed(1) + 'px';
+  glow.style.background = `radial-gradient(${at}, rgba(127,208,255,0) ${px(-8)}, rgba(127,208,255,${(0.32 * a).toFixed(3)}) ${px(-0.7)}, rgba(255,251,240,${(0.95 * a).toFixed(3)}) ${px(0)}, rgba(255,233,138,${(0.6 * a).toFixed(3)}) ${px(0.5)}, rgba(255,200,74,0) ${px(4)})`;
+}
+/**
+ * Out of XG, on the flat map that takes its place: the 3D map's last picture, seen from as high as the flat map is
+ * (Map3D.leave()), is laid over it, and the ring of light closes it in on the marker.
+ */
+export function foldIn(sc: Phaser.Scene, s: Still) {
+  const glow = veil(s.pic), calm = calmer();
+  let t = 0, n = 0;
+  const end = () => { sc.events.off('update', tick); s.pic.remove(); glow.remove(); };
+  const tick = (_: number, dt: number) => {
+    if (n++ < 2 || overlayOpen()) return; // once the flat map has been drawn under it
+    if (!t && !calm) snd.xgFold();
+    t += dt / 1000;
+    if (t >= FOLD) end(); else ring(s, glow, t / FOLD, true, calm);
+  };
+  sc.events.on('update', tick); sc.events.once('shutdown', end);
+}
 
 type V = [number, number, number];
 const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
@@ -57,6 +118,10 @@ export class Map3D {
   bg0: any;
   /** The trails to the nodes in the sky (skyTrail()), drawn where they are seen each frame rather than painted on the chart. */
   trails: { a: Pt; b: Pt; col: number; alpha: number; r: number }[] = []; trailG: Phaser.GameObjects.Graphics;
+  /** The way in from the HD map, while it lasts (intro()): its picture, the ring of light over it, and the intro's clock. */
+  xi?: Still & { glow?: HTMLElement; t: number; dive: boolean; calm: boolean; sound?: boolean };
+  /** The way out to a flat map, while it lasts (leave()): how far the camera has climbed (s), whether it is still going, and what to do with the last picture. */
+  xo?: { t: number; go: boolean; climb: boolean; done: (pic: HTMLCanvasElement) => void; shot?: boolean };
   constructor(public sc: MapScene, at: { x: number; y: number }) {
     const t0 = performance.now();
     this.eng = getEngine();
@@ -119,6 +184,42 @@ export class Map3D {
     this.ms += performance.now() - t0;
     (window as any).__map3d = this; // for checking it by hand: the timings, the camera
   }
+  /**
+   * Come in from the HD map, whose last picture is laid over this one: the camera starts where the HD map's was, looking
+   * straight down on the chart at the HD map's scale, so the two line up. A ring of light opens the picture from the
+   * marker outward onto the planet, and the camera comes down out of orbit and tilts up to its own place (step()).
+   */
+  intro(s: Still) {
+    const glow = veil(s.pic);
+    // a node in the sky: the HD map shows it in its sky, as this map does above the horizon, so the camera starts in its own place, looking up to it, and only the ring plays
+    const sky = 1 - Phaser.Math.SmoothStep(this.sc.marker.y + 5, SKY - 25, SKY + 15), calm = calmer();
+    if (sky > 0.5) this.sky = sky;
+    this.xi = { ...s, glow, t: 0, dive: sky <= 0.5 && !calm, calm };
+    this.sc.events.once('shutdown', () => { s.pic.remove(); glow.remove(); });
+  }
+  /** The ring over the HD map's picture: the picture is gone inside it, and its edge is a band of light; at the corners both go. */
+  private reveal() {
+    const xi = this.xi!, g = xi.glow; if (!g) return;
+    if (xi.t > 0 && !xi.sound) { xi.sound = true; if (!xi.calm) snd.xg(); }
+    const p = xi.t / RING; if (p >= 1) { xi.pic.remove(); g.remove(); xi.glow = undefined; return; }
+    ring(xi, g, p, false, xi.calm);
+  }
+  /**
+   * Out to a flat map (go), the way in backwards: the camera climbs back up to look straight down from as high as the
+   * flat map is seen from, over where its camera will look (MapScene.flatView()), and once there, with the marker
+   * standing still, hands `done` a picture of the map as it is, the 3D picture with the scene over it, for the flat map
+   * to close in on the marker (foldIn()). On a node in the sky, or with less motion asked for, the camera stays where it
+   * is. Not go: the player came back round to XG before the picture was taken, so the camera comes back down.
+   */
+  leave(go: boolean, done: (pic: HTMLCanvasElement) => void) {
+    if (this.xo) { this.xo.go = go; return; }
+    if (!go) return;
+    const calm = calmer(), climb = this.sky <= 0.5 && !calm, xi = this.xi;
+    let t = 0;
+    if (xi?.dive) { t = (1 - clamp((xi.t - DIVE0) / DIVE, 0, 1)) * CLIMB; xi.dive = false; } // on the way in still: back up from where the camera has got to
+    this.xo = { t, go, climb, done };
+    if (climb) snd.xgUp();
+  }
   fit() {
     const box = this.box, r = this.sc.game.canvas.getBoundingClientRect(), s = document.getElementById('stage')!.getBoundingClientRect();
     const key = `${r.left - s.left}|${r.top - s.top}|${r.width}|${r.height}`;
@@ -138,21 +239,44 @@ export class Map3D {
     const m = sc.marker, gu = m.x, gv = Math.max(m.y + 5, SKY + 40), k = 1 - Math.exp(-dt * 5); // the marker's feet stand 5 units above its node
     this.tu += (gu - this.tu) * k; this.tv += (gv - this.tv) * k;
     const up = 1 - Phaser.Math.SmoothStep(m.y + 5, SKY - 25, SKY + 15); this.sky += (up - this.sky) * (1 - Math.exp(-dt * 3)); // a node in the sky: the camera looks up to it
-    const back = this.alt / Math.tan(this.pitch) / K, cu = this.tu, cv = this.tv + back, ax = (this.ax = frameAt(cu, cv)), [E, U, Sz] = ax;
-    const camW = (this.camW = mul(U, RG + this.alt)), tgt = mul(frameAt(this.tu, this.tv)[1], RG + this.ground(this.tu, this.tv)), rel = sub(tgt, camW);
-    const at: V = norm([dot(rel, E), dot(rel, U), dot(rel, Sz)]), side = norm(cross(at, [0, 1, 0])), a = this.sky * 24 * DEG;
-    const fw = (this.fw = norm(sub(mul(at, Math.cos(a)), mul(cross(at, side), Math.sin(a))))), look: V3 = mul(fw, 1e6), rt = (this.rt = norm(cross(fw, [0, 1, 0]))); this.up = cross(rt, fw); this.tan = Math.tan((this.fov * DEG) / 2);
+    this.tan = Math.tan((this.fov * DEG) / 2);
+    // where the camera looks from and at: its own place, or on the way between it and the flat map's, straight above (intro(), leave()):
+    // q of the way down from there, over `via`, where the flat map's camera looks
+    let alt = this.alt, pitch = this.pitch, lu = this.tu, lv = this.tv, sky = this.sky, hd = 0, q = 1, via: Pt | undefined; // hd: how far the picture is graded toward the flat map's
+    const xi = this.xi, xo = this.xo;
+    if (xi) {
+      if (this.frames >= 3 && !overlayOpen()) xi.t += dt; // the clock starts once the 3D picture under the HD one has settled
+      this.reveal();
+      const s = xi.t - DIVE0;
+      if (xi.dive) { q = clamp(s / DIVE, 0, 1); via = xi.from; }
+      if (s >= (xi.dive ? DIVE : RING - DIVE0)) this.xi = undefined;
+    }
+    if (xo) {
+      if (!overlayOpen()) xo.t = clamp(xo.t + (xo.go ? dt : -dt), 0, CLIMB);
+      if (xo.climb) { q = 1 - xo.t / CLIMB; via = sc.flatView().from; }
+      if (!xo.go && xo.t <= 0) this.xo = undefined;
+    }
+    if (via && q < 1) {
+      const e = smooth(0, 0.9, q), tilt = smooth(0.12, 1, q), top = (K * PY) / (2 * ZOOM * this.tan); // top: the height the chart is seen at the flat map's scale from
+      alt = top * Math.pow(this.alt / top, e); pitch = TOP + (this.pitch - TOP) * tilt; sky *= tilt;
+      const pan = clamp(1 - ((1 - e) * alt * Math.sin(TOP)) / (top * Math.sin(pitch)), 0, 1); // as the camera comes nearer the ground swells: the look moves over faster, so the marker comes steadily in to the middle rather than out first
+      lu = via.x + (this.tu - via.x) * pan; lv = via.y + (this.tv - via.y) * pan; hd = 1 - tilt;
+    }
+    const back = alt / Math.tan(pitch) / K, cu = lu, cv = lv + back, ax = (this.ax = frameAt(cu, cv)), [E, U, Sz] = ax;
+    const camW = (this.camW = mul(U, RG + alt)), tgt = mul(frameAt(lu, lv)[1], RG + this.ground(lu, lv)), rel = sub(tgt, camW);
+    const at: V = norm([dot(rel, E), dot(rel, U), dot(rel, Sz)]), side = norm(cross(at, [0, 1, 0])), a = sky * 24 * DEG;
+    const fw = (this.fw = norm(sub(mul(at, Math.cos(a)), mul(cross(at, side), Math.sin(a))))), look: V3 = mul(fw, 1e6), rt = (this.rt = norm(cross(fw, [0, 1, 0]))); this.up = cross(rt, fw);
     this.dT = Math.hypot(rel[0], rel[1], rel[2]);
-    const dip = Math.acos(RG / (RG + this.alt)), above = -dip - Math.asin(fw[1]); this.horY = (PY / 2 - (Math.tan(above) / this.tan) * (PY / 2)) / ZOOM; // where the horizon is on the screen, in the main camera's units
-    const tr: [number, number] = [cu * K - 600, cv * K - 900], p = this.prev || { tr, alt: this.alt };
-    this.prev = { tr, alt: this.alt };
+    const dip = Math.acos(RG / (RG + alt)), above = -dip - Math.asin(fw[1]); this.horY = (PY / 2 - (Math.tan(above) / this.tan) * (PY / 2)) / ZOOM; // where the horizon is on the screen, in the main camera's units
+    const tr: [number, number] = [cu * K - 600, cv * K - 900], p = this.prev || { tr, alt };
+    this.prev = { tr, alt };
     this.f = {
-      time: this.t, cam: [0, 0, 0], look, fov: this.fov, roll: 0, shake: 0, alt: this.alt, travel: tr,
-      drop: (-(this.alt - p.alt) * 1000) / dt, speed: [(tr[0] - p.tr[0]) / dt, (tr[1] - p.tr[1]) / dt],
+      time: this.t, cam: [0, 0, 0], look, fov: this.fov, roll: 0, shake: 0, alt, travel: tr,
+      drop: (-(alt - p.alt) * 1000) / dt, speed: [(tr[0] - p.tr[0]) / dt, (tr[1] - p.tr[1]) / dt],
       sun: norm([-0.5, 0.62, -0.6]), body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0],
-      chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null, exposure: 0.34, flash: 0,
-      grade: [0.3, 1.16, 1, 0.3],
-      map: { globe: [...E, ...U, ...Sz], chart: [U0, V0, CPR, K], size: [this.cw, MAPH, HMAX, BUMP], paint: [2.6, 0, 0, 0], wx: [0.3, 0.6, 0, 0] },
+      chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null, exposure: 0.34 - 0.1 * hd, flash: 0,
+      grade: [0.3, 1.16 + 0.19 * hd, 1, 0.3], // seen from straight above the planet is paler than the HD map: darker, richer and less cloudy, it matches it better
+      map: { globe: [...E, ...U, ...Sz], chart: [U0, V0, CPR, K], size: [this.cw, MAPH, HMAX, BUMP], paint: [2.6, 0, 0, 0], wx: [0.3 - 0.4 * hd, 0.6 + 0.25 * hd, 0, 0] },
     };
   }
   /** Where a chart point (at a height, km) is seen: in the main camera's units, and how much nearer or farther than the marker it is. */
@@ -204,5 +328,12 @@ export class Map3D {
     this.fit();
     if (overlayOpen() && this.frames > 40) return; // a card is over the map: the picture stands still under it
     this.eng.render(this.f); this.frames++;
+    const xo = this.xo; // on the way out, up where the flat map is seen from: the picture just drawn, with the scene's over it (both canvases still hold this frame)
+    if (xo?.go && !xo.shot && (!xo.climb || xo.t >= CLIMB) && !this.sc.moving && !overlayOpen()) {
+      const g = this.sc.game.canvas, c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = g.width; c.height = g.height;
+      x.drawImage(g, 0, 0);
+      if (!x.getImageData(10 * D, (H - 8) * D, 1, 1).data[3]) return; // Phaser's canvas is empty (the HUD's panel is always on it): this step drew nothing, so the next
+      x.globalCompositeOperation = 'destination-over'; x.drawImage(this.eng.canvas, 0, 0, c.width, c.height); xo.shot = true; xo.done(c);
+    }
   }
 }
