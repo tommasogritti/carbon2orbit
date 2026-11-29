@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { W, H, overlayOpen } from '../core';
 import { D, S, MAPW, MAPH, drawMap } from '../art';
 import { sheet } from '../hifi';
-import { landFields, coastFields } from '../looks/map';
+import { landFields, coastFields, landReady, landStep } from '../looks/map';
 import { getEngine, Engine, Frame, V3, MapTex } from '../gfx3d/engine';
 import type { MapScene } from './Map';
 
@@ -26,6 +26,11 @@ function frameAt(u: number, v: number): [V, V, V] {
   const lon = (u - U0) / CPR, lat = -(v - V0) / CPR, cl = Math.cos(lat), sl = Math.sin(lat), co = Math.cos(lon), so = Math.sin(lon);
   return [[co, 0, -so], [cl * so, sl, cl * co], [sl * so, -cl, sl * co]];
 }
+
+/** Whether the 3D map can be made at once: its land takes about half a second to work out, the first time. */
+export const map3dReady = landReady;
+/** Work on the 3D map's land for about `ms` milliseconds; true once it can be made at once. */
+export const prepare3d = landStep;
 
 /** Draws into a canvas as the map's trails are drawn into Phaser's graphics (Map.ts), so they can be painted on the chart. */
 export interface Painter { fillStyle(color: number, alpha?: number): Painter; fillCircle(x: number, y: number, r: number): Painter }

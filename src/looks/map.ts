@@ -58,9 +58,15 @@ const bell = (d: number, w: number) => Math.exp(-(d * d) / (w * w));
 const coast: { near: Float32Array; far: Float32Array }[] = [];
 function coasts(world = false) {
   const k = world ? 1 : 0; if (coast[k]) return coast[k];
-  const cv = sheet(W, H, 1, (t) => drawMap(t, W, H, world ? 8 | 32 : 8)), d = cv.getContext('2d')!.getImageData(0, 0, W, H).data, m = new Float32Array(W * H);
+  const cv = (world ? readable : sheet)(W, H, 1, (t) => drawMap(t, W, H, world ? 8 | 32 : 8)), d = cv.getContext('2d')!.getImageData(0, 0, W, H).data, m = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) m[i] = d[i * 4 + 3] / 255;
   return (coast[k] = { near: blurred(m, W, H, 2), far: blurred(m, W, H, 9) });
+}
+/** As `sheet`, but kept in memory rather than on the graphics card, so reading it back is quick: the 3D map's land is read point by point, and it is worked out while the game is drawing (a card's canvas can take most of a second to read the first time). */
+function readable(w: number, h: number, res: number, fn: (c: C2) => void) {
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(w * res); cv.height = Math.ceil(h * res);
+  const c = cv.getContext('2d', { willReadFrequently: true })!; c.scale(res, res); c.lineJoin = 'round'; c.lineCap = 'round'; fn(c);
+  return cv;
 }
 const at = (f: Float32Array, x: number, y: number) => { // a field, read between its cells
   x = x < 0 ? 0 : x > W - 1.001 ? W - 1.001 : x; y = y < 0 ? 0 : y > H - 1.001 ? H - 1.001 : y;
@@ -93,6 +99,17 @@ const FOREST: V3 = [30, 62, 38], BUSH: V3 = [54, 90, 48], PASTURE: V3 = [112, 13
 export interface LandFields { w: number; h: number; R: number; alb: Uint8ClampedArray; hgt: Float32Array; lake: Uint8Array }
 let fields: LandFields | undefined;
 export function landFields() { if (!fields) terrain(true); return fields!; }
+/** Whether the 3D map's land is worked out yet: the first time, it takes about half a second. */
+export const landReady = () => !!fields;
+let job: Generator<void, HTMLCanvasElement, void> | undefined;
+/** Work on the 3D map's land for about `ms` milliseconds, between the game's frames (so the HD map can be shown, and walked, meanwhile); true once it is all worked out. */
+export function landStep(ms: number) {
+  if (fields) { job = undefined; return true; } // (worked out at once meanwhile, by landFields())
+  job ??= terrainJob(true);
+  const end = performance.now() + ms;
+  while (performance.now() < end) if (job.next().done) { job = undefined; return true; }
+  return false;
+}
 /** The coasts' two soft fields (`near`, `far`), one unit to the cell, for the 3D map's shelves and shallows. */
 export const coastFields = () => coasts(true);
 
@@ -102,16 +119,22 @@ export const coastFields = () => coasts(true);
  * America: forest, prairie, tundra and ice in the north, desert and then the tropics in the south), and the fields it
  * needs are kept. The plain land is worked out exactly as it was.
  */
-function terrain(world = false) {
-  const R = 3, w = W * R, h = H * R, cv = sheet(W, H, R, (t) => drawMap(t, W, H, world ? 8 | 32 : 8)), cx = cv.getContext('2d')!, im = cx.getImageData(0, 0, w, h), d = im.data;
-  const { near, far } = coasts(world), n = fbmOf(77), hgt = new Float32Array(w * h), wet = new Float32Array(w * h), dry = new Float32Array(w * h), cap = new Float32Array(w * h);
+function terrain(world = false) { const job = terrainJob(world); for (;;) { const r = job.next(); if (r.done) return r.value; } }
+/** terrain(), in steps: it stops after every few rows, so it can be worked out a few milliseconds at a time (landStep) and the game goes on drawing between. */
+function* terrainJob(world: boolean): Generator<void, HTMLCanvasElement, void> {
+  const R = 3, w = W * R, h = H * R, cv = (world ? readable : sheet)(W, H, R, (t) => drawMap(t, W, H, world ? 8 | 32 : 8)), cx = cv.getContext('2d')!, im = cx.getImageData(0, 0, w, h), d = im.data;
+  yield;
+  const { near, far } = coasts(world);
+  yield;
+  const n = fbmOf(77), hgt = new Float32Array(w * h), wet = new Float32Array(w * h), dry = new Float32Array(w * h), cap = new Float32Array(w * h);
   const alb = world ? new Uint8ClampedArray(w * h * 4) : undefined, lakes = world ? new Uint8Array(w * h) : undefined, cold = world ? new Float32Array(w * h) : undefined, ice = world ? new Float32Array(w * h) : undefined;
   const lakeList = world ? [...LAKES, ...LAKES_N] : LAKES;
+  yield;
   const keepC = (i: number, c: V3) => { if (!alb) return; const a = d[i * 4 + 3] / 255; alb[i * 4] = c[0] * a; alb[i * 4 + 1] = c[1] * a; alb[i * 4 + 2] = c[2] * a; alb[i * 4 + 3] = d[i * 4 + 3]; };
   // what changes slowly across the land is worked out once to the unit, and read between the cells: how the noise is bent (so no ridge runs straight), the broad lie of the country, and how a range rises and falls along its length
   const bx = new Float32Array(W * H), by = new Float32Array(W * H), lie = new Float32Array(W * H), rise = new Float32Array(W * H);
   const more = world ? new Float32Array(W * H) : undefined, moreSnow = world ? new Float32Array(W * H) : undefined; // and the 3D map's further ranges, and how much snow they keep
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < H; y++) { if (y % 16 === 0) yield; for (let x = 0; x < W; x++) {
     const j = y * W + x; if (far[j] < 0.02) continue;
     bx[j] = (n(x * 0.05 + 7, y * 0.05, 3) - 0.5) * 16; by[j] = (n(x * 0.05, y * 0.05 + 9, 3) - 0.5) * 16;
     lie[j] = n((x + bx[j]) * 0.045, (y + by[j]) * 0.045, 5); rise[j] = 0.55 + 0.9 * n(x * 0.07 + 3, y * 0.07 + 8, 2);
@@ -124,9 +147,9 @@ function terrain(world = false) {
       let cones = 0; for (const [px, py] of PEAKS) cones += bell(Math.hypot(x - px, y - py), 1.3);
       more[j] = r + 0.7 * cones; moreSnow[j] = sn + cones * 1.2;
     }
-  }
+  } }
   // first the lie of the land: how high each point stands, how much rain it gets, how red its earth is, whether its peaks keep their snow
-  for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+  for (let py = 0; py < h; py++) { if (py % 8 === 0) yield; for (let px = 0; px < w; px++) {
     const i = py * w + px; if (!d[i * 4 + 3]) continue;
     const u = px / R, v = py / R, shore = cl((at(near, u, v) - 0.5) * 2.2), inland = cl((at(far, u, v) - 0.5) * 2.2);
     const wx = u + at(bx, u, v), wy = v + at(by, u, v), broad = at(lie, u, v), along = at(rise, u, v), mid = n(wx * 0.16 + 30, wy * 0.16, 4), fine = n(u * 0.7, v * 0.7 + 20, 3);
@@ -157,9 +180,9 @@ function terrain(world = false) {
     for (const [x, y, rx, ry] of lakeList) if (Math.abs(v - y) < ry * 1.2 && Math.abs(u - x) < rx * 1.5 && ((u - x - 0.3 * rx * Math.sin(((v - y) / ry) * 2.2)) / rx) ** 2 + ((v - y) / ry) ** 2 < 0.55 + 0.5 * mid + 0.3 * fine) lake = true; // no lake is an ellipse
     hgt[i] = lake ? 0.02 : Math.pow(shore, 0.6) * (0.08 + 0.16 * broad + 0.1 * mid * inland + Math.min(1.1, range) * (0.12 + 0.78 * ridge)) + fine * 0.05;
     wet[i] = lake ? -1 : Math.max(0.01, m + (fine - 0.5) * 0.2); dry[i] = red; cap[i] = Math.min(1, snow * 1.3);
-  }
+  } }
   // then its colour, and the shade its slope takes from a sun in the north-west
-  for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+  for (let py = 0; py < h; py++) { if (py % 8 === 0) yield; for (let px = 0; px < w; px++) {
     const i = py * w + px; if (!d[i * 4 + 3]) continue;
     const u = px / R, v = py / R, e = hgt[i], m = wet[i], k = e * 1.3, mottle = 0.9 + 0.2 * n(u * 2.4 + 9, v * 2.4, 2);
     let c: V3;
@@ -177,7 +200,7 @@ function terrain(world = false) {
     }
     c = mix(c, HAZE, 0.3 * ss(236, 150, v));                                                    // toward the horizon there is more air in the way
     d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2];
-  }
+  } }
   cx.putImageData(im, 0, 0);
   if (alb && lakes) fields = { w, h, R, alb, hgt, lake: lakes };
   return cv;
