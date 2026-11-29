@@ -74,10 +74,23 @@ const ROCKIES = [us(-105.5, 32), us(-114, 49)], SIERRA = [us(-118.3, 35.3), us(-
 const LAKES = [[...nz(175.9, -38.8), 2.1, 2.6], [...us(-87, 44), 3.4, 9.6], [...us(-112.5, 41.1), 1.6, 2.4], [...us(-81.2, 27), 1.5, 1.7], [...nz(168.6, -45.1), 1.2, 3], [...nz(170.5, -43.9), 0.9, 1.9]]; // Taupō, Michigan, the Great Salt Lake, Okeechobee, Wakatipu, Pukaki
 const FOREST: V3 = [30, 62, 38], BUSH: V3 = [54, 90, 48], PASTURE: V3 = [112, 136, 64], CROP: V3 = [146, 150, 84], TAWNY: V3 = [160, 146, 96], DESERT: V3 = [188, 162, 118], RED: V3 = [180, 108, 64], ROCK: V3 = [112, 104, 96], SNOW: V3 = [240, 244, 248], SAND: V3 = [218, 206, 168], HAZE: V3 = [150, 186, 226], LAKE: V3 = [16, 54, 104];
 
-/** The land as a satellite has it, three points to the unit: only where the plain map has land, and with its coastline. */
-function terrain() {
+/**
+ * What the 3D map (XG graphics, scenes/map3d.ts) takes from the land worked out here, three points to the unit: its
+ * colour before any sun shades it (`alb`: rgb times the coast's alpha, then that alpha), how high it stands (`hgt`, in
+ * the units the shading here uses), and which points are lakes.
+ */
+export interface LandFields { w: number; h: number; R: number; alb: Uint8ClampedArray; hgt: Float32Array; lake: Uint8Array }
+let fields: LandFields | undefined;
+export function landFields() { if (!fields) terrain(true); return fields!; }
+/** The coasts' two soft fields (`near`, `far`), one unit to the cell, for the 3D map's shelves and shallows. */
+export const coastFields = () => coasts();
+
+/** The land as a satellite has it, three points to the unit: only where the plain map has land, and with its coastline. `keep` holds on to the fields the 3D map needs. */
+function terrain(keep = false) {
   const R = 3, w = W * R, h = H * R, cv = sheet(W, H, R, (t) => drawMap(t, W, H, 8)), cx = cv.getContext('2d')!, im = cx.getImageData(0, 0, w, h), d = im.data;
   const { near, far } = coasts(), n = fbmOf(77), hgt = new Float32Array(w * h), wet = new Float32Array(w * h), dry = new Float32Array(w * h), cap = new Float32Array(w * h);
+  const alb = keep ? new Uint8ClampedArray(w * h * 4) : undefined, lakes = keep ? new Uint8Array(w * h) : undefined;
+  const keepC = (i: number, c: V3) => { if (!alb) return; const a = d[i * 4 + 3] / 255; alb[i * 4] = c[0] * a; alb[i * 4 + 1] = c[1] * a; alb[i * 4 + 2] = c[2] * a; alb[i * 4 + 3] = d[i * 4 + 3]; };
   // what changes slowly across the land is worked out once to the unit, and read between the cells: how the noise is bent (so no ridge runs straight), the broad lie of the country, and how a range rises and falls along its length
   const bx = new Float32Array(W * H), by = new Float32Array(W * H), lie = new Float32Array(W * H), rise = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -115,7 +128,7 @@ function terrain() {
     const i = py * w + px; if (!d[i * 4 + 3]) continue;
     const u = px / R, v = py / R, e = hgt[i], m = wet[i], k = e * 1.3, mottle = 0.9 + 0.2 * n(u * 2.4 + 9, v * 2.4, 2);
     let c: V3;
-    if (m < 0) c = LAKE;
+    if (m < 0) { c = LAKE; keepC(i, c); if (lakes) lakes[i] = 255; }
     else {
       c = mix(mix(DESERT, RED, dry[i]), TAWNY, ss(0.04, 0.34, m)); c = mix(c, CROP, ss(0.3, 0.5, m)); c = mix(c, PASTURE, ss(0.46, 0.64, m)); c = mix(c, BUSH, ss(0.62, 0.8, m)); c = mix(c, FOREST, ss(0.78, 1, m));
       c = mix(c, FOREST, 0.55 * ss(0.5, 0.7, m) * ss(0.16, 0.3, k) * (1 - ss(0.44, 0.58, k)));  // bush on the flanks of the ranges
@@ -123,12 +136,14 @@ function terrain() {
       c = mix(c, SNOW, cap[i] * ss(0.6, 0.74, k));                                              // snow where the range is high and cold enough to keep it
       const slope = (hgt[i + 1] - hgt[i - 1] + hgt[i + w] - hgt[i - w]) * 9, lit = Math.max(0.46, Math.min(1.5, 0.94 + slope)) * mottle;
       c = mix(c, SAND, 0.5 * ss(0.16, 0.02, cl((at(near, u, v) - 0.5) * 2.2)));                 // the beach
+      keepC(i, c);
       c = [c[0] * lit, c[1] * lit, c[2] * lit];
     }
     c = mix(c, HAZE, 0.3 * ss(236, 150, v));                                                    // toward the horizon there is more air in the way
     d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2];
   }
   cx.putImageData(im, 0, 0);
+  if (alb && lakes) fields = { w, h, R, alb, hgt, lake: lakes };
   return cv;
 }
 /** The ocean from orbit, one point to every two units (it is soft anyway): deep water, the shelves, the shallows, and the slow streaks of its currents. */

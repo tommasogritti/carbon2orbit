@@ -53,10 +53,12 @@ Promise.all(['500', '600', '700'].map((w) => document.fonts.load(`${w} 16px "Cha
   const game = new Phaser.Game({
     type: new URLSearchParams(location.search).get('renderer') === 'canvas' ? Phaser.CANVAS : Phaser.AUTO, parent: 'game', /* ?renderer=canvas checks the no-WebGL fallback */ width: W * D, height: H * D, backgroundColor: '#05060c',
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, fullscreenTarget: 'stage' },
-    render: { antialias: true, roundPixels: false },
+    render: { antialias: true, roundPixels: false, transparent: true }, // a canvas that can be clear: the XG map shows the 3D picture under it (scenes/map3d.ts); every scene still clears it to the colour below
     physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 620 } } },
     scene: [Boot, TitleScene, MapScene, PlatformScene, LaunchScene, HotfireScene, HeliScene, OrbitRaiseScene, SprintScene, FaultFinderScene, SplashdownScene, CruiseScene, CountdownRaceScene, RideScene, OrbitOpsScene, DualCountScene, ArcLabScene, EditBayScene, SlotFinderScene, HatTrickScene, FitOutScene, SandbarScene, ChillDownScene, DescentScene, CatchScene, DriveScene],
   });
+  const opaque = () => { const r = game.renderer as any; if (r?.config) r.config.backgroundColor = Phaser.Display.Color.ValueToColor('#05060c'); };
+  if (game.renderer) opaque(); else game.events.once('boot', opaque);
   initInput(game);
   document.getElementById('credits')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); showCredits(game); });
   for (const id of ['free', 'pick']) document.getElementById(id)?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); freePlay(game); });
