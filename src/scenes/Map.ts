@@ -293,18 +293,19 @@ export class MapScene extends Phaser.Scene {
     return pts;
   }
   walkTo(dest: LevelDef) {
-    // Follow the trails, unless they wander far round (the story path zigzags across the map by date): then the
-    // marker walks straight to the node the arrow pointed at, instead of passing every stop in between.
+    // Follow the trails to a neighbour, or past one stop. A longer way (N to the next level, often far off), or one
+    // that wanders far round (the story path zigzags across the map by date), is walked straight to the node instead
+    // of rushing through every stop in between; and a long walk takes longer, up to 3.6 s, rather than going faster.
     let pts = this.route(this.cur, dest);
-    const direct = Phaser.Math.Distance.Between(this.cur.map.x, this.cur.map.y, dest.map.x, dest.map.y);
+    const direct = Phaser.Math.Distance.Between(this.cur.map.x, this.cur.map.y, dest.map.x, dest.map.y), legs = Math.round(pts.length / 13); // route() lays 13 points a leg
     let trail = 0; for (let k = 1; k < pts.length; k++) trail += Phaser.Math.Distance.Between(pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y);
-    if (trail > Math.max(direct * 2.5, direct + 60)) { pts = []; for (let k = 0; k <= 16; k++) pts.push(arc(this.cur.map, dest.map, k / 16)); }
+    if (legs > 2 || trail > Math.max(direct * 2.5, direct + 60)) { pts = []; for (let k = 0; k <= 16; k++) pts.push(arc(this.cur.map, dest.map, k / 16)); }
     const len = [0];
     for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Phaser.Math.Distance.Between(pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y));
     const total = len[len.length - 1] || 1, o = { t: 0 };
     this.moving = true; snd.move(); this.ring.setVisible(false);
     this.tweens.add({
-      targets: o, t: 1, duration: Phaser.Math.Clamp(260 + total * 5, 320, 2000), ease: 'Sine.easeInOut',
+      targets: o, t: 1, duration: Phaser.Math.Clamp(260 + total * 5, 320, 3600), ease: 'Sine.easeInOut',
       onUpdate: () => {
         if (this.time.now - this.lastStep > 190) { this.lastStep = this.time.now; snd.step(); }
         const at = o.t * total; let k = 1; while (k < len.length - 1 && len[k] < at) k++;
