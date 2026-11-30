@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { W, H, T, just, save, persist, DEV, free, setFree, showCard, closeCard, overlayOpen, toast, srcLinks, watchLink, patchImg, cardPhoto, KIND_LABEL, SCENE_FOR, img, panel, hero, hotkeys, xgOn, gfxMode } from '../core';
-import { D, S, MAPW, MAPH, BUST_URL, BUSTS, DIAGRAMS } from '../art';
+import { D, S, MAPW, MAPH, BUSTS, DIAGRAMS } from '../art';
 import { LEVELS, BONUS, PEOPLE, CHARACTERS, LevelDef } from '../content';
 import { snd, music, stopLoops } from '../audio';
 import { tally, showBoard } from '../leaderboard';
@@ -295,7 +295,7 @@ export class MapScene extends Phaser.Scene {
   }
   titleCard() {
     showCard(
-      `<div class="kicker">AN UNOFFICIAL FAN GAME</div><h1>Carbon to Orbit</h1><p>The story of Rocket Lab, one level at a time: from a rocket bike in a New Zealand workshop to the hundredth Electron and on to Neutron.</p><div class="cast"><img class="toon" src="${BUST_URL}" alt="Cartoon of Peter Beck"><img class="real" src="assets/photos/beck_knzm.jpg" alt="Sir Peter Beck"><div><b>You play as Sir Peter Beck</b>, the founder and CEO of Rocket Lab: the one with the curls. He appears as a younger apprentice in the first level. Now and then someone else from the story takes a level of their own, or runs alongside as a power-up.<br><span class="src">Photo: New Zealand Government, Office of the Governor-General, CC0</span></div></div><p>Walk the map with the arrow keys and press Enter on a node. Sound is on: press M or the speaker button to mute. <span class="badge k-platform">PLATFORM</span><span class="badge k-launch">LAUNCH</span><span class="badge k-minigame">MINI-GAME</span><span class="badge k-card">STORY</span></p><p class="src">Fan project, not affiliated with Rocket Lab. Every level links its sources; photos are freely licensed and credited.</p>`,
+      `<div class="kicker">AN UNOFFICIAL FAN GAME</div><h1>Carbon to Orbit</h1><p>The story of Rocket Lab, one level at a time: from a rocket bike in a New Zealand workshop to the hundredth Electron and on to Neutron.</p><div class="cast"><img class="toon" src="${BUSTS['']}" alt="Cartoon of Peter Beck"><img class="real" src="assets/photos/beck_knzm.jpg" alt="Sir Peter Beck"><div><b>You play as Sir Peter Beck</b>, the founder and CEO of Rocket Lab: the one with the curls. He appears as a younger apprentice in the first level. Now and then someone else from the story takes a level of their own, or runs alongside as a power-up.<br><span class="src">Photo: New Zealand Government, Office of the Governor-General, CC0</span></div></div><p>Walk the map with the arrow keys and press Enter on a node. Sound is on: press M or the speaker button to mute. <span class="badge k-platform">PLATFORM</span><span class="badge k-launch">LAUNCH</span><span class="badge k-minigame">MINI-GAME</span><span class="badge k-card">STORY</span></p><p class="src">Fan project, not affiliated with Rocket Lab. Every level links its sources; photos are freely licensed and credited.</p>`,
       [{ label: 'Play', fn: () => {} }],
     );
   }

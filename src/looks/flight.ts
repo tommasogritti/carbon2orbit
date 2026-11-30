@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { D, S, C2, el, line, lg, rg, rng, cloud } from '../art';
+import { D, S, C2, el, line, lg, rg, rng, cloud, blurBox, unclip } from '../art';
 import { texAt, soft, halo } from '../hifi';
 import type { HiFi } from '../hifi';
 import { fxSet } from '../hifiFx';
@@ -24,7 +24,7 @@ function limb(c: C2) {
   c.save(); c.shadowColor = 'rgba(90,180,255,.95)'; c.shadowBlur = 90; el(c, cx, cy, R, R, '#2f86e6'); c.shadowBlur = 26; c.shadowColor = 'rgba(170,225,255,.9)'; el(c, cx, cy, R, R, '#2f86e6'); c.restore();
   c.save(); el(c, cx, cy, R, R); c.clip();
   c.fillStyle = rg(c, cx, cy, R - 96, R, [0, '#0c2f6e'], [0.55, '#1756a6'], [0.9, '#3f97e6'], [1, '#bfe6ff']); c.fillRect(0, 0, 400, 130);
-  soft(c, 1.2); for (let i = 0; i < 9; i++) { const x = r() * 400, y = 58 + r() * 66; c.beginPath(); for (let k = 0; k < 10; k++) { const t = (k / 10) * 6.283, d = 12 + r() * 22; k ? c.lineTo(x + Math.cos(t) * d * 2, y + Math.sin(t) * d * 0.5) : c.moveTo(x + Math.cos(t) * d * 2, y + Math.sin(t) * d * 0.5); } c.closePath(); c.fillStyle = i % 2 ? 'rgba(70,140,90,.8)' : 'rgba(136,160,104,.8)'; c.fill(); }
+  soft(c, 1.2); for (let i = 0; i < 9; i++) { const x = r() * 400, y = 58 + r() * 66, box = blurBox(c, x - 68, y - 17, x + 68, y + 17), col = i % 2 ? 'rgba(70,140,90,.8)' : 'rgba(136,160,104,.8)'; c.beginPath(); for (let k = 0; k < 10; k++) { const t = (k / 10) * 6.283, d = 12 + r() * 22; k ? c.lineTo(x + Math.cos(t) * d * 2, y + Math.sin(t) * d * 0.5) : c.moveTo(x + Math.cos(t) * d * 2, y + Math.sin(t) * d * 0.5); } c.closePath(); c.fillStyle = col; c.fill(); if (box) unclip(c, col); } // a land mass reaches 34 × 2 across and 34 × 0.5 up and down from its middle
   soft(c, 2); for (let i = 0; i < 70; i++) el(c, r() * 400, 36 + r() * 94, 12 + r() * 34, 1.2 + r() * 2.8, `rgba(255,255,255,${0.25 + r() * 0.4})`); soft(c, 0);
   halo(c, 250, 70, 70, '255,250,230', 0.35); // the sun's glint off the Pacific
   c.restore();

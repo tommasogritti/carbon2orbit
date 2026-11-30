@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { W, H, HX, hifiOn, xgOn, SCENE_FOR } from './core';
 import { actTiers } from './gfxTiers';
-import { D, S, C2, lg, rg } from './art';
+import { D, S, C2, lg, rg, canvasTex, markSoft } from './art';
 import { fxSprite, FxKind } from './hifiFx';
 
 // The hi-fi layer: a cinematic look a level can opt into, without changing how it plays.
@@ -70,15 +70,13 @@ export interface World { LW: number; TS?: number; ground?: number[][]; plats?: n
 /** Texture resolution (pixels per unit) by key: far layers are drawn coarse on purpose, which reads as depth of field. */
 const RES: Record<string, number> = {};
 export function texAt(scene: Phaser.Scene, key: string, w: number, h: number, res: number, fn: (c: C2, w: number, h: number) => void) {
-  const t = scene.textures.createCanvas(key, Math.ceil(w * res), Math.ceil(h * res))!;
-  const c = t.getContext();
-  c.scale(res, res); c.lineJoin = 'round'; c.lineCap = 'round';
-  fn(c, w, h); t.refresh(); RES[key] = res;
+  const t = canvasTex(scene, key, w, h, res, fn); RES[key] = res; // drawn, then uploaded once (art.ts)
   return t;
 }
 
 // ------------------------------------------------------------------ drawing helpers for looks
-export const soft = (c: C2, px: number) => { if ('filter' in c) c.filter = px ? `blur(${px}px)` : 'none'; }; // where the browser has no canvas filter, the coarse layer resolution does the softening
+/** Blurs what is drawn next by `px` device pixels (0 for none). `el`, `rr` and `poly` (art.ts) then clip each shape to its own box, so the blur costs what the shape covers rather than the whole canvas. */
+export const soft = (c: C2, px: number) => { if ('filter' in c) { c.filter = px ? `blur(${px}px)` : 'none'; if (px) markSoft(c); } }; // where the browser has no canvas filter, the coarse layer resolution does the softening
 export const add = (c: C2, fn: () => void) => { c.save(); c.globalCompositeOperation = 'lighter'; fn(); c.restore(); };
 export const halo = (c: C2, x: number, y: number, r: number, rgb: string, a: number) => add(c, () => { c.fillStyle = rg(c, x, y, 0, r, [0, `rgba(${rgb},${a})`], [0.4, `rgba(${rgb},${a * 0.35})`], [1, `rgba(${rgb},0)`]); c.fillRect(x - r, y - r, r * 2, r * 2); });
 /** A drawing `w` by `h` units on a canvas of its own, at `res` pixels per unit. */

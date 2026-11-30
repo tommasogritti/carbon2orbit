@@ -5,12 +5,14 @@ import Phaser from 'phaser';
 export const D = 4;
 export const S = 1 / D;
 export const UI = '"Chakra Petch"';
-/** Data URL of the drawn Peter Beck portrait, for use on DOM cards. */
-export let BUST_URL = '';
-/** Portrait data URLs by character prefix, for DOM cards. */
+/** Portrait data URLs by character prefix, for DOM cards ('' is Peter Beck today). */
 export const BUSTS: Record<string, string> = {};
 /** Labelled diagrams for story cards, as data URLs, by name. */
 export const DIAGRAMS: Record<string, string> = {};
+/** Makes `to[name]` the data URL of the texture `key`, worked out (and the texture drawn) the first time it is read: by the DOM card that shows it. */
+export function urlLater(to: Record<string, string>, name: string, scene: Phaser.Scene, key: string) {
+  Object.defineProperty(to, name, { configurable: true, enumerable: true, get: () => { const v = (scene.textures.get(key).getSourceImage() as HTMLCanvasElement).toDataURL(); Object.defineProperty(to, name, { value: v, writable: true, enumerable: true, configurable: true }); return v; } });
+}
 
 export const P = {
   ink: 0x10131c, night: 0x141826, navy: 0x1b3a6b, sea: 0x2a66b8, sky: 0x6fb7ee, white: 0xe8e6df, grey: 0x8b93a7,
@@ -21,18 +23,83 @@ export const P = {
 export type C2 = CanvasRenderingContext2D;
 type Stop = [number, string];
 
+/** A texture `w` by `h` units drawn by `fn` at `D` pixels per unit; inside `drawnWhenAsked` it is drawn the first time something asks for it. */
 export function tex(scene: Phaser.Scene, key: string, w: number, h: number, fn: (c: C2, w: number, h: number) => void) {
-  const t = scene.textures.createCanvas(key, Math.ceil(w * D), Math.ceil(h * D))!;
-  const c = t.getContext();
-  c.scale(D, D); c.lineJoin = 'round'; c.lineCap = 'round';
+  if (deferring) WAITING.set(key, () => canvasTex(scene, key, w, h, D, fn)); else canvasTex(scene, key, w, h, D, fn);
+}
+// ---------------------------------------------------------------- textures drawn the first time they are asked for
+// Boot names some 330 textures, 42 million pixels, for every level; the title shows a dozen of them. So Boot's `tex()`
+// calls only note what to draw, and Phaser's texture list is wrapped: a lookup of a waiting key, by Phaser or by the
+// game (`get`, `getFrame`, `exists`, an image or emitter made with that key), draws that texture first. A level draws
+// its own the first time it starts, behind its fade. Each texture has its own function and its own seeds, so it is
+// the same whenever it is drawn.
+const WAITING = new Map<string, () => void>();
+let deferring = false;
+/** Runs `make` with every `tex()` in it put off until something asks Phaser for that texture. */
+export function drawnWhenAsked(scene: Phaser.Scene, make: () => void) {
+  const tm = scene.textures as unknown as { list: Record<string, unknown>; deferred?: boolean };
+  if (!tm.deferred) {
+    tm.deferred = true;
+    const draw = (k: string | symbol) => { const f = typeof k === 'string' && WAITING.get(k); if (f) { WAITING.delete(k as string); f(); } };
+    tm.list = new Proxy(tm.list, {
+      get: (t, k) => { draw(k); return Reflect.get(t, k); },
+      has: (t, k) => { draw(k); return Reflect.has(t, k); },
+      getOwnPropertyDescriptor: (t, k) => { draw(k); return Reflect.getOwnPropertyDescriptor(t, k); }, // `exists()` is hasOwnProperty
+      ownKeys: (t) => { for (const k of [...WAITING.keys()]) draw(k); return Reflect.ownKeys(t); }, // `getTextureKeys()` lists everything, so everything is drawn
+    });
+  }
+  deferring = true;
+  try { make(); } finally { deferring = false; }
+}
+/**
+ * Draws a texture on a canvas of its own and only then hands it to Phaser, which uploads it once. The canvas draws on the
+ * CPU (`willReadFrequently`), as Phaser's own canvas textures do, so every pixel is as before. (`createCanvas` costs
+ * three times over: it uploads the blank canvas, reads all of it back into an ImageData it keeps, and uploads it again
+ * on `refresh()`.) Nothing redraws these textures later, so a plain texture with the canvas as its image does.
+ */
+export function canvasTex(scene: Phaser.Scene, key: string, w: number, h: number, res: number, fn: (c: C2, w: number, h: number) => void) {
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(w * res); cv.height = Math.ceil(h * res);
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
+  c.scale(res, res); c.lineJoin = 'round'; c.lineCap = 'round';
   fn(c, w, h);
-  t.refresh();
+  return scene.textures.addImage(key, cv as unknown as HTMLImageElement)!;
 }
 export const lg = (c: C2, x0: number, y0: number, x1: number, y1: number, ...stops: Stop[]) => { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
 export const rg = (c: C2, x: number, y: number, r0: number, r1: number, ...stops: Stop[]) => { const g = c.createRadialGradient(x, y, r0, x, y, r1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
-export const rr = (c: C2, x: number, y: number, w: number, h: number, r: number, fill?: string | CanvasGradient, stroke?: string, lw = 0.4) => { c.beginPath(); c.roundRect(x, y, w, h, r); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); } };
-export const el = (c: C2, x: number, y: number, rx: number, ry: number, fill?: string | CanvasGradient, stroke?: string, lw = 0.4) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); } };
-export const poly = (c: C2, pts: number[], fill?: string | CanvasGradient, stroke?: string, lw = 0.4) => { c.beginPath(); for (let i = 0; i < pts.length; i += 2) i ? c.lineTo(pts[i], pts[i + 1]) : c.moveTo(pts[i], pts[i + 1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); } };
+
+// ---------------------------------------------------------------- blurred shapes, clipped to their own box
+// Chromium draws a shape under a canvas `filter` through a layer as big as the clip and blurs all of it: one small
+// blurred ellipse on a 1280 × 720 texture costs 4 ms on the CPU, the same ellipse clipped to a box round it 0.17 ms.
+// `el`, `rr` and `poly` (and `blurBox` for a path of a look's own) clip to the shape's box in device pixels, grown by
+// the blur's reach (2.5 radii; it does not scale with the transform), and take the clip off again after. Nothing the
+// blur spreads reaches past the box. Up to a 4 px blur the pixels are the same; past that Skia shrinks the layer before
+// blurring it, so a pixel here and there comes out a level or two apart (the HD title: 0.14% of it, by 3 of 255 at most).
+const SOFT = new WeakSet<C2>(); // contexts that `soft()` (hifi.ts) has set a blur on: only these pay for the check
+export const markSoft = (c: C2) => { SOFT.add(c); };
+const CLEARS = new Set(['source-in', 'source-out', 'destination-in', 'destination-atop', 'copy']); // a draw that also changes what lies outside its shape
+/** Clips to the box x0..x1, y0..y1 (in the context's units) grown by the blur's reach, if a blur is on; true when it did, and then `unclip` must follow. */
+export function blurBox(c: C2, x0: number, y0: number, x1: number, y1: number) {
+  if (!SOFT.has(c)) return false;
+  const f = c.filter, m = f !== 'none' && /^blur\(([\d.]+)px\)$/.exec(f);
+  if (!m || CLEARS.has(c.globalCompositeOperation) || c.shadowBlur || c.shadowOffsetX || c.shadowOffsetY) return false;
+  const t = c.getTransform(), xs = [x0, x1, x0, x1], ys = [y0, y0, y1, y1], r = Math.ceil(Number(m[1]) * 3) + 3;
+  let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
+  for (let i = 0; i < 4; i++) { const X = t.a * xs[i] + t.c * ys[i] + t.e, Y = t.b * xs[i] + t.d * ys[i] + t.f; ax = Math.min(ax, X); bx = Math.max(bx, X); ay = Math.min(ay, Y); by = Math.max(by, Y); }
+  ax = Math.floor(ax) - r; ay = Math.floor(ay) - r;
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.beginPath(); c.rect(ax, ay, Math.ceil(bx) + r - ax, Math.ceil(by) + r - ay); c.clip(); c.setTransform(t);
+  return true;
+}
+/** Takes `blurBox`'s clip off, and leaves the styles the shape set, as drawing it unclipped would have. */
+export function unclip(c: C2, fill?: string | CanvasGradient, stroke?: string, lw?: number) { c.restore(); if (fill) c.fillStyle = fill; if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw!; } }
+
+export const rr = (c: C2, x: number, y: number, w: number, h: number, r: number, fill?: string | CanvasGradient, stroke?: string, lw = 0.4) => { const box = SOFT.has(c) && blurBox(c, Math.min(x, x + w) - lw, Math.min(y, y + h) - lw, Math.max(x, x + w) + lw, Math.max(y, y + h) + lw); c.beginPath(); c.roundRect(x, y, w, h, r); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); } if (box) unclip(c, fill, stroke, lw); };
+export const el = (c: C2, x: number, y: number, rx: number, ry: number, fill?: string | CanvasGradient, stroke?: string, lw = 0.4) => { const box = SOFT.has(c) && blurBox(c, x - Math.abs(rx) - lw, y - Math.abs(ry) - lw, x + Math.abs(rx) + lw, y + Math.abs(ry) + lw); c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); } if (box) unclip(c, fill, stroke, lw); };
+export const poly = (c: C2, pts: number[], fill?: string | CanvasGradient, stroke?: string, lw = 0.4) => {
+  let box = false;
+  if (SOFT.has(c)) { let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity; for (let i = 0; i < pts.length; i += 2) { ax = Math.min(ax, pts[i]); bx = Math.max(bx, pts[i]); ay = Math.min(ay, pts[i + 1]); by = Math.max(by, pts[i + 1]); } const m = lw * c.miterLimit; box = blurBox(c, ax - m, ay - m, bx + m, by + m); }
+  c.beginPath(); for (let i = 0; i < pts.length; i += 2) i ? c.lineTo(pts[i], pts[i + 1]) : c.moveTo(pts[i], pts[i + 1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+  if (box) unclip(c, fill, stroke, lw);
+};
 export const line = (c: C2, x0: number, y0: number, x1: number, y1: number, col: string, lw: number) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.strokeStyle = col; c.lineWidth = lw; c.stroke(); };
 export const text = (c: C2, s: string, x: number, y: number, size: number, col: string, weight = 600, align: CanvasTextAlign = 'center') => { c.font = `${weight} ${size}px ${UI}`; c.textAlign = align; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, x, y); };
 const i3 = (k: number) => (k > 0.66 ? '#8b93a7' : k > 0.33 ? '#6f7890' : '#a8aebc');
@@ -727,17 +794,17 @@ export function makeArt(scene: Phaser.Scene) {
       c.translate(15 - 24 * 0.6, 0.6); c.scale(0.6, 0.6); bust(c, young, adam); c.restore();
       el(c, 15, 15, 13.4, 13.4, undefined, '#ffffff', 1.1); el(c, 15, 15, 14.2, 14.2, undefined, '#0b0c12', 0.5);
     });
-    BUSTS[pre] = (scene.textures.get(pre + 'peter_bust').getSourceImage() as HTMLCanvasElement).toDataURL();
+    urlLater(BUSTS, pre, scene, pre + 'peter_bust');
   }
   // Shaun D'Mello leads a riding level, so he needs a portrait and a chip; on the bike he is in a helmet
   tex(scene, 'speter_bust', 48, 54, (c) => bust(c, false, false, true));
   tex(scene, 'speter_chip', 30, 30, (c) => { c.save(); el(c, 15, 15, 13.4, 13.4); c.clip(); c.fillStyle = lg(c, 0, 0, 0, 30, [0, '#3f7fd0'], [1, '#16305f']); c.fillRect(0, 0, 30, 30); c.translate(15 - 24 * 0.6, 0.6); c.scale(0.6, 0.6); bust(c, false, false, true); c.restore(); el(c, 15, 15, 13.4, 13.4, undefined, '#ffffff', 1.1); el(c, 15, 15, 14.2, 14.2, undefined, '#0b0c12', 0.5); });
-  BUSTS.s = (scene.textures.get('speter_bust').getSourceImage() as HTMLCanvasElement).toDataURL();
+  urlLater(BUSTS, 's', scene, 'speter_bust');
   // portraits drawn by their own functions: Ashlee Vance ('v', who also walks, as a running mate) and Madison Malone ('m', met on the map)
   for (const [pre, draw] of [['v', bustVance], ['m', bustMadison]] as [string, (c: C2) => void][]) {
     tex(scene, pre + 'peter_bust', 48, 54, (c) => draw(c));
     tex(scene, pre + 'peter_chip', 30, 30, (c) => { c.save(); el(c, 15, 15, 13.4, 13.4); c.clip(); c.fillStyle = lg(c, 0, 0, 0, 30, [0, '#3f7fd0'], [1, '#16305f']); c.fillRect(0, 0, 30, 30); c.translate(15 - 24 * 0.6, 0.6); c.scale(0.6, 0.6); draw(c); c.restore(); el(c, 15, 15, 13.4, 13.4, undefined, '#ffffff', 1.1); el(c, 15, 15, 14.2, 14.2, undefined, '#0b0c12', 0.5); });
-    BUSTS[pre] = (scene.textures.get(pre + 'peter_bust').getSourceImage() as HTMLCanvasElement).toDataURL();
+    urlLater(BUSTS, pre, scene, pre + 'peter_bust');
   }
   [0, 1, 0.5, -0.5, -1, -0.5, 0.5].forEach((l, i) => tex(scene, i === 0 ? 'vpeter0' : 'vpeterw' + (i - 1), 24, 34, (c) => vance(c, i === 0 ? 0.12 : l)));
   tex(scene, 'vpeterj', 24, 34, (c) => vance(c, 0.9, true));
@@ -748,7 +815,6 @@ export function makeArt(scene: Phaser.Scene) {
   tex(scene, 'mpeterf', 24, 34, (c) => madison(c, 0.12, false, true));
   // a small figure for people you can meet on the map
   tex(scene, 'n_person', 18, 18, (c) => { el(c, 9, 15.6, 6, 1.5, 'rgba(0,0,0,.35)'); el(c, 9, 8.6, 7, 7, lg(c, 0, 2, 0, 16, [0, '#d7b8ff'], [1, '#7a4fd0']), '#0b0c12', 0.7); el(c, 9, 6.6, 2.4, 2.4, '#1c1240'); c.beginPath(); c.arc(9, 14, 4.6, Math.PI, 0); c.fillStyle = '#1c1240'; c.fill(); el(c, 7, 4.6, 2.6, 1.2, 'rgba(255,255,255,.3)'); });
-  BUST_URL = (scene.textures.get('peter_bust').getSourceImage() as HTMLCanvasElement).toDataURL();
 
   // Ātea-1 cutaway, drawn from Peter Beck's own walk-through of a wind-tunnel model (Science Learning Hub, 2011).
   // Proportions are schematic. Flies left to right: exit cone at the left, nose tip at the right.
@@ -776,13 +842,13 @@ export function makeArt(scene: Phaser.Scene) {
     line(c, 118, 52, 180, 52, 'rgba(200,214,240,.55)', 0.35); text(c, 'DART: SLIMMER, SO LESS DRAG', 149, 57, 3.7, '#ffe98a', 700);
     text(c, 'SHOCK WAVE · MACH 5', 150, 19.6, 3.4, '#7fd0ff', 700);
   });
-  DIAGRAMS.atea = (scene.textures.get('atea_diagram').getSourceImage() as HTMLCanvasElement).toDataURL();
+  urlLater(DIAGRAMS, 'atea', scene, 'atea_diagram');
 
   // Story-card scenes: each card is its own place. Drawn for the game; no publisher, broadcaster or magazine artwork.
   const bustImg = (pre: string) => scene.textures.get(pre + 'peter_bust').getSourceImage() as HTMLCanvasElement;
   const chipAt = (pre: string, x: number, y: number, r: number) => { c0.save(); el(c0, x, y, r, r); c0.clip(); c0.fillStyle = lg(c0, 0, y - r, 0, y + r, [0, '#3f7fd0'], [1, '#16305f']); c0.fillRect(x - r, y - r, r * 2, r * 2); c0.drawImage(bustImg(pre), x - r * 0.95, y - r * 0.92, r * 1.9, r * 2.14); c0.restore(); el(c0, x, y, r, r, undefined, '#ffffff', 0.6); };
   let c0!: C2;
-  const card = (key: string, fn: (c: C2) => void) => { tex(scene, key, 188, 84, (c) => { c0 = c; fn(c); }); DIAGRAMS[key] = (scene.textures.get(key).getSourceImage() as HTMLCanvasElement).toDataURL(); };
+  const card = (key: string, fn: (c: C2) => void) => { tex(scene, key, 188, 84, (c) => { c0 = c; fn(c); }); urlLater(DIAGRAMS, key, scene, key); };
   const vtext = (c: C2, s: string, x: number, y: number, size: number, col: string) => { c.save(); c.translate(x, y); c.rotate(-Math.PI / 2); text(c, s, 0, 0, size, col, 700); c.restore(); };
   // the book: a shelf, its spine, and a reporter's notebook open at the four companies it follows
   card('card_heavens', (c) => {
