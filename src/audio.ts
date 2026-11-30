@@ -117,6 +117,20 @@ export const snd = {
   powerEnd: () => { tone({ f: 660, to: 330, dur: 0.25, vol: 0.12 }); },
   secret: () => { [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => tone({ f, dur: 0.6, type: 'sine', vol: 0.12, at: i * 0.09 })); tone({ f: 196, dur: 1.2, vol: 0.16, at: 0.5 }); },
   whoosh: () => { noise({ dur: 0.35, vol: 0.05, type: 'bandpass', f: 500, to: 900, q: 0.6, a: 0.25 }); noise({ dur: 0.9, vol: 0.09, type: 'bandpass', f: 900, to: 300, q: 0.7, a: 0.02, at: 0.3 }); },   // a car going by the other way
+  xg: () => { // the map going into XG: a shimmer as the ring of light opens it, then the air rushing past on the way down out of orbit
+    [784, 1175, 1568, 2349].forEach((f, i) => tone({ f, dur: 0.9, type: 'sine', vol: 0.045, at: i * 0.06, vib: 0.004 }));
+    tone({ f: 392, to: 784, dur: 0.45, type: 'sine', vol: 0.06 });
+    noise({ dur: 2.7, vol: 0.09, type: 'bandpass', f: 3000, to: 380, q: 0.8, a: 0.9, at: 0.45 });
+    tone({ f: 46, to: 70, dur: 2.6, type: 'sine', vol: 0.2, a: 1.1, at: 0.45 });
+  },
+  xgUp: () => { // out of XG: the air rushing past the other way as the camera climbs back up to orbit
+    noise({ dur: 1.7, vol: 0.08, type: 'bandpass', f: 420, to: 2600, q: 0.8, a: 0.5 });
+    tone({ f: 72, to: 44, dur: 1.6, type: 'sine', vol: 0.18, a: 0.3 });
+  },
+  xgFold: () => { // and the ring of light closing it in on the marker: the way-in shimmer coming down, settling on a low note
+    [2349, 1568, 1175, 784].forEach((f, i) => tone({ f, dur: 0.8, type: 'sine', vol: 0.045, at: i * 0.08, vib: 0.004 }));
+    tone({ f: 784, to: 392, dur: 0.5, type: 'sine', vol: 0.06, at: 0.6 });
+  },
   crash: () => { noise({ dur: 0.7, vol: 0.5, f: 1800, to: 200 }); tone({ f: 200, to: 60, dur: 0.5, type: 'sawtooth', vol: 0.2, lp: 900 }); },
   // the drive: a truck's two-note air horn, a jolt over a cattle stop
   horn: () => { tone({ f: 142, to: 165, dur: 0.6, type: 'sawtooth', vol: 0.16, lp: 2400, a: 0.03 }); tone({ f: 180, to: 208, dur: 0.6, type: 'sawtooth', vol: 0.13, lp: 2400, a: 0.03 }); noise({ dur: 0.5, vol: 0.05, type: 'bandpass', f: 2400, a: 0.03 }); },
