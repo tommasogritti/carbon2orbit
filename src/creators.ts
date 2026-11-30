@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { tex, el, lg, rg, rr, poly, line, text, rng, OUT, BUSTS, DIAGRAMS, type C2 } from './art';
+import { tex, el, lg, rg, rr, poly, line, text, rng, OUT, BUSTS, DIAGRAMS, urlLater, type C2 } from './art';
 
 // ---------------------------------------------------------------- the four YouTube creators of the Q2 2024 interview
 // Drawn for the game, head and shoulders (48 x 54 units), to the likeness rules in docs/PROJECT_SPEC.md §7.0. No photo is
@@ -188,7 +188,7 @@ export function makeCreators(scene: Phaser.Scene) {
   for (const [pre, draw] of all) {
     tex(scene, pre + 'peter_bust', 48, 54, (c) => draw(c));
     tex(scene, pre + 'peter_chip', 30, 30, (c) => { c.save(); el(c, 15, 15, 13.4, 13.4); c.clip(); c.fillStyle = lg(c, 0, 0, 0, 30, [0, '#d8452e'], [1, '#6a1a12']); c.fillRect(0, 0, 30, 30); c.translate(15 - 24 * 0.6, 0.6); c.scale(0.6, 0.6); draw(c); c.restore(); el(c, 15, 15, 13.4, 13.4, undefined, '#ffffff', 1.1); el(c, 15, 15, 14.2, 14.2, undefined, '#0b0c12', 0.5); });
-    BUSTS[pre] = (scene.textures.get(pre + 'peter_bust').getSourceImage() as HTMLCanvasElement).toDataURL();
+    urlLater(BUSTS, pre, scene, pre + 'peter_bust');
   }
   // the cast of the Q2 2024 interview, for the level's intro card: the four creators, then their two guests (drawn by art.ts)
   const bust = (pre: string) => scene.textures.get(pre + 'peter_bust').getSourceImage() as HTMLCanvasElement;
@@ -206,7 +206,7 @@ export function makeCreators(scene: Phaser.Scene) {
     line(c, 125.6, 8, 125.6, 52, 'rgba(255,255,255,.25)', 0.4);
     text(c, 'FOUR CREATORS ASK', 62, 57.6, 2.6, 'rgba(255,233,138,.8)', 700); text(c, 'TWO GUESTS ANSWER', 157, 57.6, 2.6, 'rgba(127,180,255,.8)', 700);
   });
-  DIAGRAMS.cast_q2_2024 = (scene.textures.get('cast_q2_2024').getSourceImage() as HTMLCanvasElement).toDataURL();
+  urlLater(DIAGRAMS, 'cast_q2_2024', scene, 'cast_q2_2024');
   // the cast of the Q1 2026 interview: the five creators who posted it, then the two guests
   tex(scene, 'cast_q1_2026', 188, 62, (c) => {
     c.fillStyle = lg(c, 0, 0, 0, 62, [0, '#16243a'], [1, '#0a0f18']); c.fillRect(0, 0, 188, 62);
@@ -222,5 +222,5 @@ export function makeCreators(scene: Phaser.Scene) {
     line(c, 130.4, 8, 130.4, 50, 'rgba(255,255,255,.25)', 0.4);
     text(c, 'FIVE CREATORS', 66, 56.6, 2.6, 'rgba(255,233,138,.8)', 700); text(c, 'TWO GUESTS', 158, 56.6, 2.6, 'rgba(127,180,255,.8)', 700);
   });
-  DIAGRAMS.cast_q1_2026 = (scene.textures.get('cast_q1_2026').getSourceImage() as HTMLCanvasElement).toDataURL();
+  urlLater(DIAGRAMS, 'cast_q1_2026', scene, 'cast_q1_2026');
 }
