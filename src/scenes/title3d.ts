@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { overlayOpen } from '../core';
-import { getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
+import { startEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
 
 const DEG = Math.PI / 180, clamp = Phaser.Math.Clamp;
 const sstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -41,21 +41,41 @@ const MECO = (() => {
 })();
 
 /**
+ * REVEAL: how long the sunrise takes to come up over the night the title starts on, ms. COLD: programs taking longer
+ * than this to compile (ms; about 90 from the browser's cache here, 450 without) were not in the cache. HOLD: then the
+ * first frame waits until this long after the title came up (ms), so the name has faded in (TitleScene.words()).
+ */
+const REVEAL = 1400, COLD = 250, HOLD = 950;
+
+/**
  * The title screen drawn by the game's own 3D renderer (src/gfx3d), for XG graphics: one long shot of an Electron
  * climbing past the Earth's limb at sunrise. The picture goes under Phaser's canvas, which is left clear (as the XG map
  * does), and the scene draws the Humanity Star and its words over it as it always does.
+ *
+ * The title is the first thing the game shows, and the renderer's programs take a while to compile the first time (most
+ * of a second here, far longer on a small graphics card), so the scene does not wait for them: its words come up at once
+ * over the night (TitleScene.night()), the programs compile meanwhile, and the picture comes up under the words once its
+ * first frame is drawn (prep(), show(), `onShow`). If they do not compile, `broken` is set and the scene starts again as
+ * the HD title.
  */
 export class Title3D {
+  /** The renderer could not be built on this visit: the title is the HD one from now on. */
+  static broken = false;
   eng: Engine; box: HTMLDivElement; t = 0; last = -1; off = false; frames = 0; bg0: any;
   /** Where the rocket was at the last frame, from the middle of its path: the world's motion past it, for the temporal filter. */
   p0?: V3;
   /** The player asked for less motion: the rocket holds still in the middle of its climb. */
   calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  constructor(public sc: Phaser.Scene) {
-    this.eng = getEngine();
+  /** Whether the first frame is drawn yet (once there is one), and whether the picture is up. */
+  drawn?: () => boolean; shown = false;
+  /** When the title came up (the scene's clock, ms), and whether the browser had the programs in its cache (prep()). */
+  born = -1; warm?: boolean;
+  /** `onShow(ms)`: the picture is coming up and takes ms to, so the scene can take down what stood in for it. */
+  constructor(public sc: Phaser.Scene, public onShow?: (ms: number) => void) {
+    this.eng = startEngine();
     const box = (this.box = document.createElement('div')); box.id = 'gfx3d';
     box.style.cssText = 'position:absolute;z-index:-1;pointer-events:none;overflow:hidden;background:#05060c'; // under Phaser's canvas
-    this.eng.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; box.appendChild(this.eng.canvas);
+    this.eng.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0'; box.appendChild(this.eng.canvas); // hidden until its first frame is drawn (show())
     document.getElementById('stage')!.appendChild(box); this.fit(); this.eng.cut(); this.eng.setPatch(null);
     const r = sc.game.renderer as any; this.bg0 = r.config?.backgroundColor; if (r.config) r.config.backgroundColor = new Phaser.Display.Color(0, 0, 0, 0);
     sc.game.canvas.style.background = 'transparent';
@@ -94,7 +114,30 @@ export class Title3D {
     if (this.eng.lost) { this.off = true; this.sc.scene.restart(); return; } // the graphics card was lost: start again, with a new engine (or HD, if none can be made)
     const now = this.sc.time.now, dt = this.last < 0 ? 0 : clamp((now - this.last) / 1000, 0, 0.1); this.last = now;
     this.fit();
+    if (!this.prep(now)) return; // not ready to draw: the night stands in for the picture, and the climb has not begun
+    if (!this.shown && this.drawn?.()) this.show();
     if (overlayOpen() && this.frames > 40) return; // a card is over the title: the picture stands still under it
     this.t += dt; this.eng.render(this.frame(dt)); this.frames++;
+    this.drawn ??= this.eng.drawn(); // the first frame: shown once the graphics card has drawn it
+  }
+  /**
+   * Whether the picture can be drawn yet: once the programs are compiled. How long they took says whether the browser
+   * had them in its cache: if not, the first draws will hold the graphics card up for a moment as well (most of a second
+   * here), and every picture on the page with it, so they wait until the name has faded in: the moment then falls on a
+   * still title rather than across the name coming in.
+   */
+  prep(now: number) {
+    const e = this.eng; if (this.born < 0) this.born = now; // the scene's clock runs from its first frame, not from create()
+    if (this.warm === undefined) { if (!e.ready && !e.compiled()) return false; this.warm = e.ready || performance.now() - e.started < COLD; }
+    if (!this.warm && now - this.born < HOLD) return false;
+    if (!e.ready) try { e.finish(); } catch (err) { console.error(err); Title3D.broken = true; this.off = true; this.sc.scene.restart(); return false; }
+    return true;
+  }
+  /** The first frame is drawn: bring the picture up under the words. */
+  show() {
+    this.shown = true;
+    const ms = this.calm ? REVEAL / 2 : REVEAL, cv = this.eng.canvas.style;
+    cv.transition = `opacity ${ms}ms ease-in-out`; cv.opacity = '1'; // hidden since the constructor, so the change is a transition
+    this.onShow?.(ms);
   }
 }

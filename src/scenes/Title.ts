@@ -10,22 +10,38 @@ import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { Title3D } from './title3d';
 
-/** The title screen: the whole canvas, an Electron climbing past the Earth's limb, and the way in. In XG the climb is drawn in 3D under the words (title3d.ts). */
+/** The title screen: the whole canvas, an Electron climbing past the Earth's limb, and the way in. In XG the climb is drawn in 3D under the words (title3d.ts), coming up over the stars once the renderer is ready. */
 export class TitleScene extends Phaser.Scene {
   rocket?: Phaser.GameObjects.Container; flame?: Phaser.GameObjects.Particles.ParticleEmitter; smoke?: Phaser.GameObjects.Particles.ParticleEmitter; t = 0; leaving = false; hf?: HiFi; x3?: Title3D;
   /** In SD and HD, the rocket's body, and what the hi-fi look redraws or lights (world()). */
   body?: Phaser.GameObjects.Image; tags?: Record<string, Phaser.GameObjects.GameObject>;
+  /** In XG, what stands in for the 3D picture until it is up (night()). */
+  wait?: Phaser.GameObjects.Image[];
   constructor() { super('Title'); }
   create() {
     cam(this); this.t = 0; this.leaving = false;
-    this.hf = this.rocket = this.flame = this.smoke = this.body = this.tags = undefined; // Phaser keeps the scene between starts: nothing of the last picture (G from HD to XG) may be left
+    this.hf = this.rocket = this.flame = this.smoke = this.body = this.tags = this.wait = undefined; // Phaser keeps the scene between starts: nothing of the last picture (G from HD to XG) may be left
     stopLoops(); music.play('map');
-    this.x3 = xgOn() ? this.make3d() : undefined;
-    if (!this.x3) this.world(); else this.star();
+    this.x3 = xgOn() && !Title3D.broken ? this.make3d() : undefined;
+    if (!this.x3) this.world(); else { this.night(); this.star(); }
     this.words();
   }
   /** The 3D title, or nothing if the renderer cannot start here (then the title is the HD one). */
-  make3d() { try { return new Title3D(this); } catch (e) { console.error(e); return undefined; } }
+  make3d() { try { return new Title3D(this, (ms) => this.dawn(ms)); } catch (e) { console.error(e); return undefined; } }
+  /**
+   * In XG, while the 3D picture is not up yet (its programs compile: title3d.ts): the stars, over the night the picture
+   * comes up from. Nothing here costs a moment to make, so the words are there from the start.
+   */
+  night() {
+    const stars = img(this, 0, 0, 'stars').setOrigin(0).setAlpha(0.9);
+    this.tweens.add({ targets: stars, alpha: 0.65, duration: 2600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.wait = [stars];
+  }
+  /** The 3D picture is coming up under the words, over ms: the night that stood in for it goes. */
+  dawn(ms: number) {
+    const w = this.wait; this.wait = undefined; if (!w) return;
+    for (const o of w) { this.tweens.killTweensOf(o); this.tweens.add({ targets: o, alpha: 0, duration: ms, ease: 'Sine.easeInOut', onComplete: () => o.destroy() }); }
+  }
   /** The picture, in SD and HD: space, the Earth's limb, the Humanity Star and the rocket. */
   world() {
     const hf = (this.hf = hifi(this, LOOKS.title)), K = (k: string) => (hf ? hf.key(k) : k); // the hi-fi look (looks/title.ts) redraws space and lights the rocket

@@ -115,6 +115,8 @@ export function can3d() {
 
 interface Target { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number }
 interface Prog { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }
+/** A program handed to the graphics card to compile and link, not yet asked whether it did. */
+interface Building { name: string; p: WebGLProgram; sh: WebGLShader[] }
 
 export class Engine {
   canvas = document.createElement('canvas');
@@ -126,28 +128,74 @@ export class Engine {
   private timer: any; private query: WebGLQuery | null = null; private pending: WebGLQuery | null = null;
   /** Share of the canvas's pixels the scene is ray-marched at; the engine moves it to hold the frame time. */
   scale = 0.72; gpuMs = 0; quality = 1; lost = false;
-  constructor() {
+  /** True once the programs are built and the noise worked out: the engine can draw. */
+  ready = false;
+  /** Why the build failed, if it did (getEngine() then makes a new engine, which throws it again). */
+  failed?: unknown;
+  /** When the engine was started (performance.now(), ms): how long its programs take to compile says whether the browser had them in its cache. */
+  started = performance.now();
+  /** The programs still compiling (lazy engines), and the browser's way of asking whether they are done without waiting for them. */
+  private building: Building[] = []; private par: any;
+  /**
+   * `lazy`: hand the programs to the graphics card and return at once; finish() completes the build once compiled() says
+   * they are, so the page goes on drawing meanwhile (the title). Otherwise the engine is built before the constructor returns.
+   */
+  constructor(lazy = false) {
     const gl = this.canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false })!;
     this.gl = gl; gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
     this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    this.par = gl.getExtension('KHR_parallel_shader_compile'); // asked for before compiling: it lets the browser compile off the page's thread
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
-    for (const [k, fs] of Object.entries({ n3: GEN_N3, wx: GEN_WX, n2: GEN_N2, scene: SCENE, taa: TAA, down: DOWN, up: UP, post: POST })) this.progs[k] = this.program(fs, k);
+    for (const [k, fs] of Object.entries({ n3: GEN_N3, wx: GEN_WX, n2: GEN_N2, scene: SCENE, taa: TAA, down: DOWN, up: UP, post: POST })) this.building.push(this.begin(fs, k));
     // the drive's program is big, and only one level uses it: it is built the first time that level asks (drive())
     gl.bindVertexArray(gl.createVertexArray());
-    this.noise();
+    if (!lazy) this.finish();
   }
-  private program(fs: string, name: string): Prog {
-    const gl = this.gl, p = gl.createProgram()!;
+  /**
+   * For a lazy engine: true once its programs are compiled, asked without waiting, so finish() then waits for nothing.
+   * Always true where the browser cannot say (no KHR_parallel_shader_compile): finish() then waits for them.
+   */
+  compiled() {
+    const gl = this.gl;
+    return this.ready || !this.par || gl.isContextLost() || this.building.every((b) => gl.getProgramParameter(b.p, this.par.COMPLETION_STATUS_KHR));
+  }
+  /** Finish the build now, waiting for whatever is still compiling: check the programs (it throws if one did not compile), and work out the noise. */
+  finish() {
+    if (this.ready) return;
+    if (this.failed) throw this.failed;
+    try { for (const b of this.building) this.progs[b.name] = this.end(b); this.building = []; this.noise(); this.ready = true; }
+    catch (e) { this.failed = e; throw e; }
+  }
+  /** Hand a program to the graphics card to compile and link, without waiting to hear how it went (end()). */
+  private begin(fs: string, name: string): Building {
+    const gl = this.gl, p = gl.createProgram()!, sh: WebGLShader[] = [];
     for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, fs]] as [number, string][]) {
-      const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`gfx3d shader "${name}": ${gl.getShaderInfoLog(s)}`);
-      gl.attachShader(p, s);
+      const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); sh.push(s);
     }
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`gfx3d program "${name}": ${gl.getProgramInfoLog(p)}`);
+    return { name, p, sh };
+  }
+  /** The program, once it is linked (this waits for it), with where each of its uniforms is. */
+  private end({ name, p, sh }: Building): Prog {
+    const gl = this.gl;
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      for (const s of sh) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`gfx3d shader "${name}": ${gl.getShaderInfoLog(s)}`);
+      throw new Error(`gfx3d program "${name}": ${gl.getProgramInfoLog(p)}`);
+    }
     const u: Prog['u'] = {};
     for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i)!; u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); }
     return { p, u };
+  }
+  private program(fs: string, name: string): Prog { return this.end(this.begin(fs, name)); }
+  /**
+   * A check that turns true once the graphics card has finished all it has been asked so far. The first draw with a
+   * program can keep the card busy for a while after the page has moved on (it is still preparing the program), so a
+   * picture is shown only once its first frame is really drawn.
+   */
+  drawn(): () => boolean {
+    const gl = this.gl, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    let ok = !s;
+    return () => { if (!ok && (gl.isContextLost() || gl.getSyncParameter(s!, gl.SYNC_STATUS) === gl.SIGNALED)) { ok = true; gl.deleteSync(s); } return ok; };
   }
   /** Use a program and set its uniforms: numbers, vectors by length, 3x3 matrices as nine numbers, textures as [texture, unit, 3D?]. */
   private use(name: string, vals: Record<string, number | number[] | Float32Array | [WebGLTexture, number, boolean?]>, ints: string[] = []) {
@@ -263,6 +311,7 @@ export class Engine {
   }
   render(f: Frame) {
     const gl = this.gl; if (this.lost) return;
+    this.finish(); // a lazy engine drawn before it was built: wait for it
     this.targets();
     const st = this.sceneT!, W = this.canvas.width, H = this.canvas.height;
     // the camera: a look-at with a little roll, and a shake that is all rotation
@@ -343,5 +392,7 @@ export class Engine {
 }
 
 let engine: Engine | undefined;
-/** One engine for the whole visit: the shaders and the noise are built the first time a 3D level starts. */
-export function getEngine() { if (!engine || engine.lost) engine = new Engine(); return engine; }
+/** One engine for the whole visit: the shaders and the noise are built the first time a 3D level starts (or the title began it: then it is finished now). */
+export function getEngine() { if (!engine || engine.lost || engine.failed) engine = new Engine(); else engine.finish(); return engine; }
+/** The same engine, without waiting for it to be built: for the title, which shows its words while the programs compile (Engine.compiled()). */
+export function startEngine() { if (!engine || engine.lost || engine.failed) engine = new Engine(true); return engine; }
