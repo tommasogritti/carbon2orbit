@@ -21,6 +21,7 @@ const PLAY = {
   'arc-lab': 'Mini-game: lab experiment', 'edit-bay': 'Mini-game: edit an interview', 'slot-finder': 'Mini-game: find a meeting slot',
   'hat-trick': 'Mini-game: blend and eat a hat', 'fit-out': 'Mini-game: shipyard crane and thruster trial', sandbar: 'Mini-game: a party against the tide',
   'chill-down': 'Mini-game: cryogenic fluids console', descent: 'Mini-game: booster re-entry in 3D', catch: 'Mini-game: helicopter catch in 3D', drive: 'Mini-game: a drive along the real road in 3D',
+  whiteboard: 'Mini-game: a lesson on the whiteboard',
 };
 const PLAYABLE = new Set(['platform', 'launch', 'minigame']);
 const clean = (s) => String(s).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\|/g, '\\|');

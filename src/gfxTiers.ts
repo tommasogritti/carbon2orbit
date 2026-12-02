@@ -47,7 +47,7 @@ const RULES: Record<Mechanic, Rule> = {
   'dual-count': { hd: true }, hotfire: { hd: true }, 'heli-catch': { hd: true }, 'orbit-raise': { hd: true }, sprint: { hd: true },
   'fault-finder': { hd: true }, splashdown: { hd: true }, cruise: { hd: true }, 'countdown-race': { hd: true }, 'arc-lab': { hd: true },
   // no look yet
-  sandbar: { hd: false }, 'chill-down': { hd: false },
+  sandbar: { hd: false }, 'chill-down': { hd: false }, whiteboard: { hd: false },
   // a look, and in XG the scene draws itself in 3D in its place
   launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
   'orbit-ops': { hd: true, xg: true },

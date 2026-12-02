@@ -72,9 +72,10 @@ index.html ─ src/main.ts ─ Boot ─┬─ Title ── Map ──(Enter on a
 | `descent` | `Descent.ts` + `src/gfx3d/` | A stage's fall from the edge of space to the sea as one shot in 3D: turn it engines-first on two axes with cold-gas thrusters, hold it through the wall, open two parachutes. The level's XG telling: in SD or HD graphics, or without WebGL2, the level plays as another mechanic (`params.fallback`) | §10.19 |
 | `catch` | `Catch.ts` + `src/gfx3d/` | The helicopter catch in 3D, seen from astern of the hook: fly the hook onto the drogue's line as the helicopter runs in; three passes. A level's XG telling, with `params.fallback` for SD and HD | §10.20 |
 | `drive` | `Drive.ts` + `src/drive/` + `src/gfx3d/drive.ts` | A truck along real stretches of road at ground level in 3D: steer, brake, keep the load's straps under their limit, mind the sheep. A level's XG telling, with `params.fallback` (and `params.walk`) for SD and HD | §10.23 |
+| `whiteboard` | `Whiteboard.ts` | A lesson at a whiteboard, played with the marker steered freehand: underline the barriers as they go up, join each piece on a magnet to the barrier it takes away without running a line through another word, trace the answer of a sum | §10.24 |
 | `hotfire`, `heli-catch`, `orbit-raise`, `sprint`, `fault-finder`, `splashdown`, `cruise`, `countdown-race` | one file each | Single-purpose mini-games | §10.2 to §10.8 |
 
-The first six, `edit-bay`, `slot-finder`, `hat-trick`, `fit-out`, `sandbar`, `chill-down` and `descent` are **reusable**: a second level can use them with different params and art. A level can also be told in several acts: `params.then = { mechanic, params, intro?, how? }` hands a successful act to the next scene, and nothing is saved until the last act ends.
+The first six, `edit-bay`, `slot-finder`, `hat-trick`, `fit-out`, `sandbar`, `chill-down`, `descent` and `whiteboard` are **reusable**: a second level can use them with different params and art. A level can also be told in several acts: `params.then = { mechanic, params, intro?, how? }` hands a successful act to the next scene, and nothing is saved until the last act ends.
 
 ## Conventions every scene follows
 

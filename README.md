@@ -10,7 +10,7 @@ From a rocket bike in a Dunedin workshop to the hundredth Electron, and on to Ne
 An unofficial, open-source browser game. Fan project, not affiliated with Rocket Lab.
 
 <!-- counts:start: written by `npm run readme` -->
-`32 playable levels` · `21 kinds of play` · `every fact sourced` · `art and sound made in code`
+`33 playable levels` · `22 kinds of play` · `every fact sourced` · `art and sound made in code`
 <!-- counts:end -->
 
 </div>
@@ -66,7 +66,7 @@ A touch pad appears on phones.
 ## The levels
 
 <!-- levels:start: written by `npm run readme` from src/content.ts; do not edit by hand -->
-All 38 stops on the map, in story order. Graphics are the tiers G switches between: every level plays in SD, the plain look; HD adds light, depth and reflections; XG draws the level, or part of it, in 3D.
+All 39 stops on the map, in story order. Graphics are the tiers G switches between: every level plays in SD, the plain look; HD adds light, depth and reflections; XG draws the level, or part of it, in 3D.
 
 | # | Level | Year | Where | Play | Graphics |
 | --- | --- | --- | --- | --- | --- |
@@ -104,10 +104,11 @@ All 38 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 32 | Seven diaries, one slot (played as Mrs. Iglesias) | 2026 | YouTube | Mini-game: find a meeting slot | SD · HD |
 | 33 | Five channels, one Q&A | 2026 | YouTube | Story card |  |
 | 34 | VICTUS HAZE | 2026 | LC-1, Māhia | Mini-game: race the count | SD · HD |
-| 35 | The Mountain God Rises | 2026 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 36 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD · XG |
-| 37 | Chill Down | 2026 | LC-3, Wallops Island, Virginia | Mini-game: cryogenic fluids console | SD |
-| 38 | Neutron: first flight (locked until it flies) | no earlier than 2027 | LC-3, Wallops Island, Virginia | Launch control |  |
+| 35 | The space application equation | 2026 | A Rocket Lab factory | Mini-game: a lesson on the whiteboard | SD |
+| 36 | The Mountain God Rises | 2026 | LC-1, Māhia | Launch control | SD · HD · XG |
+| 37 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD · XG |
+| 38 | Chill Down | 2026 | LC-3, Wallops Island, Virginia | Mini-game: cryogenic fluids console | SD |
+| 39 | Neutron: first flight (locked until it flies) | no earlier than 2027 | LC-3, Wallops Island, Virginia | Launch control |  |
 
 Secrets, unlocked by finding a hidden blueprint:
 

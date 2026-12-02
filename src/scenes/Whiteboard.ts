@@ -1,0 +1,361 @@
+import Phaser from 'phaser';
+import { W, T, held, just, finish, cam, img, panel, who } from '../core';
+import { snd, music, stopLoops } from '../audio';
+import { tex, lg, rg, rr, el, line, rng, OUT, drawPeter, type C2 } from '../art';
+import type { LevelDef } from '../content';
+import { texAt } from '../hifi';
+
+const AUTO = new URLSearchParams(location.search).has('auto');
+
+/**
+ * The whiteboard (mechanic `whiteboard`, spec §10.24): a lesson given at a whiteboard, played with the marker.
+ * The arrows move the marker's tip over the board and Space holds it down to draw. The board fills in as the lesson goes:
+ * terms that are already in hand (ticked), barriers to underline as they are written up, then pieces on magnets, each to be
+ * joined by a line to the barrier it takes away, without the line running through any other word, and last a sum whose
+ * answer is traced over a dotted figure. Faults: a line run through a word (a smudge), a piece joined to the wrong
+ * barrier, a wild trace. The ink is limited. Everything about the setting (the room, the music, the words) is in THEMES
+ * and the level's params; the lead's blazer shrinks a step with each stage (`tight`), which is this level's own joke.
+ */
+interface Theme {
+  music: string; room: (c: C2) => void; heading: string; title: string;
+  win: (o: { faults: number; secs: number; acc: number }) => string;
+}
+const BX0 = 100, BX1 = 312, BY0 = 8, BY1 = 160; // the board's writing surface
+const INKC = 0x1c1f2a, BLUE = 0x2350c8, RED = 0xc8202e, GREEN = 0x1f8a4c;
+const THEMES: Record<string, Theme> = {
+  iridium: {
+    music: 'factory', room: (c) => bay(c), heading: 'THE WHITEBOARD · 29 JUNE 2026', title: 'One plus one equals three',
+    win: ({ faults, secs, acc }) => `The equation is on the board in ${Math.round(secs)} s, with ${faults ? `${faults} fault${faults > 1 ? 's' : ''}` : 'no faults'}; the 3 traced ${Math.round(acc * 100)}% on the line.`,
+  },
+};
+
+/**
+ * A factory bay as Rocket Lab's video shows it (read from its frames, 29 June 2026): a bright, high hall under rows of
+ * strip lights, large round engine-like units on stands along the left, dark faces and red hoops, a polished grey floor,
+ * and a whiteboard on a mobile stand. The video does not say which factory it is, and the game does not either.
+ */
+function bay(c: C2) {
+  const r = rng(29);
+  c.fillStyle = lg(c, 0, 0, 0, 120, [0, '#5a606c'], [0.35, '#8c93a0'], [1, '#a9afba']); c.fillRect(0, 0, 320, 120);
+  for (let y = 6; y < 40; y += 7) for (let x = -10 + (y % 14); x < 320; x += 34) { rr(c, x, y, 22 - y * 0.2, 1.4, 0.6, '#f6f8fb'); c.fillStyle = rg(c, x + 10, y + 1, 0, 14, [0, 'rgba(255,255,255,.22)'], [1, 'rgba(255,255,255,0)']); c.fillRect(x - 6, y - 8, 34, 18); }
+  rr(c, 0, 44, 320, 1.4, 0, 'rgba(60,66,80,.5)'); for (let x = 0; x < 320; x += 26) line(c, x, 44, x, 120, 'rgba(60,66,80,.25)', 0.4);
+  c.fillStyle = lg(c, 0, 116, 0, 180, [0, '#7c828e'], [0.3, '#a3a9b4'], [1, '#c3c8d0']); c.fillRect(0, 116, 320, 64);
+  for (let i = 0; i < 120; i++) el(c, r() * 320, 118 + r() * 62, 0.4 + r() * 1.6, 0.1 + r() * 0.2, `rgba(255,255,255,${0.04 + r() * 0.08})`); // lights in the polished floor
+  // the round units on their stands, receding to the right; drawn plain, with no marking on them
+  for (let i = 4; i >= 0; i--) {
+    const x = 18 + i * 22, cy = 86 - i * 2.2, R = 24 - i * 3.2;
+    rr(c, x - R * 0.5, cy + R * 0.9, R, 3, 0.6, '#3a3e48'); for (const dx of [-0.4, 0.4]) line(c, x + dx * R, cy + R * 0.9, x + dx * R * 1.2, cy + R * 1.5 + 10, '#2c3038', 1.2);
+    rr(c, x - R * 0.22, cy - R, R * 0.34, R * 2, 0, lg(c, 0, cy - R, 0, cy + R, [0, '#8d939e'], [0.45, '#c3c8cf'], [1, '#6f7582'])); el(c, x - R * 0.22, cy, R * 0.36, R, lg(c, x - R, 0, x + R, 0, [0, '#7c828e'], [0.5, '#a9afba'], [1, '#6f7582']), OUT, 0.4); // the unit's housing, seen at an angle
+    el(c, x + R * 0.12, cy, R * 0.36, R * 0.96, lg(c, 0, cy - R, 0, cy + R, [0, '#3a3f4a'], [1, '#1c1f26']), OUT, 0.4); el(c, x + R * 0.12, cy, R * 0.33, R * 0.88, undefined, 'rgba(200,16,46,.75)', 0.5); // its dark face, a thin red ring round the rim
+    el(c, x + R * 0.12, cy, R * 0.1, R * 0.26, '#3c414c', OUT, 0.3); for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; line(c, x + R * 0.12, cy, x + R * 0.12 + Math.cos(a) * R * 0.28, cy + Math.sin(a) * R * 0.75, 'rgba(120,126,140,.5)', 0.4); }
+  }
+  // the whiteboard on its stand: an aluminium frame, a pen tray, two legs on castors
+  for (const x of [BX0 + 6, BX1 - 6]) { rr(c, x - 1.2, BY1, 2.4, 14, 0.4, '#9aa0aa', OUT, 0.3); rr(c, x - 6, 173, 12, 1.6, 0.6, '#6f7582', OUT, 0.3); el(c, x - 5, 176.6, 1.6, 1.6, '#23262f'); el(c, x + 5, 176.6, 1.6, 1.6, '#23262f'); }
+  c.fillStyle = 'rgba(30,34,44,.22)'; c.beginPath(); c.ellipse((BX0 + BX1) / 2, 177, 110, 3, 0, 0, Math.PI * 2); c.fill();
+  rr(c, BX0 - 3, BY0 - 3, BX1 - BX0 + 6, BY1 - BY0 + 6, 1.4, lg(c, 0, BY0, 0, BY1, [0, '#d9dde3'], [1, '#9aa0aa']), OUT, 0.5);
+  rr(c, BX0, BY0, BX1 - BX0, BY1 - BY0, 0.6, lg(c, BX0, BY0, BX1, BY1, [0, '#ffffff'], [0.55, '#f2f4f7'], [1, '#e6e9ee']));
+  c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.moveTo(BX0 + 40, BY0); c.lineTo(BX0 + 70, BY0); c.lineTo(BX0 + 20, BY1); c.lineTo(BX0 - 10 + 10, BY1); c.closePath(); c.fill(); // a sheen on the gloss
+  rr(c, BX0 + 8, BY1 + 1, BX1 - BX0 - 16, 2.6, 0.8, '#b8bec8', OUT, 0.35); rr(c, BX0 + 150, BY1 - 0.4, 10, 1.6, 0.6, '#c8202e', OUT, 0.2); rr(c, BX0 + 166, BY1 - 0.4, 10, 1.6, 0.6, '#1c1f2a', OUT, 0.2); // spare markers in the tray
+}
+
+type Phase = 'intro' | 'have' | 'lesson' | 'shortcut' | 'sum' | 'end';
+interface Box { key: string; x: number; y: number; w: number; h: number }
+interface Term extends Box { label: string; role: 'have' | 'barrier'; tick?: boolean; t: Phaser.GameObjects.Text; on: boolean; under?: boolean; hits: number }
+interface Piece extends Box { label: string; to: string; t: Phaser.GameObjects.Text; done: boolean; vis: number }
+type Pt = [number, number];
+const pad = (b: Box, d: number): Box => ({ key: b.key, x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
+const inside = (b: Box, x: number, y: number) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+/** A figure to trace, as a path in units around its centre. */
+function glyph(ch: string, cx: number, cy: number, s: number): Pt[] {
+  const out: Pt[] = [];
+  if (ch === '3') {
+    for (let a = -2.6; a <= 1.57; a += 0.12) out.push([cx + Math.cos(a) * 7 * s, cy - 8 * s + Math.sin(a) * 7.5 * s]);
+    for (let a = -1.57; a <= 2.6; a += 0.12) out.push([cx + Math.cos(a) * 8 * s, cy + 7.5 * s + Math.sin(a) * 8.5 * s]);
+  }
+  return out;
+}
+
+export class WhiteboardScene extends Phaser.Scene {
+  def!: LevelDef; p: any; th!: Theme; phase: Phase = 'intro'; phaseT = 0; t = 0; ended = false;
+  x = 260; y = 120; vx = 0; vy = 0; down = false; stroke: Pt[] = []; strokeFrom = ''; blocked = false; inks: { pts: Pt[]; col: number; kind: 'under' | 'link' | 'trace' }[] = [];
+  terms: Term[] = []; pieces: Piece[] = []; li = 0; ink = 0; inkMax = 0; faults = 0; trace: Pt[] = []; traced: Pt[][] = []; acc = 0; wipe = 0; flash = 0; flashBox?: Box;
+  g!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; task!: Phaser.GameObjects.Text; stat!: Phaser.GameObjects.Text; peter!: Phaser.GameObjects.Image; head!: Phaser.GameObjects.Text;
+  sumT: Phaser.GameObjects.Text[] = []; sumBoxes: Box[] = []; sketchT?: Phaser.GameObjects.Text; tight = 0;
+  bot: { to: Pt; pen: boolean }[] = []; botWait = 0;
+  constructor() { super('Whiteboard'); }
+
+  help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
+    const rows: [string, string][] = [['← ↑ ↓ →', 'Move the marker over the board.'], ['Space', 'Hold to press the marker on the board and draw; let go to lift it.']];
+    const note: Record<Phase, string> = {
+      intro: 'Watch the board: the lesson is about to start. You can already try the marker.',
+      have: 'The first terms are already ticked: Rocket Lab has them.',
+      lesson: 'Underline each barrier as it goes up: one line under all of it, just below it, without touching the words.',
+      shortcut: 'Join each magnet at the bottom to the barrier it takes away: press Space on the magnet, draw to the barrier (the line ends when it reaches it), let go. A line through any other word smudges it, and a piece joined to the wrong barrier is wiped off: both are faults.',
+      sum: 'Trace the dotted figure to finish the sum. Stay on the dots: wild lines count against you.',
+      end: 'The lesson is over.',
+    };
+    return { title: 'The whiteboard', rows, note: `${note[this.phase]} The marker’s ink is limited (the bar on the left). Three stars for at most one fault inside ${this.p.par} s.` };
+  }
+  init(d: { def: LevelDef }) {
+    this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme]; this.phase = 'intro'; this.phaseT = 0; this.t = 0; this.ended = false;
+    this.x = 262; this.y = 118; this.vx = this.vy = 0; this.down = false; this.stroke = []; this.strokeFrom = ''; this.blocked = false; this.inks = [];
+    this.terms = []; this.pieces = []; this.li = 0; this.inkMax = this.ink = this.p.ink; this.faults = 0; this.trace = []; this.traced = []; this.acc = 0; this.wipe = 0; this.flash = 0; this.flashBox = undefined;
+    this.sumT = []; this.sumBoxes = []; this.sketchT = undefined; this.tight = 0; this.bot = []; this.botWait = 0;
+  }
+  create() {
+    cam(this); stopLoops(); music.play(this.th.music, 1);
+    const bg = `wb_room_${this.p.theme}`; if (!this.textures.exists(bg)) tex(this, bg, W, 180, (c) => this.th.room(c));
+    for (let k = 0; k < 4; k++) if (!this.textures.exists(`wb_p${k}`)) texAt(this, `wb_p${k}`, 24, 34, 10, (c) => drawPeter(c, 0.12, 'K', 0, k / 3));
+    img(this, 0, 0, bg).setOrigin(0);
+    this.peter = img(this, 52, 176, 'wb_p0').setOrigin(0.5, 1).setScale(2.4 / 10);
+    // the board's words: Phaser texts in marker colours, each a box the marker must keep clear of
+    this.head = T(this, (BX0 + BX1) / 2, BY0 + 4, this.p.heading, '#c8202e', 5.6, '700').setOrigin(0.5, 0).setAlpha(0);
+    for (const [key, label, x, y, role, tick] of this.p.terms as [string, string, number, number, 'have' | 'barrier', boolean?][]) {
+      const t = T(this, x, y, label, '#1c1f2a', 5, '700').setAlpha(0).setLineSpacing(0.4);
+      this.terms.push({ key, label, role, tick, t, x, y, w: t.width, h: t.height, on: false, hits: 0 });
+    }
+    const slots = Phaser.Utils.Array.Shuffle((this.p.pieces as number[][]).map((q) => [q[3], q[4]])); // the magnets go up in a different order every time
+    for (const [[key, label, to], [x, y]] of (this.p.pieces as [string, string, string][]).map((q, i) => [q, slots[i]] as const)) {
+      const t = T(this, x + 2.2, y + 1.6, label, '#1c1f2a', 3.9, '700').setAlpha(0).setLineSpacing(0.2);
+      this.pieces.push({ key, label, to, t, x, y, w: Math.max(40, t.width + 6), h: t.height + 3.2, done: false, vis: 0 });
+    }
+    this.g = this.add.graphics().setDepth(1); [this.head, ...this.terms.map((t) => t.t), ...this.pieces.map((q) => q.t)].forEach((o) => o.setDepth(2));
+    panel(this, 4, 4, 92, 86, 0.8); T(this, 8, 6.4, this.th.heading, '#ffffff', 4.2, '700');
+    this.cap = T(this, 8, 13, '', '#ffffff', 4.1, '600').setWordWrapWidth(84).setLineSpacing(0.4);
+    this.task = T(this, 8, 60, '', '#ffe98a', 4.1, '700').setWordWrapWidth(84).setLineSpacing(0.3);
+    this.stat = T(this, 8, 84.6, '', '#aab4d4', 3.6, '700');
+    who(this, { ...this.def, role: this.def.role || 'Founder and CEO · 2026' }, 4, 156);
+    this.say(this.p.lines.intro, 'Try the marker: ←↑↓→ move it, hold SPACE to draw.');
+  }
+  say(cap: string, task?: string) { this.cap.setText(cap); if (task !== undefined) this.task.setText(task); }
+  setTight(k: number) { this.tight = k; this.peter.setTexture(`wb_p${k}`); }
+  /** Everything the marker must not run through right now. */
+  keepOut(): Box[] {
+    const out: Box[] = [];
+    if (this.head.alpha > 0.5) out.push({ key: 'head', x: this.head.x - this.head.width / 2, y: this.head.y, w: this.head.width, h: this.head.height });
+    for (const t of this.terms) if (t.on && !(this.phase === 'shortcut' && t.role === 'barrier' && this.strokeFrom)) out.push(t);
+    if (this.phase === 'shortcut') { for (const q of this.pieces) if (q.key !== this.strokeFrom) out.push(q); out.push(this.sketchBox()); }
+    if (this.phase === 'sum') out.push(...this.sumBoxes);
+    return out;
+  }
+  sketchBox(): Box { const s = this.p.sketch, R = s.r * 1.18 + 1, lw = Math.max(R, (this.sketchT?.width ?? 0) / 2); return { key: 'sketch', x: s.x - lw, y: s.y - R, w: lw * 2, h: 2 * R + 5.4 }; } // the globe, its orbits and the label under it
+  fault(msg: string, box?: Box) { if (this.phase !== 'intro' && this.phase !== 'have') this.faults++; snd.deny(); this.flash = 0.6; this.flashBox = box; this.task.setText(msg); }
+  next(ph: Phase) { this.phase = ph; this.phaseT = 0; }
+
+  update(_t: number, dms: number) {
+    if (this.ended) return;
+    const dt = Math.min(0.05, dms / 1000); this.phaseT += dt; this.flash = Math.max(0, this.flash - dt);
+    if (this.phase !== 'end') this.t += dt;
+    if (this.phase === 'sum') this.wipe = Math.min(1, this.wipe + dt * 1.6); // the lower half of the board is wiped for the sum
+    this.script();
+    // input: the marker's tip, and whether it is pressed to the board
+    let ix = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), iy = (held('down') ? 1 : 0) - (held('up') ? 1 : 0), pen = held('a');
+    if (AUTO) [ix, iy, pen] = this.botStep(dt);
+    const n = Math.hypot(ix, iy), V = (this.p.speed as [number, number])[this.down ? 1 : 0]; if (n > 1) { ix /= n; iy /= n; } // a marker pressed to the board moves more slowly
+    const k = Math.min(1, dt * 12); this.vx += (ix * V - this.vx) * k; this.vy += (iy * V - this.vy) * k;
+    const ox = this.x, oy = this.y;
+    this.x = Phaser.Math.Clamp(this.x + this.vx * dt, BX0 + 1.5, BX1 - 1.5); this.y = Phaser.Math.Clamp(this.y + this.vy * dt, BY0 + 1.5, BY1 - 1.5);
+    if (pen && !this.down && this.phase !== 'end') this.penDown();
+    else if (!pen && this.down) this.penUp();
+    if (this.down && !this.blocked) this.drawTo(ox, oy);
+    this.draw();
+  }
+  /** The lesson's pace: what is on the board and what the player is asked to do. */
+  script() {
+    const L = this.p.lines;
+    if (this.phase === 'intro' && this.phaseT > (AUTO ? 1.5 : 5)) {
+      this.next('have'); this.tweens.add({ targets: this.head, alpha: 1, duration: 500 }); snd.move();
+      this.terms.filter((t) => t.role === 'have').forEach((t, i) => this.time.delayedCall(300 + i * 450, () => { t.on = true; this.tweens.add({ targets: t.t, alpha: 1, duration: 350 }); snd.tick(); }));
+      this.say(L.have, 'Launch and spacecraft: ticked. Rocket Lab has both.');
+    }
+    if (this.phase === 'have' && this.phaseT > (AUTO ? 2 : 6)) { this.next('lesson'); this.li = 0; this.reveal(); }
+    if (this.phase === 'shortcut' && this.pieces.every((q) => q.done) && !this.down) {
+      this.next('sum'); this.setTight(2); snd.power(); this.say(L.sum, 'Finish the sum: trace the dotted 3 with the marker.'); this.buildSum();
+    }
+    if (this.phase === 'end' && this.phaseT > (AUTO ? 1.2 : 4)) this.end();
+  }
+  reveal() {
+    const bars = this.terms.filter((t) => t.role === 'barrier'), t = bars[this.li];
+    t.on = true; this.tweens.add({ targets: t.t, alpha: 1, duration: 500 }); snd.click();
+    this.say(this.p.lines.barriers[t.key], `Underline ${t.label.replace('\n', ' ')}: one line under all of it, just below it.`);
+  }
+  buildShortcut() {
+    this.next('shortcut'); this.setTight(1); this.say(this.p.lines.shortcut, 'Join each magnet to the barrier it takes away: SPACE down on the magnet, draw to the barrier.');
+    this.pieces.forEach((q, i) => this.time.delayedCall(i * 250, () => { this.tweens.add({ targets: q, vis: 1, duration: 400 }); this.tweens.add({ targets: q.t, alpha: 1, duration: 400 }); snd.move(); }));
+    const s = this.p.sketch; this.sketchT = T(this, s.x, s.y + s.r * 1.18 + 1.6, s.label, '#2350c8', 3.4, '700').setOrigin(0.5, 0).setAlpha(0);
+    this.tweens.add({ targets: this.sketchT, alpha: 1, duration: 600 });
+  }
+  buildSum() {
+    const s = this.p.sum, y = s.y;
+    for (const q of this.pieces) this.tweens.add({ targets: q.t, alpha: 0, duration: 500 });
+    if (this.sketchT) this.tweens.add({ targets: this.sketchT, alpha: 0, duration: 500 });
+    const mk = (x: number, str: string, size: number, col: string) => { const t = T(this, x, y, str, col, size, '700').setOrigin(0.5, 0).setAlpha(0).setAlign('center').setLineSpacing(0.3); this.sumT.push(t); this.tweens.add({ targets: t, alpha: 1, delay: 500, duration: 500 }); return t; };
+    // what each side brings, under a big 1; a big + and =; and the answer, dotted, to trace
+    const parts: [number, number, string, number, string][] = [[s.at[0], 0, '1', 10, '#1c1f2a'], [s.at[0], 13, s.left, 3.8, '#1c1f2a'], [s.at[1], 4, '+', 10, '#c8202e'], [s.at[2], 0, '1', 10, '#1c1f2a'], [s.at[2], 13, s.right, 3.8, '#1c1f2a'], [s.at[3], 4, '=', 10, '#c8202e']];
+    for (const [x, dy, str, size, col] of parts) { const t = mk(x, str, size, col); t.setY(y + dy); this.sumBoxes.push({ key: 'sum', x: t.x - t.width / 2, y: t.y, w: t.width, h: t.height }); }
+    this.trace = glyph(s.answer, s.at[4], y + 20, 1.1);
+  }
+  end() { this.ended = true; const secs = this.t, stars = this.faults <= 1 && secs <= this.p.par ? 3 : this.faults <= 3 && secs <= this.p.par * 1.6 ? 2 : 1; finish(this, this.def, { success: true, stars, egg: this.faults === 0 && this.acc >= 0.85, title: this.th.title, text: this.th.win({ faults: this.faults, secs, acc: this.acc }) }); }
+
+  // ---------------------------------------------------------------- the marker
+  penDown() {
+    this.down = true; this.stroke = [[this.x, this.y]]; this.strokeFrom = ''; this.blocked = false;
+    if (this.phase === 'shortcut') {
+      const q = this.pieces.find((p) => !p.done && p.vis > 0.9 && inside(pad(p, 0.6), this.x, this.y));
+      if (q) this.strokeFrom = q.key;
+      else { this.blocked = true; this.task.setText(this.pieces.some((p) => inside(p, this.x, this.y)) ? 'That one is already joined. Start on another magnet.' : 'Start each line on one of the magnets at the bottom.'); snd.dud(); }
+    }
+    if (this.keepOut().some((b) => inside(pad(b, 0.6), this.x, this.y))) { this.blocked = true; this.task.setText('The marker is on a word: lift it, move off, and start again.'); snd.dud(); }
+  }
+  drawTo(ox: number, oy: number) {
+    const d = Math.hypot(this.x - ox, this.y - oy); if (d <= 0) return;
+    this.ink -= d; const steps = Math.ceil(d / 0.6);
+    for (let i = 1; i <= steps; i++) {
+      const px = ox + ((this.x - ox) * i) / steps, py = oy + ((this.y - oy) * i) / steps;
+      this.stroke.push([px, py]);
+      if (this.phase === 'shortcut' && this.strokeFrom) { // the line ends where it reaches a barrier
+        const hit = this.terms.find((t) => t.role === 'barrier' && t.on && inside(pad(t, 0.6), px, py));
+        if (hit) return this.link(hit);
+      }
+      const hit = this.keepOut().find((b) => inside(pad(b, 0.5), px, py));
+      if (hit) { this.blocked = true; this.stroke = []; const t = this.terms.find((x) => x.key === hit.key); if (t) t.hits++; this.fault(`Smudged ${this.nameOf(hit)}. Keep the line clear of the words.`, hit); return; }
+    }
+    if (this.ink <= 0) { this.ended = true; snd.powerdown(); finish(this, this.def, { success: false, title: 'The marker ran dry', text: 'The ink ran out before the equation was finished. Short, clean lines: lift the marker to move it, and press only to draw.' }); }
+  }
+  nameOf(b: Box) { const t = this.terms.find((x) => x.key === b.key) || this.pieces.find((x) => x.key === b.key); return t ? t.label.replace('\n', ' ') : b.key === 'sketch' ? 'the drawing of the constellation' : b.key === 'head' ? 'the heading' : 'the sum'; }
+  link(bar: Term) {
+    const q = this.pieces.find((p) => p.key === this.strokeFrom)!; this.blocked = true;
+    if (q.to === bar.key) {
+      q.done = true; this.inks.push({ pts: this.stroke, col: BLUE, kind: 'link' }); snd.pickup();
+      const left = this.pieces.filter((p) => !p.done).length;
+      this.task.setText(`${q.label.replace('\n', ' ')} takes away ${bar.label.replace('\n', ' ')}. ${left ? `${left} to go.` : 'Every barrier answered.'}`);
+    } else { this.stroke = []; this.fault(`${q.label.replace('\n', ' ')} does not answer ${bar.label.replace('\n', ' ')}. Wiped off: try another barrier.`, bar); }
+    this.stroke = [];
+  }
+  penUp() {
+    this.down = false; const s = this.stroke; this.stroke = [];
+    if (this.blocked || s.length < 2) return;
+    if (this.phase === 'lesson') {
+      const t = this.terms.filter((x) => x.role === 'barrier')[this.li];
+      const y0 = t.y + t.h + 0.4, y1 = t.y + t.h + 5, inBand = s.filter(([, y]) => y >= y0 && y <= y1);
+      const xs = inBand.map(([x]) => x), cover = xs.length ? (Math.min(Math.max(...xs), t.x + t.w) - Math.max(Math.min(...xs), t.x)) / t.w : 0;
+      if (inBand.length / s.length >= 0.8 && cover >= 0.8) {
+        this.inks.push({ pts: s, col: BLUE, kind: 'under' }); t.under = true; snd.pickup(); this.li++;
+        if (this.li < this.terms.filter((x) => x.role === 'barrier').length) this.time.delayedCall(500, () => this.reveal());
+        else this.time.delayedCall(700, () => this.buildShortcut());
+        this.task.setText('Underlined.');
+      } else { snd.dud(); this.task.setText(`Not quite: one line under the whole of ${t.label.replace('\n', ' ')}, just below it. Wiped.`); }
+      return;
+    }
+    if (this.phase === 'shortcut') { if (this.strokeFrom) { snd.dud(); this.task.setText('A line has to reach a barrier on the right. Wiped.'); } return; }
+    if (this.phase === 'sum' && this.trace.length) {
+      this.traced.push(s); const all = this.traced.flat();
+      const near = (pts: Pt[], x: number, y: number, r: number) => pts.some(([a, b]) => (a - x) ** 2 + (b - y) ** 2 <= r * r);
+      const cover = this.trace.filter(([x, y]) => near(all, x, y, 3.2)).length / this.trace.length;
+      this.acc = all.filter(([x, y]) => near(this.trace, x, y, 3)).length / all.length;
+      if (cover >= 0.88) {
+        if (this.acc < 0.7) this.fault('A wild 3: it counts, but it is a fault.');
+        this.inks.push(...this.traced.map((pts) => ({ pts, col: RED, kind: 'trace' as const }))); this.traced = []; this.trace = [];
+        this.next('end'); this.setTight(3); snd.select(); this.say(this.p.lines.end, 'Lesson over.');
+      } else this.task.setText(`Traced ${Math.round(cover * 100)}% of the 3: keep going along the dots.`);
+      return;
+    }
+    // anywhere else a line is just a doodle, wiped at once
+  }
+
+  // ---------------------------------------------------------------- the bot
+  /** The bot draws as a careful hand would: lift, move to the start, press, follow a route that keeps clear of every word, lift. */
+  botStep(dt: number): [number, number, boolean] {
+    if (this.botWait > 0) { this.botWait -= dt; return [0, 0, false]; }
+    if (!this.bot.length) this.bot = this.botPlan();
+    if (!this.bot.length) return [0, 0, false];
+    const m = this.bot[0], dx = m.to[0] - this.x, dy = m.to[1] - this.y, d = Math.hypot(dx, dy);
+    if (d < (m.pen ? 1.2 : 0.7) && (m.pen || Math.hypot(this.vx, this.vy) < 8)) { this.bot.shift(); if (this.bot.length && this.bot[0].pen !== m.pen) this.botWait = 0.08; return [0, 0, m.pen && !!this.bot.length && this.bot[0].pen]; }
+    const last = !this.bot[1] || this.bot[1].pen !== m.pen, slow = last ? Math.min(1, d / 5) : 1;
+    return [(dx / d) * slow, (dy / d) * slow, m.pen];
+  }
+  botPlan(): { to: Pt; pen: boolean }[] {
+    if (this.phase === 'lesson') {
+      const t = this.terms.filter((x) => x.role === 'barrier')[this.li]; if (!t || !t.on) return [];
+      const y = t.y + t.h + 2.6; return [{ to: [t.x + 0.5, y], pen: false }, { to: [t.x + t.w - 0.5, y], pen: true }, { to: [t.x + t.w + 3, y + 6], pen: false }];
+    }
+    if (this.phase === 'shortcut') {
+      const q = this.pieces.find((p) => !p.done && p.vis > 0.95); if (!q || this.down) return [];
+      const bar = this.terms.find((t) => t.key === q.to)!;
+      const from: Pt = [q.x + q.w / 2, q.y + 1.2], to: Pt = [bar.x - 0.2, bar.y + bar.h / 2];
+      const walls = [...this.keepOut().filter((b) => b.key !== q.key && b.key !== bar.key), ...this.terms.filter((t) => t.role === 'barrier' && t.key !== bar.key)].map((b) => pad(b, 2.6));
+      const route = this.route(from, to, walls); if (!route) return [];
+      return [{ to: from, pen: false }, ...route.map((p) => ({ to: p, pen: true })), { to: [to[0] + 2, to[1]], pen: true }, { to: [to[0] - 6, to[1] + 10], pen: false }];
+    }
+    if (this.phase === 'sum' && this.trace.length && this.wipe >= 1) return [{ to: this.trace[0], pen: false }, ...this.trace.map((p) => ({ to: p, pen: true })), { to: [this.trace[this.trace.length - 1][0] - 6, BY1 - 4], pen: false }];
+    return [];
+  }
+  /** A route across the board on a 2-unit grid, clear of `walls`, pulled tight. */
+  route(a: Pt, b: Pt, walls: Box[]): Pt[] | undefined {
+    const S = 2, nx = Math.floor((BX1 - BX0) / S), ny = Math.floor((BY1 - BY0) / S), id = (i: number, j: number) => j * nx + i;
+    const free = (x: number, y: number) => !walls.some((w) => inside(w, x, y));
+    const cell = (p: Pt): [number, number] => [Math.round((p[0] - BX0) / S), Math.round((p[1] - BY0) / S)], at = (i: number, j: number): Pt => [BX0 + i * S, BY0 + j * S];
+    const [ai, aj] = cell(a), [bi, bj] = cell(b), prev = new Int32Array(nx * ny).fill(-1), q = [id(ai, aj)]; prev[q[0]] = q[0];
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h], i = c % nx, j = (c / nx) | 0; if (i === bi && j === bj) break;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const u = i + di, v = j + dj; if (u < 1 || v < 1 || u >= nx - 1 || v >= ny - 1) continue;
+        const k = id(u, v), [x, y] = at(u, v); if (prev[k] >= 0 || (!free(x, y) && !(u === bi && v === bj))) continue;
+        prev[k] = c; q.push(k);
+      }
+    }
+    if (prev[id(bi, bj)] < 0) return undefined;
+    const path: Pt[] = []; for (let c = id(bi, bj); ; c = prev[c]) { path.unshift(at(c % nx, (c / nx) | 0)); if (prev[c] === c) break; }
+    const clear = (p: Pt, r: Pt) => { const n = Math.ceil(Math.hypot(r[0] - p[0], r[1] - p[1]) / 0.5); for (let k = 0; k <= n; k++) if (!free(p[0] + ((r[0] - p[0]) * k) / n, p[1] + ((r[1] - p[1]) * k) / n)) return false; return true; };
+    const out: Pt[] = [path[0]]; let i = 0;
+    while (i < path.length - 1) { let j = path.length - 1; while (j > i + 1 && !clear(path[i], path[j])) j--; out.push(path[j]); i = j; }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- drawing
+  draw() {
+    const g = this.g; g.clear();
+    const fade = this.phase === 'sum' || this.phase === 'end' ? 1 - this.wipe : 1;
+    const stroke = (pts: Pt[], col: number, a = 1, w = 0.9) => { if (pts.length < 2) return; g.lineStyle(w, col, a).beginPath().moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.strokePath(); };
+    // ticks beside what is already in hand
+    for (const t of this.terms) if (t.on && t.tick && t.t.alpha > 0.5) { const x = t.x + t.w + 3, y = t.y + t.h / 2; g.lineStyle(1, GREEN, t.t.alpha).beginPath().moveTo(x, y).lineTo(x + 1.6, y + 1.8).lineTo(x + 4.4, y - 2.4).strokePath(); }
+    for (const t of this.terms) if (t.role === 'barrier' && t.on && this.pieces.some((q) => q.done && q.to === t.key) && fade > 0) { const x = t.x + t.w + 2.6, y = t.y + t.h / 2; g.lineStyle(1, GREEN, fade).beginPath().moveTo(x, y).lineTo(x + 1.6, y + 1.8).lineTo(x + 4.4, y - 2.4).strokePath(); }
+    for (const s of this.inks) if (s.kind !== 'link' || fade > 0) stroke(s.pts, s.col, s.kind === 'link' ? fade : 1, s.kind === 'trace' ? 1.1 : 0.9);
+    // the magnets and the constellation sketch
+    if (this.phase === 'shortcut' || fade > 0.02) {
+      for (const q of this.pieces) if (q.vis > 0) {
+        const a = q.vis * (this.phase === 'shortcut' ? 1 : fade), dy = (1 - q.vis) * 20;
+        g.fillStyle(0x000000, 0.12 * a).fillRoundedRect(q.x + 0.6, q.y + 0.8 + dy, q.w, q.h, 1.2);
+        g.fillStyle(q.done ? 0xe6f4ea : 0xfdfdfd, a).fillRoundedRect(q.x, q.y + dy, q.w, q.h, 1.2).lineStyle(0.4, q.done ? GREEN : 0x8b93a7, a).strokeRoundedRect(q.x, q.y + dy, q.w, q.h, 1.2);
+        g.fillStyle(0x2a2c36, a).fillCircle(q.x + q.w - 2.4, q.y + 2.2 + dy, 1.1); q.t.setY(q.y + 1.6 + dy);
+      }
+      const s = this.p.sketch, a = (this.sketchT?.alpha ?? 0) * (this.phase === 'shortcut' ? 1 : fade);
+      if (a > 0) this.sketch(g, s, a);
+    }
+    if (this.phase === 'sum' && this.trace.length) { const p = this.trace; for (let i = 0; i < p.length; i += 1) g.fillStyle(0x9aa0aa, 0.9).fillCircle(p[i][0], p[i][1], 0.45); }
+    for (const s of this.traced) stroke(s, RED, 1, 1.1);
+    if (this.stroke.length > 1) stroke(this.stroke, this.phase === 'sum' ? RED : this.phase === 'lesson' || this.phase === 'shortcut' ? BLUE : INKC);
+    if (this.flash > 0 && this.flashBox) { const b = this.flashBox; g.fillStyle(RED, this.flash * 0.35).fillRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2); }
+    // the marker: a blue felt-tip, held at an angle, its tip at the cursor
+    const mx = this.x, my = this.y, lift = this.down ? 0 : 1.6;
+    g.fillStyle(0x000000, 0.18).fillCircle(mx + 1.4, my + 1.6, 1.2);
+    g.lineStyle(3.2, 0x1d3a80, 1).lineBetween(mx + 2 + lift, my - 2 - lift, mx + 10 + lift, my - 10 - lift); g.lineStyle(3.4, 0xe8ebef, 1).lineBetween(mx + 9 + lift, my - 9 - lift, mx + 13 + lift, my - 13 - lift);
+    g.lineStyle(1.2, 0x2a2c36, 1).lineBetween(mx + lift, my - lift, mx + 2.2 + lift, my - 2.2 - lift); if (this.down) g.fillStyle(this.phase === 'sum' ? RED : BLUE, 1).fillCircle(mx, my, 0.7);
+    // the side panel: ink, faults, time
+    const ik = Math.max(0, this.ink / this.inkMax); g.fillStyle(0x1b2236, 1).fillRect(8, 80, 84, 3); g.fillStyle(ik < 0.2 ? RED : 0x7fd0ff, 1).fillRect(8, 80, 84 * ik, 3);
+    this.stat.setText(`INK ${Math.round(ik * 100)}% · FAULTS ${this.faults} · ${Math.floor(this.t)} s / ${this.p.par} s`);
+  }
+  /** A constellation in marker on the board: a globe and its orbital planes through the poles, with the satellites on them. */
+  sketch(g: Phaser.GameObjects.Graphics, s: { x: number; y: number; r: number; planes: number; per: number }, a: number) {
+    const { x, y, r } = s, R = r * 1.18;
+    g.lineStyle(0.6, INKC, a).strokeCircle(x, y, r * 0.62); g.lineStyle(0.4, INKC, a * 0.5).strokeEllipse(x, y, r * 1.24, r * 0.3);
+    for (let k = 0; k < s.planes; k++) {
+      const th = 0.35 + (k * Math.PI) / s.planes, sx = Math.sin(th);
+      g.lineStyle(0.45, BLUE, a * 0.85).strokeEllipse(x, y, Math.max(0.6, Math.abs(sx) * R * 2), R * 2);
+      for (let i = 0; i < s.per; i++) { // satellites spaced evenly round each plane; those behind the globe drawn fainter
+        const ph = (i / s.per) * Math.PI * 2 + k * 0.29, px = x + Math.cos(ph) * sx * R, py = y - Math.sin(ph) * R, behind = Math.cos(ph) * Math.cos(th) < 0;
+        g.fillStyle(behind ? 0x8b93a7 : INKC, a * (behind ? 0.6 : 1)).fillCircle(px, py, behind ? 0.5 : 0.7);
+      }
+    }
+  }
+}
