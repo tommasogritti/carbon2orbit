@@ -200,9 +200,9 @@ function peter(c: C2, leg: number, air = false, young = false, fit: Fit = '', ad
     const hem = 26.2 - 1.5 * tight; // the hem rises as the blazer shrinks, and the shirt shows under it
     if (tight > 0) rr(c, 9.2, hem - 1, 5.6, 26.2 - hem + 1, 0.8, '#eef1f6', OUT, 0.25);
     rr(c, 6.6 + 0.6 * tight, 16.4, 10.8 - 1.2 * tight, hem - 16.4, 2.4, lg(c, 6.6, 0, 17.4, 0, [0, '#3558b0'], [0.5, '#2a4c9e'], [1, '#1b3574']), OUT, 0.4);
-    poly(c, [9.8 - 0.6 * tight, 16.6, 14.2 + 0.6 * tight, 16.6, 13.2 + 0.9 * tight, hem, 10.8 - 0.9 * tight, hem], '#f4f6fa'); poly(c, [9.8, 16.6, 12, 18.8, 10.2, 19.8], '#ffffff', OUT, 0.2); poly(c, [14.2, 16.6, 12, 18.8, 13.8, 19.8], '#ffffff', OUT, 0.2); // the shirt and its open collar
-    const o = 0.9 * tight; poly(c, [9.6 - o, 16.8, 10.8 - o, hem, 9.2 - o, hem, 7.6 + 0.6 * tight, 20.6], '#23438e', OUT, 0.3); poly(c, [14.4 + o, 16.8, 13.2 + o, hem, 14.8 + o, hem, 16.4 - 0.6 * tight, 20.6], '#23438e', OUT, 0.3); // the lapels
-    line(c, 10.2 - o, 17.6, 10.9 - o, hem - 0.4, 'rgba(160,190,255,.45)', 0.3); el(c, 11 - o, Math.min(23.8, hem - 1.6), 0.35, 0.35, '#152a5e'); rr(c, 14.6, 23, 2.2, 0.5, 0.2, '#1d3a80'); // a seam, a button, a pocket flap
+    poly(c, [9.8 - 0.6 * tight, 16.6, 14.2 + 0.6 * tight, 16.6, 13.2 + 0.9 * tight, hem - 0.2, 10.8 - 0.9 * tight, hem - 0.2], '#f4f6fa'); poly(c, [9.8, 16.6, 12, 18.8, 10.2, 19.8], '#ffffff', OUT, 0.2); poly(c, [14.2, 16.6, 12, 18.8, 13.8, 19.8], '#ffffff', OUT, 0.2); // the shirt and its open collar
+    const o = 0.9 * tight; poly(c, [9.6 - o, 16.8, 10.8 - o, hem - 0.2, 9.2 - o, hem - 0.2, 7.6 + 0.6 * tight, 20.6], '#23438e', OUT, 0.3); poly(c, [14.4 + o, 16.8, 13.2 + o, hem - 0.2, 14.8 + o, hem - 0.2, 16.4 - 0.6 * tight, 20.6], '#23438e', OUT, 0.3); // the lapels
+    line(c, 10.2 - o, 17.6, 10.9 - o, hem - 0.6, 'rgba(160,190,255,.45)', 0.3); el(c, 11 - o, Math.min(23.8, hem - 1.6), 0.35, 0.35, '#152a5e'); rr(c, 14.6, 23, 2.2, 0.5, 0.2, '#1d3a80'); // a seam, a button, a pocket flap
     if (fit === 'N') { poly(c, [9.4, 16.6, 14.6, 16.6, 15.2, 24.6, 12, 26.4, 8.8, 24.6], lg(c, 0, 16.6, 0, 26.4, [0, '#ffffff'], [1, '#dfe3ea']), OUT, 0.3); line(c, 10, 17.4, 11.4, 25, 'rgba(150,160,180,.45)', 0.3); line(c, 14, 17.4, 12.8, 25, 'rgba(150,160,180,.45)', 0.3); } // a white napkin tucked into the collar
   } else if (adam) { // navy blazer over an open-collar white shirt
     rr(c, 6.6, 16.4, 10.8, 9.8, 2.4, lg(c, 6.6, 0, 17.4, 0, [0, '#26355a'], [0.5, '#1c2740'], [1, '#121a2e']), OUT, 0.4); // broad shoulders

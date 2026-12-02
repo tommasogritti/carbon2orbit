@@ -87,10 +87,10 @@ export class WhiteboardScene extends Phaser.Scene {
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
     const rows: [string, string][] = [['← ↑ ↓ →', 'Move the marker over the board.'], ['Space', 'Hold to press the marker on the board and draw; let go to lift it.']];
     const note: Record<Phase, string> = {
-      intro: 'Watch the board: the lesson is about to start. You can already try the marker.',
-      have: 'The first terms are already ticked: Rocket Lab has them.',
+      intro: 'Watch the board: the lesson is about to start. You can already try the marker; nothing counts yet, and Enter skips ahead.',
+      have: 'The first terms are already ticked: Rocket Lab has them. Enter skips ahead; the clock starts with the first barrier.',
       lesson: 'Underline each barrier as it goes up: one line under all of it, just below it, without touching the words.',
-      shortcut: 'Join each magnet at the bottom to the barrier it takes away: press Space on the magnet, draw to the barrier (the line ends when it reaches it), let go. A line through any other word smudges it, and a piece joined to the wrong barrier is wiped off: both are faults.',
+      shortcut: 'Join each magnet at the bottom to the barrier it takes away: press Space on the magnet, draw to the barrier (the line ends when it reaches it), let go. One barrier takes two magnets. A line through any other word smudges it, and a piece joined to the wrong barrier is wiped off: both are faults.',
       sum: 'Trace the dotted figure to finish the sum. Stay on the dots: wild lines count against you.',
       end: 'The lesson is over.',
     };
@@ -108,8 +108,8 @@ export class WhiteboardScene extends Phaser.Scene {
     for (let k = 0; k < 4; k++) if (!this.textures.exists(`wb_p${k}`)) texAt(this, `wb_p${k}`, 24, 34, 10, (c) => drawPeter(c, 0.12, 'K', 0, k / 3));
     img(this, 0, 0, bg).setOrigin(0);
     this.peter = img(this, 52, 176, 'wb_p0').setOrigin(0.5, 1).setScale(2.4 / 10);
-    // the board's words: Phaser texts in marker colours, each a box the marker must keep clear of
-    this.head = T(this, (BX0 + BX1) / 2, BY0 + 4, this.p.heading, '#c8202e', 5.6, '700').setOrigin(0.5, 0).setAlpha(0);
+    // the board's words, each a box the marker must keep clear of: the heading handwritten in thin black marker, the terms printed on white strips stuck to the board (as in the video)
+    this.head = T(this, (BX0 + BX1) / 2, BY0 + 4, this.p.heading, '#1c1f2a', 5.6, '500').setOrigin(0.5, 0).setAlpha(0);
     for (const [key, label, x, y, role, tick] of this.p.terms as [string, string, number, number, 'have' | 'barrier', boolean?][]) {
       const t = T(this, x, y, label, '#1c1f2a', 5, '700').setAlpha(0).setLineSpacing(0.4);
       this.terms.push({ key, label, role, tick, t, x, y, w: t.width, h: t.height, on: false, hits: 0 });
@@ -145,7 +145,7 @@ export class WhiteboardScene extends Phaser.Scene {
   update(_t: number, dms: number) {
     if (this.ended) return;
     const dt = Math.min(0.05, dms / 1000); this.phaseT += dt; this.flash = Math.max(0, this.flash - dt);
-    if (this.phase !== 'end') this.t += dt;
+    if (this.phase === 'lesson' || this.phase === 'shortcut' || this.phase === 'sum') this.t += dt; // the clock starts with the first barrier
     if (this.phase === 'sum') this.wipe = Math.min(1, this.wipe + dt * 1.6); // the lower half of the board is wiped for the sum
     this.script();
     // input: the marker's tip, and whether it is pressed to the board
@@ -163,12 +163,13 @@ export class WhiteboardScene extends Phaser.Scene {
   /** The lesson's pace: what is on the board and what the player is asked to do. */
   script() {
     const L = this.p.lines;
-    if (this.phase === 'intro' && this.phaseT > (AUTO ? 1.5 : 5)) {
+    const skip = (this.phase === 'intro' || this.phase === 'have') && just('b'); // Enter skips the opening
+    if (this.phase === 'intro' && (skip || this.phaseT > (AUTO ? 1.5 : 5))) {
       this.next('have'); this.tweens.add({ targets: this.head, alpha: 1, duration: 500 }); snd.move();
       this.terms.filter((t) => t.role === 'have').forEach((t, i) => this.time.delayedCall(300 + i * 450, () => { t.on = true; this.tweens.add({ targets: t.t, alpha: 1, duration: 350 }); snd.tick(); }));
       this.say(L.have, 'Launch and spacecraft: ticked. Rocket Lab has both.');
     }
-    if (this.phase === 'have' && this.phaseT > (AUTO ? 2 : 6)) { this.next('lesson'); this.li = 0; this.reveal(); }
+    else if (this.phase === 'have' && (skip || this.phaseT > (AUTO ? 2 : 6))) { this.next('lesson'); this.li = 0; this.reveal(); }
     if (this.phase === 'shortcut' && this.pieces.every((q) => q.done) && !this.down) {
       this.next('sum'); this.setTight(2); snd.power(); this.say(L.sum, 'Finish the sum: trace the dotted 3 with the marker.'); this.buildSum();
     }
@@ -180,7 +181,7 @@ export class WhiteboardScene extends Phaser.Scene {
     this.say(this.p.lines.barriers[t.key], `Underline ${t.label.replace('\n', ' ')}: one line under all of it, just below it.`);
   }
   buildShortcut() {
-    this.next('shortcut'); this.setTight(1); this.say(this.p.lines.shortcut, 'Join each magnet to the barrier it takes away: SPACE down on the magnet, draw to the barrier.');
+    this.next('shortcut'); this.setTight(1); this.say(this.p.lines.shortcut, 'Join each magnet to the barrier it takes away (one barrier takes two): SPACE down on the magnet, draw to the barrier.');
     this.pieces.forEach((q, i) => this.time.delayedCall(i * 250, () => { this.tweens.add({ targets: q, vis: 1, duration: 400 }); this.tweens.add({ targets: q.t, alpha: 1, duration: 400 }); snd.move(); }));
     const s = this.p.sketch; this.sketchT = T(this, s.x, s.y + s.r * 1.18 + 1.6, s.label, '#2350c8', 3.4, '700').setOrigin(0.5, 0).setAlpha(0);
     this.tweens.add({ targets: this.sketchT, alpha: 1, duration: 600 });
@@ -209,7 +210,8 @@ export class WhiteboardScene extends Phaser.Scene {
   }
   drawTo(ox: number, oy: number) {
     const d = Math.hypot(this.x - ox, this.y - oy); if (d <= 0) return;
-    this.ink -= d; const steps = Math.ceil(d / 0.6);
+    const counts = this.phase === 'lesson' || this.phase === 'shortcut' || this.phase === 'sum'; if (counts) this.ink -= d; // trying the marker before the lesson costs nothing
+    const steps = Math.ceil(d / 0.6);
     for (let i = 1; i <= steps; i++) {
       const px = ox + ((this.x - ox) * i) / steps, py = oy + ((this.y - oy) * i) / steps;
       this.stroke.push([px, py]);
@@ -220,7 +222,7 @@ export class WhiteboardScene extends Phaser.Scene {
       const hit = this.keepOut().find((b) => inside(pad(b, 0.5), px, py));
       if (hit) { this.blocked = true; this.stroke = []; const t = this.terms.find((x) => x.key === hit.key); if (t) t.hits++; this.fault(`Smudged ${this.nameOf(hit)}. Keep the line clear of the words.`, hit); return; }
     }
-    if (this.ink <= 0) { this.ended = true; snd.powerdown(); finish(this, this.def, { success: false, title: 'The marker ran dry', text: 'The ink ran out before the equation was finished. Short, clean lines: lift the marker to move it, and press only to draw.' }); }
+    if (counts && this.ink <= 0) { this.ended = true; snd.powerdown(); finish(this, this.def, { success: false, title: 'The marker ran dry', text: 'The ink ran out before the equation was finished. Short, clean lines: lift the marker to move it, and press only to draw.' }); }
   }
   nameOf(b: Box) { const t = this.terms.find((x) => x.key === b.key) || this.pieces.find((x) => x.key === b.key); return t ? t.label.replace('\n', ' ') : b.key === 'sketch' ? 'the drawing of the constellation' : b.key === 'head' ? 'the heading' : 'the sum'; }
   link(bar: Term) {
@@ -236,7 +238,7 @@ export class WhiteboardScene extends Phaser.Scene {
     this.down = false; const s = this.stroke; this.stroke = [];
     if (this.blocked || s.length < 2) return;
     if (this.phase === 'lesson') {
-      const t = this.terms.filter((x) => x.role === 'barrier')[this.li];
+      const t = this.terms.filter((x) => x.role === 'barrier')[this.li]; if (!t || !t.on) return; // between one barrier and the next: a doodle, wiped
       const y0 = t.y + t.h + 0.4, y1 = t.y + t.h + 5, inBand = s.filter(([, y]) => y >= y0 && y <= y1);
       const xs = inBand.map(([x]) => x), cover = xs.length ? (Math.min(Math.max(...xs), t.x + t.w) - Math.max(Math.min(...xs), t.x)) / t.w : 0;
       if (inBand.length / s.length >= 0.8 && cover >= 0.8) {
@@ -249,8 +251,9 @@ export class WhiteboardScene extends Phaser.Scene {
     }
     if (this.phase === 'shortcut') { if (this.strokeFrom) { snd.dud(); this.task.setText('A line has to reach a barrier on the right. Wiped.'); } return; }
     if (this.phase === 'sum' && this.trace.length) {
-      this.traced.push(s); const all = this.traced.flat();
       const near = (pts: Pt[], x: number, y: number, r: number) => pts.some(([a, b]) => (a - x) ** 2 + (b - y) ** 2 <= r * r);
+      if (!s.some(([x, y]) => near(this.trace, x, y, 6))) { snd.dud(); this.task.setText('That line is nowhere near the 3: wiped. Trace along the dots.'); return; }
+      this.traced.push(s); const all = this.traced.flat();
       const cover = this.trace.filter(([x, y]) => near(all, x, y, 3.2)).length / this.trace.length;
       this.acc = all.filter(([x, y]) => near(this.trace, x, y, 3)).length / all.length;
       if (cover >= 0.88) {
@@ -317,6 +320,9 @@ export class WhiteboardScene extends Phaser.Scene {
     const g = this.g; g.clear();
     const fade = this.phase === 'sum' || this.phase === 'end' ? 1 - this.wipe : 1;
     const stroke = (pts: Pt[], col: number, a = 1, w = 0.9) => { if (pts.length < 2) return; g.lineStyle(w, col, a).beginPath().moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.strokePath(); };
+    // the printed strips the terms are on, and a dotted guide under the barrier to underline
+    for (const t of this.terms) if (t.t.alpha > 0.02) { const a = t.t.alpha; g.fillStyle(0x000000, 0.07 * a).fillRect(t.x - 0.6, t.y - 0.1, t.w + 2, t.h + 0.6); g.fillStyle(0xffffff, a).fillRect(t.x - 1, t.y - 0.5, t.w + 2, t.h + 0.8).lineStyle(0.25, 0xc4c9d2, a).strokeRect(t.x - 1, t.y - 0.5, t.w + 2, t.h + 0.8); }
+    if (this.phase === 'lesson') { const t = this.terms.filter((x) => x.role === 'barrier')[this.li]; if (t && t.on) for (let x = t.x; x <= t.x + t.w; x += 1.6) g.fillStyle(0x9aa0aa, 0.8 * t.t.alpha).fillCircle(x, t.y + t.h + 2.7, 0.32); }
     // ticks beside what is already in hand
     for (const t of this.terms) if (t.on && t.tick && t.t.alpha > 0.5) { const x = t.x + t.w + 3, y = t.y + t.h / 2; g.lineStyle(1, GREEN, t.t.alpha).beginPath().moveTo(x, y).lineTo(x + 1.6, y + 1.8).lineTo(x + 4.4, y - 2.4).strokePath(); }
     for (const t of this.terms) if (t.role === 'barrier' && t.on && this.pieces.some((q) => q.done && q.to === t.key) && fade > 0) { const x = t.x + t.w + 2.6, y = t.y + t.h / 2; g.lineStyle(1, GREEN, fade).beginPath().moveTo(x, y).lineTo(x + 1.6, y + 1.8).lineTo(x + 4.4, y - 2.4).strokePath(); }
