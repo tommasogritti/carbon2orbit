@@ -45,6 +45,8 @@ function face(c: C2) {
   soft(c, 10); for (let i = 0; i < 6; i++) el(c, BX0 + 22 + i * 36, BY0 + 6 + (i % 2) * 3, 13, 1.6, 'rgba(255,255,255,.5)'); soft(c, 0); // the ceiling strips reflected along the top
   c.restore();
 }
+/** The damp the eraser leaves on the lower board, soft at every edge (scaled across as the wipe runs). */
+function wetArea(c: C2) { soft(c, 8); c.fillStyle = 'rgba(184,198,224,1)'; c.fillRect(6, 6, 200, 84); soft(c, 0); }
 function damp(c: C2) { soft(c, 6); el(c, 7, 50, 6, 46, 'rgba(112,128,162,.6)'); soft(c, 2); el(c, 12.5, 50, 0.9, 44, 'rgba(255,255,255,.8)'); soft(c, 0); } // the eraser's wet streak: a darker, wet band with a bright leading edge
 
 type Im = Phaser.GameObjects.Image;
@@ -55,10 +57,13 @@ type Im = Phaser.GameObjects.Image;
  */
 export class InkFx {
   glints: Im[] = []; next = 0; was = 0; band: Im; wet: Im;
+  /** How strong the band and the damp are: over the 3D board (XG, no post pass) the same tint reads about twice as dark. */
+  k: number;
   constructor(readonly hf: HiFi) {
-    const s = hf.scene;
+    const s = hf.scene; this.k = hf.sprites ? 0.5 : 1;
+    if (!s.textures.exists('hf_wb_wet')) texAt(s, 'hf_wb_wet', 212, 96, 1, wetArea);
     this.band = hf.below(s.add.image(BX0, (BY0 + BY1) / 2 + 20, 'hf_wb_damp').setScale((1 / 2) * 0.9, (1 / 2) * 1.1).setAlpha(0), 'g');
-    this.wet = hf.below(s.add.image(BX0, 64, 'hf_px').setOrigin(0).setScale((BX1 - BX0) / 4, (BY1 - 64) / 4).setTint(0xb8c6e0).setAlpha(0), 'g');
+    this.wet = hf.below(s.add.image(BX0, 64, 'hf_wb_wet').setOrigin(0).setScale(1, (BY1 - 64) / 96).setAlpha(0), 'g');
     for (let i = 0; i < 36; i++) { const g = s.add.image(0, 0, 'puff').setScale(S * 0.09).setBlendMode('ADD').setAlpha(0); hf.hud(g); this.glints.push(g); }
   }
   step(dt: number) {
@@ -69,8 +74,8 @@ export class InkFx {
     for (const g of this.glints) if (g.alpha > 0) g.setAlpha(Math.max(0, g.alpha - dt * 0.4));
     // the wipe: the wet band crosses the lower board as the scene's wipe runs, and the damp it leaves dries over two seconds
     const w = st.wipe || 0;
-    this.band.setX(BX0 + w * (BX1 - BX0)).setAlpha(w > 0 && w < 1 ? Math.sin(Math.PI * w) * 0.6 : 0);
-    if (w > this.was) this.wet.setAlpha(Math.min(0.14, this.wet.alpha + (w - this.was) * 0.14)).setScale((w * (BX1 - BX0)) / 4, (BY1 - 64) / 4);
+    this.band.setX(BX0 + w * (BX1 - BX0)).setAlpha(w > 0 && w < 1 ? Math.sin(Math.PI * w) * 0.6 * this.k : 0);
+    if (w > this.was) this.wet.setAlpha(Math.min(0.14 * this.k, this.wet.alpha + (w - this.was) * 0.14 * this.k)).setScale(Math.max(0.01, w * (BX1 - BX0) / 212), (BY1 - 64) / 96);
     else if (w >= 1) this.wet.setAlpha(Math.max(0, this.wet.alpha - dt * 0.05));
     this.was = w;
   }
