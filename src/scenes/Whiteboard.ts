@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
-import { W, T, held, just, finish, cam, img, panel, who } from '../core';
+import { W, T, held, just, finish, cam, img, panel, who, xgOn } from '../core';
 import { snd, music, stopLoops } from '../audio';
 import { tex, lg, rg, rr, el, line, rng, parts, OUT, drawPeter, type C2 } from '../art';
 import type { LevelDef } from '../content';
 import { texAt, hifi, type HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
+import { can3d } from '../gfx3d/engine';
+import { WHITEBOARD_3D } from '../gfxTiers';
+import { Whiteboard3D } from './whiteboard3d';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 
@@ -100,7 +103,7 @@ export class WhiteboardScene extends Phaser.Scene {
   terms: Term[] = []; pieces: Piece[] = []; li = 0; ink = 0; inkMax = 0; faults = 0; trace: Pt[] = []; traced: Pt[][] = []; acc = 0; wipe = 0; flash = 0; flashBox?: Box;
   g!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; task!: Phaser.GameObjects.Text; stat!: Phaser.GameObjects.Text; peter!: Phaser.GameObjects.Image; head!: Phaser.GameObjects.Text;
   sumT: Phaser.GameObjects.Text[] = []; sumBoxes: Box[] = []; sketchT?: Phaser.GameObjects.Text; tight = 0;
-  bot: { to: Pt; pen: boolean }[] = []; botWait = 0; hf?: HiFi;
+  bot: { to: Pt; pen: boolean }[] = []; botWait = 0; hf?: HiFi; /** XG graphics: the bay and the board drawn in 3D under the scene (whiteboard3d.ts). */ x3?: Whiteboard3D;
   constructor() { super('Whiteboard'); }
 
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
@@ -119,14 +122,18 @@ export class WhiteboardScene extends Phaser.Scene {
     this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme]; this.phase = 'intro'; this.phaseT = 0; this.t = 0; this.ended = false;
     this.x = 262; this.y = 118; this.vx = this.vy = 0; this.down = false; this.stroke = []; this.strokeFrom = ''; this.blocked = false; this.inks = [];
     this.terms = []; this.pieces = []; this.li = 0; this.inkMax = this.ink = this.p.ink; this.faults = 0; this.trace = []; this.traced = []; this.acc = 0; this.wipe = 0; this.flash = 0; this.flashBox = undefined;
-    this.sumT = []; this.sumBoxes = []; this.sketchT = undefined; this.tight = 0; this.bot = []; this.botWait = 0;
+    this.sumT = []; this.sumBoxes = []; this.sketchT = undefined; this.tight = 0; this.bot = []; this.botWait = 0; this.x3 = undefined;
   }
   create() {
     cam(this); stopLoops(); music.play(this.th.music, 1);
-    const bg = `wb_room_${this.p.theme}`; if (!this.textures.exists(bg)) tex(this, bg, W, 180, (c) => this.th.room(c));
+    // XG graphics: the bay and the board drawn in 3D under the scene (whiteboard3d.ts), the ink landing on the 3D board's face; if the program cannot be built, HD as before
+    let x3: Whiteboard3D | undefined; const set = WHITEBOARD_3D[this.p.theme];
+    if (xgOn() && can3d() && set) try { x3 = new Whiteboard3D(this, set, [BX0, BX1, BY0, BY1]); } catch (e) { console.error(e); }
+    this.x3 = x3;
+    const bg = `wb_room_${this.p.theme}`; if (!x3 && !this.textures.exists(bg)) tex(this, bg, W, 180, (c) => this.th.room(c));
     for (let k = 0; k < 4; k++) if (!this.textures.exists(`wb_p${k}`)) texAt(this, `wb_p${k}`, 24, 34, 10, (c) => drawPeter(c, 0.12, 'K', 0, k / 3));
-    const hf = (this.hf = hifi(this, LOOKS[this.th.hifi || ''])); // the hall and the board's face take the look; the ink, the strips, the magnets and every word stay crisp on the HUD camera
-    if (hf) hf.backdrop(); else img(this, 0, 0, bg).setOrigin(0);
+    const hf = (this.hf = hifi(this, LOOKS[this.th.hifi || ''], { LW: W }, !!x3)); // the hall and the board's face take the look; the ink, the strips, the magnets and every word stay crisp on the HUD camera; in XG only its light on Peter
+    if (x3) { /* the 3D set is the backdrop */ } else if (hf) hf.backdrop(); else img(this, 0, 0, bg).setOrigin(0);
     this.peter = img(this, 52, 176, 'wb_p0').setOrigin(0.5, 1).setScale(2.4 / 10);
     hf?.actor(this.peter);
     const worldN = this.children.length; // everything from here on is HUD
@@ -149,6 +156,7 @@ export class WhiteboardScene extends Phaser.Scene {
     who(this, { ...this.def, role: this.def.role || 'Founder and CEO · 2026' }, 4, 156);
     this.say(this.p.lines.intro, 'Try the marker: ←↑↓→ move it, hold SPACE to draw.');
     if (hf) { hf.tag({ peter: this.peter, g: this.g }); this.tell(); hf.ready({ hud: this.children.list.slice(worldN), lateHud: true }); }
+    x3?.ready();
   }
   /** What the look animates from: where the lead stands, the marker's tip and whether it is drawing, the wipe, the stage. */
   tell() { this.hf?.set({ x: 50, y: 150, mx: this.x, my: this.y, down: this.down && !this.blocked ? 1 : 0, red: this.phase === 'sum' ? 1 : 0, wipe: this.phase === 'sum' || this.phase === 'end' ? this.wipe : 0, stage: ['intro', 'have', 'lesson', 'shortcut', 'sum', 'end'].indexOf(this.phase), tight: this.tight, faults: this.faults }); }

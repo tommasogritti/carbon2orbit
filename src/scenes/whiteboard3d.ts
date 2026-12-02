@@ -1,0 +1,57 @@
+import Phaser from 'phaser';
+import { W, H } from '../core';
+import type { Frame, V3 } from '../gfx3d/engine';
+import { WB } from '../gfx3d/platformIndoor';
+import { INDOOR_SIGNS, INDOOR_SETS } from './platformSets';
+import { Set3D, type SetLight } from './set3d';
+
+/**
+ * The whiteboard's bay drawn by the 3D renderer, for XG graphics (set 6 of the indoor kit, gfx3d/platformIndoor.ts): the hall,
+ * and the whiteboard itself on its stand, under Phaser's clear canvas. The scene keeps everything it draws on its HUD (the
+ * ink, the strips, the magnets, the marker, every word, the panel) and Peter, lit to match.
+ *
+ * The camera stands still and looks level, with no tilt and no roll, so the board's flat face is seen as a rectangle. Its
+ * height, field of view and place across are worked out from the board (`WB`) and the scene's writing surface, so that
+ * surface is seen exactly where the scene inks: the scene's units to the metre on the board's plane are k = (BX1 − BX0) / width,
+ * the picture's height there is H / k, and the camera stands `WB.dist` in front of the board, offset by how far the surface's
+ * middle is from the picture's. `project()` gives where any point of the set is seen, for checking it.
+ */
+export class Whiteboard3D extends Set3D {
+  t = 0; last = -1; cam: V3; fov: number; tan: number; /** The set's light (platformSets.ts), kept here so it can be tried out by hand. */ S: SetLight;
+  ground = new Float32Array(32); plats = new Float32Array(48); fire = new Float32Array(8); key?: Phaser.GameObjects.Light;
+  /** `rect`: the scene's writing surface, x0, x1, y0, y1 in its units. Throws when the browser cannot build the program. */
+  constructor(sc: Phaser.Scene, set: number, rect: [number, number, number, number]) {
+    super(sc, set); this.S = INDOOR_SETS[set];
+    const [x0, x1, y0, y1] = rect, k = (x1 - x0) / (2 * WB.hw);
+    if (import.meta.env.DEV && Math.abs((y1 - y0) / k - 2 * WB.hh) > 1e-6) console.warn(`whiteboard3d: the board (${2 * WB.hw} by ${2 * WB.hh} m) is not the writing surface's shape`);
+    this.tan = H / 2 / k / WB.dist; this.fov = (2 * Math.atan(this.tan) * 180) / Math.PI;
+    this.cam = [-((x0 + x1) / 2 - W / 2) / k, WB.y + ((y0 + y1) / 2 - H / 2) / k, WB.dist];
+    // the floor: one span under the whole hall (its top is 0), no gaps, no platforms, no test positions
+    for (let i = 0; i < 8; i++) this.ground.set(i ? [1e6, -1e6, 0, 0] : [-60, 60, 0, 0], i * 4);
+    for (let i = 0; i < 12; i++) this.plats.set([1e6, -1e6, 0, 0], i * 4);
+    for (let i = 0; i < 2; i++) this.fire.set([1e6, 0, 0, -1], i * 4);
+  }
+  /** Where a point of the set is seen, in the scene's units (the engine's projection: level, no roll, a flat lens). */
+  project(p: V3): [number, number] {
+    const d = this.cam[2] - p[2];
+    return [W / 2 + ((p[0] - this.cam[0]) / d / this.tan) * (H / 2), H / 2 - ((p[1] - this.cam[1]) / d / this.tan) * (H / 2)];
+  }
+  /** The scene has made everything: hand the engine the set's lettering, light Peter as the set is lit, lay the canvas under Phaser's. */
+  ready() {
+    const sc = this.sc, S = this.S;
+    this.eng.setPlat(this.atlas(INDOOR_SIGNS[this.set] || []));
+    if (sc.lights.active) { sc.lights.setAmbientColor(S.ambient); this.key = sc.lights.addLight(14, 104, 150, S.key, S.keyI ?? 0.5); } // a soft warm key from in front and a little to camera left
+    this.mount();
+  }
+  step(): Frame {
+    const sc = this.sc, now = sc.time.now, dt = this.last < 0 ? 1 / 60 : Phaser.Math.Clamp((now - this.last) / 1000, 0, 0.1); this.last = now; this.t += dt;
+    const S = this.S, cam = this.cam;
+    return {
+      time: this.t, cam, look: [cam[0], cam[1], cam[2] - 1], fov: this.fov, roll: 0, shake: 0, alt: 0, travel: S.travel, drop: 0, speed: [0, 0],
+      sun: S.sun, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
+      exposure: S.exposure, flash: 0, grade: S.grade, tone: S.tone,
+      lens: [0, WB.dist, 3, 1], // focused on the board, the back of the hall soft; a flat lens, so the board lies exactly under the ink
+      plat: { ground: this.ground, plats: this.plats, fire: this.fire, signA: this.signA, signB: this.signB, signUV: this.signUV, signBox: this.signBox, pipe: [1e6, 1e6, 0, 0], hero: [0, 0, 0, 0], k: [20, this.set, this.aw, this.ah], wx: S.wx, sky: S.sky, moon: S.moon },
+    };
+  }
+}

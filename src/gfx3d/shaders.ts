@@ -1155,15 +1155,16 @@ uniform vec4 uGrade;   // vignette, saturation, split tone, sharpening (the driv
 uniform float uRain;   // rain falling past the camera, 0..1 (only the drive has any)
 uniform vec4 uToneS, uToneH;   // the drive's grade: shadow tint and lift, highlight tint and the bloom's share (zero elsewhere: the defaults)
 uniform sampler2D uDepth; uniform mat3 uCamM, uPrevM; uniform vec3 uCamD, uWorldD; uniform float uTan;
-uniform vec4 uLens;            // the drive's lens: motion blur (the share of a frame), focus distance (m), depth-of-field strength (zero elsewhere)
+uniform vec4 uLens;            // the drive's lens: motion blur (the share of a frame), focus distance (m), depth-of-field strength (zero elsewhere); w 1: a flat lens, no barrel or fringing (the whiteboard, whose board must sit under the scene's ink)
 float distAt(vec2 u){ float dn = texture(uDepth, u).a; return dn < 0.0 ? -dn : dn >= 2950.0 ? 1e7 : dn * 1000.0; }
 float cocAt(float d){ return clamp(abs(1.0 / max(d, 0.05) - 1.0 / uLens.y) * uLens.z, 0.0, 1.0) * 5.0; }   // the circle of confusion grows with the difference in dioptres from the focus
 vec3 aces(vec3 x){ x = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * x; vec3 a = x * (x + 0.0245786) - 0.000090537, b = x * (0.983729 * x + 0.4329510) + 0.238081; x = a / b; return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * x, 0.0, 1.0); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
   vec2 c = vUV - 0.5; float r2 = dot(c * vec2(uAspect, 1.0), c * vec2(uAspect, 1.0));
-  vec2 uv = 0.5 + c * (1.0 - 0.018 * r2 - uShake * 0.01 * r2);              // a little barrel, more under load
-  vec2 ca = c * (0.0005 + 0.003 * uShake) * (0.4 + r2 * 2.2);
+  bool flatL = uLens.w > 0.5;
+  vec2 uv = 0.5 + c * (flatL ? 1.0 : 1.0 - 0.018 * r2 - uShake * 0.01 * r2);  // a little barrel, more under load
+  vec2 ca = flatL ? vec2(0.0) : c * (0.0005 + 0.003 * uShake) * (0.4 + r2 * 2.2);
   vec3 col = vec3(texture(uTex, uv + ca).r, texture(uTex, uv).g, texture(uTex, uv - ca).b);
   if (uLens.z > 0.0) {                                                         // depth of field: a disc as wide as the pixel's circle of confusion; what is sharp in front does not smear
     float coc = cocAt(distAt(uv));

@@ -27,7 +27,7 @@ export interface Frame {
   grade?: [number, number, number, number];
   /** The drive's own grade: shadow tint (rgb) and lift, highlight tint (rgb) and the bloom's share. Omitted: the default split tone. */
   tone?: [number[], number[]];
-  /** The drive's lens: motion blur (the share of a frame the shutter is open), focus distance (m), depth-of-field strength. */
+  /** The drive's lens: motion blur (the share of a frame the shutter is open), focus distance (m), depth-of-field strength; 1 for a flat lens (no barrel or fringing: the whiteboard). */
   lens?: [number, number, number, number];
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };

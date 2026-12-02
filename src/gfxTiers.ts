@@ -18,6 +18,8 @@ export interface Act { id: string; mechanic?: string; params?: any }
 export const SITES_3D_AT = ['mahia', 'wallops'] as const;
 /** Platform themes drawn in 3D in XG graphics, and which set of `gfx3d/platform.ts` each is (its `uPlatK.y`); `scenes/platform3d.ts` draws them. */
 export const PLATFORM_3D: Record<string, number> = { stennis: 1, workshop: 2, factory: 3, listing: 4, control: 5 };
+/** Whiteboard themes whose bay the 3D renderer draws in XG graphics, and which set of `gfx3d/platformIndoor.ts` each is; `scenes/whiteboard3d.ts` draws them. */
+export const WHITEBOARD_3D: Record<string, number> = { iridium: 6 };
 /** Launch sites with a hi-fi look: the day sky, the site, the clouds and space are redrawn, and the consoles move to the HUD camera. */
 const SITE_LOOK: Record<string, string> = { island: 'mercury' };
 /** A flight with its own light at a shared site: Launch Complex 1 on the day and at the hour each mission flew (looks/lc1.ts). */
@@ -45,12 +47,12 @@ const RULES: Record<Mechanic, Rule> = {
   // a look in every theme of the scene's THEMES, or a look of the scene's own (its LOOK); a platform theme in PLATFORM_3D is drawn in 3D in XG
   platform: { hd: true, xg: (a) => !!PLATFORM_3D[a.params?.theme] }, ride: { hd: true }, 'edit-bay': { hd: true }, 'slot-finder': { hd: true }, 'hat-trick': { hd: true }, 'fit-out': { hd: true },
   'dual-count': { hd: true }, hotfire: { hd: true }, 'heli-catch': { hd: true }, 'orbit-raise': { hd: true }, sprint: { hd: true },
-  'fault-finder': { hd: true }, splashdown: { hd: true }, cruise: { hd: true }, 'countdown-race': { hd: true }, 'arc-lab': { hd: true }, whiteboard: { hd: true },
+  'fault-finder': { hd: true }, splashdown: { hd: true }, cruise: { hd: true }, 'countdown-race': { hd: true }, 'arc-lab': { hd: true },
   // no look yet
   sandbar: { hd: false }, 'chill-down': { hd: false },
   // a look, and in XG the scene draws itself in 3D in its place
   launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
-  'orbit-ops': { hd: true, xg: true },
+  'orbit-ops': { hd: true, xg: true }, whiteboard: { hd: true, xg: (a) => !!WHITEBOARD_3D[a.params?.theme] },
   // a level of its own in 3D
   descent: told3d, catch: told3d, drive: told3d,
 };

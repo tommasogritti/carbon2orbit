@@ -67,8 +67,8 @@ The video does not show the marker in use; the board's words are already up. The
   - **to correct:** the faces' red rim rings (none in the video), and the even bright hall (the foreground is dimmer and cooler than the back);
   - **to add:** the VEHICLE INTEGRATION fascia, the red hose and the hanging red cables.
 - **HD:** the light above. A bright, slightly warm back wall that the bloom catches; a cool, dim foreground; the floor's mirror; haze in front of the lights; a soft warm key on Peter; the back wall's reflection in the board's gloss.
-- **XG:** still to do. The cylinders' real proportions and fittings need a second search, starting with what they are.
+- **XG** (set 6 of `src/gfx3d/platformIndoor.ts`, drawn by `src/scenes/whiteboard3d.ts`): the same hall in depth, seen from in front of the board with a level camera and a flat lens, so the board's face lies exactly under the ink. The high roof with rows of strip lights; the lit office windows under the white VEHICLE INTEGRATION fascia; the row of white cylinders on dark cradles down the left, with navy domed faces, a ring of bolts and a hub with two spring-loaded rods; the red hose coiled on the nearest; red cables hanging in long diagonals; dark racking on the right; the polished grey-blue floor that mirrors it all. The board itself is a body in the set: an aluminium frame, a glossy white face that reflects the hall, a pen tray with a red and a black spare marker, two legs on castors. The cylinders are built plain from the captures alone: a second search (below) did not say what they are.
 
 ## Open
 
-- What the white cylinders are, and which factory the bay is in.
+- What the white cylinders are, and which factory the bay is in. One search for them (December 2026: Rocket Lab's factory, the Iridium video, the cylinders) found coverage of the deal (https://www.benzinga.com/node/61930485), a tour of Rocket Lab's facilities (https://digitaltrends.com/news/watch-rocket-labs-tour-of-its-high-tech-space-facilities) and a podcast on the acquisition (https://podbay.fm/p/sourcery/e/1787738400), and nothing that names them or the bay. XG draws them generic and unnamed, as SD and HD do.
