@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { D, S, C2, lg, el } from '../art';
 import { bay, BX0, BX1, BY0, BY1 } from '../scenes/Whiteboard';
 import { texAt, soft, halo, sheet } from '../hifi';
-import type { Look } from '../hifi';
+import type { Look, HiFi } from '../hifi';
 
 // ------------------------------------------------------------------ The whiteboard: the factory bay of the Iridium video
 // The light is the video's own (Rocket Lab, "UPDATE | Rocket Lab's Latest Acquisition", 29 June 2026, read from its frames:
@@ -48,7 +48,34 @@ function face(c: C2) {
 function damp(c: C2) { soft(c, 6); el(c, 7, 50, 6, 46, 'rgba(112,128,162,.6)'); soft(c, 2); el(c, 12.5, 50, 0.9, 44, 'rgba(255,255,255,.8)'); soft(c, 0); } // the eraser's wet streak: a darker, wet band with a bright leading edge
 
 type Im = Phaser.GameObjects.Image;
-let o: { glints: Im[]; gi: Im[]; next: number; band: Im; wet: Im; was: number; mir: Im; shadow: Im } | undefined;
+/**
+ * What the board does as it is drawn on, in HD and in XG alike (scenes/Whiteboard.ts makes one in XG, where the look's own
+ * `live` does not run): fresh ink that glints for a moment after the tip, over the ink, and the eraser's wet band crossing the
+ * lower board for the sum, with the damp it leaves, under the ink. It reads the scene's numbers from `hf.state`.
+ */
+export class InkFx {
+  glints: Im[] = []; next = 0; was = 0; band: Im; wet: Im;
+  constructor(readonly hf: HiFi) {
+    const s = hf.scene;
+    this.band = hf.below(s.add.image(BX0, (BY0 + BY1) / 2 + 20, 'hf_wb_damp').setScale((1 / 2) * 0.9, (1 / 2) * 1.1).setAlpha(0), 'g');
+    this.wet = hf.below(s.add.image(BX0, 64, 'hf_px').setOrigin(0).setScale((BX1 - BX0) / 4, (BY1 - 64) / 4).setTint(0xb8c6e0).setAlpha(0), 'g');
+    for (let i = 0; i < 36; i++) { const g = s.add.image(0, 0, 'puff').setScale(S * 0.09).setBlendMode('ADD').setAlpha(0); hf.hud(g); this.glints.push(g); }
+  }
+  step(dt: number) {
+    const st = this.hf.state;
+    // the glints: one left behind every few hundredths of a second while the marker draws, each fading as the ink dries
+    this.next -= dt;
+    if (st.down && this.next <= 0) { this.next = 0.03; const g = this.glints.shift()!; this.glints.push(g); g.setPosition(st.mx, st.my).setAlpha(0.32).setTint(st.red ? 0xffd2d6 : 0xdce6ff); }
+    for (const g of this.glints) if (g.alpha > 0) g.setAlpha(Math.max(0, g.alpha - dt * 0.4));
+    // the wipe: the wet band crosses the lower board as the scene's wipe runs, and the damp it leaves dries over two seconds
+    const w = st.wipe || 0;
+    this.band.setX(BX0 + w * (BX1 - BX0)).setAlpha(w > 0 && w < 1 ? Math.sin(Math.PI * w) * 0.6 : 0);
+    if (w > this.was) this.wet.setAlpha(Math.min(0.14, this.wet.alpha + (w - this.was) * 0.14)).setScale((w * (BX1 - BX0)) / 4, (BY1 - 64) / 4);
+    else if (w >= 1) this.wet.setAlpha(Math.max(0, this.wet.alpha - dt * 0.05));
+    this.was = w;
+  }
+}
+let o: { mir: Im; shadow: Im; fx: InkFx } | undefined;
 export const bayLook: Look = {
   build(scene) {
     texAt(scene, 'hf_wb_shell', 320, 180, 2, shell);
@@ -73,27 +100,12 @@ export const bayLook: Look = {
     // a contact shadow and a soft reflection under the lead, in the polished floor
     const shadow = hf.below(s.add.image(peter.x, peter.y + 0.4, 'hf_shadow').setScale(0.7, 0.6).setAlpha(0.7), 'peter');
     const mir = hf.below(s.add.image(peter.x, peter.y, peter.texture.key).setOrigin(0.5, 0).setFlipY(true).setScale(peter.scaleX, peter.scaleY * 0.5).setAlpha(0.16).setTint(0x9fb0d8), 'peter');
-    // the eraser's wet band as the lower board is wiped for the sum, and the damp it leaves (under the ink)
-    const band = hf.below(s.add.image(BX0, (BY0 + BY1) / 2 + 20, 'hf_wb_damp').setScale((1 / 2) * 0.9, (1 / 2) * 1.1).setAlpha(0), 'g');
-    const wet = hf.below(s.add.image(BX0, 64, 'hf_px').setOrigin(0).setScale((BX1 - BX0) / 4, (BY1 - 64) / 4).setTint(0xb8c6e0).setAlpha(0), 'g');
-    // fresh ink catches the light for a moment before it dries: small glints that follow the tip while it draws, over the ink
-    const glints: Im[] = [];
-    for (let i = 0; i < 36; i++) { const g = s.add.image(0, 0, 'puff').setScale(S * 0.09).setBlendMode('ADD').setAlpha(0); hf.hud(g); glints.push(g); }
-    o = { glints, gi: [], next: 0, band, wet, was: 0, mir, shadow };
+    o = { mir, shadow, fx: new InkFx(hf) };
   },
   step(hf, dt) {
     if (!o) return;
-    const st = hf.state, peter = hf.tags.peter as Im;
+    const peter = hf.tags.peter as Im;
     o.mir.setTexture(peter.texture.key).setPosition(peter.x, peter.y);
-    // the glints: one left behind every few hundredths of a second while the marker draws, each fading as the ink dries
-    o.next -= dt;
-    if (st.down && o.next <= 0) { o.next = 0.03; const g = o.glints.shift()!; o.glints.push(g); g.setPosition(st.mx, st.my).setAlpha(0.32).setTint(st.red ? 0xffd2d6 : 0xdce6ff); }
-    for (const g of o.glints) if (g.alpha > 0) g.setAlpha(Math.max(0, g.alpha - dt * 0.4));
-    // the wipe: the wet band crosses the lower board as the scene's wipe runs, and the damp it leaves dries over two seconds
-    const w = st.wipe || 0;
-    o.band.setX(BX0 + w * (BX1 - BX0)).setAlpha(w > 0 && w < 1 ? Math.sin(Math.PI * w) * 0.6 : 0);
-    if (w > o.was) o.wet.setAlpha(Math.min(0.14, o.wet.alpha + (w - o.was) * 0.14)).setScale((w * (BX1 - BX0)) / 4, (BY1 - 64) / 4);
-    else if (w >= 1) o.wet.setAlpha(Math.max(0, o.wet.alpha - dt * 0.05));
-    o.was = w;
+    o.fx.step(dt);
   },
 };

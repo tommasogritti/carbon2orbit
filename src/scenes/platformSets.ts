@@ -202,7 +202,7 @@ const CONTROL: Sign[] = [
 // ---------------------------------------------------------------- 6: the factory bay of the Iridium video (the whiteboard)
 // The one word of the place: the fascia over the offices (0:02), dark on white, so it does not drown in its own bloom.
 const BAY: Sign[] = [
-  { at: [-11.5, 4.0, -33.58], hw: 3.4, hh: 0.4, tol: 0.1, a: 'VEHICLE INTEGRATION', fg: '#4a505c' },
+  { at: [-11.5, 4.0, -33.58], hw: 3.4, hh: 0.4, tol: 0.1, a: 'VEHICLE INTEGRATION', fg: '#a9aeb8' },
 ];
 
 export const INDOOR_SIGNS: Record<number, Sign[]> = { 2: WORKSHOP, 3: FACTORY, 4: LISTING, 5: CONTROL, 6: BAY };
@@ -222,5 +222,5 @@ export const INDOOR_SETS: Record<number, SetLight> = {
   // the Iridium video's bay (29 June 2026): indoors with no hour to it, so no sun; the back bright and slightly warm, the front dim and
   // cool; the sprites (Peter) under the HD look's cool ambient with a soft warm key from in front and a little to camera left
   6: { sun: norm([0.3, -0.6, -0.7]), wx: [0.3, 0.8, 0.2, 0], sky: [9, 0.4, 0, 0], travel: [300, 600],
-    exposure: 1.4, grade: [0.22, 1.02, 1.0, 0.3], tone: [[0.9, 0.96, 1.1, 0.006], [1.05, 1.0, 0.93, 0.9]], ambient: 0x7b859c, key: 0xffeedd, keyI: 0.35 },
+    exposure: 1.4, grade: [0.08, 1.02, 1.0, 0.3], tone: [[0.9, 0.96, 1.1, 0.006], [1.05, 1.0, 0.93, 0.9]], ambient: 0x7b859c, key: 0xffeedd, keyI: 0.35 },
 };

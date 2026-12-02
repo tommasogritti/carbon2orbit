@@ -8,6 +8,7 @@ import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
 import { WHITEBOARD_3D } from '../gfxTiers';
 import { Whiteboard3D } from './whiteboard3d';
+import { InkFx } from '../looks/bay';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 
@@ -103,7 +104,7 @@ export class WhiteboardScene extends Phaser.Scene {
   terms: Term[] = []; pieces: Piece[] = []; li = 0; ink = 0; inkMax = 0; faults = 0; trace: Pt[] = []; traced: Pt[][] = []; acc = 0; wipe = 0; flash = 0; flashBox?: Box;
   g!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; task!: Phaser.GameObjects.Text; stat!: Phaser.GameObjects.Text; peter!: Phaser.GameObjects.Image; head!: Phaser.GameObjects.Text;
   sumT: Phaser.GameObjects.Text[] = []; sumBoxes: Box[] = []; sketchT?: Phaser.GameObjects.Text; tight = 0;
-  bot: { to: Pt; pen: boolean }[] = []; botWait = 0; hf?: HiFi; /** XG graphics: the bay and the board drawn in 3D under the scene (whiteboard3d.ts). */ x3?: Whiteboard3D;
+  bot: { to: Pt; pen: boolean }[] = []; botWait = 0; hf?: HiFi; /** XG graphics: the bay and the board drawn in 3D under the scene (whiteboard3d.ts), and the HD look's glints and wipe over it. */ x3?: Whiteboard3D; inkFx?: InkFx;
   constructor() { super('Whiteboard'); }
 
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
@@ -122,7 +123,7 @@ export class WhiteboardScene extends Phaser.Scene {
     this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme]; this.phase = 'intro'; this.phaseT = 0; this.t = 0; this.ended = false;
     this.x = 262; this.y = 118; this.vx = this.vy = 0; this.down = false; this.stroke = []; this.strokeFrom = ''; this.blocked = false; this.inks = [];
     this.terms = []; this.pieces = []; this.li = 0; this.inkMax = this.ink = this.p.ink; this.faults = 0; this.trace = []; this.traced = []; this.acc = 0; this.wipe = 0; this.flash = 0; this.flashBox = undefined;
-    this.sumT = []; this.sumBoxes = []; this.sketchT = undefined; this.tight = 0; this.bot = []; this.botWait = 0; this.x3 = undefined;
+    this.sumT = []; this.sumBoxes = []; this.sketchT = undefined; this.tight = 0; this.bot = []; this.botWait = 0; this.x3 = undefined; this.inkFx = undefined;
   }
   create() {
     cam(this); stopLoops(); music.play(this.th.music, 1);
@@ -156,7 +157,8 @@ export class WhiteboardScene extends Phaser.Scene {
     who(this, { ...this.def, role: this.def.role || 'Founder and CEO · 2026' }, 4, 156);
     this.say(this.p.lines.intro, 'Try the marker: ←↑↓→ move it, hold SPACE to draw.');
     if (hf) { hf.tag({ peter: this.peter, g: this.g }); this.tell(); hf.ready({ hud: this.children.list.slice(worldN), lateHud: true }); }
-    x3?.ready();
+    if (x3 && hf) this.inkFx = new InkFx(hf); // in XG the look's own live() does not run: its glints and wipe come from here
+    x3?.ready([this.peter.x, this.peter.y - 3]); // his soles: the drawing leaves a little room under them
   }
   /** What the look animates from: where the lead stands, the marker's tip and whether it is drawing, the wipe, the stage. */
   tell() { this.hf?.set({ x: 50, y: 150, mx: this.x, my: this.y, down: this.down && !this.blocked ? 1 : 0, red: this.phase === 'sum' ? 1 : 0, wipe: this.phase === 'sum' || this.phase === 'end' ? this.wipe : 0, stage: ['intro', 'have', 'lesson', 'shortcut', 'sum', 'end'].indexOf(this.phase), tight: this.tight, faults: this.faults }); }
@@ -191,7 +193,7 @@ export class WhiteboardScene extends Phaser.Scene {
     if (pen && !this.down && this.phase !== 'end') this.penDown();
     else if (!pen && this.down) this.penUp();
     if (this.down && !this.blocked) this.drawTo(ox, oy);
-    this.draw(); this.tell();
+    this.draw(); this.tell(); this.inkFx?.step(dt);
   }
   /** The lesson's pace: what is on the board and what the player is asked to do. */
   script() {
