@@ -66,48 +66,49 @@ A touch pad appears on phones.
 ## The levels
 
 <!-- levels:start: written by `npm run readme` from src/content.ts; do not edit by hand -->
-All 38 stops on the map, in story order. Graphics are the tiers G switches between: every level plays in SD, the plain look; HD adds light, depth and reflections; XG draws the level, or part of it, in 3D.
+All 39 stops on the map, in story order. Graphics are the tiers G switches between: every level plays in SD, the plain look; HD adds light, depth and reflections; XG draws the level, or part of it, in 3D.
 
 | # | Level | Year | Where | Play | Graphics |
 | --- | --- | --- | --- | --- | --- |
 | 1 | The Rocket Bike | 1995–2000 | Dunedin, Aotearoa New Zealand | Platform | SD · HD · XG |
-| 2 | Rocket Lab is founded | 2006 | Auckland | Story card |  |
-| 3 | Ātea-1 | 2009 | Great Mercury Island | Launch control | SD · HD |
-| 4 | Rutherford hot-fire | 2013–2016 | Auckland test stand | Mini-game: engine hot-fire | SD · HD |
-| 5 | Go Find the Launch Site (played as Shaun D’Mello) | about 2015 | Māhia Peninsula | Mini-game: off-road ride | SD · HD |
-| 6 | Road to Māhia | 2016 | Māhia Peninsula | Mini-game: a drive along the real road in 3D | SD · HD · XG |
-| 7 | It’s a Test | 2017 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 8 | Still Testing | 2018 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 9 | It’s Business Time | 2018 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 10 | Rosie the Robot (with Ashlee Vance as a running mate) | 2019 | Auckland production complex | Platform | SD · HD · XG |
-| 11 | Pics Or It Didn’t Happen | 2020 | LC-1, Māhia → mission control, Auckland | Mini-game: failure investigation | SD · HD |
-| 12 | Return To Sender | 2020 | Pacific Ocean, downrange of Māhia | Mini-game: booster re-entry in 3D | SD · HD · XG |
-| 13 | Eating the Hat | 2021 | Long Beach, California | Mini-game: blend and eat a hat | SD · HD |
-| 14 | RKLB rings the bell (played as Adam Spice; with Peter Beck as a running mate) | 2021 | Long Beach, California | Platform | SD · HD · XG |
-| 15 | There And Back Again | 2022 | Pacific Ocean, off Māhia | Mini-game: helicopter catch in 3D | SD · HD · XG |
-| 16 | CAPSTONE to the Moon | 2022 | LC-1 → lunar transfer | Mini-game: orbit raising | SD · HD |
-| 17 | Virginia Is For Launch Lovers | 2023 | LC-2, Wallops Island, Virginia | Launch control | SD · HD · XG |
-| 18 | When the Heavens Went on Sale | 2023 | New York | Story card |  |
-| 19 | Markets with Madison | 2023 | NZ Herald, Auckland | Story card |  |
-| 20 | Scout’s Arrow | 2023 | LC-2, Wallops Island, Virginia | Launch control | SD · HD · XG |
-| 21 | Paschen’s Law | 2023 | LC-1, Māhia | Launch control, then lab experiment | SD · HD · XG |
-| 22 | Beginning Of The Swarm | 2024 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 23 | Sir Peter | 2024 | Aotearoa New Zealand | Story card |  |
-| 24 | No Time Toulouse (with Madison Malone as a running mate) | 2024 | Rocket Lab mission control, Mount Wellington, Auckland | Platform | SD · HD · XG |
-| 25 | Wild Wild Space | 2024 | HBO and Max | Story card |  |
-| 26 | Four channels, one call | 2024 | YouTube | Mini-game: edit an interview | SD · HD |
-| 27 | Forbes counts a billionaire | 2024 | Forbes estimate | Story card |  |
-| 28 | Two Hemispheres | 2024 | LC-2, Wallops and LC-1, Māhia | Mini-game: two launch counts | SD · HD |
-| 29 | Outback Delivery | 2025 | Low Earth orbit → Koonibba, South Australia | Mini-game: spacecraft burns | SD · HD · XG |
-| 30 | Return On Investment (played as Shaun D’Mello) | 2025–2026 | Amelia, Louisiana | Mini-game: shipyard crane and thruster trial | SD · HD |
-| 31 | ESCAPADE | 2025 | Earth → Sun–Earth L2 → Mars | Mini-game: cruise to Mars | SD · HD |
-| 32 | Seven diaries, one slot (played as Mrs. Iglesias) | 2026 | YouTube | Mini-game: find a meeting slot | SD · HD |
-| 33 | Five channels, one Q&A | 2026 | YouTube | Story card |  |
-| 34 | VICTUS HAZE | 2026 | LC-1, Māhia | Mini-game: race the count | SD · HD |
-| 35 | The Mountain God Rises | 2026 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 36 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD · XG |
-| 37 | Chill Down | 2026 | LC-3, Wallops Island, Virginia | Mini-game: cryogenic fluids console | SD |
-| 38 | Neutron: first flight (locked until it flies) | no earlier than 2027 | LC-3, Wallops Island, Virginia | Launch control |  |
+| 2 | The rocket pilgrimage | early 2006 | The Mojave Desert and Minnesota, USA | Story card |  |
+| 3 | Rocket Lab is founded | 2006 | Auckland | Story card |  |
+| 4 | Ātea-1 | 2009 | Great Mercury Island | Launch control | SD · HD |
+| 5 | Rutherford hot-fire | 2013–2016 | Auckland test stand | Mini-game: engine hot-fire | SD · HD |
+| 6 | Go Find the Launch Site (played as Shaun D’Mello) | about 2015 | Māhia Peninsula | Mini-game: off-road ride | SD · HD |
+| 7 | Road to Māhia | 2016 | Māhia Peninsula | Mini-game: a drive along the real road in 3D | SD · HD · XG |
+| 8 | It’s a Test | 2017 | LC-1, Māhia | Launch control | SD · HD · XG |
+| 9 | Still Testing | 2018 | LC-1, Māhia | Launch control | SD · HD · XG |
+| 10 | It’s Business Time | 2018 | LC-1, Māhia | Launch control | SD · HD · XG |
+| 11 | Rosie the Robot (with Ashlee Vance as a running mate) | 2019 | Auckland production complex | Platform | SD · HD · XG |
+| 12 | Pics Or It Didn’t Happen | 2020 | LC-1, Māhia → mission control, Auckland | Mini-game: failure investigation | SD · HD |
+| 13 | Return To Sender | 2020 | Pacific Ocean, downrange of Māhia | Mini-game: booster re-entry in 3D | SD · HD · XG |
+| 14 | Eating the Hat | 2021 | Long Beach, California | Mini-game: blend and eat a hat | SD · HD |
+| 15 | RKLB rings the bell (played as Adam Spice; with Peter Beck as a running mate) | 2021 | Long Beach, California | Platform | SD · HD · XG |
+| 16 | There And Back Again | 2022 | Pacific Ocean, off Māhia | Mini-game: helicopter catch in 3D | SD · HD · XG |
+| 17 | CAPSTONE to the Moon | 2022 | LC-1 → lunar transfer | Mini-game: orbit raising | SD · HD |
+| 18 | Virginia Is For Launch Lovers | 2023 | LC-2, Wallops Island, Virginia | Launch control | SD · HD · XG |
+| 19 | When the Heavens Went on Sale | 2023 | New York | Story card |  |
+| 20 | Markets with Madison | 2023 | NZ Herald, Auckland | Story card |  |
+| 21 | Scout’s Arrow | 2023 | LC-2, Wallops Island, Virginia | Launch control | SD · HD · XG |
+| 22 | Paschen’s Law | 2023 | LC-1, Māhia | Launch control, then lab experiment | SD · HD · XG |
+| 23 | Beginning Of The Swarm | 2024 | LC-1, Māhia | Launch control | SD · HD · XG |
+| 24 | Sir Peter | 2024 | Aotearoa New Zealand | Story card |  |
+| 25 | No Time Toulouse (with Madison Malone as a running mate) | 2024 | Rocket Lab mission control, Mount Wellington, Auckland | Platform | SD · HD · XG |
+| 26 | Wild Wild Space | 2024 | HBO and Max | Story card |  |
+| 27 | Four channels, one call | 2024 | YouTube | Mini-game: edit an interview | SD · HD |
+| 28 | Forbes counts a billionaire | 2024 | Forbes estimate | Story card |  |
+| 29 | Two Hemispheres | 2024 | LC-2, Wallops and LC-1, Māhia | Mini-game: two launch counts | SD · HD |
+| 30 | Outback Delivery | 2025 | Low Earth orbit → Koonibba, South Australia | Mini-game: spacecraft burns | SD · HD · XG |
+| 31 | Return On Investment (played as Shaun D’Mello) | 2025–2026 | Amelia, Louisiana | Mini-game: shipyard crane and thruster trial | SD · HD |
+| 32 | ESCAPADE | 2025 | Earth → Sun–Earth L2 → Mars | Mini-game: cruise to Mars | SD · HD |
+| 33 | Seven diaries, one slot (played as Mrs. Iglesias) | 2026 | YouTube | Mini-game: find a meeting slot | SD · HD |
+| 34 | Five channels, one Q&A | 2026 | YouTube | Story card |  |
+| 35 | VICTUS HAZE | 2026 | LC-1, Māhia | Mini-game: race the count | SD · HD |
+| 36 | The Mountain God Rises | 2026 | LC-1, Māhia | Launch control | SD · HD · XG |
+| 37 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD · XG |
+| 38 | Chill Down | 2026 | LC-3, Wallops Island, Virginia | Mini-game: cryogenic fluids console | SD |
+| 39 | Neutron: first flight (locked until it flies) | no earlier than 2027 | LC-3, Wallops Island, Virginia | Launch control |  |
 
 Secrets, unlocked by finding a hidden blueprint:
 
@@ -126,7 +127,7 @@ People to meet, on small nodes beside the path:
 | Person | Year | Beside |
 | --- | --- | --- |
 | Mark Rocket and Sir Stephen Tindall | 2006–2007 | Rocket Lab is founded |
-| Ky “Rocketman” Michaelson | 2006 | Rocket Lab is founded |
+| Ky “Rocketman” Michaelson | 2006 | The rocket pilgrimage |
 | Sir Michael Fay | 2009 | Ātea-1 |
 | Dava Newman | 2016 | Rutherford hot-fire |
 | Gabe Newell | 2020 | Return To Sender |
