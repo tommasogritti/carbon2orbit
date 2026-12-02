@@ -104,7 +104,7 @@ All 39 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 32 | Seven diaries, one slot (played as Mrs. Iglesias) | 2026 | YouTube | Mini-game: find a meeting slot | SD · HD |
 | 33 | Five channels, one Q&A | 2026 | YouTube | Story card |  |
 | 34 | VICTUS HAZE | 2026 | LC-1, Māhia | Mini-game: race the count | SD · HD |
-| 35 | The space application equation | 2026 | A Rocket Lab factory | Mini-game: a lesson on the whiteboard | SD |
+| 35 | The space application equation | 2026 | A Rocket Lab factory | Mini-game: a lesson on the whiteboard | SD · HD |
 | 36 | The Mountain God Rises | 2026 | LC-1, Māhia | Launch control | SD · HD · XG |
 | 37 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD · XG |
 | 38 | Chill Down | 2026 | LC-3, Wallops Island, Virginia | Mini-game: cryogenic fluids console | SD |

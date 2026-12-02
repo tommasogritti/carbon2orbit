@@ -45,9 +45,9 @@ const RULES: Record<Mechanic, Rule> = {
   // a look in every theme of the scene's THEMES, or a look of the scene's own (its LOOK); a platform theme in PLATFORM_3D is drawn in 3D in XG
   platform: { hd: true, xg: (a) => !!PLATFORM_3D[a.params?.theme] }, ride: { hd: true }, 'edit-bay': { hd: true }, 'slot-finder': { hd: true }, 'hat-trick': { hd: true }, 'fit-out': { hd: true },
   'dual-count': { hd: true }, hotfire: { hd: true }, 'heli-catch': { hd: true }, 'orbit-raise': { hd: true }, sprint: { hd: true },
-  'fault-finder': { hd: true }, splashdown: { hd: true }, cruise: { hd: true }, 'countdown-race': { hd: true }, 'arc-lab': { hd: true },
+  'fault-finder': { hd: true }, splashdown: { hd: true }, cruise: { hd: true }, 'countdown-race': { hd: true }, 'arc-lab': { hd: true }, whiteboard: { hd: true },
   // no look yet
-  sandbar: { hd: false }, 'chill-down': { hd: false }, whiteboard: { hd: false },
+  sandbar: { hd: false }, 'chill-down': { hd: false },
   // a look, and in XG the scene draws itself in 3D in its place
   launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
   'orbit-ops': { hd: true, xg: true },

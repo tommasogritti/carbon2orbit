@@ -29,6 +29,7 @@ import { sprintLook } from './looks/sprint';
 import { hatWalkLook, hatSetLook } from './looks/hat';
 import { labLook } from './looks/lab';
 import { yardLook, basinLook } from './looks/yard';
+import { bayLook } from './looks/bay';
 import type { HiFi, Look } from './hifi';
 
 // The looks a level's theme can name (see hifi.ts). A look is the art and the numbers; the engine is shared.
@@ -261,6 +262,7 @@ const sat0 = (hf: HiFi) => HX * (1 - (WALL - 320) / (hf.world.LW - 320));
 
 export const LOOKS: Record<string, Look> = { listing: listingLook, workshop: workshopLook, mercury: mercuryLook, stand: standLook, farm: farmLook, mahia: mahiaLook, ...lc1Looks, factory: factoryLook, control: controlLook, review: reviewLook, map: mapLook, title: titleLook,
   twopads: twopadsLook,
+  bay: bayLook,
   haze: hazeLook,
   edit: editLook,
   diary: diaryLook,

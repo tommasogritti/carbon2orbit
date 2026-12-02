@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { W, T, held, just, finish, cam, img, panel, who } from '../core';
 import { snd, music, stopLoops } from '../audio';
-import { tex, lg, rg, rr, el, line, rng, OUT, drawPeter, type C2 } from '../art';
+import { tex, lg, rg, rr, el, line, rng, parts, OUT, drawPeter, type C2 } from '../art';
 import type { LevelDef } from '../content';
-import { texAt } from '../hifi';
+import { texAt, hifi, type HiFi } from '../hifi';
+import { LOOKS } from '../hifiLooks';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 
@@ -17,45 +18,63 @@ const AUTO = new URLSearchParams(location.search).has('auto');
  * and the level's params; the lead's blazer shrinks a step with each stage (`tight`), which is this level's own joke.
  */
 interface Theme {
-  music: string; room: (c: C2) => void; heading: string; title: string;
+  music: string; room: (c: C2) => void; /** The room's hi-fi look (hifiLooks.ts). */ hifi?: string; heading: string; title: string;
   win: (o: { faults: number; secs: number; acc: number }) => string;
 }
-const BX0 = 100, BX1 = 312, BY0 = 8, BY1 = 160; // the board's writing surface
+export const BX0 = 100, BX1 = 312, BY0 = 8, BY1 = 160; // the board's writing surface
 const INKC = 0x1c1f2a, BLUE = 0x2350c8, RED = 0xc8202e, GREEN = 0x1f8a4c;
 const THEMES: Record<string, Theme> = {
   iridium: {
-    music: 'factory', room: (c) => bay(c), heading: 'THE WHITEBOARD · 29 JUNE 2026', title: 'One plus one equals three',
+    music: 'factory', room: (c) => bay(c), hifi: 'bay', heading: 'THE WHITEBOARD · 29 JUNE 2026', title: 'One plus one equals three',
     win: ({ faults, secs, acc }) => `The equation is on the board in ${Math.round(secs)} s, with ${faults ? `${faults} fault${faults > 1 ? 's' : ''}` : 'no faults'}; the 3 traced ${Math.round(acc * 100)}% on the line.`,
   },
 };
 
 /**
- * A factory bay as Rocket Lab's video shows it (read from its frames, 29 June 2026): a bright, high hall under rows of
- * strip lights, large round engine-like units on stands along the left, dark faces and red hoops, a polished grey floor,
- * and a whiteboard on a mobile stand. The video does not say which factory it is, and the game does not either.
+ * A factory bay as Rocket Lab's video shows it (read from its frames, 29 June 2026; docs/research/iridium-references.md):
+ * a high hall under rows of strip lights, the back wall a band of lit office windows under a white fascia, a row of large
+ * white cylinders lying on low cradles along the left with dark navy, bolted end faces, a red hose coiled on the nearest
+ * and red cables hanging from the roof, a polished grey floor, and a whiteboard on a mobile stand. The back of the hall is
+ * bright, the foreground dimmer and cooler. The video does not say which factory it is, or what the cylinders are, and
+ * the game does not either: they are drawn plain, without the emblem on their faces. The board is drawn face-on (in the
+ * video it stands side-on), so the marker can move over it.
+ *
+ * `part` (art.ts `parts`) picks what is drawn, in the same order: 1 the hall (ceiling, back wall, floor), 2 its things
+ * (the cylinders, the hose and cables, the board's stand), 4 what gives off light (the strip lights, the windows),
+ * 8 the board's frame, 16 its white face, 32 its pen tray and the spare markers in it. The hi-fi look (looks/bay.ts) draws them on separate layers.
  */
-function bay(c: C2) {
-  const r = rng(29);
-  c.fillStyle = lg(c, 0, 0, 0, 120, [0, '#5a606c'], [0.35, '#8c93a0'], [1, '#a9afba']); c.fillRect(0, 0, 320, 120);
+export function bay(real: C2, part = 63) {
+  const pick = parts(real, part), r = rng(29); let c = pick(1);
+  c.fillStyle = lg(c, 0, 0, 0, 120, [0, '#4c525e'], [0.35, '#7d8492'], [1, '#959caa']); c.fillRect(0, 0, 320, 120);
+  rr(c, 0, 44, 320, 1.4, 0, 'rgba(60,66,80,.5)'); for (let x = 0; x < 320; x += 26) line(c, x, 44, x, 62, 'rgba(60,66,80,.25)', 0.4);
+  rr(c, 0, 62, 320, 7, 0, '#e4e7ec'); rr(c, 0, 69, 320, 0.8, 0, 'rgba(60,66,80,.45)'); // the white fascia over the offices (lettered VEHICLE INTEGRATION in the video; under the caption panel here, so left plain)
+  rr(c, 0, 70, 320, 18, 0, '#69707e'); for (let x = 0; x < 320; x += 14) line(c, x, 70, x, 88, '#4e5462', 0.7); // the offices' window wall
+  rr(c, 0, 88, 320, 28, 0, lg(c, 0, 88, 0, 116, [0, '#6d7482'], [1, '#5c6370']));
+  c.fillStyle = lg(c, 0, 116, 0, 180, [0, '#8c93a1'], [0.35, '#767d8c'], [1, '#585f6e']); c.fillRect(0, 116, 320, 64); // the polished floor, darker towards the camera
+  for (let i = 0; i < 120; i++) el(c, r() * 320, 118 + r() * 62, 0.4 + r() * 1.6, 0.1 + r() * 0.2, `rgba(255,255,255,${0.03 + r() * 0.07})`); // lights in the polished floor
+  c = pick(4);
   for (let y = 6; y < 40; y += 7) for (let x = -10 + (y % 14); x < 320; x += 34) { rr(c, x, y, 22 - y * 0.2, 1.4, 0.6, '#f6f8fb'); c.fillStyle = rg(c, x + 10, y + 1, 0, 14, [0, 'rgba(255,255,255,.22)'], [1, 'rgba(255,255,255,0)']); c.fillRect(x - 6, y - 8, 34, 18); }
-  rr(c, 0, 44, 320, 1.4, 0, 'rgba(60,66,80,.5)'); for (let x = 0; x < 320; x += 26) line(c, x, 44, x, 120, 'rgba(60,66,80,.25)', 0.4);
-  c.fillStyle = lg(c, 0, 116, 0, 180, [0, '#7c828e'], [0.3, '#a3a9b4'], [1, '#c3c8d0']); c.fillRect(0, 116, 320, 64);
-  for (let i = 0; i < 120; i++) el(c, r() * 320, 118 + r() * 62, 0.4 + r() * 1.6, 0.1 + r() * 0.2, `rgba(255,255,255,${0.04 + r() * 0.08})`); // lights in the polished floor
-  // the round units on their stands, receding to the right; drawn plain, with no marking on them
+  for (let x = 0; x < 320; x += 14) rr(c, x + 1, 71.5, 12, 15, 0.3, lg(c, 0, 71, 0, 87, [0, '#fbfaf4'], [1, '#e6e8e6'])); // lit office windows, slightly warm
+  c = pick(2);
+  for (const [x0, x1] of [[34, 70], [8, 52]]) line(c, x0, 0, x1, 70, 'rgba(200,32,46,.8)', 0.5); // red cables hanging from the roof
+  // the white cylinders on their cradles, receding to the right
   for (let i = 4; i >= 0; i--) {
-    const x = 18 + i * 22, cy = 86 - i * 2.2, R = 24 - i * 3.2;
-    rr(c, x - R * 0.5, cy + R * 0.9, R, 3, 0.6, '#3a3e48'); for (const dx of [-0.4, 0.4]) line(c, x + dx * R, cy + R * 0.9, x + dx * R * 1.2, cy + R * 1.5 + 10, '#2c3038', 1.2);
-    rr(c, x - R * 0.22, cy - R, R * 0.34, R * 2, 0, lg(c, 0, cy - R, 0, cy + R, [0, '#8d939e'], [0.45, '#c3c8cf'], [1, '#6f7582'])); el(c, x - R * 0.22, cy, R * 0.36, R, lg(c, x - R, 0, x + R, 0, [0, '#7c828e'], [0.5, '#a9afba'], [1, '#6f7582']), OUT, 0.4); // the unit's housing, seen at an angle
-    el(c, x + R * 0.12, cy, R * 0.36, R * 0.96, lg(c, 0, cy - R, 0, cy + R, [0, '#3a3f4a'], [1, '#1c1f26']), OUT, 0.4); el(c, x + R * 0.12, cy, R * 0.33, R * 0.88, undefined, 'rgba(200,16,46,.75)', 0.5); // its dark face, a thin red ring round the rim
-    el(c, x + R * 0.12, cy, R * 0.1, R * 0.26, '#3c414c', OUT, 0.3); for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; line(c, x + R * 0.12, cy, x + R * 0.12 + Math.cos(a) * R * 0.28, cy + Math.sin(a) * R * 0.75, 'rgba(120,126,140,.5)', 0.4); }
+    const x = 18 + i * 22, cy = 86 - i * 2.2, R = 24 - i * 3.2, fx = x + R * 0.12;
+    rr(c, x - R * 0.5, cy + R * 0.9, R, 3, 0.6, '#2a2f3a'); for (const dx of [-0.4, 0.4]) line(c, x + dx * R, cy + R * 0.9, x + dx * R * 1.2, cy + R * 1.5 + 10, '#22262f', 1.2); // the low dark cradle
+    rr(c, x - R * 0.22, cy - R, R * 0.34, R * 2, 0, lg(c, 0, cy - R, 0, cy + R, [0, '#c9ced6'], [0.45, '#eef0f3'], [1, '#a5acb8'])); el(c, x - R * 0.22, cy, R * 0.36, R, lg(c, x - R, 0, x + R, 0, [0, '#b9bfc9'], [0.5, '#e4e7ec'], [1, '#a5acb8']), OUT, 0.4); // the white body, seen at an angle
+    el(c, fx, cy, R * 0.36, R * 0.96, lg(c, 0, cy - R, 0, cy + R, [0, '#26304a'], [1, '#121827']), OUT, 0.4); // its dark navy end face
+    for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2; el(c, fx + Math.cos(a) * R * 0.31, cy + Math.sin(a) * R * 0.86, 0.32, 0.32, 'rgba(190,198,214,.7)'); } // the ring of bolts round its rim
+    el(c, fx, cy, R * 0.1, R * 0.26, '#3c4458', OUT, 0.3); for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; line(c, fx, cy, fx + Math.cos(a) * R * 0.2, cy + Math.sin(a) * R * 0.55, 'rgba(120,128,146,.5)', 0.4); }
+    for (const dy of [-0.18, 0.2]) { rr(c, fx, cy + dy * R - 0.9, R * 0.3, 1.8, 0.6, lg(c, 0, cy + dy * R - 1, 0, cy + dy * R + 1, [0, '#aab1bd'], [1, '#5d6474']), OUT, 0.25); for (let s = 1; s < 5; s++) line(c, fx + s * R * 0.06, cy + dy * R - 0.9, fx + s * R * 0.06, cy + dy * R + 0.9, 'rgba(40,44,56,.6)', 0.25); } // the spring-loaded rods standing out of the hub
   }
-  // the whiteboard on its stand: an aluminium frame, a pen tray, two legs on castors
+  for (let k = 0; k < 4; k++) el(c, 12 + k * 1.2, 61.6 - k * 0.8, 6 - k * 0.6, 1.6, undefined, '#c8202e', 0.9); // a red hose coiled on top of the nearest
+  // the whiteboard on its stand: two aluminium legs on castors, an aluminium frame, a pen tray
   for (const x of [BX0 + 6, BX1 - 6]) { rr(c, x - 1.2, BY1, 2.4, 14, 0.4, '#9aa0aa', OUT, 0.3); rr(c, x - 6, 173, 12, 1.6, 0.6, '#6f7582', OUT, 0.3); el(c, x - 5, 176.6, 1.6, 1.6, '#23262f'); el(c, x + 5, 176.6, 1.6, 1.6, '#23262f'); }
-  c.fillStyle = 'rgba(30,34,44,.22)'; c.beginPath(); c.ellipse((BX0 + BX1) / 2, 177, 110, 3, 0, 0, Math.PI * 2); c.fill();
-  rr(c, BX0 - 3, BY0 - 3, BX1 - BX0 + 6, BY1 - BY0 + 6, 1.4, lg(c, 0, BY0, 0, BY1, [0, '#d9dde3'], [1, '#9aa0aa']), OUT, 0.5);
-  rr(c, BX0, BY0, BX1 - BX0, BY1 - BY0, 0.6, lg(c, BX0, BY0, BX1, BY1, [0, '#ffffff'], [0.55, '#f2f4f7'], [1, '#e6e9ee']));
+  c.fillStyle = 'rgba(20,24,34,.3)'; c.beginPath(); c.ellipse((BX0 + BX1) / 2, 177, 110, 3, 0, 0, Math.PI * 2); c.fill();
+  c = pick(8); rr(c, BX0 - 3, BY0 - 3, BX1 - BX0 + 6, BY1 - BY0 + 6, 1.4, lg(c, 0, BY0, 0, BY1, [0, '#d9dde3'], [1, '#9aa0aa']), OUT, 0.5);
+  c = pick(16); rr(c, BX0, BY0, BX1 - BX0, BY1 - BY0, 0.6, lg(c, BX0, BY0, BX1, BY1, [0, '#ffffff'], [0.55, '#f2f4f7'], [1, '#e6e9ee']));
   c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.moveTo(BX0 + 40, BY0); c.lineTo(BX0 + 70, BY0); c.lineTo(BX0 + 20, BY1); c.lineTo(BX0 - 10 + 10, BY1); c.closePath(); c.fill(); // a sheen on the gloss
-  rr(c, BX0 + 8, BY1 + 1, BX1 - BX0 - 16, 2.6, 0.8, '#b8bec8', OUT, 0.35); rr(c, BX0 + 150, BY1 - 0.4, 10, 1.6, 0.6, '#c8202e', OUT, 0.2); rr(c, BX0 + 166, BY1 - 0.4, 10, 1.6, 0.6, '#1c1f2a', OUT, 0.2); // spare markers in the tray
+  c = pick(32); rr(c, BX0 + 8, BY1 + 1, BX1 - BX0 - 16, 2.6, 0.8, '#b8bec8', OUT, 0.35); rr(c, BX0 + 150, BY1 - 0.4, 10, 1.6, 0.6, '#c8202e', OUT, 0.2); rr(c, BX0 + 166, BY1 - 0.4, 10, 1.6, 0.6, '#1c1f2a', OUT, 0.2); // spare markers in the tray
 }
 
 type Phase = 'intro' | 'have' | 'lesson' | 'shortcut' | 'sum' | 'end';
@@ -81,7 +100,7 @@ export class WhiteboardScene extends Phaser.Scene {
   terms: Term[] = []; pieces: Piece[] = []; li = 0; ink = 0; inkMax = 0; faults = 0; trace: Pt[] = []; traced: Pt[][] = []; acc = 0; wipe = 0; flash = 0; flashBox?: Box;
   g!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; task!: Phaser.GameObjects.Text; stat!: Phaser.GameObjects.Text; peter!: Phaser.GameObjects.Image; head!: Phaser.GameObjects.Text;
   sumT: Phaser.GameObjects.Text[] = []; sumBoxes: Box[] = []; sketchT?: Phaser.GameObjects.Text; tight = 0;
-  bot: { to: Pt; pen: boolean }[] = []; botWait = 0;
+  bot: { to: Pt; pen: boolean }[] = []; botWait = 0; hf?: HiFi;
   constructor() { super('Whiteboard'); }
 
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
@@ -106,8 +125,11 @@ export class WhiteboardScene extends Phaser.Scene {
     cam(this); stopLoops(); music.play(this.th.music, 1);
     const bg = `wb_room_${this.p.theme}`; if (!this.textures.exists(bg)) tex(this, bg, W, 180, (c) => this.th.room(c));
     for (let k = 0; k < 4; k++) if (!this.textures.exists(`wb_p${k}`)) texAt(this, `wb_p${k}`, 24, 34, 10, (c) => drawPeter(c, 0.12, 'K', 0, k / 3));
-    img(this, 0, 0, bg).setOrigin(0);
+    const hf = (this.hf = hifi(this, LOOKS[this.th.hifi || ''])); // the hall and the board's face take the look; the ink, the strips, the magnets and every word stay crisp on the HUD camera
+    if (hf) hf.backdrop(); else img(this, 0, 0, bg).setOrigin(0);
     this.peter = img(this, 52, 176, 'wb_p0').setOrigin(0.5, 1).setScale(2.4 / 10);
+    hf?.actor(this.peter);
+    const worldN = this.children.length; // everything from here on is HUD
     // the board's words, each a box the marker must keep clear of: the heading handwritten in thin black marker, the terms printed on white strips stuck to the board (as in the video)
     this.head = T(this, (BX0 + BX1) / 2, BY0 + 4, this.p.heading, '#1c1f2a', 5.6, '500').setOrigin(0.5, 0).setAlpha(0);
     for (const [key, label, x, y, role, tick] of this.p.terms as [string, string, number, number, 'have' | 'barrier', boolean?][]) {
@@ -126,7 +148,10 @@ export class WhiteboardScene extends Phaser.Scene {
     this.stat = T(this, 8, 84.6, '', '#aab4d4', 3.6, '700');
     who(this, { ...this.def, role: this.def.role || 'Founder and CEO · 2026' }, 4, 156);
     this.say(this.p.lines.intro, 'Try the marker: ←↑↓→ move it, hold SPACE to draw.');
+    if (hf) { hf.tag({ peter: this.peter, g: this.g }); this.tell(); hf.ready({ hud: this.children.list.slice(worldN), lateHud: true }); }
   }
+  /** What the look animates from: where the lead stands, the marker's tip and whether it is drawing, the wipe, the stage. */
+  tell() { this.hf?.set({ x: 50, y: 150, mx: this.x, my: this.y, down: this.down && !this.blocked ? 1 : 0, red: this.phase === 'sum' ? 1 : 0, wipe: this.phase === 'sum' || this.phase === 'end' ? this.wipe : 0, stage: ['intro', 'have', 'lesson', 'shortcut', 'sum', 'end'].indexOf(this.phase), tight: this.tight, faults: this.faults }); }
   say(cap: string, task?: string) { this.cap.setText(cap); if (task !== undefined) this.task.setText(task); }
   setTight(k: number) { this.tight = k; this.peter.setTexture(`wb_p${k}`); }
   /** Everything the marker must not run through right now. */
@@ -158,7 +183,7 @@ export class WhiteboardScene extends Phaser.Scene {
     if (pen && !this.down && this.phase !== 'end') this.penDown();
     else if (!pen && this.down) this.penUp();
     if (this.down && !this.blocked) this.drawTo(ox, oy);
-    this.draw();
+    this.draw(); this.tell();
   }
   /** The lesson's pace: what is on the board and what the player is asked to do. */
   script() {
