@@ -27,7 +27,7 @@ export interface Frame {
   grade?: [number, number, number, number];
   /** The drive's own grade: shadow tint (rgb) and lift, highlight tint (rgb) and the bloom's share. Omitted: the default split tone. */
   tone?: [number[], number[]];
-  /** The drive's lens: motion blur (the share of a frame the shutter is open), focus distance (m), depth-of-field strength. */
+  /** The drive's lens: motion blur (the share of a frame the shutter is open), focus distance (m), depth-of-field strength; 1 for a flat lens (no barrel or fringing: the whiteboard). */
   lens?: [number, number, number, number];
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };
@@ -62,7 +62,7 @@ export interface Frame {
     signA: Float32Array; signB: Float32Array; signUV: Float32Array; // 16 vec4s each: the boards and the lettering
     signBox: Float32Array;                                          // 2 vec4s: the box the boards stand in (middle, half size)
     pipe: [number, number, number, number];                         // the overhead cryogenic line the ice drops from: x of each (1e6: none), its height
-    hero: [number, number, number, number];                         // the hero, for its shadow: x, the feet's height (m), 1 when there is one
+    hero: [number, number, number, number];                         // the hero, for its shadow: x, the feet's height (m), 1 when there is one (the whiteboard's bay: x and z on the floor)
     moon?: [number, number, number, number];                        // the Moon: its direction, and how bright its light is (indoor sets)
     k: [number, number, number, number];                            // the level's length (m), the set, the atlas's width and height
     wx: [number, number, number, number]; sky: [number, number, number, number]; // the weather, as the drive has it

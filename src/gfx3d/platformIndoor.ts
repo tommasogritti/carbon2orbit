@@ -10,7 +10,8 @@
 //
 // Sets: 2 the Fisher & Paykel workshop at night (The Rocket Bike), 3 the Auckland production complex (Rosie the Robot),
 // 4 the Long Beach headquarters at dawn (RKLB rings the bell), 5 Mount Wellington before dawn, the street to mission control
-// (No Time Toulouse). Units: metres; x along the level, y up (the floor's top is 0.64), z towards the camera.
+// (No Time Toulouse); 6 the factory bay of the Iridium video, seen by a still camera (the whiteboard: scenes/whiteboard3d.ts).
+// Units: metres; x along the level, y up (the floor's top is 0.64; 0 in set 6), z towards the camera.
 import { SCENE } from './shaders';
 
 const COMMON = /* glsl */ `
@@ -164,9 +165,10 @@ float plCone(vec3 ro, vec3 rd, float tHit, vec3 a, vec3 dir, float len){
   return L;
 }
 
+bool gClean = false;   // a set's material may say its surface is kept clean (the whiteboard's face): no dirt in the corners, no streaks
 vec3 plShade(vec3 p, vec3 rd, float m, float t){
-  vec3 N = plNorm(p, t), V = -rd; float n = textureLod(uN3, p * 0.31, 0.0).r, n2 = textureLod(uN3, p * 1.7 + 0.4, 0.0).g;
-  float ao = plAO(p, N), aoW = 1.0;
+  gClean = false; vec3 N = plNorm(p, t), V = -rd; float n = textureLod(uN3, p * 0.31, 0.0).r, n2 = textureLod(uN3, p * 1.7 + 0.4, 0.0).g;
+  float ao = 1.0, aoW = 1.0;
   vec3 alb = vec3(0.5), emit = vec3(0.0); float rough = 0.6, spec = 0.3, gloss = 0.0;
   if (m < 1.5) { alb = vec3(0.3); rough = 0.5; spec = 0.4; plSetFloor(p, N, n, alb, rough, spec, gloss, emit);
     vec2 gp = plGap(p.x); float tb = plSetTrench();
@@ -206,9 +208,10 @@ vec3 plShade(vec3 p, vec3 rd, float m, float t){
   else if (m < 29.5) return vec3(1.0, 0.45, 0.12) * SUN * 1.2;                                                   // an oven's glow
   else if (m < 30.5) return vec3(1.0, 0.7, 0.35) * SUN * 1.6;                                                    // a sodium street lamp
   else plSetMat(m, p, N, n, n2, alb, rough, spec, gloss, emit);
+  if (!gClean) ao = plAO(p, N);   // a surface kept clean is also flat and open: no occlusion to work out
   // wear: dirt in the corners, streaks down what stands, a stained skirt at the floor
-  alb *= mix(vec3(0.55, 0.5, 0.45), vec3(1.0), ao);
-  if (abs(N.y) < 0.5 && m > 2.5) alb *= 0.88 + 0.12 * plN(vec2(dot(p.xz, vec2(1.3, 0.9)) * 0.35, p.y * 0.08));
+  if (!gClean) { alb *= mix(vec3(0.55, 0.5, 0.45), vec3(1.0), ao);
+  if (abs(N.y) < 0.5 && m > 2.5) alb *= 0.88 + 0.12 * plN(vec2(dot(p.xz, vec2(1.3, 0.9)) * 0.35, p.y * 0.08)); }
   rough *= 0.75 + 0.5 * n;
   vec4 lt = plLetters(p, N, t); alb = mix(alb, lt.rgb, lt.a); if (lt.a > 0.5) { rough = 0.6; spec = 0.2; gloss = gGlow > 0.0 ? 0.3 : 0.0; }
   emit += lt.rgb * lt.a * gGlow * SUN;
@@ -248,6 +251,9 @@ void main(){
     if (!dbg(4.0)) for (int i = 0; i < 160; i++) { vec2 d = plMap(ro + rd * t); if (d.x < 0.0009 * t + 0.0008) { tO = t; mO = d.y; break; } t += d.x * 0.92; if (t > min(tG, 900.0)) break; } }
   float tHit = min(tG, tO);
   vec3 col; float depth;
+#ifdef SHADE_ALL
+  gMask = 0xfff;   // what a point's shading looks round at (its occlusion) is everything near it, not only what the camera's ray passed: else, where the camera moves along the hall, the floor round a group shows a hard edge where the group's box stops
+#endif
   if (tHit > 1e8) { col = plSetSky(rd); float sd = dot(rd, uSun); col += vec3(1.0, 0.96, 0.9) * SUN * 220.0 * smoothstep(0.99994, 0.99998, sd); depth = 3000.0; }
   else { vec3 p = ro + rd * tHit; col = tO < tG ? plShade(p, rd, mO, tHit) : plSetOutside(p, rd, tHit); depth = -min(tHit, 2900.0); }
   // ---- clouds and the air: outside, as the library has them; inside, a little haze
@@ -1035,9 +1041,397 @@ vec3 plSetVol(vec3 ro, vec3 rd, float tHit){
 }
 `;
 
+// ---------------------------------------------------------------- 6: the factory bay of the Iridium video, 29 June 2026 (the whiteboard)
+/**
+ * The whiteboard, in metres: its writing surface's half width and half height (the scene's BX0..BX1 by BY0..BY1, 212 by 152
+ * units, at 1.8 m wide), the height of its middle, and how far in front of it the still camera stands. The face is the plane
+ * z = 0 about x = 0; scenes/whiteboard3d.ts places the camera from these so the surface is seen exactly where the scene inks.
+ */
+export const WB = { hw: 0.9, hh: (0.9 * 152) / 212, y: 1.55, dist: 3.0 };
+const f = (v: number) => v.toFixed(6);
+const BAY = /* glsl */ `
+#define ZW -34.0
+#define HC 10.0
+#define ZN 16.0                       // the near end of the hall, behind the camera: only the gloss of the board and the floor sees it
+#define WBW ${f(WB.hw)}
+#define WBH ${f(WB.hh)}
+#define WBY ${f(WB.y)}
+const float CTH = 1.45;               // the cylinders' axes, from the hall's length: their faces look across the aisle, seen at a slant, each white body behind its face (0:02)
+vec3 cylC(int i){ float k = float(i); return vec3(-4.4 - 0.2 * k, 1.27, -5.0 - 3.8 * k); }
+void plSetGroups(){
+  gC[0] = vec3(0.0, -1e5, 0.0); gH[0] = vec3(0.0);                   // no platforms
+  gC[2] = vec3(uHero.w, 1.13, 0.0); gH[2] = vec3(1.0, 1.15, 0.42);    // the whiteboard on its stand, rolled uHero.w along the hall (0 at the lesson)
+  gC[3] = vec3(-4.8, 1.22, -12.6); gH[3] = vec3(2.7, 1.24, 9.5);       // the cylinders on their cradles, the hose on the nearest
+  gC[4] = vec3(8.2, 3.0, -17.0); gH[4] = vec3(0.95, 3.0, 11.3);       // dark racking down the right
+  gC[5] = vec3(-1.0, 4.0, ZW + 0.2); gH[5] = vec3(15.0, 0.62, 0.22);  // the white fascia over the offices
+}
+float plSetIndoors(vec3 p){ return p.z > ZW - 0.2 ? 1.0 : 0.0; }
+float plSetTrench(){ return ZW; }
+/** A mobile whiteboard: the glossy face (its front the plane z = 0), an aluminium frame, the pen tray with two spare markers, two legs on castors. */
+vec2 plBoard(vec3 p){
+  vec2 r = vec2(1e9, 0.0); vec3 q = p - vec3(0.0, WBY, 0.0);
+  UN(sdBox(q - vec3(0.0, 0.0, -0.012), vec3(WBW, WBH, 0.012)), 47.0)
+  { vec2 d = abs(q.xy) - vec2(WBW + 0.017 - 0.03, WBH + 0.017 - 0.03); vec2 e = vec2(length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.03, abs(q.z + 0.0165) - 0.0095);
+    UN(max(min(max(e.x, e.y), 0.0) + length(max(e, 0.0)) - 0.008, -sdBox(q, vec3(WBW, WBH, 0.2))), 44.0) }   // round-cornered, bevelled; its front 1 mm proud of the face, so its inner edge hides next to none of it
+  vec3 t = q - vec3(0.0, -WBH - 0.05, 0.035);
+  UN(sdBox(t, vec3(WBW - 0.06, 0.005, 0.04)) - 0.002, 44.0)
+  UN(sdBox(t - vec3(0.0, 0.006, 0.04), vec3(WBW - 0.06, 0.008, 0.003)) - 0.002, 44.0)
+  UN(sdBox(vec3(abs(t.x) - WBW + 0.06, t.y - 0.006, t.z), vec3(0.004, 0.012, 0.04)) - 0.002, 44.0)
+  UN(sdBox(t - vec3(0.0, 0.02, -0.035), vec3(WBW - 0.06, 0.03, 0.004)), 44.0)
+  for (int k = 0; k < 2; k++) { vec3 m = t - vec3(k == 0 ? 0.416 : 0.552, 0.0155, 0.004); float mm = k == 0 ? 10.0 : 7.0;
+    UN(sdSeg(m, vec3(-0.055, 0.0, 0.0), vec3(0.035, 0.0, 0.0)) - 0.0085, mm) UN(sdSeg(m, vec3(0.035, 0.0, 0.0), vec3(0.062, 0.0, 0.0)) - 0.0098, mm) }
+  vec3 l = vec3(abs(q.x) - WBW + 0.05, q.y, q.z + 0.03);
+  UN(sdBox(l - vec3(0.0, 0.5 * (0.06 - WBY - WBH), 0.0), vec3(0.018, 0.5 * (WBY - 0.06 - WBH), 0.018)), 44.0)
+  UN(sdBox(l - vec3(0.0, 0.08 - WBY, 0.0), vec3(0.022, 0.022, 0.32)), 44.0)
+  UN(length(vec3(l.x, l.y + WBY - 0.04, abs(l.z) - 0.29)) - 0.04, 25.0)
+  return r;
+}
+/** One of the white cylinders, lying on two low dark cradles: a navy end face, slightly domed, with a rim and a ring of bolts, a hub, two spring-loaded rods (no emblem). */
+vec2 plCyl(vec3 p, int i){
+  vec2 r = vec2(1e9, 0.0); vec3 q = p - cylC(i); vec2 ax = vec2(sin(CTH), cos(CTH));
+  float a = dot(q.xz, ax), b = dot(q.xz, vec2(ax.y, -ax.x)), rad = length(vec2(b, q.y));
+  UN(sdCyl(vec3(b, a, q.y), 0.95, 1.3), 42.0)
+  UN(sdEll(vec3(b, a - 1.26, q.y), vec3(0.86, 0.13, 0.86)), 41.0)
+  UN(length(vec2(rad - 0.9, a - 1.3)) - 0.03, 42.0)   // a pale rim round each face (0:02)
+  if (!gCheap) { float s = 6.2831853 / 28.0, an = atan(q.y, b), da = mod(an + 0.5 * s, s) - 0.5 * s; UN(length(vec3(rad * cos(da) - 0.84, a - 1.37, rad * sin(da))) - 0.018, 26.0) }
+  UN(sdCyl(vec3(b, a - 1.42, q.y), 0.17, 0.06), 43.0)
+  for (int k = 0; k < 2; k++) { vec2 o = k == 0 ? vec2(0.24, -0.1) : vec2(-0.12, -0.3);
+    UN(sdCyl(vec3(b - o.x, a - 1.62, q.y - o.y), 0.026, 0.22), 26.0) if (!gCheap) UN(sdCyl(vec3(b - o.x, a - 1.56, q.y - o.y), 0.05, 0.11), 49.0) }
+  for (int k = 0; k < 2; k++) { float s = k == 0 ? -0.75 : 0.75; UN(max(sdBox(vec3(b, q.y + 1.06, a - s), vec3(0.68, 0.21, 0.09)), 0.97 - rad), 43.0) }
+  return r;
+}
+vec2 plSetSD(vec3 p, float best){
+  vec2 r = vec2(best, -1.0);
+  // the hall's shell: the back wall, the side walls, the roof
+  UN(sdBox(p - vec3(-2.0, 0.5 * HC, ZW - 0.3), vec3(18.0, 0.5 * HC, 0.3)), 40.0)
+  UN(sdBox(vec3(abs(p.x + 2.0) - 14.3, p.y - 0.5 * HC, p.z - 0.5 * (ZW + ZF)), vec3(0.3, 0.5 * HC, 0.5 * (ZF - ZW) + 0.6)), 48.0)
+  UN(sdBox(p - vec3(-2.0, HC + 0.3, 0.5 * (ZW + ZF)), vec3(18.0, 0.3, 0.5 * (ZF - ZW) + 0.6)), 19.0)
+  // rows of strip lights under the roof
+  { NEAR(abs(p.y - HC + 0.6) - 0.15) { vec3 q = vec3(p.x - floor(p.x / 4.0 + 0.5) * 4.0, p.y - HC + 0.6, p.z - 1.0 - floor((p.z - 1.0) / 5.0 + 0.5) * 5.0);
+    UN(sdBox(q + vec3(0.0, 0.035, 0.0), vec3(1.2, 0.012, 0.07)), 46.0) UN(sdBox(q, vec3(1.24, 0.03, 0.1)), 43.0)
+    if (!gCheap) UN(sdSeg(vec3(abs(q.x) - 0.9, q.y, q.z), vec3(0.0), vec3(0.0, 0.6, 0.0)) - 0.006, 43.0) } }
+  // red cables hanging from the roof in long diagonals
+  if (!gCheap) { UN(sdSeg(p, vec3(-1.5, HC, -16.0), vec3(-5.0, 2.2, -16.4)) - 0.016, 50.0) UN(sdSeg(p, vec3(-7.5, HC, -4.0), vec3(-4.6, 2.2, -8.8)) - 0.016, 50.0) UN(sdSeg(p, vec3(-4.0, HC, -24.0), vec3(-4.8, 2.2, -12.6)) - 0.016, 50.0) }   // each down to a cylinder's top; seen from the board they fan out and do not cross behind the caption
+  if ((gMask & 4) != 0) { NEAR(sdBox(p - gC[2], gH[2])) UN2(plBoard(p - vec3(uHero.w, 0.0, 0.0))) }
+  if ((gMask & 8) != 0) { NEAR(sdBox(p - gC[3], gH[3])) {
+    for (int i = 0; i < 5; i++) { vec3 c = cylC(i); if (length(p - c) - 2.1 < r.x) UN2(plCyl(p, i)) }
+    // the red hose coiled on the nearest, its end hanging down its side towards the camera
+    vec3 h = p - cylC(0) - vec3(-0.39, 0.975, -0.11);
+    for (int k = 0; k < 3; k++) UN(length(vec2(length(h.xz) - 0.3 + 0.035 * float(k), h.y - 0.045 * float(k))) - 0.027, 10.0)
+    if (!gCheap) UN(sdSeg(h, vec3(-0.08, 0.0, 0.25), vec3(-0.27, -0.55, 0.84)) - 0.026, 10.0)
+  } }
+  if ((gMask & 16) != 0) { NEAR(sdBox(p - gC[4], gH[4])) {
+    vec3 q = p - vec3(8.2, 0.0, -17.0); float rz = q.z - 2.8 * clamp(floor(q.z / 2.8 + 0.5), -4.0, 4.0);
+    float lv = clamp(floor(q.y / 1.45 + 0.5), 1.0, 4.0), by = q.y - 1.45 * lv;
+    UN(sdBox(vec3(abs(q.x) - 0.8, q.y - 3.0, rz), vec3(0.05, 3.0, 0.05)), 43.0)
+    UN(sdBox(vec3(abs(q.x) - 0.8, by, q.z), vec3(0.04, 0.06, 11.2)), 51.0)
+    UN(sdBox(vec3(q.x, by - 0.07, q.z), vec3(0.8, 0.012, 11.2)), 43.0)
+    if (!gCheap) { float sh = floor(q.y / 1.45), cz = floor(q.z / 1.4), hh = 0.18 + 0.3 * plH(vec2(cz, sh + 3.1));
+      if (plH(vec2(cz, sh)) > 0.35 && sh < 3.5) UN(sdBox(vec3(q.x, q.y - 1.45 * sh + 0.058 - hh, mod(q.z, 1.4) - 0.7), vec3(0.5, hh, 0.5)) - 0.01, 48.0)
+      }
+  } }
+  if ((gMask & 32) != 0) UN(sdBox(p - gC[5], gH[5] - 0.02) - 0.02, 45.0)
+  return r;
+}
+/** The strips: each row along x read as one line of light, so the light on the board has no seams. Then the offices' warm spill near the back, and the hall's own fill, brightest from the lit near end behind the camera. */
+vec3 plSetLamps(vec3 p, vec3 N){
+  vec3 E = vec3(0.0);
+  for (int k = 0; k < 9; k++) { float z = -29.0 + 5.0 * float(k); vec2 v = vec2(HC - 0.65 - p.y, z - p.z); float d = length(v); vec2 vn = v / d;
+    vec3 col = mix(vec3(0.86, 0.92, 1.0), vec3(1.0, 0.94, 0.84), smoothstep(-4.0, -26.0, z));
+    E += col * (max(dot(N.yz, vn), 0.0) * 0.85 + 0.15) * (0.25 + 0.75 * max(vn.x, 0.0)) / (1.0 + 0.3 * d); }
+  E *= SUN * 0.07;
+  E += vec3(1.0, 0.93, 0.82) * SUN * 0.035 * (max(-N.z, 0.0) * 0.8 + 0.2) * exp((ZW - p.z) * 0.12);
+  E += plLamp(p, N, vec3(-1.6, 2.8, 5.0), vec3(1.0, 0.96, 0.9) * SUN * 0.14, 0.05, 0.0);   // the presenter's soft key, in front and to camera left, far enough back to light the board evenly
+  return E + vec3(0.85, 0.9, 1.0) * SUN * (0.01 + 0.006 * N.y + 0.03 * max(N.z, 0.0));
+}
+void plSetFloor(vec3 p, vec3 N, float n, inout vec3 alb, inout float rough, inout float spec, inout float gloss, inout vec3 emit){
+  alb = vec3(0.21, 0.235, 0.27) * (0.9 + 0.12 * n) * (0.92 + 0.08 * textureLod(uN2, p.xz / 9.0, 0.0).g);
+  rough = 0.12; spec = 0.6; gloss = 0.6;
+  if (N.y > 0.5) {
+    alb *= 1.0 - 0.3 * max(smoothstep(0.015, 0.0, abs(mod(p.x, 3.0) - 1.5)), smoothstep(0.015, 0.0, abs(mod(p.z, 3.0) - 1.5)));   // the joints
+    if (min(abs(p.x - 1.3), abs(p.x + 2.3)) < 0.05 && p.z < 1.0) alb = vec3(0.5, 0.5, 0.48) * (0.9 + 0.12 * n);                    // two pale painted aisle lines along the hall (1:44)
+    float fg = mix(0.5, 1.0, smoothstep(-4.0, -16.0, p.z)); alb *= fg; gloss *= mix(0.7, 1.0, fg);                                  // darker towards the camera
+    if (uHero.z > 0.5) { vec2 d = (p.xz - uHero.xy) / vec2(0.42, 0.2); float ps = exp(-dot(d, d)); alb *= 1.0 - 0.6 * ps; gloss *= 1.0 - 0.8 * ps; }   // Peter's soft contact shadow
+  }
+}
+void plSetMat(float m, vec3 p, vec3 N, float n, float n2, inout vec3 alb, inout float rough, inout float spec, inout float gloss, inout vec3 emit){
+  if (m < 40.5) {                                                             // the back wall: a grey dado, the offices' long windows lit inside, dark panels above, a dark banner high up (its logo left out)
+    alb = vec3(0.2, 0.21, 0.23) * (0.85 + 0.2 * n); rough = 0.6; spec = 0.2;
+    if (p.y < 1.0) alb = vec3(0.12, 0.13, 0.15);
+    else if (p.y < 3.3) { float mx = fract((p.x + 0.3) / 1.6), pane = smoothstep(0.0, 0.025, mx) * smoothstep(1.0, 0.975, mx) * smoothstep(1.05, 1.1, p.y) * smoothstep(3.25, 3.2, p.y);
+      vec3 room = vec3(1.0, 0.95, 0.86) * (0.7 + 0.3 * plN(vec2(p.x * 0.05, 0.3))) * mix(0.45, 1.0, smoothstep(1.5, 1.8, p.y + 0.3 * plN(vec2(p.x * 0.6, 0.8))));
+      alb = vec3(0.04); emit = room * SUN * 0.05 * pane; rough = 0.1; spec = 0.6; }
+    else if (p.y > 6.2 && p.y < 7.9) alb = vec3(0.05, 0.055, 0.07);
+  }
+  else if (m < 41.5) { alb = vec3(0.03, 0.045, 0.09) * (0.85 + 0.3 * n); rough = 0.22; spec = 0.5; gloss = 0.5; }        // the end faces: dark navy
+  else if (m < 42.5) { alb = vec3(0.7, 0.72, 0.75) * (0.94 + 0.08 * n); rough = 0.4; spec = 0.4; gloss = 0.1; }         // the cylinders: white
+  else if (m < 43.5) { alb = vec3(0.05, 0.055, 0.065) * (0.8 + 0.4 * n); rough = 0.45; spec = 0.5; }                      // dark steel: cradles, hubs, rims, fittings
+  else if (m < 44.5) { alb = vec3(0.74, 0.75, 0.77) * (0.95 + 0.05 * n); rough = 0.28; spec = 0.9; gloss = 1.0; }        // aluminium
+  else if (m < 45.5) { alb = vec3(0.8, 0.81, 0.82); rough = 0.5; spec = 0.25; }                                         // the fascia, white
+  else if (m < 46.5) { alb = vec3(0.0); emit = mix(vec3(0.9, 0.95, 1.0), vec3(1.0, 0.95, 0.86), smoothstep(-4.0, -26.0, p.z)) * SUN * 0.6; }   // a strip light
+  else if (m < 47.5) { alb = vec3(0.84, 0.855, 0.87); rough = 0.1; spec = 0.4; gloss = 1.0; gClean = true;               // the whiteboard's face: glossy white,
+    alb *= 1.0 - 0.06 * smoothstep(0.013, 0.0, min(WBW - abs(p.x - uHero.w), WBH - abs(p.y - WBY))); }                               // a little darker in the frame's lip
+  else if (m < 48.5) { alb = vec3(0.12, 0.125, 0.14) * (0.85 + 0.3 * n); rough = 0.7; spec = 0.2; }                     // dark grey: the side walls, boxes on the racking
+  else if (m < 49.5) { float a = dot(p.xz, vec2(sin(CTH), cos(CTH))); alb = vec3(0.45) * (0.4 + 0.6 * step(0.5, fract(a * 70.0))); rough = 0.3; spec = 0.8; }   // a spring, coiled
+  else if (m < 50.5) { alb = vec3(0.3, 0.03, 0.03); rough = 0.5; spec = 0.3; }                                          // a red cable
+  else { alb = vec3(0.035, 0.06, 0.14) * (0.85 + 0.3 * n); rough = 0.45; spec = 0.4; }                                  // the racking's beams, dark blue
+}
+float plSetFar(vec3 ro, vec3 rd){ return 1e9; }
+vec3 plSetOutside(vec3 p, vec3 rd, float t){ return vec3(0.0); }
+vec3 plSetSky(vec3 rd){ return vec3(0.0); }
+/** What the board's gloss and the floor see where the last frame has nothing: the hall itself, worked out plane by plane. Behind the camera (only the gloss sees it) the hall's near end: offices with lit windows under a lit mezzanine, the brightest thing there, so the board shows a broad soft light across its upper part. */
+vec3 plSetEnv(vec3 p, vec3 R){
+  vec3 c = vec3(0.02, 0.022, 0.028) * SUN * (0.8 + 0.4 * max(R.y, 0.0));
+  float tw = abs(R.z) > 0.02 ? ((R.z > 0.0 ? ZN : ZW) - p.z) / R.z : 1e9, tc = R.y > 0.02 ? (HC - 0.65 - p.y) / R.y : 1e9;
+  if (tw < tc) { vec3 q = p + R * tw; float w = 0.2 + 0.035 * tw;   // softer with distance: a gloss, not a mirror
+    if (q.y > 0.0 && q.y < HC) {
+      float off = smoothstep(1.05 - w, 1.05 + w, q.y) * smoothstep(3.2 + w, 3.2 - w, q.y);
+      if (R.z > 0.0) c += vec3(1.0, 0.97, 0.92) * SUN * (0.34 * smoothstep(4.8 - w, 4.8 + w, q.y) * smoothstep(9.0 + w, 9.0 - w, q.y) * (0.7 + 0.3 * smoothstep(0.1, 0.3, abs(fract(q.x / 3.2) - 0.5))) * (0.85 + 0.15 * plN(vec2(q.x * 0.04, 0.6))) + 0.04 * off);   // the mezzanine's glazing, in panes
+      else c += vec3(1.0, 0.95, 0.86) * SUN * (0.04 * off + 0.025 * smoothstep(3.4 - w, 3.4 + w, q.y) * smoothstep(4.6 + w, 4.6 - w, q.y)); } }
+  else if (tc < 1e8) { vec3 q = p + R * tc; float w = 0.03 + 0.02 * tc, dx = abs(q.x - floor(q.x / 4.0 + 0.5) * 4.0), dz = abs(q.z - 1.0 - floor((q.z - 1.0) / 5.0 + 0.5) * 5.0);
+    c += vec3(0.95, 0.96, 1.0) * SUN * 0.3 * (0.14 / (0.14 + 2.0 * w)) * smoothstep(1.2 + w, 1.2 - w, dx) * smoothstep(0.07 + 2.0 * w, 0.07, dz); }
+  return c;
+}
+vec4 plSetHaze(){ return vec4(vec3(1.0, 0.967, 0.9) * SUN * 0.015, 0.02); }
+vec3 plSetGlassT(vec3 ro, vec3 rd, float tHit){ return vec3(1.0); }
+vec3 plSetVol(vec3 ro, vec3 rd, float tHit){ return vec3(0.957, 1.0, 1.087) * SUN * 0.0115 * (1.0 - exp(-max(min(tHit, 60.0) - 4.0, 0.0) * 0.006)); }   // a little haze in front of the lights
+`;
+
+// ---------------------------------------------------------------- 7: the factory hall and the dinner set of the Neutron video, 1 March 2021 (eat the hat)
+/**
+ * The two rooms of the hat trick side by side along x, in metres, so one camera can go from the walk to the table without a
+ * cut (scenes/hatset3d.ts). The walk's units are `kx` metres each along the hall (x = 0 is its left end, the walk's line is
+ * z = 0); `drape` is where the black drape stands between the hall and the hangar, from the back wall to z = −0.9; `flat` a
+ * black flat hung across the walk between the line and the camera, which wipes the picture as the camera passes it (x0, x1,
+ * z); `table` the dinner table (x, z, radius, height); `shell` the half fairing shell (its axis's x and z, radius, where its
+ * nose begins, its tip). The things on the table are where the scene puts its sprites: x and z from the table's middle.
+ */
+export const HT = {
+  kx: 1.8 / 48, tan: 0.3, drape: 12.5, flat: [12.3, 16.3, 2.7], table: [22.0, 0.85, 0.6, 0.75], shell: [22.0, -3.4, 2.4, 4.6, 9.2],
+  plate: [0.0, -0.12], glass: [-0.33, -0.08], jar: [0.31, -0.06], cloche: [-0.48, -0.02],
+};
+const HAT = /* glsl */ `
+#define ZW -12.0
+#define HC 7.0                        // the hall's roof
+#define HH 11.5                       // the hangar's, higher
+#define DX ${f(HT.drape)}
+const vec3 FL = vec3(${HT.flat.map(f).join(', ')});
+const vec4 TB = vec4(${HT.table.map(f).join(', ')});
+const vec4 SH = vec4(${HT.shell.slice(0, 4).map(f).join(', ')});
+const float TIP = ${f(HT.shell[4])};
+const vec2 PL = vec2(${HT.plate.map(f).join(', ')}), GL = vec2(${HT.glass.map(f).join(', ')}), CL = vec2(${HT.cloche.map(f).join(', ')});
+void plSetGroups(){
+  gC[0] = vec3(0.0, -1e5, 0.0); gH[0] = vec3(0.0);                                              // no platforms
+  gC[2] = vec3(4.3, 1.25, -5.9); gH[2] = vec3(7.9, 1.3, 2.3);                                    // the two first stages on their dollies, the chain
+  gC[3] = vec3(5.5, 1.0, -1.85); gH[3] = vec3(5.8, 1.05, 0.95);                                  // the fairing half, the Rutherford on its cone, the base ring on its stand
+  gC[4] = vec3(8.9, 1.25, -11.0); gH[4] = vec3(2.6, 1.3, 0.85);                                  // the machine cells along the back wall
+  gC[5] = vec3(1.25, 5.3, -6.0); gH[5] = vec3(11.4, 1.75, 4.2);                                  // the roof's trusses, the pendants, the ducts
+  gC[6] = vec3(DX, 0.5 * HC, 0.5 * (ZW - 0.9)); gH[6] = vec3(0.2, 0.5 * HC, 0.5 * (-0.9 - ZW)); // the drape
+  gC[7] = vec3(0.5 * (FL.x + FL.y), 0.5 * HC, FL.z); gH[7] = vec3(0.5 * (FL.y - FL.x) + 0.05, 0.5 * HC, 0.12);   // the flat
+  gC[8] = vec3(SH.x, 0.5 * TIP + 0.05, SH.y - 0.5 * SH.z); gH[8] = vec3(SH.z + 0.15, 0.5 * TIP + 0.1, 0.5 * SH.z + 0.2);   // the shell
+  gC[9] = vec3(TB.x, 0.5 * TB.w + 0.12, TB.y); gH[9] = vec3(TB.z + 0.12, 0.5 * TB.w + 0.16, TB.z + 0.12);                 // the table and what is on it
+  gC[10] = vec3(SH.x, 1.05, SH.y + 0.5); gH[10] = vec3(5.9, 1.1, 2.5);                          // the film lights on their tripods, the tubes at the shell's foot
+  gC[11] = vec3(23.5, HH - 0.75, 0.5 * (ZW + ZF)); gH[11] = vec3(11.0, 0.8, 0.5 * (ZF - ZW));   // the hangar's roof trusses
+}
+float plSetIndoors(vec3 p){ return p.z > ZW - 0.2 ? 1.0 : 0.0; }
+float plSetTrench(){ return ZW; }
+/** An Electron first stage lying on its side along x, engines to +x, from its open end: black carbon, the interstage's bright ring, an orange-red cover over the engines. */
+vec2 plStage(vec3 q){
+  vec2 r = vec2(sdCyl(vec3(q.y, q.x - 5.9, q.z), 0.6, 5.9), q.x < 0.02 ? 7.0 : 14.0);
+  UN(sdCyl(vec3(q.y, q.x - 8.4, q.z), 0.612, 0.09), 44.0)
+  UN(sdCyl(vec3(q.y, q.x - 11.96, q.z), 0.56, 0.15) - 0.03, 54.0)
+  return r;
+}
+/** A grey dolly on castors under a stage (its foot's middle on the floor): a base, two uprights, a cradle cut to the stage's curve. */
+vec2 plDolly(vec3 q){
+  vec2 r = vec2(1e9, 0.0);
+  UN(sdBox(q - vec3(0.0, 0.17, 0.0), vec3(0.28, 0.05, 0.62)) - 0.01, 48.0)
+  UN(sdBox(vec3(q.x, q.y - 0.46, abs(q.z) - 0.4), vec3(0.06, 0.25, 0.05)), 48.0)
+  UN(max(sdBox(q - vec3(0.0, 0.74, 0.0), vec3(0.16, 0.08, 0.5)), 0.62 - length(vec2(q.y - 1.35, q.z))), 48.0)
+  if (!gCheap) UN(length(vec3(abs(q.x) - 0.22, q.y - 0.065, abs(q.z) - 0.52)) - 0.065, 25.0)
+  return r;
+}
+/** The half fairing shell: a revolved profile (upright to SH.w, then an ellipsoidal nose to the tip), cut down its middle and open towards the camera; a dark ring round its foot. */
+vec2 plShell(vec3 p){
+  vec2 r = vec2(1e9, 0.0); vec3 q = p - vec3(SH.x, 0.0, SH.y); float rho = length(q.xz);
+  float dc = max(abs(rho - SH.z) - 0.05, max(q.y - SH.w, -q.y));
+  float de = max(abs(sdEll(q - vec3(0.0, SH.w, 0.0), vec3(SH.z, TIP - SH.w, SH.z))) - 0.05, SH.w - q.y);
+  UN(max(min(dc, de), q.z), 46.0)
+  UN(max(max(abs(rho - SH.z) - 0.14, abs(q.y - 0.05) - 0.05), q.z - 0.1), 43.0)
+  return r;
+}
+/** The table: a white cloth to the floor, flaring in soft folds; on it the charger plate, the cloche lifted off (dome up, a brass knob), two knives, four forks, the glass's folded napkin. */
+vec2 plTable(vec3 p){
+  vec2 r = vec2(1e9, 0.0); vec3 q = p - vec3(TB.x, 0.0, TB.y); float rho = length(q.xz), h = clamp(1.0 - q.y / TB.w, 0.0, 1.0);
+  float rr = TB.z + 0.02 + 0.07 * h * h + 0.012 * h * sin(atan(q.z, q.x) * 18.0);
+  UN(max(rho - rr, max(q.y - TB.w + 0.02, -q.y)) * 0.85, 47.0)
+  UN(sdCyl(q - vec3(0.0, TB.w - 0.012, 0.0), TB.z + 0.015, 0.01) - 0.01, 47.0)
+  vec3 t = q - vec3(0.0, TB.w + 0.008, 0.0);
+  UN(sdCyl(t - vec3(PL.x, 0.005, PL.y), 0.16, 0.003) - 0.003, 44.0)
+  { vec3 c = t - vec3(CL.x, 0.0, CL.y); UN(max(length(c) - 0.13, -c.y), 44.0) UN(length(c - vec3(0.0, 0.14, 0.0)) - 0.016, 53.0) }
+  for (int k = 0; k < 2; k++) UN(sdBox(t - vec3(-0.24 + 0.03 * float(k), 0.002, 0.02), vec3(0.007, 0.002, 0.1)), 44.0)
+  for (int k = 0; k < 4; k++) UN(sdBox(t - vec3(0.19 + 0.024 * float(k), 0.002, 0.06), vec3(0.006, 0.002, 0.09)), 44.0)
+  UN(sdBox(t - vec3(GL.x, 0.004, GL.y), vec3(0.08, 0.003, 0.055)) - 0.002, 47.0)
+  return r;
+}
+vec2 plSetSD(vec3 p, float best){
+  vec2 r = vec2(best, -1.0);
+  // the shell of the building: the back wall along both rooms, the hall's far end, the hangar's; the hall's dark roof, the hangar's higher one, the wall between them over the drape
+  UN(sdBox(p - vec3(12.0, 0.5 * HH, ZW - 0.3), vec3(22.5, 0.5 * HH, 0.3)), 40.0)
+  UN(sdBox(p - vec3(-10.3, 0.5 * HC, 0.5 * (ZW + ZF)), vec3(0.3, 0.5 * HC, 0.5 * (ZF - ZW) + 0.6)), 40.0)
+  UN(sdBox(p - vec3(34.3, 0.5 * HH, 0.5 * (ZW + ZF)), vec3(0.3, 0.5 * HH, 0.5 * (ZF - ZW) + 0.6)), 40.0)
+  UN(sdBox(p - vec3(0.5 * (DX - 10.0), HC + 0.3, 0.5 * (ZW + ZF)), vec3(0.5 * (DX + 10.0), 0.3, 0.5 * (ZF - ZW) + 0.6)), 19.0)
+  UN(sdBox(p - vec3(0.5 * (DX + 34.0), HH + 0.3, 0.5 * (ZW + ZF)), vec3(0.5 * (34.0 - DX), 0.3, 0.5 * (ZF - ZW) + 0.6)), 57.0)
+  UN(sdBox(p - vec3(DX, 0.5 * (HC + HH), 0.5 * (ZW + ZF)), vec3(0.15, 0.5 * (HH - HC), 0.5 * (ZF - ZW) + 0.6)), 19.0)
+  // the hall: two first stages on their sides on dollies, hazard chain between the dollies
+  if ((gMask & 4) != 0) { NEAR(sdBox(p - gC[2], gH[2])) {
+    for (int i = 0; i < 2; i++) { vec3 q = p - (i == 0 ? vec3(-1.0, 0.0, -4.4) : vec3(-3.5, 0.0, -7.4));
+      if (abs(q.z) > 1.2) UN(abs(q.z) - 0.7, -2.0) else { UN2(plStage(q - vec3(0.0, 1.35, 0.0))) UN2(plDolly(q - vec3(1.6, 0.0, 0.0))) UN2(plDolly(q - vec3(10.2, 0.0, 0.0)))
+        if (!gCheap) { float m = clamp(q.x, 1.95, 9.85), u = (m - 5.9) / 3.95; UN(length(vec3(q.x - m, q.y - 0.62 + 0.25 * (1.0 - u * u), q.z - 0.66)) - 0.018, 56.0) } } }
+  } }
+  // the fairing half lying on its stands, white straps round it; the Rutherford, nozzle down on its grey cone; the fairing's base ring on a red stand
+  if ((gMask & 8) != 0) { NEAR(sdBox(p - gC[3], gH[3])) {
+    { vec3 q = p - vec3(0.6, 0.55, -1.9);
+      UN(max(min(sdCyl(vec3(q.y, q.x - 1.65, q.z), 0.6, 1.05), max(sdEll(q - vec3(0.6, 0.0, 0.0), vec3(0.85, 0.6, 0.6)), q.x - 0.6)), -q.y), abs(q.x - 1.25) < 0.05 || abs(q.x - 2.25) < 0.05 ? 6.0 : 14.0)
+      UN(sdBox(vec3(abs(q.x - 1.75) - 0.6, q.y + 0.28, q.z), vec3(0.05, 0.27, 0.4)), 48.0) }
+    { vec3 q = p - vec3(4.6, 0.0, -1.5);
+      UN(sdCone(q - vec3(0.0, 0.42, 0.0), 0.42, 0.42, 0.15), 48.0)
+      UN(sdCone(q - vec3(0.0, 1.08, 0.0), 0.24, 0.21, 0.075), 8.0)
+      UN(sdCyl(q - vec3(0.0, 1.42, 0.0), 0.1, 0.1), 43.0)
+      UN(sdCyl(q - vec3(0.15, 1.4, 0.05), 0.06, 0.09), 44.0) }
+    { vec3 q = p - vec3(10.6, 0.0, -1.9);
+      UN(sdBox(q - vec3(0.0, 0.24, 0.0), vec3(0.52, 0.24, 0.34)) - 0.01, 10.0)
+      UN(max(abs(length(q.xz) - 0.6) - 0.04, abs(q.y - 0.62) - 0.14), 6.0) }
+  } }
+  // white machine cells along the back wall
+  if ((gMask & 16) != 0) UN(sdBox(vec3(p.x - (p.x < 8.9 ? 7.6 : 10.2), p.y - 1.2, p.z + 11.0), vec3(1.15, 1.2, 0.8)) - 0.02, 59.0)
+  // the roof: trusses across the hall, round high-bay pendants hanging under them; two silver spiral ducts down from it
+  if ((gMask & 32) != 0) { NEAR(sdBox(p - gC[5], gH[5])) {
+    float tz = p.z + 2.0 + 4.0 * clamp(floor((-2.0 - p.z) / 4.0 + 0.5), 0.0, 2.0), xm = 0.5 * (DX - 10.0), xh = 0.5 * (DX + 10.0) - 0.2;
+    UN(sdBox(vec3(p.x - xm, p.y - 6.7, tz), vec3(xh, 0.06, 0.06)), 43.0) UN(sdBox(vec3(p.x - xm, p.y - 5.95, tz), vec3(xh, 0.05, 0.05)), 43.0)
+    if (!gCheap) UN(max(plBrace(vec2(p.x, p.y - 5.95), 0.75, 0.022), max(abs(tz) - 0.03, max(abs(p.y - 6.32) - 0.37, abs(p.x - xm) - xh))), 43.0)
+    float lx = p.x - clamp(floor(p.x / 3.0) * 3.0 + 1.5, -7.5, 10.5);
+    UN(sdSeg(vec3(lx, p.y, tz), vec3(0.0, 5.9, 0.0), vec3(0.0, 5.05, 0.0)) - 0.012, 43.0)
+    UN(sdCone(vec3(lx, p.y - 4.93, tz), 0.12, 0.31, 0.11), 43.0)
+    UN(sdCyl(vec3(lx, p.y - 4.8, tz), 0.28, 0.008), 50.0)
+    for (int k = 0; k < 2; k++) UN(sdCyl(vec3(p.x - (k == 0 ? 3.7 : 8.6), p.y - 0.5 * (3.6 + HC), p.z + 7.0), 0.3, 0.5 * (HC - 3.6)), 58.0)
+  } }
+  // the black drape between the hall and the set, in folds; the black flat hung across the walk
+  if ((gMask & 64) != 0) UN(sdBox(vec3(p.x - DX - 0.05 * sin(p.z * 6.0), p.y - 0.5 * HC, p.z - 0.5 * (ZW - 0.9)), vec3(0.06, 0.5 * HC, 0.5 * (-0.9 - ZW))) * 0.75, 45.0)
+  if ((gMask & 128) != 0) UN(sdBox(vec3(p.x - 0.5 * (FL.x + FL.y), p.y - 0.5 * HC, p.z - FL.z - 0.04 * sin(p.x * 6.0)), vec3(0.5 * (FL.y - FL.x), 0.5 * HC, 0.05)) * 0.8, 45.0)
+  // the set: the shell, the table, the film lights on their tripods aimed at the shell, the tubes at its foot
+  if ((gMask & 256) != 0) { NEAR(sdBox(p - gC[8], gH[8])) UN2(plShell(p)) }
+  if ((gMask & 512) != 0) { NEAR(sdBox(p - gC[9], gH[9])) UN2(plTable(p)) }
+  if ((gMask & 1024) != 0) { NEAR(sdBox(p - gC[10], gH[10])) {
+    for (int i = 0; i < 2; i++) { float s = i == 0 ? -1.0 : 1.0; vec3 q = p - vec3(SH.x + s * 5.2, 0.0, SH.y + 1.6);
+      if (dot(q.xz, q.xz) > 1.5) UN(length(q.xz) - 0.8, -2.0) else {
+        for (int k = 0; k < 3; k++) { float a = float(k) * 2.094 + 0.5; UN(sdSeg(q, vec3(0.0, 1.45, 0.0), vec3(0.55 * cos(a), 0.0, 0.55 * sin(a))) - 0.012, 43.0) }
+        UN(sdSeg(q, vec3(0.0, 1.45, 0.0), vec3(0.0, 1.75, 0.0)) - 0.02, 43.0)
+        vec3 h = q - vec3(0.0, 1.92, 0.0); UN(sdBox(h, vec3(0.16, 0.18, 0.18)) - 0.02, 43.0) UN(sdBox(h + vec3(s * 0.17, 0.0, 0.0), vec3(0.012, 0.14, 0.14)), 51.0) } }
+    for (int i = 0; i < 4; i++) { float k = i == 0 ? -0.86 : i == 1 ? -0.6 : i == 2 ? 0.6 : 0.86; vec3 c = p - vec3(SH.x + k * (SH.z - 0.35), 0.0, SH.y - sqrt(1.0 - k * k) * (SH.z - 0.35));
+      UN(sdCyl(c - vec3(0.0, 0.62, 0.0), 0.035, 0.5), 52.0) UN(sdCyl(c - vec3(0.0, 0.06, 0.0), 0.09, 0.06), 43.0) }
+  } }
+  if ((gMask & 2048) != 0) { NEAR(sdBox(p - gC[11], gH[11])) {
+    float tx = p.x - (14.5 + 4.0 * clamp(floor((p.x - 14.5) / 4.0 + 0.5), 0.0, 4.0)), zc = 0.5 * (ZW + ZF), zh = 0.5 * (ZF - ZW);
+    UN(sdBox(vec3(tx, p.y - HH + 1.4, p.z - zc), vec3(0.07, 0.07, zh)), 43.0) UN(sdBox(vec3(tx, p.y - HH + 0.35, p.z - zc), vec3(0.07, 0.07, zh)), 43.0)
+    if (!gCheap) UN(max(plBrace(vec2(p.z, p.y - HH + 1.4), 1.05, 0.03), max(abs(tx) - 0.04, abs(p.y - HH + 0.88) - 0.53)), 43.0)
+  } }
+  return r;
+}
+/** The hall: three rows of round pendants, each row read as one line of light along x, and the even fill its white walls and floor throw about. The set, beyond the drape: the soft white key on the man at the table, what the shell's strips throw back, the two film lights, a dim cool fill. */
+vec3 plSetLamps(vec3 p, vec3 N){
+  float hall = smoothstep(DX + 0.4, DX - 0.4, p.x); vec3 E = vec3(0.0);
+  if (hall > 0.0) { vec3 Eh = vec3(0.0);
+    for (int k = 0; k < 3; k++) { float z = -2.0 - 4.0 * float(k); vec2 v = vec2(4.8 - p.y, z - p.z); float d = length(v); vec2 vn = v / d;
+      Eh += (max(dot(N.yz, vn), 0.0) * 0.85 + 0.15) * (0.3 + 0.7 * max(vn.x, 0.0)) / (1.0 + 0.25 * d); }
+    E += hall * (vec3(0.93, 0.96, 1.0) * SUN * 0.09 * Eh + vec3(0.92, 0.95, 1.0) * SUN * (0.03 + 0.012 * N.y + 0.02 * max(N.z, 0.0))); }
+  if (hall < 1.0) {
+    vec3 Es = plLamp(p, N, vec3(TB.x - 0.6, 2.7, TB.y + 2.6), vec3(1.0, 0.98, 0.95) * SUN * 0.1, 0.06, 0.0);
+    Es += plLamp(p, N, vec3(SH.x, 2.4, SH.y - 0.8), vec3(0.86, 0.92, 1.0) * SUN * 0.05, 0.08, 0.0);
+    for (int i = 0; i < 2; i++) Es += plLamp(p, N, vec3(SH.x + (i == 0 ? -5.0 : 5.0), 1.9, SH.y + 1.6), vec3(0.3, 0.5, 1.0) * SUN * 0.08, 0.05, 0.0);
+    E += (1.0 - hall) * (Es + vec3(0.55, 0.65, 1.0) * SUN * (0.004 + 0.003 * N.y)); }
+  return E;
+}
+void plSetFloor(vec3 p, vec3 N, float n, inout vec3 alb, inout float rough, inout float spec, inout float gloss, inout vec3 emit){
+  if (p.x < DX) {   // the hall: glossy white epoxy, bay lines, the broad orange-red walkway band the walk is on, red markers
+    alb = vec3(0.72, 0.73, 0.75) * (0.94 + 0.08 * n); rough = 0.1; spec = 0.6; gloss = 0.45;
+    if (N.y > 0.5) {
+      if (p.z > -0.6 && p.z < 0.55) { alb = vec3(0.62, 0.14, 0.07) * (0.92 + 0.1 * n); gloss = 0.4; }
+      alb *= 1.0 - 0.18 * smoothstep(0.02, 0.0, min(abs(p.z + 2.6), abs(p.z - 3.4)));
+      alb *= 1.0 - 0.15 * smoothstep(0.02, 0.0, abs(mod(p.x, 6.0) - 3.0));
+      if (abs(p.z - 1.4) < 0.05 && abs(mod(p.x, 4.2) - 2.1) < 0.12) alb = vec3(0.5, 0.03, 0.04);
+    }
+  } else {          // the hangar: dark polished concrete
+    alb = vec3(0.09, 0.1, 0.12) * (0.85 + 0.25 * n) * (0.9 + 0.15 * textureLod(uN2, p.xz / 7.0, 0.0).g); rough = 0.08; spec = 0.7; gloss = 0.6;
+  }
+  if (uHero.z > 0.5 && N.y > 0.5) { vec2 d = (p.xz - uHero.xy) / vec2(0.4, 0.2); float ps = exp(-dot(d, d)); alb *= 1.0 - 0.55 * ps; gloss *= 1.0 - 0.7 * ps; }   // Peter's soft contact shadow
+}
+void plSetMat(float m, vec3 p, vec3 N, float n, float n2, inout vec3 alb, inout float rough, inout float spec, inout float gloss, inout vec3 emit){
+  if (m < 40.5) {
+    if (p.x < DX) {   // the hall's walls: white panels, a black band along the top (bare: the video's has the company's name on it), a glazed office up on the left
+      alb = vec3(0.76, 0.77, 0.79) * (0.95 + 0.06 * n); rough = 0.6; spec = 0.2;
+      alb *= 1.0 - 0.06 * smoothstep(0.015, 0.0, abs(mod(p.x, 1.2) - 0.6)) * step(0.5, N.z);
+      if (p.y > 5.6 && p.y < 6.5) alb = vec3(0.025, 0.026, 0.03);
+      if (N.z > 0.5 && p.x > -7.5 && p.x < -1.5 && p.y > 2.9 && p.y < 4.3) {
+        float mx = fract((p.x + 7.5) / 0.85), pane = smoothstep(0.0, 0.04, mx) * smoothstep(1.0, 0.96, mx) * smoothstep(2.95, 3.0, p.y) * smoothstep(4.25, 4.2, p.y);
+        alb = mix(vec3(0.35, 0.37, 0.4), vec3(0.06, 0.08, 0.11), pane); emit = vec3(0.75, 0.82, 0.95) * SUN * 0.012 * pane; rough = 0.1; spec = 0.6; }
+      if (N.z > 0.5 && p.x > -7.7 && p.x < -1.3 && abs(p.y - 2.85) < 0.06) alb = vec3(0.55, 0.57, 0.6);
+    } else {          // the hangar's walls: grey panels, washed in blue by the film lights
+      alb = vec3(0.2, 0.21, 0.23) * (0.85 + 0.2 * n); rough = 0.7; spec = 0.15;
+      alb *= 1.0 - 0.2 * smoothstep(0.02, 0.0, abs(mod(p.x, 2.0) - 1.0)) * step(0.5, N.z);
+      for (int i = 0; i < 2; i++) { vec2 d = vec2(p.x - SH.x - (i == 0 ? -6.8 : 6.8), p.y - 2.4) / vec2(3.2, 2.6); emit += vec3(0.2, 0.42, 1.0) * SUN * 0.012 * exp(-dot(d, d)); }
+    }
+  }
+  else if (m < 43.5) { alb = vec3(0.06, 0.065, 0.075) * (0.8 + 0.4 * n); rough = 0.45; spec = 0.5; }                          // dark steel
+  else if (m < 44.5) { alb = vec3(0.75, 0.76, 0.78); rough = 0.15; spec = 1.0; gloss = 0.8; }                                   // silver, polished
+  else if (m < 45.5) { alb = vec3(0.012, 0.012, 0.015) * (0.8 + 0.4 * n2); rough = 0.95; spec = 0.05; }                       // black velvet
+  else if (m < 46.5) {   // the shell: dark grey panels, glossy; inside, white LED strips up every meridian to the tip and round five hoops, a small lit fitting high on the centre line
+    vec3 q = p - vec3(SH.x, 0.0, SH.y); float rho = length(q.xz), e = (q.y - SH.w) / (TIP - SH.w), Rp = q.y < SH.w ? SH.z : SH.z * sqrt(max(1.0 - e * e, 0.0));
+    alb = vec3(0.05, 0.055, 0.065) * (0.85 + 0.3 * n); rough = 0.25; spec = 0.6; gloss = 0.35;
+    if (rho < Rp - 0.02 && q.z < -0.03) {
+      float ph = atan(q.x, -q.z), st = 0.22439948, dm = abs(fract(ph / st + 0.5) - 0.5) * st * max(rho, 0.3), dh = 1e9;
+      for (int k = 0; k < 5; k++) dh = min(dh, abs(q.y - TIP * (k == 0 ? 0.1 : k == 1 ? 0.27 : k == 2 ? 0.44 : k == 3 ? 0.61 : 0.78)));
+      float strip = max(smoothstep(0.03, 0.018, dm), smoothstep(0.03, 0.018, dh)) * step(0.05, q.y) * step(q.y, TIP * 0.97);
+      alb *= (1.0 - strip) * (1.0 - 0.3 * smoothstep(0.012, 0.0, min(abs(fract(ph / st) - 0.5) * st * rho, abs(fract(q.y / 1.1) - 0.5) * 1.1)));
+      emit = vec3(0.92, 0.95, 1.0) * SUN * 0.2 * strip;
+      if (abs(ph * rho) < 0.16 && abs(q.y - TIP * 0.66) < 0.09) emit = vec3(0.95, 0.97, 1.0) * SUN * 0.25;
+    }
+  }
+  else if (m < 47.5) { alb = vec3(0.86, 0.87, 0.88) * (0.95 + 0.05 * n); rough = 0.85; spec = 0.15; }                         // white cloth
+  else if (m < 48.5) { alb = vec3(0.42, 0.45, 0.5) * (0.9 + 0.2 * n); rough = 0.45; spec = 0.4; }                             // light grey paint
+  else if (m < 50.5) { alb = vec3(0.0); emit = vec3(1.0, 0.99, 0.97) * SUN * 1.2; }                                           // a pendant's lens
+  else if (m < 51.5) { alb = vec3(0.0); emit = vec3(0.75, 0.85, 1.0) * SUN * 0.8; }                                           // a film light's lens
+  else if (m < 52.5) { alb = vec3(0.0); emit = vec3(0.95, 0.97, 1.0) * SUN * 0.5; }                                           // a tube
+  else if (m < 53.5) { alb = vec3(0.6, 0.45, 0.16); rough = 0.3; spec = 0.9; gloss = 0.4; }                                   // brass
+  else if (m < 54.5) { alb = vec3(0.75, 0.2, 0.08) * (0.9 + 0.2 * n); rough = 0.4; spec = 0.5; }                             // orange-red: the cover over the engines
+  else if (m < 56.5) { alb = step(0.5, fract(p.x * 6.0)) > 0.5 ? vec3(0.75, 0.55, 0.05) : vec3(0.02); rough = 0.4; spec = 0.4; }   // hazard chain
+  else if (m < 57.5) { vec2 c = abs(fract(p.xz / vec2(4.0, 3.0)) - 0.5); float sk = step(c.x, 0.32) * step(c.y, 0.3);         // the hangar's roof, dim skylights in it
+    alb = mix(vec3(0.05, 0.055, 0.065), vec3(0.1), sk); rough = 0.7; spec = 0.2; emit = vec3(0.55, 0.65, 0.85) * SUN * 0.02 * sk; }
+  else if (m < 58.5) { float dx = p.x < 6.15 ? 3.7 : 8.6, sp = fract(p.y * 2.2 + atan(p.z + 7.0, p.x - dx) / 6.2831853);        // a spiral duct
+    alb = vec3(0.6, 0.62, 0.66) * (1.0 - 0.45 * smoothstep(0.05, 0.0, abs(sp - 0.5))); rough = 0.3; spec = 0.8; gloss = 0.3; }
+  else {   // a machine cell: white, a dark window in its front, a lamp beside it
+    float lx = p.x - (p.x < 8.9 ? 7.6 : 10.2); alb = vec3(0.8, 0.81, 0.83) * (0.95 + 0.06 * n); rough = 0.5; spec = 0.3;
+    if (N.z > 0.5 && abs(lx) < 0.75 && p.y > 1.15 && p.y < 2.0) { alb = vec3(0.03, 0.04, 0.06); rough = 0.08; spec = 0.6; gloss = 0.5; emit = vec3(0.6, 0.75, 1.0) * SUN * 0.006; }
+    if (N.z > 0.5 && length(vec2(lx + 0.55, p.y - 0.9)) < 0.05) emit = (p.x < 8.9 ? vec3(1.0, 0.8, 0.2) : vec3(0.4, 1.0, 0.4)) * SUN * 0.4;
+  }
+}
+float plSetFar(vec3 ro, vec3 rd){ return 1e9; }
+vec3 plSetOutside(vec3 p, vec3 rd, float t){ return vec3(0.0); }
+vec3 plSetSky(vec3 rd){ return vec3(0.0); }
+/** What a glossy surface sees where the last frame has nothing: in the hall white walls under a dark roof; in the set, the dark. */
+vec3 plSetEnv(vec3 p, vec3 R){
+  float hall = smoothstep(DX + 0.4, DX - 0.4, p.x);
+  return mix(vec3(0.6, 0.7, 1.0) * SUN * 0.004, SUN * (vec3(0.8, 0.82, 0.86) * 0.03 * (1.0 - smoothstep(0.2, 0.6, R.y)) + 0.008), hall);
+}
+vec4 plSetHaze(){ return vec4(0.0); }
+vec3 plSetGlassT(vec3 ro, vec3 rd, float tHit){ return vec3(1.0); }
+vec3 plSetVol(vec3 ro, vec3 rd, float tHit){ vec3 x = ro + rd * min(tHit, 30.0); float hall = smoothstep(DX + 2.0, DX - 2.0, 0.5 * (ro.x + x.x));
+  return mix(vec3(0.45, 0.6, 1.0) * 0.3, vec3(0.957, 1.0, 1.087), hall) * SUN * 0.01 * (1.0 - exp(-max(min(tHit, 40.0) - 3.0, 0.0) * 0.012)); }   // a little haze: white in the hall, blue in the set
+`;
+
 /** The fragment shader for one indoor set: the SCENE program's library, the shared indoor kit, the set, and the kit's main(). */
 export function platIndoor(set: number) {
-  const code = ({ 2: WORKSHOP, 3: FACTORY, 4: LISTING, 5: CONTROL } as Record<number, string>)[set];
+  const code = ({ 2: WORKSHOP, 3: FACTORY, 4: LISTING, 5: CONTROL, 6: BAY, 7: HAT } as Record<number, string>)[set];
   if (!code) throw new Error(`gfx3d/platformIndoor.ts: no set ${set}`);
-  return SCENE.replace(/void main\(\)\{[\s\S]*$/, COMMON + code + MAIN);
+  return SCENE.replace(/void main\(\)\{[\s\S]*$/, (set >= 6 ? '#define SHADE_ALL\n' : '') + COMMON + code + MAIN); // the other sets' programs are exactly as they were
 }

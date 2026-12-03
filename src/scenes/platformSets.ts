@@ -199,7 +199,30 @@ const CONTROL: Sign[] = [
     say(c, 'TELEMETRY', w / 2, h * 0.09, h * 0.06, '#9aa3b5', w * 0.5, 'center', 700); for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#7fd0ff' : '#7cf08a'; c.fillRect(w * 0.09, h * (0.2 + i * 0.13), w * (0.25 + 0.6 * ((i * 37) % 10) / 10), h * 0.025); } } },
 ];
 
-export const INDOOR_SIGNS: Record<number, Sign[]> = { 2: WORKSHOP, 3: FACTORY, 4: LISTING, 5: CONTROL };
+// ---------------------------------------------------------------- 6: the factory bay of the Iridium video (the whiteboard)
+// The one word of the place: the fascia over the offices (0:02), dark on white, so it does not drown in its own bloom.
+const BAY: Sign[] = [
+  { at: [-11.5, 4.0, -33.58], hw: 3.4, hh: 0.4, tol: 0.1, a: 'VEHICLE INTEGRATION', fg: '#a9aeb8' },
+];
+
+// ---------------------------------------------------------------- 7: the factory hall and the dinner set of the Neutron video (eat the hat)
+// The flags side by side under a truss, the tool wall at the end of the hall, the game's own sign on the drape, and ELECTRON
+// along each stage in the game's font (the plain backdrop's words: scenes/HatTrick.ts walkHall).
+const pegboard = (c: C, w: number, h: number) => {
+  c.fillStyle = '#b9a98a'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(60,50,30,.45)';
+  for (let y = h * 0.06; y < h; y += h * 0.09) for (let x = w * 0.04; x < w; x += w * 0.065) { c.beginPath(); c.arc(x, y, Math.max(0.8, h * 0.012), 0, Math.PI * 2); c.fill(); }
+  for (const [x, y, ww, hh, col] of [[0.1, 0.15, 0.04, 0.35, '#c8102e'], [0.22, 0.12, 0.16, 0.06, '#5f6678'], [0.44, 0.15, 0.035, 0.42, '#23262f'], [0.56, 0.2, 0.2, 0.09, '#f2c230'], [0.15, 0.62, 0.22, 0.07, '#5f6678'], [0.5, 0.66, 0.045, 0.24, '#c8102e'], [0.7, 0.52, 0.18, 0.24, '#3a3c48']] as [number, number, number, number, string][]) { c.fillStyle = col; c.fillRect(x * w, y * h, ww * w, hh * h); }
+};
+const HAT: Sign[] = [
+  { at: [4.5, 4.75, -9.5], hw: 1.3, hh: 0.684, kind: 2, draw: (c, w, h) => usFlag(c, 0, 0, w, h) },
+  { at: [7.4, 4.75, -9.5], hw: 1.3, hh: 0.65, kind: 2, draw: (c, w, h) => nzFlag(c, 0, 0, w, h) },
+  { at: [11.2, 1.9, -11.94], hw: 0.95, hh: 0.7, kind: 2, draw: pegboard },
+  { at: [12.1, 2.3, -0.8], hw: 0.36, hh: 0.13, kind: 2, a: 'SET →', bg: '#101624', fg: '#ffe98a' },
+  { at: [2.6, 1.35, -3.8], hw: 1.5, hh: 0.27, tol: 0.16, a: 'ELECTRON', fg: '#f4f4f0' },
+  { at: [1.1, 1.35, -6.8], hw: 1.5, hh: 0.27, tol: 0.16, a: 'ELECTRON', fg: '#f4f4f0' },
+];
+
+export const INDOOR_SIGNS: Record<number, Sign[]> = { 2: WORKSHOP, 3: FACTORY, 4: LISTING, 5: CONTROL, 6: BAY, 7: HAT };
 export const INDOOR_SETS: Record<number, SetLight> = {
   // twenty to midnight, 1999: the sun far below, a low Moon in the window at the time clock; the room under fluorescent tubes
   2: { sun: norm([0.3, -0.6, -0.7]), moon: [...norm([-0.13, 0.025, -0.99]), 0.004] as [number, number, number, number], wx: [0.3, 0.8, 0.2, 0], sky: [9, 0.4, 0, 0], travel: [300, 600],
@@ -213,4 +236,14 @@ export const INDOOR_SETS: Record<number, SetLight> = {
   // 6:13 a.m. on the June solstice: astronomical twilight, the sun far below the east behind the building; the Moon, 99.5% lit, low in the south-west
   5: { sun: norm([0.6, -0.26, -0.76]), moon: [...norm([-0.26, 0.14, -0.955]), 0.012] as [number, number, number, number], wx: [0.25, 0.8, 0.1, 0], sky: [9, 0.4, 0, 0], travel: [300, 650],
     exposure: 1.6, grade: [0.3, 1.08, 1.02, 0.3], tone: [[0.85, 0.95, 1.18, 0.004], [1.06, 1.0, 0.9, 0.9]], ambient: 0x46507a, key: 0xbcd4ff, keyI: 0.35 },
+  // the Iridium video's bay (29 June 2026): indoors with no hour to it, so no sun; the back bright and slightly warm, the front dim and
+  // cool; the sprites (Peter) under the HD look's cool ambient with a soft warm key from in front and a little to camera left
+  6: { sun: norm([0.3, -0.6, -0.7]), wx: [0.3, 0.8, 0.2, 0], sky: [9, 0.4, 0, 0], travel: [300, 600],
+    exposure: 1.4, grade: [0.08, 1.02, 1.0, 0.3], tone: [[0.9, 0.96, 1.1, 0.006], [1.05, 1.0, 0.93, 0.9]], ambient: 0x7b859c, key: 0xffeedd, keyI: 0.35 },
+  // the Neutron video's factory hall (1 March 2021): indoors with no hour to it, so no sun; bright, even and a little cool under the pendants
+  7: { sun: norm([0.3, -0.6, -0.7]), wx: [0.3, 0.8, 0.2, 0], sky: [9, 0.4, 0, 0], travel: [300, 600],
+    exposure: 1.3, grade: [0.12, 1.04, 1.0, 0.3], tone: [[0.94, 0.97, 1.06, 0.006], [1.02, 1.0, 0.97, 0.9]], ambient: 0xa9aec0, key: 0xffffff, keyI: 0.35 },
 };
+/** The dinner set beyond the drape (set 7's other room): dark, the shell's strips and a soft white key, a cool, slightly desaturated grade. scenes/hatset3d.ts blends to it as the camera passes the drape. */
+export const HAT_SET_LIGHT: SetLight = { sun: norm([0.3, -0.6, -0.7]), wx: [0.3, 0.8, 0.2, 0], sky: [9, 0.4, 0, 0], travel: [300, 600],
+  exposure: 1.1, grade: [0.34, 0.94, 1.0, 0.25], tone: [[0.86, 0.94, 1.14, 0.004], [1.0, 1.0, 1.02, 1.0]], ambient: 0x4a5068, key: 0xf6f4ef, keyI: 0.5 };
