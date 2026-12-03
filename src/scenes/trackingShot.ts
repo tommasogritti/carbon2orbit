@@ -3,8 +3,8 @@ import { snd } from '../audio';
 import { P } from '../art';
 
 /**
- * The tracking shot's rules (spec §10.15), shared by the scenes that play one: the hat trick's walk (`HatTrick.ts`, SD and HD)
- * and the whiteboard's one continuous shot in XG (`Whiteboard.ts`). They work along the hall in its own units, whatever the
+ * The tracking shot's rules (spec §10.15), shared by the scenes that play one: the hat trick's walk (`HatTrick.ts`) and the
+ * whiteboard's walk to the board (`Whiteboard.ts`: side-on in SD and HD, one continuous shot in XG). They work along the hall in its own units, whatever the
  * scene draws: the camera's frame glides along at its own pace (`frame`: where it starts, its width, its speed and how much
  * that wavers); the lead walks (`speed`) and has to stay in it while gathering the `items`, each picked up by holding Space
  * beside it (`hold` seconds) in shot. Out of shot for `outMax` seconds and the director calls a cut: back to the start, take

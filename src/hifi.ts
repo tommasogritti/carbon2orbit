@@ -60,6 +60,8 @@ export interface Look {
   /** The look's own moving parts (screens, signs, birds). */
   live?(hf: HiFi): void;
   step?(hf: HiFi, dt: number): void;
+  /** Undoes what `live` made, when the scene changes looks (`HiFi.swap`) or ends: a look that keeps things of its own between calls lets go of them here. */
+  stop?(hf: HiFi): void;
 }
 /**
  * What the layer needs to know about the level: its width in units (W for a single-screen scene), and whichever of these
@@ -239,19 +241,22 @@ interface Actor { o: Sprite; lit: boolean; waddle: number; shadow: Sprite; mirro
 
 export class HiFi {
   readonly gl: boolean; readonly tiles: string; t = 0;
+  /** The look in use: the one the scene started with, until it changes looks (`swap`). */
+  look: Look;
   /** What the scene tells its look each step (`set`): numbers such as altitude, chamber pressure or the rider's position. */
   readonly state: Record<string, number> = {};
   private own = new WeakSet<object>(); private ui?: Phaser.Cameras.Scene2D.Camera; private actors: Actor[] = []; private glows: { o: Sprite; g: Sprite }[] = [];
   private lamps: { l: Phaser.GameObjects.Light; def: LightDef; f: number; k: number }[] = []; private heroLamp?: Phaser.GameObjects.Light; private hero?: Sprite; private dust?: Phaser.GameObjects.Particles.ParticleEmitter;
   private flaring: { g: Sprite; l?: Phaser.GameObjects.Light; d: FlareDef; ph: number }[] = []; private still: boolean; private sorted = false; private lateHud = false; private post?: HiFiPost;
   private sunAt?: number[]; private lens?: number; private trauma = 0; private glare = 0; private waves: { x: number; y: number; power: number; age: number }[] = []; private drawn: Sprite[] = [];
+  /** What the look itself put in the scene (its layers, its dust), so a change of look can take it away again. */ private mine: Obj[] = [];
   /**
    * `sprites`: XG graphics, where the 3D renderer draws the place (scenes/platform3d.ts). The layer then does only what is
    * about the scene's own sprites: their lighting, the hero's stand-in, shadows and glows. No backdrop, no look of its own
    * (`live`, `step`), no shader sprites, no HUD camera and no post pass: the 3D picture has its own.
    */
-  constructor(readonly scene: Phaser.Scene, readonly look: Look, readonly world: World, readonly sprites = false) {
-    this.gl = scene.game.renderer.type === Phaser.WEBGL; this.tiles = look.tiles || ''; this.still = world.LW <= W;
+  constructor(readonly scene: Phaser.Scene, look: Look, readonly world: World, readonly sprites = false) {
+    this.look = look; this.gl = scene.game.renderer.type === Phaser.WEBGL; this.tiles = look.tiles || ''; this.still = world.LW <= W;
     if (!scene.textures.exists('hf_shadow')) {
       texAt(scene, 'hf_shadow', 24, 6, 2, (c) => { const g = c.createRadialGradient(12, 3, 0, 12, 3, 12); g.addColorStop(0, 'rgba(2,3,10,.75)'); g.addColorStop(0.6, 'rgba(2,3,10,.28)'); g.addColorStop(1, 'rgba(2,3,10,0)'); c.save(); c.translate(0, 2.25); c.scale(1, 0.25); c.fillStyle = g; c.fillRect(0, -9, 24, 24); c.restore(); });
       texAt(scene, 'hf_px', 1, 1, 4, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 1, 1); });
@@ -315,6 +320,7 @@ export class HiFi {
    */
   fx(kind: FxKind, x: number, y: number, w: number, h: number) { if (!this.gl || this.sprites) return undefined; const o = fxSprite(this.scene, kind, x, y, w, h); this.drawn.push(o); return o; }
   private stop() {
+    if (!this.sprites) this.look.stop?.(this);
     this.scene.events.off('addedtoscene', this.claim, this); this.scene.events.off('postupdate', this.step, this);
     if (this.gl && this.look.ambient !== undefined) this.scene.lights.disable();
     this.actors = []; this.glows = []; this.lamps = []; this.flaring = []; this.waves = []; this.drawn = []; this.post = undefined;
@@ -326,7 +332,7 @@ export class HiFi {
   /** Puts a texture on the parallax layer `w` units wide, at that layer's own coordinates. */
   on(w: number, x: number, y: number, key: string) {
     const f = this.f(w), o = this.scene.add.image(HX * (1 - f) + x, y, key).setScale(1 / (RES[key] || D)).setScrollFactor(f, 1);
-    this.own.add(o); return o;
+    this.own.add(o); this.mine.push(o); return o;
   }
   /** Builds the parallax stack, in place of a theme's plain layers. */
   backdrop() {
@@ -372,11 +378,10 @@ export class HiFi {
     const pit = this.sprites ? null : look.pit === undefined ? 'hf_pit' : look.pit;
     if (pit) for (const [x0, x1] of this.pits()) s.add.image(x0, H - 36, pit).setOrigin(0).setScale((x1 - x0) / 8, 0.5).setDepth(0.6);
     if (look.reflect && w.ground && w.TS && !this.sprites) this.on(look.reflect.w, 0, w.ground[0][2] * w.TS, look.reflect.key).setOrigin(0).setDepth(0.5).setBlendMode('ADD').setAlpha(look.reflect.alpha);
-    if (look.motes && !this.sprites) this.own.add(s.add.particles(0, 0, 'puff', { x: { min: 0, max: w.LW }, y: { min: 18, max: 138 }, lifespan: { min: 5000, max: 9000 }, speedX: { min: -3, max: 5 }, speedY: { min: -2.5, max: 1.5 }, scale: { min: S * 0.05, max: S * 0.16 }, alpha: { values: [0, 0.7, 0.5, 0.7, 0] } as any, tint: look.motes.tint, blendMode: 'ADD', frequency: 7000 / look.motes.count, advance: 6000 }).setDepth(7));
+    if (look.motes && !this.sprites) this.motes();
     if (o.hero) this.dust = s.add.particles(0, 0, 'puff', { speedX: { min: -16, max: 16 }, speedY: { min: -14, max: -3 }, lifespan: { min: 260, max: 460 }, scale: { start: S * 0.22, end: S * 0.6 }, alpha: { start: 0.32, end: 0 }, tint: 0xb8c0dc, emitting: false }).setDepth(4.5);
     if (this.gl) {
-      if (look.ambient !== undefined) for (const d of look.lights || []) this.lamps.push({ l: s.lights.addLight(d.x, d.y, d.r, d.color, d.i), def: d, f: d.w ? this.f(d.w) : 1, k: 1 });
-      if (look.heroLight && look.ambient !== undefined) this.heroLamp = s.lights.addLight(o.hero?.x || 0, o.hero?.y || 0, look.heroLight.r, look.heroLight.color, look.heroLight.i);
+      this.lights(o.hero);
       // everything pinned to the screen is HUD: it leaves the play camera for the HUD camera
       if (this.ui) for (const c of s.children.list as any[]) if (c.scrollFactorX === 0 && !this.own.has(c)) c.cameraFilter = cam.id;
       this.hud(...(o.hud || []));
@@ -384,6 +389,44 @@ export class HiFi {
     }
     if (!this.sprites) look.live?.(this);
     this.sorted = true; this.lateHud = !!o.lateHud; // the look's own things are world; what the scene adds later is as it said
+  }
+  /** The look's dust in the air. */
+  private motes() {
+    const s = this.scene, m = this.look.motes!;
+    const o = s.add.particles(0, 0, 'puff', { x: { min: 0, max: this.world.LW }, y: { min: 18, max: 138 }, lifespan: { min: 5000, max: 9000 }, speedX: { min: -3, max: 5 }, speedY: { min: -2.5, max: 1.5 }, scale: { min: S * 0.05, max: S * 0.16 }, alpha: { values: [0, 0.7, 0.5, 0.7, 0] } as any, tint: m.tint, blendMode: 'ADD', frequency: 7000 / m.count, advance: 6000 }).setDepth(7);
+    this.own.add(o); this.mine.push(o);
+  }
+  /** The look's lights, and the one that follows the lead. */
+  private lights(hero?: Sprite) {
+    const s = this.scene, look = this.look; if (look.ambient === undefined) return;
+    for (const d of look.lights || []) this.lamps.push({ l: s.lights.addLight(d.x, d.y, d.r, d.color, d.i), def: d, f: d.w ? this.f(d.w) : 1, k: 1 });
+    if (look.heroLight) this.heroLamp = s.lights.addLight(hero?.x || 0, hero?.y || 0, look.heroLight.r, look.heroLight.color, look.heroLight.i);
+  }
+  /**
+   * Changes the look mid-scene, for a scene that moves from one place to another (the whiteboard: the walk across the bay,
+   * then the board). The old look's own things go: its layers and dust, its lights, the lights of the scene's things it lit
+   * (`flare`), and whatever its `live` made (through its `stop`). Then the new look is built and started as `ready` starts
+   * one: its backdrop, dust, lights, ambient and grade, and its `live`. The scene's own sprites keep their light, shadows and
+   * glows, and the HUD camera and the post pass stay as they are. Whatever the new look makes is world, as in `ready`.
+   */
+  swap(look: Look) {
+    const s = this.scene, was = this.sorted;
+    if (!this.sprites) this.look.stop?.(this);
+    for (const o of this.mine) o.destroy(); this.mine = [];
+    if (this.gl) { for (const { l } of this.lamps) s.lights.removeLight(l); if (this.heroLamp) s.lights.removeLight(this.heroLamp); for (const { l } of this.flaring) if (l) s.lights.removeLight(l); }
+    for (const { g } of this.flaring) g.destroy();
+    this.lamps = []; this.heroLamp = undefined; this.flaring = [];
+    this.look = look; if (!BUILT.has(look)) { BUILT.add(look); look.build(s); }
+    this.sorted = false; // what the new look adds belongs to the world, as when the scene was built
+    this.backdrop();
+    if (look.motes && !this.sprites) this.motes();
+    if (this.gl) {
+      if (look.ambient !== undefined) s.lights.enable().setAmbientColor(look.ambient); else s.lights.disable();
+      this.lights(this.hero);
+      if (this.post) this.post.grade = look.grade;
+    }
+    if (!this.sprites) look.live?.(this);
+    this.sorted = was;
   }
   /** Top of the surface under a point, or undefined over a pit; `ground` says whether it is the floor (which reflects) or a platform. */
   private floor(x: number, feet: number): { y: number; ground: boolean } | undefined {

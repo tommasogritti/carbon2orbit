@@ -1,29 +1,25 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, img, panel, who, xgOn } from '../core';
+import { W, H, T, held, just, finish, cam, img, panel, who } from '../core';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import { S, P, tex, lg, rg, rr, el, line, poly, text, rng, parts, OUT, drawPeter, type C2, type Fit } from '../art';
 import type { LevelDef } from '../content';
 import { hifi, HiFi, texAt } from '../hifi';
 import { LOOKS } from '../hifiLooks';
-import { can3d } from '../gfx3d/engine';
-import { WHITEBOARD_3D } from '../gfxTiers';
 import { TrackingShot, drawViewfinder, drawHold, drawCut, shotHelp, wrapCard } from './trackingShot';
-import { bayWalk } from './bayWalk';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 
 /**
  * The hat trick (mechanic `hat-trick`, spec §10.15): a bet settled on camera, in two acts.
  * Act one, `act: 'walk'`, is a tracking shot (its rules are trackingShot.ts): the camera's frame glides along a hall at its
- * own pace, and the lead has to stay in it while gathering what the scene needs (`items`: things to wear, to carry, or to
- * push ahead), each picked up by holding Space beside it, in shot. Leave the frame for too long and the director calls a
- * cut: the take starts again. A level whose next act is the whiteboard (`iridium`) has only this act here: in XG graphics
- * the whiteboard scene plays the walk itself, in the same 3D bay, as one continuous shot.
+ * own pace, and the lead has to stay in it while gathering what the scene needs (`items`: things to wear or to carry),
+ * each picked up by holding Space beside it, in shot. Leave the frame for too long and the director calls a cut: the take
+ * starts again. (The whiteboard scene plays a tracking shot of its own, by the same rules, before its lesson.)
  * Act two, `act: 'table'`, is the dish itself, made by hand at a table: snip the hat along the cut lines (steer the blade),
  * pulse the blender when the pieces have fallen back onto the blades, pour into the glass up to the line without
  * spilling, and take a taste. Everything about the setting (rooms, music, props, words) is in THEMES.
  */
-type Kind = 'blazer' | 'cap' | 'blender' | 'marker' | 'magnets' | 'board';
+type Kind = 'blazer' | 'cap' | 'blender';
 interface Theme {
   music: [walk: string, table: string];
   hall: (c: C2, scene: Phaser.Scene, part?: number) => void; set: (c: C2, scene: Phaser.Scene, part?: number) => void;
@@ -42,21 +38,10 @@ const THEMES: Record<string, Theme> = {
     winWalk: (n) => `Blazer on, cap on, blender in hand, all in shot${n > 1 ? ` (take ${n})` : ', in one take'}. Through to the set, where the table is laid.`,
     winTable: ({ acc, wasted, fill }) => `Snipped ${Math.round(acc * 100)}% on the line, blended with ${wasted ? `${wasted} wasted pulse${wasted > 1 ? 's' : ''}` : 'no wasted pulses'}, poured ${Math.round(fill * 100)}% full, and eaten. The bet is settled.`,
   },
-  // the Iridium video's bay (29 June 2026): the walk only; the lesson at the board is the whiteboard scene's
-  iridium: {
-    music: ['factory', 'factory'], hall: (c, _s, p) => bayWalk(c, p), set: (c, _s, p) => bayWalk(c, p), hifi: { walk: 'baywalk' },
-    heading: ['THE BAY · TRACKING SHOT', ''], quote: '', dish: '',
-    fits: ['', 'K'], goal: 'Gather everything, then push the whiteboard to its mark at the end of the hall as the camera gets there: it rolls slowly, and stops on its mark.', onward: 'Now push it to its mark, with the camera.',
-    winWalk: (n) => `Blazer on, the marker in his pocket, the magnets on the tray and the board on its mark, all in shot${n > 1 ? ` (take ${n})` : ', in one take'}. To the board.`,
-    winTable: () => '',
-  },
 };
-/** A walk's words, for the scene that plays it in XG (Whiteboard.ts): how the shot ends, the line once everything is gathered, the line when it is done. */
-export const walkWords = (theme: string) => { const t = THEMES[theme]; return { goal: t.goal, onward: t.onward, win: t.winWalk, heading: t.heading[0] }; };
-/** What each kind of thing to gather stands on and how far up it sits (units above the floor), what the caption says of it once gathered, and whether it is carried in the hand or pushed ahead (otherwise it is worn, or pocketed). */
-export const KINDS: Record<Kind, { stand?: string; dy: number; verb: string; carry?: boolean; push?: boolean }> = {
+/** What each kind of thing to gather stands on and how far up it sits (units above the floor), what the caption says of it once gathered, and whether it is carried in the hand (otherwise it is worn). */
+const KINDS: Record<Kind, { stand?: string; dy: number; verb: string; carry?: boolean }> = {
   blazer: { stand: 'ht_coat', dy: -3, verb: 'on' }, cap: { stand: 'ht_bench', dy: -22, verb: 'on' }, blender: { stand: 'ht_trolley', dy: -20, verb: 'in hand', carry: true },
-  marker: { stand: 'ht_side', dy: -17, verb: 'in his pocket' }, magnets: { stand: 'ht_trolley', dy: -20, verb: 'in hand', carry: true }, board: { dy: 0, verb: 'rolling', push: true },
 };
 
 // ------------------------------------------------------------------ the rooms (also redrawn in parts by the looks, src/looks/hat.ts)
@@ -138,16 +123,6 @@ export const PROPS: Record<string, [w: number, h: number, (c: C2) => void]> = {
   ht_bench: [30, 24, (c) => { rr(c, 0, 2, 30, 3, 0.6, lg(c, 0, 2, 0, 5, [0, '#e4e8ee'], [1, '#8b93a7']), OUT, 0.3); for (const x of [2, 26]) rr(c, x, 5, 2, 19, 0.3, '#5f6678', OUT, 0.25); rr(c, 2, 15, 26, 1.4, 0, '#5f6678'); rr(c, 6, 7, 18, 6, 0.6, '#c8102e', OUT, 0.25); rr(c, 13, 9, 4, 1, 0.3, '#f4f4f0'); }],
   ht_cap: [12, 6, (c) => { c.beginPath(); c.moveTo(1.6, 5); c.bezierCurveTo(1.6, -0.6, 9.6, -0.6, 9.6, 5); c.closePath(); c.fillStyle = lg(c, 1, 0, 10, 0, [0, '#3a3c46'], [0.5, '#1c1d24'], [1, '#0c0d11']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke(); poly(c, [8.6, 4.2, 11.8, 4.6, 11.6, 5.6, 8.2, 5.4], '#111217', OUT, 0.25); rr(c, 4.2, 1.6, 2.4, 1.3, 0.3, 'rgba(235,238,245,.75)'); line(c, 5.6, 0.4, 5.6, 5, 'rgba(120,124,140,.4)', 0.25); }],
   ht_trolley: [26, 22, (c) => { rr(c, 1, 2, 24, 2.4, 0.6, '#d9dde4', OUT, 0.3); rr(c, 1, 12, 24, 2, 0.6, '#b8c0cc', OUT, 0.3); for (const x of [2, 23]) rr(c, x, 2, 1.4, 16, 0.3, '#8b93a7'); for (const x of [3, 23]) el(c, x, 19.6, 1.8, 1.8, '#23262f', OUT, 0.3); }],
-  // the Iridium walk: a side table with the marker on it, a clear box of round magnets, and the mobile whiteboard itself, seen face-on, with its pen tray, two legs and castors
-  ht_side: [14, 18, (c) => { el(c, 7, 2, 6.6, 1.4, lg(c, 0, 0, 0, 4, [0, '#e4e8ee'], [1, '#8b93a7']), OUT, 0.3); rr(c, 6.2, 3, 1.6, 13, 0.3, '#5f6678', OUT, 0.25); el(c, 7, 16.6, 5, 1.2, '#3a3c48', OUT, 0.3); }],
-  ht_marker: [9, 3, (c) => { rr(c, 0.6, 0.6, 5.6, 1.8, 0.8, '#2350c8', OUT, 0.25); rr(c, 5.8, 0.6, 2.4, 1.8, 0.6, '#e8ebef', OUT, 0.25); line(c, 8.2, 1.5, 8.8, 1.5, '#1c1f2a', 0.6); }],
-  ht_magnets: [12, 7, (c) => { rr(c, 0.6, 1.2, 10.8, 5.4, 0.8, 'rgba(220,232,250,.55)', 'rgba(60,70,90,.8)', 0.35); ([['#c8202e', 2.6], ['#2350c8', 5], ['#1f8a4c', 7.4], ['#1c1f2a', 9.6]] as [string, number][]).forEach(([col, x], i) => el(c, x, 3.4 + (i % 2) * 1.2, 1.1, 1.1, col, OUT, 0.2)); line(c, 1, 1.4, 11, 1.4, 'rgba(255,255,255,.7)', 0.3); }],
-  ht_board: [56, 64, (c) => {
-    for (const x of [6, 50]) { rr(c, x - 0.8, 40, 1.6, 21, 0.3, lg(c, x - 1, 0, x + 1, 0, [0, '#c9ced7'], [1, '#8b93a7']), OUT, 0.25); rr(c, x - 5, 59.6, 10, 1.4, 0.5, '#6f7586', OUT, 0.25); el(c, x - 4, 62.4, 1.3, 1.3, '#23262f'); el(c, x + 4, 62.4, 1.3, 1.3, '#23262f'); } // the legs on castors
-    rr(c, 1, 2, 54, 38, 1, lg(c, 0, 2, 0, 40, [0, '#e4e8ee'], [1, '#a9b0bd']), OUT, 0.4); rr(c, 2.4, 3.4, 51.2, 35.2, 0.4, lg(c, 2, 3, 54, 39, [0, '#ffffff'], [0.6, '#f2f4f7'], [1, '#e2e6ec'])); // the frame, the white face
-    c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.moveTo(12, 3.4); c.lineTo(20, 3.4); c.lineTo(8, 38.6); c.lineTo(2.4, 38.6); c.closePath(); c.fill(); // its gloss
-    rr(c, 4, 40.2, 48, 1.6, 0.5, '#b8bec8', OUT, 0.3); rr(c, 30, 39.4, 4, 1, 0.4, '#c8202e'); rr(c, 35, 39.4, 4, 1, 0.4, '#1c1f2a'); // the pen tray, two spare markers
-  }],
   ht_blender: [10, 20, (c) => { poly(c, [1.4, 2, 8.6, 2, 7.6, 13, 2.4, 13], 'rgba(200,225,255,.35)', 'rgba(230,240,255,.9)', 0.4); rr(c, 1, 0.6, 8, 1.8, 0.5, '#1c1d24', OUT, 0.3); line(c, 3, 3, 3.6, 12, 'rgba(255,255,255,.6)', 0.3); for (let y = 5; y < 12; y += 2.4) line(c, 6.8, y, 7.6, y, 'rgba(255,255,255,.5)', 0.25); line(c, 3.4, 12, 6.6, 12, '#c9ced7', 0.5); rr(c, 1.6, 13, 6.8, 6.4, 1, lg(c, 1, 0, 9, 0, [0, '#4a4e5e'], [0.5, '#2a2c36'], [1, '#15161c']), OUT, 0.35); el(c, 5, 16.4, 1.4, 1.4, '#c9ced7', OUT, 0.25); el(c, 5, 16.4, 0.5, 0.5, '#7cc56b'); }],
   // the table under the fairing: a white cloth to the floor, the silver cloche lifted beside a plate, a martini glass, scissors
   ht_table: [150, 34, (c) => {
@@ -165,14 +140,12 @@ const STRIPS = (c: C2) => { const r = rng(4); for (let i = 0; i < 9; i++) { cons
 
 // the lead, drawn at the size each act shows him: walk frames at 1.5 times the platform size, the table at 2.4 times
 const WALK_K = 1.5, TABLE_K = 2.4, RW = 4 * WALK_K, RT = 10;
-const pkey = (fit: Fit, i: number) => `ht_p${fit || '_'}${i}`, tkey = (fit: Fit, k = 0) => `ht_t${fit || '_'}${k}`, ukey = (i: number) => `ht_u${i}`;
+const pkey = (fit: Fit, i: number) => `ht_p${fit || '_'}${i}`, tkey = (fit: Fit, k = 0) => `ht_t${fit || '_'}${k}`;
 /** The walk cycle: the legs' swing in each frame, 0 standing. */
 export const STRIDE = [0.12, 1, 0.5, -0.5, -1, -0.5, 0.5];
-/** Pushing: both arms straight out in front. */ export const PUSH_ARMS = 1.3;
-function makePeter(scene: Phaser.Scene, act: 'walk' | 'table', fits: Fit[] = [], push = false) {
+function makePeter(scene: Phaser.Scene, act: 'walk' | 'table', fits: Fit[] = []) {
   if (act === 'walk') {
     for (const fit of fits) STRIDE.forEach((l, i) => { if (!scene.textures.exists(pkey(fit, i))) texAt(scene, pkey(fit, i), 24, 34, RW, (c) => drawPeter(c, l, fit)); });
-    if (push) STRIDE.forEach((l, i) => { if (!scene.textures.exists(ukey(i))) texAt(scene, ukey(i), 24, 34, RW, (c) => drawPeter(c, l, 'K', 0, 0, { arms: PUSH_ARMS })); });
   } else for (const [fit, k] of [['R', 0], ['N', 0], ['N', 1], ['N', 2], ['N', 3]] as [Fit, number][]) if (!scene.textures.exists(tkey(fit, k))) texAt(scene, tkey(fit, k), 24, 34, RT, (c) => drawPeter(c, 0.12, fit, k / 3));
 }
 
@@ -203,7 +176,7 @@ export class HatTrickScene extends Phaser.Scene {
   def!: LevelDef; p: any; th!: Theme; act: 'walk' | 'table' = 'walk'; ended = false; hf?: HiFi; g!: Phaser.GameObjects.Graphics; vf!: Phaser.GameObjects.Graphics; call!: Phaser.GameObjects.Text; info!: Phaser.GameObjects.Text; head!: Phaser.GameObjects.Text;
   peter!: Phaser.GameObjects.Image; t = 0; motor?: Loop;
   // act one: the shot's rules (trackingShot.ts), and what is drawn of it
-  shot!: TrackingShot; things: { kind: Kind; x: number; label: string; o: Phaser.GameObjects.Image; prop?: Phaser.GameObjects.Image }[] = []; carry?: Phaser.GameObjects.Image; tray?: Phaser.GameObjects.Image; no3d = false;
+  shot!: TrackingShot; things: { kind: Kind; x: number; label: string; o: Phaser.GameObjects.Image; prop?: Phaser.GameObjects.Image }[] = []; carry?: Phaser.GameObjects.Image;
   // act two
   step: Step = 'serve'; stepT = 0; ci = 0; sx = 0; sy = 0; onLine = 0; total = 0; accs: number[] = []; trail: [number, number, boolean][] = [];
   bits: { h: number; v: number; x: number; r: number }[] = []; shred = 0; wasted = 0; heat = 0; pulseT = 0; cool = 0;
@@ -221,18 +194,15 @@ export class HatTrickScene extends Phaser.Scene {
     };
     return { title: 'The table', rows: rows[this.step], note: 'Snip, blend, pour, taste. Snip on the line, waste no pulses, and fill the glass to the middle of the green band for three stars. Overheat the motor or overfill the glass and it is a mess.' };
   }
-  init(d: { def: LevelDef; no3d?: boolean }) {
-    this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme]; this.act = this.p.act === 'table' ? 'table' : 'walk'; this.ended = false; this.t = 0; this.no3d = !!d.no3d;
-    this.things = []; this.carry = undefined; this.tray = undefined;
+  init(d: { def: LevelDef }) {
+    this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme]; this.act = this.p.act === 'table' ? 'table' : 'walk'; this.ended = false; this.t = 0;
+    this.things = []; this.carry = undefined;
     this.step = 'serve'; this.stepT = 0; this.ci = 0; this.accs = []; this.trail = []; this.shred = 0; this.wasted = 0; this.heat = 0; this.pulseT = 0; this.cool = 0; this.tilt = 0; this.flow = 0; this.fill = 0; this.left = this.p.pour?.jar ?? 1.25; this.reach = 0; this.bubble = undefined; this.botT = 0;
     this.bits = Array.from({ length: 9 }, (_, i) => ({ h: 0, v: 0, x: (i + 0.5) / 9, r: 1 }));
   }
   create() {
-    // a walk whose next act is the whiteboard, in XG graphics: the whiteboard scene plays it, in its 3D bay, as one continuous shot (it comes back here, with `no3d`, if it cannot build the 3D picture)
-    const nxt = this.p.then;
-    if (this.act === 'walk' && nxt?.mechanic === 'whiteboard' && !this.no3d && xgOn() && can3d() && WHITEBOARD_3D[nxt.params?.theme]) return void this.scene.start('Whiteboard', { def: { ...this.def, mechanic: 'whiteboard', how: nxt.how || this.def.how, params: nxt.params }, walk: this.def });
     cam(this); stopLoops(); music.play(this.th.music[this.act === 'walk' ? 0 : 1], 1);
-    makePeter(this, this.act, this.th.fits, (this.p.items as [Kind][] | undefined)?.some(([k]) => KINDS[k].push));
+    makePeter(this, this.act, this.th.fits);
     for (const [k, [w, h, fn]] of Object.entries(PROPS)) if (!this.textures.exists(k)) tex(this, k, w, h, fn);
     if (!this.textures.exists('ht_strips')) tex(this, 'ht_strips', 26, 6, STRIPS);
     const bg = `ht_${this.act}_${this.p.theme}`;
@@ -257,19 +227,18 @@ export class HatTrickScene extends Phaser.Scene {
   // ---------------------------------------------------------------- act one: the tracking shot
   buildWalk(world: Record<string, Phaser.GameObjects.GameObject>) {
     const items = this.p.items as [Kind, number, string][];
-    this.shot = new TrackingShot(this.p, items.map(([kind, x, label]) => ({ x, label, verb: KINDS[kind].verb, push: KINDS[kind].push })), undefined, this.th.onward);
+    this.shot = new TrackingShot(this.p, items.map(([kind, x, label]) => ({ x, label, verb: KINDS[kind].verb })), undefined, this.th.onward);
     items.forEach(([kind, x, label], i) => {
       const K = KINDS[kind], prop = K.stand ? img(this, x, FLOOR, K.stand).setOrigin(0.5, 1) : undefined;
-      const o = img(this, K.push ? this.shot.bx0 : x, FLOOR + K.dy - (kind === 'blazer' ? 46 : 0), 'ht_' + kind).setOrigin(0.5, 1);
+      const o = img(this, x, FLOOR + K.dy - (kind === 'blazer' ? 46 : 0), 'ht_' + kind).setOrigin(0.5, 1);
       if (kind === 'blazer') o.setOrigin(0.5, 0).setY(FLOOR - 52);
       this.things.push({ kind, x, label, o, prop }); if (prop) world['prop' + i] = prop; world['item' + i] = o;
       if (prop) this.hf?.shade(prop); this.hf?.shade(o);
     });
     const held0 = items.find(([k]) => KINDS[k].carry)?.[0] ?? 'blender';
-    if (items.some(([k]) => KINDS[k].push) && items.some(([k]) => k === 'magnets')) { this.tray = img(this, 0, 0, 'ht_magnets').setOrigin(0.5, 1).setVisible(false); world.tray = this.tray; } // the magnets ride on the board's tray once it is pushed
     this.peter = img(this, this.shot.px, FLOOR, pkey('', 0)).setOrigin(0.5, 1).setScale(WALK_K / RW); world.peter = this.peter;
     this.carry = img(this, this.shot.px, FLOOR - 22, 'ht_' + held0).setOrigin(0.5, 1).setVisible(false); world.carry = this.carry;
-    if (this.hf) { this.hf.actor(this.peter); this.hf.shade(this.carry); if (this.tray) this.hf.shade(this.tray); }
+    if (this.hf) { this.hf.actor(this.peter); this.hf.shade(this.carry); }
   }
   fit(): Fit { const wear = (k: Kind) => this.things.some((t, i) => t.kind === k && this.shot.got.has(i)); return wear('blazer') && wear('cap') ? 'R' : wear('blazer') ? 'K' : wear('cap') ? 'Q' : ''; }
   walk(dt: number) {
@@ -277,13 +246,8 @@ export class HatTrickScene extends Phaser.Scene {
     let mv = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), grab = held('a');
     if (AUTO) [mv, grab] = s.bot();
     const r = s.step(dt, mv, grab);
-    if (r.rolling) { this.things.forEach((t) => t.o.setVisible(true).setAlpha(1).setX(KINDS[t.kind].push ? s.bx0 : t.x)); this.carry!.setVisible(false); this.tray?.setVisible(false); }
-    if (r.picked !== undefined) {
-      const t = this.things[r.picked], K = KINDS[t.kind];
-      if (!K.push) t.o.setVisible(false);
-      if (K.carry) this.carry!.setVisible(true);
-      if (K.push && this.tray && this.carry!.visible) { this.carry!.setVisible(false); this.tray.setVisible(true); }
-    }
+    if (r.rolling) { this.things.forEach((t) => t.o.setVisible(true).setAlpha(1).setX(t.x)); this.carry!.setVisible(false); }
+    if (r.picked !== undefined) { const t = this.things[r.picked]; t.o.setVisible(false); if (KINDS[t.kind].carry) this.carry!.setVisible(true); }
     if (r.say) this.say(r.say);
     if (r.wrap) { this.ended = true; return void finish(this, this.def, wrapCard(this.p)); }
     if (r.cut) this.cameras.main.flash(120, 255, 255, 255);
@@ -294,10 +258,9 @@ export class HatTrickScene extends Phaser.Scene {
     this.drawWalk();
   }
   drawWalk() {
-    const s = this.shot, f = s.frame(), push = s.pushing >= 0;
-    this.peter.setTexture(push ? ukey(f) : pkey(this.fit(), f)).setPosition(s.px, FLOOR).setFlipX(s.dir < 0);
+    const s = this.shot, f = s.frame();
+    this.peter.setTexture(pkey(this.fit(), f)).setPosition(s.px, FLOOR).setFlipX(s.dir < 0);
     this.carry!.setPosition(s.px + s.dir * 7, FLOOR - 20);
-    if (push) { this.things[s.pushing].o.setX(s.bx); this.tray?.setPosition(s.bx + 13, FLOOR - 23.4); }
     const g = this.vf; g.clear();
     drawViewfinder(g, s, s.fx, s.fx + s.fw, 44, 164, this.time.now);
     drawHold(g, s, s.px, FLOOR - 58); drawCut(g, s);

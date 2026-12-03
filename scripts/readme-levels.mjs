@@ -22,8 +22,6 @@ const PLAY = {
   'hat-trick': 'Mini-game: blend and eat a hat', 'fit-out': 'Mini-game: shipyard crane and thruster trial', sandbar: 'Mini-game: a party against the tide',
   'chill-down': 'Mini-game: cryogenic fluids console', descent: 'Mini-game: booster re-entry in 3D', catch: 'Mini-game: helicopter catch in 3D', drive: 'Mini-game: a drive along the real road in 3D',
   whiteboard: 'Mini-game: a lesson on the whiteboard',
-  // an act played alone in a level, without the act that gives its mechanic its label (`mechanic:act`)
-  'hat-trick:walk': 'Mini-game: a tracking shot',
 };
 const PLAYABLE = new Set(['platform', 'launch', 'minigame']);
 const clean = (s) => String(s).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\|/g, '\\|');
@@ -32,13 +30,8 @@ const where = (p) => clean(p || '').split(' · ')[0];
 const person = (id) => CHARACTERS.find((c) => c.id === id)?.name ?? id;
 const title = (id) => clean([...LEVELS, ...BONUS, ...PEOPLE].find((l) => l.id === id)?.title ?? id);
 
-// every mechanic a level uses, including the acts it hands on to (params.then); an act with a label of its own counts as
-// `mechanic:act` unless the level also has the mechanic's other acts
-const mechanics = (l) => {
-  const m = []; let p = l;
-  while (p) { if (p.mechanic) m.push(PLAY[`${p.mechanic}:${p.params?.act}`] ? `${p.mechanic}:${p.params.act}` : p.mechanic); p = p.params?.then ?? p.then; }
-  return m.filter((k) => !m.includes(k.split(':')[0]) || !k.includes(':'));
-};
+// every mechanic a level uses, including the acts it hands on to (params.then)
+const mechanics = (l) => { const m = []; let p = l; while (p) { if (p.mechanic) m.push(p.mechanic); p = p.params?.then ?? p.then; } return m; };
 const play = (l) => {
   if (!PLAYABLE.has(l.kind)) return 'Story card';
   const m = mechanics(l);
@@ -67,7 +60,7 @@ const table = [
 ].join('\n');
 
 const playable = [...LEVELS, ...BONUS].filter((l) => l.mechanic && l.status !== 'announced'); // the same rule as tally() in src/leaderboard.ts, so it matches the title screen
-const kinds = new Set(playable.flatMap(mechanics).map((k) => k.split(':')[0])).size; // mechanics, not the acts with labels of their own
+const kinds = new Set(playable.flatMap(mechanics)).size;
 const badge = `\`${playable.length} playable levels\` · \`${kinds} kinds of play\` · \`every fact sourced\` · \`art and sound made in code\``;
 
 const check = process.argv.includes('--check');

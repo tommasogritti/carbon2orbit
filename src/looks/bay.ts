@@ -113,4 +113,6 @@ export const bayLook: Look = {
     o.mir.setTexture(peter.texture.key).setPosition(peter.x, peter.y).setFlipX(peter.flipX); o.shadow.setPosition(peter.x, peter.y + 0.4); // he walks off at the end
     o.fx.step(dt);
   },
+  // the scene changes looks or ends: what live() made goes, and the next live() starts afresh (o is module state)
+  stop() { if (o) for (const g of [o.mir, o.shadow, o.fx.band, o.fx.wet, ...o.fx.glints]) g.destroy(); o = undefined; },
 };
