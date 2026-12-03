@@ -146,17 +146,17 @@ Source codes are expanded at the end. Everything is paraphrased; no quotations a
 
 | # | Fact | Sources | Conf. | In game? |
 | --- | --- | --- | --- | --- |
-| H1 | On 29 June 2026 Rocket Lab announced an agreement to acquire Iridium Communications. | PR | A | No |
-| H2 | Terms: a notional US$54 per Iridium share, US$27.00 of it in cash and the rest in Rocket Lab stock, with a collar from US$67.50 to US$112.50. | PR, IR | A | No |
-| H3 | Enterprise value about US$8.0 billion. | PR | A | No |
-| H4 | Iridium had more than 2.55 million active subscribers and more than 500 partners; 2025 revenue was US$871.1 million. | PR, MD | A | No |
-| H5 | Bridge financing of US$3.6 billion from Deutsche Bank and Wells Fargo. | MD | B | No |
-| H6 | The announcement video, "UPDATE: Rocket Lab's Latest Acquisition", went up the same day and runs 3 min 25 s. | YT | A | No |
-| H7 | Beck opens by saying the last time he wore this blue jacket he was announcing Neutron, and that it has shrunk. | YT | A | Neutron video's blue blazer is in "Eating the Hat" |
-| H8 | He then gives a whiteboard lesson: launch plus spacecraft, then the barriers of spectrum, time to build and time to cash flow, and the shortcut of buying a network that already has them. | YT | A | No |
-| H9 | He closes by saying he is off to buy a new jacket. | YT | A | No |
-| H10 | Iridium stockholders approved the deal on 24 September 2026, with about 99.6% of votes cast in favour. | IR | A | No |
-| H11 | Closing is expected by mid-2027, subject to remaining regulatory approvals. | IR, MD | A | No |
+| H1 | On 29 June 2026 Rocket Lab announced an agreement to acquire Iridium Communications. | PR | A | Yes (intro) |
+| H2 | Terms: a notional US$54 per Iridium share, US$27.00 of it in cash and the rest in Rocket Lab stock, with a collar from US$67.50 to US$112.50. | PR, IR | A | Yes (after) |
+| H3 | Enterprise value about US$8.0 billion. | PR | A | Yes (after) |
+| H4 | Iridium had more than 2.55 million active subscribers and more than 500 partners; 2025 revenue was US$871.1 million. | PR, MD | A | Subscribers and partners yes (fact); revenue no: the release says US$871.7 million, Manufacturing Dive US$871.1 million |
+| H5 | Bridge financing of US$3.6 billion from Deutsche Bank and Wells Fargo. | MD | B | Yes (after) |
+| H6 | The announcement video, "UPDATE: Rocket Lab's Latest Acquisition", went up the same day and runs 3 min 25 s. | YT | A | Yes (watch link) |
+| H7 | Beck opens by saying the last time he wore this blue jacket he was announcing Neutron, and that it has shrunk. | YT | A | Yes (intro caption, egg) |
+| H8 | He then gives a whiteboard lesson: launch plus spacecraft, then the barriers of spectrum, time to build and time to cash flow, and the shortcut of buying a network that already has them. | YT | A | Yes (the play) |
+| H9 | He closes by saying he is off to buy a new jacket. | YT | A | Yes (end caption, egg) |
+| H10 | Iridium stockholders approved the deal on 24 September 2026, with about 99.6% of votes cast in favour. | IR | A | Yes (after) |
+| H11 | Closing is expected by mid-2027, subject to remaining regulatory approvals. | IR, MD | A | Yes (after) |
 | H12 | By 13 August 2026 the US antitrust waiting period had lapsed and FCC applications were filed. | Release title only | B | No |
 
 ## Still to settle

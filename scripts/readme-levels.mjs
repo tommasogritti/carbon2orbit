@@ -21,7 +21,10 @@ const PLAY = {
   'arc-lab': 'Mini-game: lab experiment', 'edit-bay': 'Mini-game: edit an interview', 'slot-finder': 'Mini-game: find a meeting slot',
   'hat-trick': 'Mini-game: blend and eat a hat', 'fit-out': 'Mini-game: shipyard crane and thruster trial', sandbar: 'Mini-game: a party against the tide',
   'chill-down': 'Mini-game: cryogenic fluids console', descent: 'Mini-game: booster re-entry in 3D', catch: 'Mini-game: helicopter catch in 3D', drive: 'Mini-game: a drive along the real road in 3D',
+  whiteboard: 'Mini-game: a lesson on the whiteboard',
 };
+// a level whose scene opens with a part of its own before the mechanic's play (in the same kind of play): the label it gets instead
+const OPENS = { whiteboard: (p) => (p?.walk ? 'Mini-game: a walk across the bay, then a lesson on the whiteboard' : undefined) };
 const PLAYABLE = new Set(['platform', 'launch', 'minigame']);
 const clean = (s) => String(s).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\|/g, '\\|');
 const year = (d) => (/^\d{4}(-\d\d){0,2}$/.test(d) ? d.slice(0, 4) : clean(d).replace(/-/g, '–'));
@@ -35,7 +38,7 @@ const play = (l) => {
   if (!PLAYABLE.has(l.kind)) return 'Story card';
   const m = mechanics(l);
   for (const k of m) if (!PLAY[k]) throw new Error(`scripts/readme-levels.mjs: add a PLAY label for the mechanic "${k}"`);
-  const labels = [...new Set(m.map((k) => PLAY[k]))];
+  const labels = [...new Set(m.map((k, i) => (i === 0 && OPENS[k]?.(l.params)) || PLAY[k]))];
   return labels.length > 1 ? `${labels[0]}, then ${labels.slice(1).map((s) => s.replace('Mini-game: ', '')).join(', then ')}` : labels[0];
 };
 const notes = (l) => [

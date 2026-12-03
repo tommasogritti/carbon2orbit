@@ -5,14 +5,16 @@ import { S, P, tex, lg, rg, rr, el, line, poly, text, rng, parts, OUT, drawPeter
 import type { LevelDef } from '../content';
 import { hifi, HiFi, texAt } from '../hifi';
 import { LOOKS } from '../hifiLooks';
+import { TrackingShot, drawViewfinder, drawHold, drawCut, shotHelp, wrapCard } from './trackingShot';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 
 /**
  * The hat trick (mechanic `hat-trick`, spec §10.15): a bet settled on camera, in two acts.
- * Act one, `act: 'walk'`, is a tracking shot: the camera's frame glides along a hall at its own pace, and the lead has to
- * stay in it while gathering what the scene needs (`items`: things to wear and a thing to carry), each picked up by
- * holding Space beside it, in shot. Leave the frame for too long and the director calls a cut: the take starts again.
+ * Act one, `act: 'walk'`, is a tracking shot (its rules are trackingShot.ts): the camera's frame glides along a hall at its
+ * own pace, and the lead has to stay in it while gathering what the scene needs (`items`: things to wear or to carry),
+ * each picked up by holding Space beside it, in shot. Leave the frame for too long and the director calls a cut: the take
+ * starts again. (The whiteboard scene plays a tracking shot of its own, by the same rules, before its lesson.)
  * Act two, `act: 'table'`, is the dish itself, made by hand at a table: snip the hat along the cut lines (steer the blade),
  * pulse the blender when the pieces have fallen back onto the blades, pour into the glass up to the line without
  * spilling, and take a taste. Everything about the setting (rooms, music, props, words) is in THEMES.
@@ -23,6 +25,8 @@ interface Theme {
   hall: (c: C2, scene: Phaser.Scene, part?: number) => void; set: (c: C2, scene: Phaser.Scene, part?: number) => void;
   /** Hi-fi looks (hifiLooks.ts), one per act. */ hifi: { walk?: string; table?: string };
   heading: [walk: string, table: string]; quote: string; dish: string;
+  /** The walk's outfits (`drawPeter` fits) as things are put on; how the shot ends, for the controls panel; the line once everything is gathered. */
+  fits: Fit[]; goal: string; onward: string;
   winWalk: (takes: number) => string; winTable: (o: { acc: number; wasted: number; fill: number }) => string;
 }
 const THEMES: Record<string, Theme> = {
@@ -30,9 +34,14 @@ const THEMES: Record<string, Theme> = {
     music: ['factory', 'space'], hall: (c, s, p) => walkHall(c, s, p), set: (c, s, p) => setHall(c, s, p), hifi: { walk: 'hatwalk', table: 'hatset' },
     heading: ['THE FACTORY WALK · TRACKING SHOT', 'THE TABLE · UNDER THE FAIRING'],
     quote: 'It’s about time I finally ate the hat.', dish: 'the hat',
+    fits: ['', 'K', 'Q', 'R'], goal: 'Gather everything, then walk through to the set when the camera gets there.', onward: 'Now through to the set, with the camera.',
     winWalk: (n) => `Blazer on, cap on, blender in hand, all in shot${n > 1 ? ` (take ${n})` : ', in one take'}. Through to the set, where the table is laid.`,
     winTable: ({ acc, wasted, fill }) => `Snipped ${Math.round(acc * 100)}% on the line, blended with ${wasted ? `${wasted} wasted pulse${wasted > 1 ? 's' : ''}` : 'no wasted pulses'}, poured ${Math.round(fill * 100)}% full, and eaten. The bet is settled.`,
   },
+};
+/** What each kind of thing to gather stands on and how far up it sits (units above the floor), what the caption says of it once gathered, and whether it is carried in the hand (otherwise it is worn). */
+const KINDS: Record<Kind, { stand?: string; dy: number; verb: string; carry?: boolean }> = {
+  blazer: { stand: 'ht_coat', dy: -3, verb: 'on' }, cap: { stand: 'ht_bench', dy: -22, verb: 'on' }, blender: { stand: 'ht_trolley', dy: -20, verb: 'in hand', carry: true },
 };
 
 // ------------------------------------------------------------------ the rooms (also redrawn in parts by the looks, src/looks/hat.ts)
@@ -108,7 +117,7 @@ export function setHall(real: C2, _scene: Phaser.Scene, part = 7) {
   for (const x of [44, 108, 212, 276]) { c.fillStyle = rg(c, x, 150, 0, 40, [0, 'rgba(60,120,255,.55)'], [1, 'rgba(60,120,255,0)']); c.fillRect(x - 40, 110, 80, 70); el(c, x, 150.5, 3, 0.8, '#bcd4ff'); } // blue floor lights
 }
 /** A prop or a thing to gather, drawn for the game. */
-const PROPS: Record<string, [w: number, h: number, (c: C2) => void]> = {
+export const PROPS: Record<string, [w: number, h: number, (c: C2) => void]> = {
   ht_coat: [16, 58, (c) => { rr(c, 7.2, 4, 1.6, 52, 0.6, lg(c, 7, 0, 9, 0, [0, '#c9ced7'], [1, '#6f7586']), OUT, 0.3); for (const d of [-1, 1]) line(c, 8, 7, 8 + d * 5, 4, '#8b93a7', 0.7); el(c, 8, 56, 7, 1.6, '#3a3c48', OUT, 0.3); el(c, 8, 3.4, 1.2, 1.2, '#8b93a7', OUT, 0.3); }],
   ht_blazer: [14, 20, (c) => { line(c, 3, 2.6, 11, 2.6, '#8b93a7', 0.5); line(c, 7, 0.4, 7, 2.6, '#8b93a7', 0.4); poly(c, [2, 3, 12, 3, 13, 19, 1, 19], lg(c, 1, 0, 13, 0, [0, '#3558b0'], [0.5, '#2a4c9e'], [1, '#1b3574']), OUT, 0.35); poly(c, [5, 3, 9, 3, 8.2, 13, 5.8, 13], '#f4f6fa'); poly(c, [5, 3, 7, 13, 4, 11], '#23438e', OUT, 0.25); poly(c, [9, 3, 7, 13, 10, 11], '#23438e', OUT, 0.25); el(c, 7, 15, 0.4, 0.4, '#152a5e'); }],
   ht_bench: [30, 24, (c) => { rr(c, 0, 2, 30, 3, 0.6, lg(c, 0, 2, 0, 5, [0, '#e4e8ee'], [1, '#8b93a7']), OUT, 0.3); for (const x of [2, 26]) rr(c, x, 5, 2, 19, 0.3, '#5f6678', OUT, 0.25); rr(c, 2, 15, 26, 1.4, 0, '#5f6678'); rr(c, 6, 7, 18, 6, 0.6, '#c8102e', OUT, 0.25); rr(c, 13, 9, 4, 1, 0.3, '#f4f4f0'); }],
@@ -132,9 +141,12 @@ const STRIPS = (c: C2) => { const r = rng(4); for (let i = 0; i < 9; i++) { cons
 // the lead, drawn at the size each act shows him: walk frames at 1.5 times the platform size, the table at 2.4 times
 const WALK_K = 1.5, TABLE_K = 2.4, RW = 4 * WALK_K, RT = 10;
 const pkey = (fit: Fit, i: number) => `ht_p${fit || '_'}${i}`, tkey = (fit: Fit, k = 0) => `ht_t${fit || '_'}${k}`;
-function makePeter(scene: Phaser.Scene, act: 'walk' | 'table') {
-  if (act === 'walk') for (const fit of ['', 'K', 'Q', 'R'] as Fit[]) [0.12, 1, 0.5, -0.5, -1, -0.5, 0.5].forEach((l, i) => { if (!scene.textures.exists(pkey(fit, i))) texAt(scene, pkey(fit, i), 24, 34, RW, (c) => drawPeter(c, l, fit)); });
-  else for (const [fit, k] of [['R', 0], ['N', 0], ['N', 1], ['N', 2], ['N', 3]] as [Fit, number][]) if (!scene.textures.exists(tkey(fit, k))) texAt(scene, tkey(fit, k), 24, 34, RT, (c) => drawPeter(c, 0.12, fit, k / 3));
+/** The walk cycle: the legs' swing in each frame, 0 standing. */
+export const STRIDE = [0.12, 1, 0.5, -0.5, -1, -0.5, 0.5];
+function makePeter(scene: Phaser.Scene, act: 'walk' | 'table', fits: Fit[] = []) {
+  if (act === 'walk') {
+    for (const fit of fits) STRIDE.forEach((l, i) => { if (!scene.textures.exists(pkey(fit, i))) texAt(scene, pkey(fit, i), 24, 34, RW, (c) => drawPeter(c, l, fit)); });
+  } else for (const [fit, k] of [['R', 0], ['N', 0], ['N', 1], ['N', 2], ['N', 3]] as [Fit, number][]) if (!scene.textures.exists(tkey(fit, k))) texAt(scene, tkey(fit, k), 24, 34, RT, (c) => drawPeter(c, 0.12, fit, k / 3));
 }
 
 type Step = 'serve' | 'snip' | 'blend' | 'pour' | 'taste' | 'done';
@@ -163,8 +175,8 @@ function settle(pts: Pt[], k: number): { fill: Pt[]; y: number } {
 export class HatTrickScene extends Phaser.Scene {
   def!: LevelDef; p: any; th!: Theme; act: 'walk' | 'table' = 'walk'; ended = false; hf?: HiFi; g!: Phaser.GameObjects.Graphics; vf!: Phaser.GameObjects.Graphics; call!: Phaser.GameObjects.Text; info!: Phaser.GameObjects.Text; head!: Phaser.GameObjects.Text;
   peter!: Phaser.GameObjects.Image; t = 0; motor?: Loop;
-  // act one
-  px = 30; dir = 1; dist = 0; moving = false; fx = 0; got = new Set<number>(); holdT = 0; holding = -1; outT = 0; takes = 1; cutT = 0; things: { kind: Kind; x: number; label: string; o: Phaser.GameObjects.Image; prop: Phaser.GameObjects.Image }[] = []; carry?: Phaser.GameObjects.Image;
+  // act one: the shot's rules (trackingShot.ts), and what is drawn of it
+  shot!: TrackingShot; things: { kind: Kind; x: number; label: string; o: Phaser.GameObjects.Image; prop?: Phaser.GameObjects.Image }[] = []; carry?: Phaser.GameObjects.Image;
   // act two
   step: Step = 'serve'; stepT = 0; ci = 0; sx = 0; sy = 0; onLine = 0; total = 0; accs: number[] = []; trail: [number, number, boolean][] = [];
   bits: { h: number; v: number; x: number; r: number }[] = []; shred = 0; wasted = 0; heat = 0; pulseT = 0; cool = 0;
@@ -173,7 +185,7 @@ export class HatTrickScene extends Phaser.Scene {
 
   /** The controls panel (H or the ? button), by act and step. Shape agreed with core's showHelp. */
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
-    if (this.act === 'walk') return { title: 'The tracking shot', rows: [['← →', 'Walk along the hall.'], ['Space', 'Hold beside something to pick it up or put it on: it has to happen in shot.']], note: `Stay inside the camera’s frame: out of shot for too long and the director calls a cut, and the take starts again (${this.p.takes} takes at most). Gather everything, then walk through to the set when the camera gets there.` };
+    if (this.act === 'walk') return { title: 'The tracking shot', ...shotHelp(this.p, this.th.goal) };
     const rows: Record<Step, [string, string][]> = {
       serve: [], snip: [['↑ ↓', 'Steer the scissors onto the dashed cut line as they move across the cap.']],
       blend: [['Space', 'Pulse the blender. Wait until the pieces have fallen back onto the blades: a pulse with them in the air only heats the motor.']],
@@ -184,13 +196,13 @@ export class HatTrickScene extends Phaser.Scene {
   }
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme]; this.act = this.p.act === 'table' ? 'table' : 'walk'; this.ended = false; this.t = 0;
-    this.px = this.p.start ?? 30; this.dir = 1; this.dist = 0; this.fx = 0; this.got = new Set(); this.holdT = 0; this.holding = -1; this.outT = 0; this.takes = 1; this.cutT = 0; this.things = []; this.carry = undefined;
+    this.things = []; this.carry = undefined;
     this.step = 'serve'; this.stepT = 0; this.ci = 0; this.accs = []; this.trail = []; this.shred = 0; this.wasted = 0; this.heat = 0; this.pulseT = 0; this.cool = 0; this.tilt = 0; this.flow = 0; this.fill = 0; this.left = this.p.pour?.jar ?? 1.25; this.reach = 0; this.bubble = undefined; this.botT = 0;
     this.bits = Array.from({ length: 9 }, (_, i) => ({ h: 0, v: 0, x: (i + 0.5) / 9, r: 1 }));
   }
   create() {
     cam(this); stopLoops(); music.play(this.th.music[this.act === 'walk' ? 0 : 1], 1);
-    makePeter(this, this.act);
+    makePeter(this, this.act, this.th.fits);
     for (const [k, [w, h, fn]] of Object.entries(PROPS)) if (!this.textures.exists(k)) tex(this, k, w, h, fn);
     if (!this.textures.exists('ht_strips')) tex(this, 'ht_strips', 26, 6, STRIPS);
     const bg = `ht_${this.act}_${this.p.theme}`;
@@ -210,82 +222,49 @@ export class HatTrickScene extends Phaser.Scene {
     if (hf) { hf.tag(world); this.tell(); hf.ready({ hud: this.children.list.slice(worldN), lateHud: true }); }
   }
   say(s: string) { this.call.setText(s); }
-  tell() { this.hf?.set({ act: this.act === 'walk' ? 0 : 1, x: this.act === 'walk' ? this.px : 160, y: this.act === 'walk' ? FLOOR - 26 : SEAT - 60, fx: this.fx, fw: this.p.frame?.[1] ?? 0, step: ['serve', 'snip', 'blend', 'pour', 'taste', 'done'].indexOf(this.step), pulse: this.pulseT, heat: this.heat, fill: this.fill, tilt: this.tilt, reach: this.reach, got: this.got.size }); }
+  tell() { const w = this.act === 'walk'; this.hf?.set({ act: w ? 0 : 1, x: w ? this.shot.px : 160, y: w ? FLOOR - 26 : SEAT - 60, fx: w ? this.shot.fx : 0, fw: this.p.frame?.[1] ?? 0, step: ['serve', 'snip', 'blend', 'pour', 'taste', 'done'].indexOf(this.step), pulse: this.pulseT, heat: this.heat, fill: this.fill, tilt: this.tilt, reach: this.reach, got: w ? this.shot.got.size : 0 }); }
 
   // ---------------------------------------------------------------- act one: the tracking shot
   buildWalk(world: Record<string, Phaser.GameObjects.GameObject>) {
-    const stands: Record<Kind, [string, number, number]> = { blazer: ['ht_coat', -3, 10], cap: ['ht_bench', -22, 0], blender: ['ht_trolley', -20, 0] };
-    (this.p.items as [Kind, number, string][]).forEach(([kind, x, label], i) => {
-      const [sk, ty] = stands[kind], prop = img(this, x, FLOOR, sk).setOrigin(0.5, 1);
-      const o = img(this, x, FLOOR + ty - (kind === 'blazer' ? 46 : 0), 'ht_' + kind).setOrigin(0.5, 1);
+    const items = this.p.items as [Kind, number, string][];
+    this.shot = new TrackingShot(this.p, items.map(([kind, x, label]) => ({ x, label, verb: KINDS[kind].verb })), undefined, this.th.onward);
+    items.forEach(([kind, x, label], i) => {
+      const K = KINDS[kind], prop = K.stand ? img(this, x, FLOOR, K.stand).setOrigin(0.5, 1) : undefined;
+      const o = img(this, x, FLOOR + K.dy - (kind === 'blazer' ? 46 : 0), 'ht_' + kind).setOrigin(0.5, 1);
       if (kind === 'blazer') o.setOrigin(0.5, 0).setY(FLOOR - 52);
-      this.things.push({ kind, x, label, o, prop }); world['prop' + i] = prop; world['item' + i] = o;
-      this.hf?.shade(prop); this.hf?.shade(o);
+      this.things.push({ kind, x, label, o, prop }); if (prop) world['prop' + i] = prop; world['item' + i] = o;
+      if (prop) this.hf?.shade(prop); this.hf?.shade(o);
     });
-    this.peter = img(this, this.px, FLOOR, pkey('', 0)).setOrigin(0.5, 1).setScale(WALK_K / RW); world.peter = this.peter;
-    this.carry = img(this, this.px, FLOOR - 22, 'ht_blender').setOrigin(0.5, 1).setVisible(false); world.carry = this.carry;
+    const held0 = items.find(([k]) => KINDS[k].carry)?.[0] ?? 'blender';
+    this.peter = img(this, this.shot.px, FLOOR, pkey('', 0)).setOrigin(0.5, 1).setScale(WALK_K / RW); world.peter = this.peter;
+    this.carry = img(this, this.shot.px, FLOOR - 22, 'ht_' + held0).setOrigin(0.5, 1).setVisible(false); world.carry = this.carry;
     if (this.hf) { this.hf.actor(this.peter); this.hf.shade(this.carry); }
   }
-  fit(): Fit { const wear = (k: Kind) => this.things.some((t, i) => t.kind === k && this.got.has(i)); return wear('blazer') && wear('cap') ? 'R' : wear('blazer') ? 'K' : wear('cap') ? 'Q' : ''; }
-  frameSpeed() { const [, , v, wob = 0] = this.p.frame as number[]; return v * (1 + wob * Math.sin(this.t * 0.9)); }
+  fit(): Fit { const wear = (k: Kind) => this.things.some((t, i) => t.kind === k && this.shot.got.has(i)); return wear('blazer') && wear('cap') ? 'R' : wear('blazer') ? 'K' : wear('cap') ? 'Q' : ''; }
   walk(dt: number) {
-    const [, fw] = this.p.frame as number[], end = W - fw, hold = this.p.hold as number, speed = this.p.speed as number;
-    if (this.cutT > 0) { // the director has called a cut: everything goes back to its mark
-      this.cutT -= dt; if (this.cutT <= 0) { this.px = this.p.start ?? 30; this.fx = 0; this.t = 0; this.got.clear(); this.outT = 0; this.holdT = 0; this.things.forEach((t) => t.o.setVisible(true).setAlpha(1)); this.carry!.setVisible(false); this.say(`Take ${this.takes}. Rolling.`); snd.click(); }
-      this.drawWalk(); return;
-    }
-    this.fx = Math.min(end, this.fx + this.frameSpeed() * dt);
-    const near = this.things.findIndex((t, i) => !this.got.has(i) && Math.abs(t.x - this.px) < 9);
+    const s = this.shot;
     let mv = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), grab = held('a');
-    if (AUTO) { // the bot keeps to the front of the frame, and stops to pick up only with room to spare behind it
-      const next = this.things.map((t, i) => ({ t, i })).filter(({ i }) => !this.got.has(i)).sort((a, b) => a.t.x - b.t.x)[0];
-      const tx = Math.min(next ? next.t.x : this.p.end, this.fx + fw - 12);
-      const room = this.px - this.fx - 6 > this.frameSpeed() * (hold - this.holdT) + 4;
-      grab = near >= 0 && room && (!next || Math.abs(next.t.x - this.px) < 3 || this.holdT > 0); mv = grab ? 0 : Math.abs(tx - this.px) < 1.5 ? 0 : Math.sign(tx - this.px);
-    }
-    if (grab && near >= 0) {
-      if (this.holding !== near) { this.holding = near; this.holdT = 0; }
-      this.holdT += dt; mv = 0;
-      if (this.holdT >= hold) {
-        const t = this.things[near]; this.got.add(near); this.holdT = 0; this.holding = -1; snd.pickup(); t.o.setVisible(false);
-        if (t.kind === 'blender') this.carry!.setVisible(true);
-        const inShot = t.x > this.fx && t.x < this.fx + fw;
-        this.say(`${t.label}: ${t.kind === 'blender' ? 'in hand' : 'on'}.${inShot ? '' : ' (Just out of shot.)'} ${this.got.size < this.things.length ? `${this.things.length - this.got.size} to go.` : 'Now through to the set, with the camera.'}`);
-      }
-    } else { this.holdT = Math.max(0, this.holdT - dt * 3); if (!grab) this.holding = -1; }
-    this.moving = mv !== 0;
-    if (mv) { this.dir = mv; this.px = Phaser.Math.Clamp(this.px + mv * speed * dt, 8, W - 6); this.dist += speed * dt; }
-    const out = this.px < this.fx + 6 || this.px > this.fx + fw - 6;
-    this.outT = out ? this.outT + dt : Math.max(0, this.outT - dt * 0.6);
-    if (out && this.outT > 0.25 && this.outT - dt <= 0.25) { snd.alarm(); this.say(this.px < this.fx + 6 ? 'You are falling out of shot: keep up with the camera!' : 'Out ahead of the camera: wait for the frame!'); }
-    if (this.outT >= this.p.outMax) {
-      this.takes++; snd.deny();
-      if (this.takes > this.p.takes) { this.ended = true; return void finish(this, this.def, { success: false, title: 'That’s a wrap', text: `${this.p.takes} takes and none of them in shot. Walk at the camera’s pace, and stop to pick things up only with room behind you in the frame.` }); }
-      this.cutT = 1.2; this.say(`CUT! Out of shot. Back to the start: take ${this.takes}.`); this.cameras.main.flash(120, 255, 255, 255);
-    }
-    if (this.got.size === this.things.length && this.px >= this.p.end - 2 && this.fx >= end - 0.5) {
-      this.ended = true; snd.select();
-      const stars = this.takes === 1 ? 3 : this.takes === 2 ? 2 : 1;
-      this.time.delayedCall(500, () => finish(this, this.def, { success: true, stars, title: this.takes === 1 ? 'One take' : `Take ${this.takes}`, text: this.th.winWalk(this.takes) }));
+    if (AUTO) [mv, grab] = s.bot();
+    const r = s.step(dt, mv, grab);
+    if (r.rolling) { this.things.forEach((t) => t.o.setVisible(true).setAlpha(1).setX(t.x)); this.carry!.setVisible(false); }
+    if (r.picked !== undefined) { const t = this.things[r.picked]; t.o.setVisible(false); if (KINDS[t.kind].carry) this.carry!.setVisible(true); }
+    if (r.say) this.say(r.say);
+    if (r.wrap) { this.ended = true; return void finish(this, this.def, wrapCard(this.p)); }
+    if (r.cut) this.cameras.main.flash(120, 255, 255, 255);
+    if (r.done) {
+      this.ended = true; const stars = s.stars();
+      this.time.delayedCall(500, () => finish(this, this.def, { success: true, stars, title: s.takes === 1 ? 'One take' : `Take ${s.takes}`, text: this.th.winWalk(s.takes) }));
     }
     this.drawWalk();
   }
   drawWalk() {
-    const fit = this.fit(), f = !this.moving || this.cutT > 0 ? 0 : 1 + (Math.floor(this.dist / 5) % 6);
-    this.peter.setTexture(pkey(fit, f)).setPosition(this.px, FLOOR).setFlipX(this.dir < 0);
-    this.carry!.setPosition(this.px + this.dir * 7, FLOOR - 20);
-    const [, fw] = this.p.frame as number[], g = this.vf; g.clear();
-    // the viewfinder: what is outside the frame is dimmed; brackets, a REC lamp, the out-of-shot meter
-    const x0 = this.fx, x1 = this.fx + fw, y0 = 44, y1 = 164, warn = this.outT > 0.05;
-    g.fillStyle(0x05070d, 0.42).fillRect(0, y0, x0, y1 - y0).fillRect(x1, y0, W - x1, y1 - y0);
-    g.lineStyle(1.1, warn ? P.red : 0xffffff, 0.95);
-    for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) g.beginPath().moveTo(x, y + sy * 10).lineTo(x, y).lineTo(x + sx * 10, y).strokePath();
-    g.fillStyle(P.red, Math.sin(this.time.now / 180) > 0 ? 1 : 0.3).fillCircle(x0 + 6, y0 + 6, 1.8);
-    if (this.outT > 0) { g.fillStyle(0x000000, 0.6).fillRoundedRect(x0 + 12, y0 + 3.6, 40, 4, 2); g.fillStyle(P.red).fillRoundedRect(x0 + 12, y0 + 3.6, Math.max(3, 40 * Math.min(1, this.outT / this.p.outMax)), 4, 2); }
-    if (this.holding >= 0 && this.holdT > 0) { const k = this.holdT / this.p.hold, x = this.px, y = FLOOR - 58; g.lineStyle(1.4, 0x000000, 0.5).strokeCircle(x, y, 5); g.lineStyle(1.4, P.lgreen, 1).beginPath().arc(x, y, 5, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2).strokePath(); }
-    if (this.cutT > 0) g.fillStyle(0x000000, 0.35).fillRect(0, 0, W, H);
-    const list = this.things.map((t, i) => `${this.got.has(i) ? '✓' : '☐'} ${t.label}`).join('\n');
-    this.info.setText(`● REC · TAKE ${this.takes} of ${this.p.takes}\n${list}`);
+    const s = this.shot, f = s.frame();
+    this.peter.setTexture(pkey(this.fit(), f)).setPosition(s.px, FLOOR).setFlipX(s.dir < 0);
+    this.carry!.setPosition(s.px + s.dir * 7, FLOOR - 20);
+    const g = this.vf; g.clear();
+    drawViewfinder(g, s, s.fx, s.fx + s.fw, 44, 164, this.time.now);
+    drawHold(g, s, s.px, FLOOR - 58); drawCut(g, s);
+    this.info.setText(s.info());
   }
 
   // ---------------------------------------------------------------- act two: the table

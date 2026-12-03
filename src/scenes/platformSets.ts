@@ -199,7 +199,13 @@ const CONTROL: Sign[] = [
     say(c, 'TELEMETRY', w / 2, h * 0.09, h * 0.06, '#9aa3b5', w * 0.5, 'center', 700); for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#7fd0ff' : '#7cf08a'; c.fillRect(w * 0.09, h * (0.2 + i * 0.13), w * (0.25 + 0.6 * ((i * 37) % 10) / 10), h * 0.025); } } },
 ];
 
-export const INDOOR_SIGNS: Record<number, Sign[]> = { 2: WORKSHOP, 3: FACTORY, 4: LISTING, 5: CONTROL };
+// ---------------------------------------------------------------- 6: the factory bay of the Iridium video (the whiteboard)
+// The one word of the place: the fascia over the offices (0:02), dark on white, so it does not drown in its own bloom.
+const BAY: Sign[] = [
+  { at: [-11.5, 4.0, -33.58], hw: 3.4, hh: 0.4, tol: 0.1, a: 'VEHICLE INTEGRATION', fg: '#a9aeb8' },
+];
+
+export const INDOOR_SIGNS: Record<number, Sign[]> = { 2: WORKSHOP, 3: FACTORY, 4: LISTING, 5: CONTROL, 6: BAY };
 export const INDOOR_SETS: Record<number, SetLight> = {
   // twenty to midnight, 1999: the sun far below, a low Moon in the window at the time clock; the room under fluorescent tubes
   2: { sun: norm([0.3, -0.6, -0.7]), moon: [...norm([-0.13, 0.025, -0.99]), 0.004] as [number, number, number, number], wx: [0.3, 0.8, 0.2, 0], sky: [9, 0.4, 0, 0], travel: [300, 600],
@@ -213,4 +219,8 @@ export const INDOOR_SETS: Record<number, SetLight> = {
   // 6:13 a.m. on the June solstice: astronomical twilight, the sun far below the east behind the building; the Moon, 99.5% lit, low in the south-west
   5: { sun: norm([0.6, -0.26, -0.76]), moon: [...norm([-0.26, 0.14, -0.955]), 0.012] as [number, number, number, number], wx: [0.25, 0.8, 0.1, 0], sky: [9, 0.4, 0, 0], travel: [300, 650],
     exposure: 1.6, grade: [0.3, 1.08, 1.02, 0.3], tone: [[0.85, 0.95, 1.18, 0.004], [1.06, 1.0, 0.9, 0.9]], ambient: 0x46507a, key: 0xbcd4ff, keyI: 0.35 },
+  // the Iridium video's bay (29 June 2026): indoors with no hour to it, so no sun; the back bright and slightly warm, the front dim and
+  // cool; the sprites (Peter) under the HD look's cool ambient with a soft warm key from in front and a little to camera left
+  6: { sun: norm([0.3, -0.6, -0.7]), wx: [0.3, 0.8, 0.2, 0], sky: [9, 0.4, 0, 0], travel: [300, 600],
+    exposure: 1.4, grade: [0.08, 1.02, 1.0, 0.3], tone: [[0.9, 0.96, 1.1, 0.006], [1.05, 1.0, 0.93, 0.9]], ambient: 0x7b859c, key: 0xffeedd, keyI: 0.35 },
 };

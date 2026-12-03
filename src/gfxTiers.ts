@@ -18,6 +18,8 @@ export interface Act { id: string; mechanic?: string; params?: any }
 export const SITES_3D_AT = ['mahia', 'wallops'] as const;
 /** Platform themes drawn in 3D in XG graphics, and which set of `gfx3d/platform.ts` each is (its `uPlatK.y`); `scenes/platform3d.ts` draws them. */
 export const PLATFORM_3D: Record<string, number> = { stennis: 1, workshop: 2, factory: 3, listing: 4, control: 5 };
+/** Whiteboard themes whose bay the 3D renderer draws in XG graphics, and which set of `gfx3d/platformIndoor.ts` each is; `scenes/whiteboard3d.ts` draws them. */
+export const WHITEBOARD_3D: Record<string, number> = { iridium: 6 };
 /** Launch sites with a hi-fi look: the day sky, the site, the clouds and space are redrawn, and the consoles move to the HUD camera. */
 const SITE_LOOK: Record<string, string> = { island: 'mercury' };
 /** A flight with its own light at a shared site: Launch Complex 1 on the day and at the hour each mission flew (looks/lc1.ts). */
@@ -50,7 +52,7 @@ const RULES: Record<Mechanic, Rule> = {
   sandbar: { hd: false }, 'chill-down': { hd: false },
   // a look, and in XG the scene draws itself in 3D in its place
   launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
-  'orbit-ops': { hd: true, xg: true },
+  'orbit-ops': { hd: true, xg: true }, whiteboard: { hd: true, xg: (a) => !!WHITEBOARD_3D[a.params?.theme] },
   // a level of its own in 3D
   descent: told3d, catch: told3d, drive: told3d,
 };
