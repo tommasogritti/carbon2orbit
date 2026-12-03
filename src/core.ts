@@ -352,7 +352,7 @@ export const srcLinks = (urls: string[]) =>
 
 /**
  * Says who the player is: a small name plate (portrait, name, role) shown as the level opens, which then fades away
- * so it never sits over the game. `wrap` lets a scrolling scene pin the pieces to the screen.
+ * so it never sits over the game. `wrap` lets a scrolling scene pin the pieces to the screen. Returns the pieces.
  */
 export function who(s: Phaser.Scene, def: LevelDef, x: number, y: number, young = false, wrap: (o: any) => any = (o) => o) {
   const h = hero(def, young);
@@ -366,6 +366,7 @@ export function who(s: Phaser.Scene, def: LevelDef, x: number, y: number, young 
   parts.forEach((o) => o.setAlpha(0));
   s.tweens.add({ targets: parts, alpha: 1, duration: 250 });
   s.tweens.add({ targets: parts, alpha: 0, delay: 4200, duration: 600, onComplete: () => parts.forEach((o) => o.destroy()) });
+  return parts as Phaser.GameObjects.GameObject[];
 }
 
 /** Shared end-of-level flow: save, show the result card, return to the map. */

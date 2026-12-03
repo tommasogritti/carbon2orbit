@@ -82,7 +82,7 @@ All 39 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 10 | Rosie the Robot (with Ashlee Vance as a running mate) | 2019 | Auckland production complex | Platform | SD · HD · XG |
 | 11 | Pics Or It Didn’t Happen | 2020 | LC-1, Māhia → mission control, Auckland | Mini-game: failure investigation | SD · HD |
 | 12 | Return To Sender | 2020 | Pacific Ocean, downrange of Māhia | Mini-game: booster re-entry in 3D | SD · HD · XG |
-| 13 | Eating the Hat | 2021 | Long Beach, California | Mini-game: blend and eat a hat | SD · HD |
+| 13 | Eating the Hat | 2021 | Long Beach, California | Mini-game: blend and eat a hat | SD · HD · XG |
 | 14 | RKLB rings the bell (played as Adam Spice; with Peter Beck as a running mate) | 2021 | Long Beach, California | Platform | SD · HD · XG |
 | 15 | There And Back Again | 2022 | Pacific Ocean, off Māhia | Mini-game: helicopter catch in 3D | SD · HD · XG |
 | 16 | CAPSTONE to the Moon | 2022 | LC-1 → lunar transfer | Mini-game: orbit raising | SD · HD |
