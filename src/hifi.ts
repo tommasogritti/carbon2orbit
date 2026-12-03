@@ -394,8 +394,11 @@ export class HiFi {
   private motes() {
     const s = this.scene, m = this.look.motes!;
     const o = s.add.particles(0, 0, 'puff', { x: { min: 0, max: this.world.LW }, y: { min: 18, max: 138 }, lifespan: { min: 5000, max: 9000 }, speedX: { min: -3, max: 5 }, speedY: { min: -2.5, max: 1.5 }, scale: { min: S * 0.05, max: S * 0.16 }, alpha: { values: [0, 0.7, 0.5, 0.7, 0] } as any, tint: m.tint, blendMode: 'ADD', frequency: 7000 / m.count, advance: 6000 }).setDepth(7);
-    this.own.add(o); this.mine.push(o);
+    this.own.add(o); this.mine.push(o); this.dustE = o;
   }
+  private dustE?: Phaser.GameObjects.Particles.ParticleEmitter;
+  /** How much of the look's dust shows, 0 to 1: a scene fades it while its camera zooms in, where it would swell into blurs. */
+  motesAlpha(k: number) { this.dustE?.setAlpha(k); }
   /** The look's lights, and the one that follows the lead. */
   private lights(hero?: Sprite) {
     const s = this.scene, look = this.look; if (look.ambient === undefined) return;
@@ -412,7 +415,7 @@ export class HiFi {
   swap(look: Look) {
     const s = this.scene, was = this.sorted;
     if (!this.sprites) this.look.stop?.(this);
-    for (const o of this.mine) o.destroy(); this.mine = [];
+    for (const o of this.mine) o.destroy(); this.mine = []; this.dustE = undefined;
     if (this.gl) { for (const { l } of this.lamps) s.lights.removeLight(l); if (this.heroLamp) s.lights.removeLight(this.heroLamp); for (const { l } of this.flaring) if (l) s.lights.removeLight(l); }
     for (const { g } of this.flaring) g.destroy();
     this.lamps = []; this.heroLamp = undefined; this.flaring = [];
