@@ -14,13 +14,17 @@ import { P } from '../art';
  */
 export interface ShotItem { x: number; label: string; verb: string; push?: boolean }
 export interface ShotParams { start?: number; end: number; speed: number; hold: number; takes: number; outMax: number; frame: number[]; span?: number; push?: { speed: number; mark: number; gap: number } }
-export interface ShotStep { say?: string; picked?: number; cut?: boolean; rolling?: boolean; wrap?: boolean; done?: boolean }
+export interface ShotStep { say?: string; picked?: number; cut?: boolean; rolling?: boolean; wrap?: boolean; done?: boolean; /** How far the lead stepped back to take hold of a pushed item. */ back?: number }
 
 export class TrackingShot {
   px = 30; dir = 1; dist = 0; moving = false; fx = 0; got = new Set<number>(); holdT = 0; holding = -1; outT = 0; takes = 1; cutT = 0; t = 0;
-  /** The item being pushed, or −1; where its middle is, in the hall's units. */ pushing = -1; bx = 0;
-  /** `gap`: how far in front of the lead a pushed item rolls; a scene that draws it larger than the plain one says how far. */
-  constructor(readonly p: ShotParams, readonly items: ShotItem[], readonly gap = p.push?.gap ?? 0, readonly onDone = '') { this.reset(); }
+  /** The item being pushed, or −1; where its middle is, in the hall's units; when it was taken hold of (the shot's clock). */ pushing = -1; bx = 0; heldAt = 0;
+  /**
+   * `gap`: how far in front of the lead a pushed item rolls; a scene that draws it larger than the plain one says how far.
+   * `reach`: how far past where it waits a pushed item can be taken hold of (standing anywhere along it, not only at its
+   * near end); it rolls to the lead's hands, and where that would put it past its mark the lead steps back instead (the step's `back`).
+   */
+  constructor(readonly p: ShotParams, readonly items: ShotItem[], readonly gap = p.push?.gap ?? 0, readonly onDone = '', readonly reach = 0) { this.reset(); }
   get fw() { return this.p.frame[1]; }
   /** Where the frame's left edge stops: the end of the hall. */ get stop() { return (this.p.span ?? 320) - this.fw; }
   /** Where the pushed item starts: `gap` in front of where it is picked up. */ get bx0() { const i = this.items.findIndex((t) => t.push); return i < 0 ? 0 : this.items[i].x + this.gap; }
@@ -28,7 +32,8 @@ export class TrackingShot {
   frameSpeed() { const [, , v, wob = 0] = this.p.frame; return v * (1 + wob * Math.sin(this.t * 0.9)); }
   /** Where the lead is heading once everything is gathered. */ goal() { return this.pushing >= 0 ? this.p.push!.mark - this.gap : this.p.end; }
   inShot(x: number) { return x > this.fx && x < this.fx + this.fw; }
-  /** The item within reach that is not yet gathered, or −1. */ near() { return this.items.findIndex((t, i) => !this.got.has(i) && Math.abs(t.x - this.px) < 9); }
+  /** The item within reach that is not yet gathered, or −1: beside it, or for a pushed item anywhere along it. */
+  near() { return this.items.findIndex((t, i) => !this.got.has(i) && this.px > t.x - 9 && this.px < t.x + (t.push ? Math.max(9, this.reach) : 9)); }
   /** What a careful player presses: keep to the front of the frame, and stop to pick up only with room to spare behind. */
   bot(): [number, boolean] {
     const fw = this.fw, near = this.near(), next = this.items.map((t, i) => ({ t, i })).filter(({ i }) => !this.got.has(i)).sort((a, b) => a.t.x - b.t.x)[0];
@@ -52,7 +57,10 @@ export class TrackingShot {
       this.holdT += dt; mv = 0;
       if (this.holdT >= p.hold) {
         const t = this.items[near]; this.got.add(near); this.holdT = 0; this.holding = -1; snd.pickup(); out.picked = near;
-        if (t.push) { this.pushing = near; this.bx = this.px + this.gap; }
+        if (t.push) { // taken hold of along it: it rolls to his hands, or, too near its mark for that, he steps back to it
+          const to = Math.min(this.px, p.push!.mark - this.gap); out.back = this.px - to; this.px = to;
+          this.pushing = near; this.bx = this.px + this.gap; this.heldAt = this.t;
+        }
         const left = this.items.length - this.got.size;
         out.say = `${t.label}: ${t.verb}.${this.inShot(t.x) ? '' : ' (Just out of shot.)'} ${left ? `${left} to go.` : this.onDone}`;
       }
@@ -73,7 +81,8 @@ export class TrackingShot {
       this.cutT = 1.2; out.cut = true; out.say = `CUT! Out of shot. Back to the start: take ${this.takes}.`;
     }
     const all = this.got.size === this.items.length, frameIn = this.fx >= this.stop - 0.5;
-    if (all && frameIn && this.px >= this.goal() - 2) { out.done = true; snd.select(); } // at the end of the hall, or with what is pushed (near enough) on its mark
+    const settled = this.pushing < 0 || this.t - this.heldAt > 0.4; // taken hold of near its mark, it is seen to roll to his hands first
+    if (all && frameIn && settled && this.px >= this.goal() - 2) { out.done = true; snd.select(); } // at the end of the hall, or with what is pushed (near enough) on its mark
     return out;
   }
   /** Stars for the shot: one take 3, two takes 2, more 1. */

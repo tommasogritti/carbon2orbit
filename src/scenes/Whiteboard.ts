@@ -177,6 +177,8 @@ export class WhiteboardScene extends Phaser.Scene {
   /** The walk to the board: its params, its rules, the things to gather, and what he carries or pushes. */
   wp?: WalkParams; shot?: TrackingShot; things: { kind: Kind; x: number; h: number; o?: Im; prop?: Im }[] = []; carry?: Im; tray?: Im; vf?: Phaser.GameObjects.Graphics;
   glide?: { cam: V3; board: number; x: number };
+  /** Taking hold of the board along it: how far ahead of where he is he is still drawn, stepping back to it (walk units); SD and HD: how far from his hands the board is still drawn, rolling to them. */
+  back = 0; bxs = 0;
   /** SD and HD: the walk is side-on (`flat`), the board he pushes, the hall's plain picture, the HUD's own camera where the hi-fi layer has none, the cross-fade. */
   flat = false; board?: Im; walkBg?: Im; hudCam?: Phaser.Cameras.Scene2D.Camera; xf?: { snap: boolean; img?: Im; t: number };
   constructor() { super('Whiteboard'); }
@@ -226,7 +228,10 @@ export class WhiteboardScene extends Phaser.Scene {
     const hf = (this.hf = hifi(this, LOOKS[(flat ? wk!.hifi : this.th.hifi) || ''], { LW: W }, !!x3)); // the hall and the board's face take the look; the ink, the strips, the magnets and every word stay crisp on the HUD camera; in XG only its light on Peter
     if (x3) { /* the 3D set is the backdrop */ } else if (flat) { if (hf) hf.backdrop(); else this.walkBg = img(this, 0, 0, wbg).setOrigin(0); } else if (hf) hf.backdrop(); else img(this, 0, 0, bg).setOrigin(0);
     if (x3) this.rig = this.makeRig(x3);
-    if (wk) { const w = this.wp!; this.shot = new TrackingShot(w, w.items.map(([kind, x, label]) => ({ x, label, verb: KINDS[kind].verb, push: KINDS[kind].push })), x3 ? this.rig!.gap : undefined, wk.onward); }
+    if (wk) { // the board can be taken hold of anywhere from its near end to a little short of its far end
+      const w = this.wp!, gap = x3 ? this.rig!.gap : w.push!.gap, reach = gap + (x3 ? (WB.hw + 0.017) / this.rig!.kx : 28) - 4;
+      this.shot = new TrackingShot(w, w.items.map(([kind, x, label]) => ({ x, label, verb: KINDS[kind].verb, push: KINDS[kind].push })), gap, wk.onward, reach);
+    }
     if (wk) this.buildWalk();
     this.peter = img(this, 52, 176, 'wb_p0').setOrigin(0.5, 1).setScale(2.4 / 10);
     hf?.actor(this.peter);
@@ -300,7 +305,9 @@ export class WhiteboardScene extends Phaser.Scene {
     let mv = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), grab = held('a');
     if (AUTO) [mv, grab] = s.bot();
     const r = s.step(dt, mv, grab);
-    if (r.rolling) { for (const t of this.things) t.o?.setVisible(true); this.carry!.setVisible(false); this.tray!.setVisible(false); if (this.x3) this.x3.board = this.rig!.rest; }
+    if (r.rolling) { for (const t of this.things) t.o?.setVisible(true); this.carry!.setVisible(false); this.tray!.setVisible(false); if (this.x3) this.x3.board = this.rig!.rest; this.back = this.bxs = 0; }
+    this.back = Math.max(0, this.back - dt * 90) + (r.back ?? 0); // he steps back to the board's near end quickly, not in a jump
+    if (r.back !== undefined) this.bxs = s.bx0 - (s.px + r.back + s.gap); // and the board rolls from where it waited to his hands
     if (r.picked !== undefined) {
       const t = this.things[r.picked], K = KINDS[t.kind];
       t.o?.setVisible(false); if (K.carry) this.carry!.setVisible(true);
@@ -313,7 +320,7 @@ export class WhiteboardScene extends Phaser.Scene {
     if (r.done) { // the walk's stars count towards the level's; the camera moves in for the lesson
       const stars = s.stars(); this.def = { ...this.def, _stars: Math.min(this.def._stars ?? 3, stars) }; (window as any).__g2o.act = { id: this.def.id, title: s.takes === 1 ? 'One take' : `Take ${s.takes}`, stars };
       this.task.setText(this.th.walk!.win(s.takes)); this.vf!.clear();
-      if (this.x3) this.glide = { cam: [...this.x3.cam] as V3, board: this.x3.board, x: this.rig!.a + s.px * this.rig!.kx };
+      if (this.x3) this.glide = { cam: [...this.x3.cam] as V3, board: this.x3.board, x: this.rig!.a + (s.px + this.back) * this.rig!.kx };
       else { this.peter.setTexture('wb_p0').setFlipX(false); this.hd.setText(this.th.heading); this.cap.setText(this.p.lines.intro); } // he lets go of the board and turns to the camera as it comes in; the panel turns to the lesson (and so does not change under the cross-fade)
       this.next('glide');
       return;
@@ -321,13 +328,14 @@ export class WhiteboardScene extends Phaser.Scene {
     this.walkDraw(dt);
   }
   /** Where everything of the walk is seen. */
-  walkDraw(dt: number) { if (this.x3) this.walkDraw3(dt); else this.walkDrawFlat(); }
+  walkDraw(dt: number) { if (this.x3) this.walkDraw3(dt); else this.walkDrawFlat(dt); }
   /** SD and HD: the hall side-on, as the hat trick's walk is; the camera's frame is the viewfinder drawn over it. */
-  walkDrawFlat() {
-    const s = this.shot!, f = s.frame(), push = s.pushing >= 0, blazer = this.things.some((t, i) => t.kind === 'blazer' && s.got.has(i));
-    this.peter.setTexture(push ? `wb_u${f}` : `wb_w${blazer ? 'K' : '_'}${f}`).setPosition(s.px, FLOOR).setScale(0.15).setFlipX(s.dir < 0);
-    this.carry!.setPosition(s.px + s.dir * 7, FLOOR - 20);
-    this.board?.setX(push ? s.bx : s.bx0); this.tray!.setPosition((this.board?.x ?? 0) + 13, FLOOR - 23.4); // the magnets ride on the board's tray
+  walkDrawFlat(dt: number) {
+    const s = this.shot!, f = s.frame(), push = s.pushing >= 0, blazer = this.things.some((t, i) => t.kind === 'blazer' && s.got.has(i)), px = s.px + this.back;
+    this.peter.setTexture(push ? `wb_u${f}` : `wb_w${blazer ? 'K' : '_'}${f}`).setPosition(px, FLOOR).setScale(0.15).setFlipX(s.dir < 0);
+    this.carry!.setPosition(px + s.dir * 7, FLOOR - 20);
+    this.bxs *= Math.exp(-dt * 10); // taken hold of along it, it rolls to his hands
+    this.board?.setX((push ? px + s.gap : s.bx0) + this.bxs); this.tray!.setPosition((this.board?.x ?? 0) + 13, FLOOR - 23.4); // the magnets ride on the board's tray
     const g = this.vf!; g.clear();
     drawViewfinder(g, s, s.fx, s.fx + s.fw, 44, 164, this.time.now);
     drawHold(g, s, s.px, FLOOR - 58); drawCut(g, s);
@@ -337,9 +345,9 @@ export class WhiteboardScene extends Phaser.Scene {
     const x3 = this.x3!, R = this.rig!, s = this.shot!, fw = s.fw;
     x3.cam[0] = R.a + (s.fx + fw / 2) * R.kx; x3.cam[1] = x3.lesson[1]; x3.cam[2] = R.zw;
     const k = x3.scale(R.z) * R.kx, at = (u: number, h: number) => x3.project([R.a + u * R.kx, h * R.kx, R.z]);
-    const [px, py] = at(s.px, 0), push = s.pushing >= 0, f = s.frame(), blazer = this.things.some((t, i) => t.kind === 'blazer' && s.got.has(i));
+    const u = s.px + this.back, [px, py] = at(u, 0), push = s.pushing >= 0, f = s.frame(), blazer = this.things.some((t, i) => t.kind === 'blazer' && s.got.has(i));
     this.peter.setTexture(push ? `wb_u${f}` : `wb_w${blazer ? 'K' : '_'}${f}`).setPosition(px, py).setScale(0.15 * k).setFlipX(s.dir < 0);
-    this.carry!.setPosition(...at(s.px + s.dir * 7, 20)).setScale(k / 4);
+    this.carry!.setPosition(...at(u + s.dir * 7, 20)).setScale(k / 4);
     if (push) { const to = x3.onBoard(px + 90 * 0.15 * k) + WB.hw + 0.017; x3.board += (to - x3.board) * Math.min(1, dt * 8); } // the board rolls with its left edge at his hands
     else if (dt === 0) x3.board = R.rest;
     const g = this.vf!; g.clear();
