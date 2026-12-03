@@ -110,7 +110,7 @@ export const bayLook: Look = {
   step(hf, dt) {
     if (!o) return;
     const peter = hf.tags.peter as Im;
-    o.mir.setTexture(peter.texture.key).setPosition(peter.x, peter.y);
+    o.mir.setTexture(peter.texture.key).setPosition(peter.x, peter.y).setFlipX(peter.flipX); o.shadow.setPosition(peter.x, peter.y + 0.4); // he walks off at the end
     o.fx.step(dt);
   },
 };

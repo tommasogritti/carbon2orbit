@@ -251,6 +251,9 @@ void main(){
     if (!dbg(4.0)) for (int i = 0; i < 160; i++) { vec2 d = plMap(ro + rd * t); if (d.x < 0.0009 * t + 0.0008) { tO = t; mO = d.y; break; } t += d.x * 0.92; if (t > min(tG, 900.0)) break; } }
   float tHit = min(tG, tO);
   vec3 col; float depth;
+#ifdef SHADE_ALL
+  gMask = 0xfff;   // what a point's shading looks round at (its occlusion) is everything near it, not only what the camera's ray passed: else, where the camera moves along the hall, the floor round a group shows a hard edge where the group's box stops
+#endif
   if (tHit > 1e8) { col = plSetSky(rd); float sd = dot(rd, uSun); col += vec3(1.0, 0.96, 0.9) * SUN * 220.0 * smoothstep(0.99994, 0.99998, sd); depth = 3000.0; }
   else { vec3 p = ro + rd * tHit; col = tO < tG ? plShade(p, rd, mO, tHit) : plSetOutside(p, rd, tHit); depth = -min(tHit, 2900.0); }
   // ---- clouds and the air: outside, as the library has them; inside, a little haze
@@ -1057,7 +1060,7 @@ const float CTH = 1.45;               // the cylinders' axes, from the hall's le
 vec3 cylC(int i){ float k = float(i); return vec3(-4.4 - 0.2 * k, 1.27, -5.0 - 3.8 * k); }
 void plSetGroups(){
   gC[0] = vec3(0.0, -1e5, 0.0); gH[0] = vec3(0.0);                   // no platforms
-  gC[2] = vec3(0.0, 1.13, 0.0); gH[2] = vec3(1.0, 1.15, 0.42);        // the whiteboard on its stand
+  gC[2] = vec3(uHero.w, 1.13, 0.0); gH[2] = vec3(1.0, 1.15, 0.42);    // the whiteboard on its stand, rolled uHero.w along the hall (0 at the lesson)
   gC[3] = vec3(-4.8, 1.22, -12.6); gH[3] = vec3(2.7, 1.24, 9.5);       // the cylinders on their cradles, the hose on the nearest
   gC[4] = vec3(8.2, 3.0, -17.0); gH[4] = vec3(0.95, 3.0, 11.3);       // dark racking down the right
   gC[5] = vec3(-1.0, 4.0, ZW + 0.2); gH[5] = vec3(15.0, 0.62, 0.22);  // the white fascia over the offices
@@ -1109,7 +1112,7 @@ vec2 plSetSD(vec3 p, float best){
     if (!gCheap) UN(sdSeg(vec3(abs(q.x) - 0.9, q.y, q.z), vec3(0.0), vec3(0.0, 0.6, 0.0)) - 0.006, 43.0) } }
   // red cables hanging from the roof in long diagonals
   if (!gCheap) { UN(sdSeg(p, vec3(-1.5, HC, -16.0), vec3(-5.0, 2.2, -16.4)) - 0.016, 50.0) UN(sdSeg(p, vec3(-7.5, HC, -4.0), vec3(-4.6, 2.2, -8.8)) - 0.016, 50.0) UN(sdSeg(p, vec3(-4.0, HC, -24.0), vec3(-4.8, 2.2, -12.6)) - 0.016, 50.0) }   // each down to a cylinder's top; seen from the board they fan out and do not cross behind the caption
-  if ((gMask & 4) != 0) { NEAR(sdBox(p - gC[2], gH[2])) UN2(plBoard(p)) }
+  if ((gMask & 4) != 0) { NEAR(sdBox(p - gC[2], gH[2])) UN2(plBoard(p - vec3(uHero.w, 0.0, 0.0))) }
   if ((gMask & 8) != 0) { NEAR(sdBox(p - gC[3], gH[3])) {
     for (int i = 0; i < 5; i++) { vec3 c = cylC(i); if (length(p - c) - 2.1 < r.x) UN2(plCyl(p, i)) }
     // the red hose coiled on the nearest, its end hanging down its side towards the camera
@@ -1167,7 +1170,7 @@ void plSetMat(float m, vec3 p, vec3 N, float n, float n2, inout vec3 alb, inout 
   else if (m < 45.5) { alb = vec3(0.8, 0.81, 0.82); rough = 0.5; spec = 0.25; }                                         // the fascia, white
   else if (m < 46.5) { alb = vec3(0.0); emit = mix(vec3(0.9, 0.95, 1.0), vec3(1.0, 0.95, 0.86), smoothstep(-4.0, -26.0, p.z)) * SUN * 0.6; }   // a strip light
   else if (m < 47.5) { alb = vec3(0.84, 0.855, 0.87); rough = 0.1; spec = 0.4; gloss = 1.0; gClean = true;               // the whiteboard's face: glossy white,
-    alb *= 1.0 - 0.06 * smoothstep(0.013, 0.0, min(WBW - abs(p.x), WBH - abs(p.y - WBY))); }                               // a little darker in the frame's lip
+    alb *= 1.0 - 0.06 * smoothstep(0.013, 0.0, min(WBW - abs(p.x - uHero.w), WBH - abs(p.y - WBY))); }                               // a little darker in the frame's lip
   else if (m < 48.5) { alb = vec3(0.12, 0.125, 0.14) * (0.85 + 0.3 * n); rough = 0.7; spec = 0.2; }                     // dark grey: the side walls, boxes on the racking
   else if (m < 49.5) { float a = dot(p.xz, vec2(sin(CTH), cos(CTH))); alb = vec3(0.45) * (0.4 + 0.6 * step(0.5, fract(a * 70.0))); rough = 0.3; spec = 0.8; }   // a spring, coiled
   else if (m < 50.5) { alb = vec3(0.3, 0.03, 0.03); rough = 0.5; spec = 0.3; }                                          // a red cable
@@ -1198,5 +1201,5 @@ vec3 plSetVol(vec3 ro, vec3 rd, float tHit){ return vec3(0.957, 1.0, 1.087) * SU
 export function platIndoor(set: number) {
   const code = ({ 2: WORKSHOP, 3: FACTORY, 4: LISTING, 5: CONTROL, 6: BAY } as Record<number, string>)[set];
   if (!code) throw new Error(`gfx3d/platformIndoor.ts: no set ${set}`);
-  return SCENE.replace(/void main\(\)\{[\s\S]*$/, COMMON + code + MAIN);
+  return SCENE.replace(/void main\(\)\{[\s\S]*$/, (set === 6 ? '#define SHADE_ALL\n' : '') + COMMON + code + MAIN); // the other sets' programs are exactly as they were
 }
