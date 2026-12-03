@@ -405,8 +405,8 @@ export class HatTrickScene extends Phaser.Scene {
     this.head.setText(this.th.heading[1]); this.say(this.th.serve); this.info.setText(this.tb.steps());
     if (this.x3) { this.glass.setVisible(true); this.jar.setVisible(true); this.carry?.setVisible(true); } // in XG the table, its cloth and the plate are the set's; he still has the blender, on his way round to his place
     else { for (const o of [this.tableIm, this.plate, this.glass, this.jar]) o.setVisible(true); this.seat(); }
-    for (const o of this.plate0) { this.tweens.killTweensOf(o); o.destroy(); } // a quick walk: the first plate goes, so only one is up
-    this.plate0 = who(this, this.def, 4, 154);
+    for (const o of this.plate0) { this.tweens.killTweensOf(o); o.destroy(); } // one scene, one name plate: if the walk was quick, it goes now, so it never sits over the table's captions
+    this.plate0 = [];
     this.tell();
   }
   /** The lead in his place behind the table, as the table's play has him: cap on, blazer on. */
