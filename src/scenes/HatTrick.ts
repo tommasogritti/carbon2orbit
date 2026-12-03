@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, img, panel, who } from '../core';
+import { W, H, T, held, just, finish, cam, img, panel, who, xgOn } from '../core';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import { S, P, tex, lg, rg, rr, el, line, poly, text, rng, parts, OUT, drawPeter, type C2, type Fit } from '../art';
 import type { LevelDef } from '../content';
@@ -7,6 +7,10 @@ import { hifi, HiFi, texAt } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { TrackingShot, drawViewfinder, drawHold, drawCut, shotHelp, wrapCard } from './trackingShot';
 import { HatTable, IX, IY, IW, IH, below, settle, type Pt, type TableParams, type TableInput } from './hatTable';
+import { can3d, type V3 } from '../gfx3d/engine';
+import { HT } from '../gfx3d/platformIndoor';
+import { HAT_3D } from '../gfxTiers';
+import { HatSet3D } from './hatset3d';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 
@@ -223,13 +227,15 @@ const CURTAIN = (c: C2) => {
   c.fillStyle = lg(c, 0, 150, 0, 180, [0, 'rgba(0,0,0,0)'], [1, 'rgba(30,32,40,.5)']); c.fillRect(0, 150, 166, 30);
 };
 
-// the lead, drawn at the size each part shows him: walk frames at 1.5 times the platform size, the table and the walk-off at 2.4 times
+// the lead, drawn at the size each part shows him: walk frames at 1.5 times the platform size, the table and the walk-off at 2.4 times;
+// in XG the walk frames are drawn finer (`HI`), as the camera sees him about twice as large there
 const WALK_K = 1.5, TABLE_K = 2.4, RW = 4 * WALK_K, RT = 10;
-const pkey = (fit: Fit, i: number) => `ht_p${fit || '_'}${i}`, tkey = (fit: Fit, k = 0) => `ht_t${fit || '_'}${k}`, okey = (i: number) => `ht_o${i}`;
+let HI = '';
+const pkey = (fit: Fit, i: number) => `ht_p${fit || '_'}${i}${HI}`, tkey = (fit: Fit, k = 0) => `ht_t${fit || '_'}${k}`, okey = (i: number) => `ht_o${i}`;
 /** The walk cycle: the legs' swing in each frame, 0 standing. */
 export const STRIDE = [0.12, 1, 0.5, -0.5, -1, -0.5, 0.5];
 function makePeter(scene: Phaser.Scene, fits: Fit[]) {
-  for (const fit of fits) STRIDE.forEach((l, i) => { if (!scene.textures.exists(pkey(fit, i))) texAt(scene, pkey(fit, i), 24, 34, RW, (c) => drawPeter(c, l, fit)); });
+  for (const fit of fits) STRIDE.forEach((l, i) => { if (!scene.textures.exists(pkey(fit, i))) texAt(scene, pkey(fit, i), 24, 34, HI ? RT : RW, (c) => drawPeter(c, l, fit)); });
   for (const [fit, k] of [['R', 0], ['N', 0], ['N', 1], ['N', 2], ['N', 3]] as [Fit, number][]) if (!scene.textures.exists(tkey(fit, k))) texAt(scene, tkey(fit, k), 24, 34, RT, (c) => drawPeter(c, 0.12, fit, k / 3));
   STRIDE.forEach((l, i) => { if (!scene.textures.exists(okey(i))) texAt(scene, okey(i), 24, 34, RT, (c) => drawPeter(c, l, 'K')); }); // the walk-off: the napkin out, the blazer on
 }
@@ -255,6 +261,15 @@ export class HatTrickScene extends Phaser.Scene {
   tb!: HatTable; tableIm!: Im; plate!: Im; glass!: Im; jar!: Im; capObj!: Im; napkin!: Im; setBg?: Im; bubble?: Phaser.GameObjects.Text;
   /** Through the drape: its two halves, the black of a plain cut; the walk-off: the closing captions, the dark over the picture. */
   drape: Im[] = []; black!: Phaser.GameObjects.Graphics; cards: Phaser.GameObjects.Text[] = []; result?: { stars: number; egg: boolean; text: string }; walked = 0;
+  /**
+   * XG graphics: both rooms drawn in 3D under the scene (hatset3d.ts); Peter, what he gathers and what is on the table stay
+   * sprites, placed where the camera sees them. `foot`: where Peter's feet are on the floor (m); `mask`: what of him the 3D
+   * flat and table hide; `go`: the way through to the set (the path he walks, how far along it he is, where the camera
+   * started); `tp`: where the scene's table play sits in the 3D table pose (his feet on screen, his size against the 2D
+   * drawing's); `tbl`: what is on the table, moved together as the camera pulls back at the end.
+   */
+  x3?: HatSet3D; foot: [number, number] = [0, 0]; maskG?: Phaser.GameObjects.Graphics;
+  go?: { x0: number; xb: number; d: number; L: number; c0: number; T: number }; tp = { x: 160, y: SEAT, k: 1 }; tbl?: { c: Phaser.GameObjects.Container; p0: [number, number]; s0: number };
   constructor() { super('HatTrick'); }
 
   /** The controls panel (H or the ? button), by part. Shape agreed with core's showHelp. */
@@ -268,17 +283,22 @@ export class HatTrickScene extends Phaser.Scene {
     this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme]; this.phase = 'walk'; this.phaseT = 0; this.ended = false;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // no sweeping drape: a cut through black
     this.things = []; this.carry = this.walkBg = this.setBg = this.bubble = undefined; this.drape = []; this.cards = []; this.result = undefined; this.walked = 0; this.walkStars = 3; this.walkTakes = 1; this.motor = undefined; this.setReady = false;
+    this.x3 = this.maskG = this.go = this.tbl = undefined; this.tp = { x: 160, y: SEAT, k: 1 };
     this.tb = new HatTable(this.p.table as TableParams);
   }
   create() {
     cam(this); stopLoops(); music.play(this.th.music[0], 1);
+    // XG graphics: the hall and the set drawn in 3D under the scene (hatset3d.ts); if the program cannot be built, HD as before
+    let x3: HatSet3D | undefined; const set = HAT_3D[this.p.theme];
+    if (xgOn() && can3d() && set) try { x3 = new HatSet3D(this); } catch (e) { console.error(e); }
+    this.x3 = x3; HI = x3 ? 'x' : '';
     makePeter(this, this.th.fits);
-    for (const [k, [w, h, fn]] of Object.entries(PROPS)) if (!this.textures.exists(k)) tex(this, k, w, h, fn);
+    for (const [k, [w, h, fn]] of Object.entries(PROPS)) { if (!this.textures.exists(k)) tex(this, k, w, h, fn); if (x3 && !this.textures.exists('x' + k)) texAt(this, 'x' + k, w, h, RT, fn); } // in XG what he gathers is seen larger: drawn finer
     if (!this.textures.exists('ht_strips')) tex(this, 'ht_strips', 26, 6, STRIPS);
     if (!this.textures.exists('ht_curtain')) tex(this, 'ht_curtain', 166, 180, CURTAIN);
-    const hf = (this.hf = hifi(this, LOOKS[this.th.hifi.walk || '']));
+    const hf = (this.hf = hifi(this, LOOKS[this.th.hifi.walk || ''], { LW: W }, !!x3)); // in XG only its light on the sprites
     const world: Record<string, Phaser.GameObjects.GameObject> = {};
-    if (hf) hf.backdrop();
+    if (x3) { /* the 3D set is the backdrop */ } else if (hf) hf.backdrop();
     else for (const part of ['table', 'walk'] as const) { // both rooms' plain pictures, the set's hidden under the hall's until the drape
       const bg = `ht_${part}_${this.p.theme}`; if (!this.textures.exists(bg)) tex(this, bg, W, H, (c) => (part === 'walk' ? this.th.hall : this.th.set)(c, this));
       const o = img(this, 0, 0, bg).setOrigin(0); if (part === 'walk') this.walkBg = o; else this.setBg = o.setVisible(false);
@@ -290,14 +310,16 @@ export class HatTrickScene extends Phaser.Scene {
     panel(this, 4, 4, 200, 16, 0.85); this.head = T(this, 9, 6.6, this.th.heading[0], '#ffffff', 6, '700');
     this.info = T(this, 9, 23, '', '#ffffff', 5, '700').setLineSpacing(1.2).setShadow(0, 1, '#000000', 3);
     this.call = T(this, 160, H - 9, '', '#ffe98a', 6.4, '700').setOrigin(0.5).setAlign('center').setWordWrapWidth(300).setShadow(0, 1, '#000000', 3);
-    who(this, this.def, 188, 24);
+    this.plate0 = who(this, this.def, 188, 24);
     // the walk-off's dark and captions, and the drape, over everything
     this.black = this.add.graphics().setDepth(880).setAlpha(0); this.black.fillStyle(0x000000, 1).fillRect(-10, -10, W + 20, H + 20);
     this.cards = this.th.cards.map((s) => T(this, 160, 44, s.toUpperCase(), '#ffffff', 9, '700').setOrigin(0.5).setAlign('center').setLetterSpacing(1.2).setDepth(890).setAlpha(0));
     this.drape = [0, 1].map((i) => this.add.image(W, 0, 'ht_curtain').setOrigin(0).setScale(S).setFlipX(i === 1).setDepth(900).setVisible(false));
     this.say('← → walk · hold SPACE beside something to pick it up · stay inside the frame');
     if (hf) { hf.tag(world); this.tell(); hf.ready({ hud: this.children.list.slice(worldN), lateHud: true }); }
+    if (x3) this.make3(x3);
     this.drawWalk();
+    x3?.ready();
   }
   say(s: string) { this.call.setText(s); }
   tell() {
@@ -309,16 +331,17 @@ export class HatTrickScene extends Phaser.Scene {
   buildWalk(world: Record<string, Phaser.GameObjects.GameObject>) {
     const items = this.p.items as [Kind, number, string][];
     this.shot = new TrackingShot(this.p, items.map(([kind, x, label]) => ({ x, label, verb: KINDS[kind].verb })), undefined, this.th.onward);
+    const X = this.x3 ? 'x' : '';
     items.forEach(([kind, x, label], i) => {
-      const K = KINDS[kind], prop = K.stand ? img(this, x, FLOOR, K.stand).setOrigin(0.5, 1) : undefined;
-      const o = img(this, x, FLOOR + K.dy, 'ht_' + kind).setOrigin(0.5, 1);
+      const K = KINDS[kind], prop = K.stand ? img(this, x, FLOOR, X + K.stand).setOrigin(0.5, 1) : undefined;
+      const o = img(this, x, FLOOR + K.dy, X + 'ht_' + kind).setOrigin(0.5, 1);
       if (kind === 'blazer') o.setOrigin(0.5, 0).setY(FLOOR - 52);
       this.things.push({ kind, x, label, o, prop }); if (prop) world['prop' + i] = prop; world['item' + i] = o;
       if (prop) this.hf?.shade(prop); this.hf?.shade(o);
     });
     const held0 = items.find(([k]) => KINDS[k].carry)?.[0] ?? 'blender';
     this.peter = img(this, this.shot.px, FLOOR, pkey('', 0)).setOrigin(0.5, 1).setScale(WALK_K / RW); world.peter = this.peter;
-    this.carry = img(this, this.shot.px, FLOOR - 22, 'ht_' + held0).setOrigin(0.5, 1).setVisible(false); world.carry = this.carry;
+    this.carry = img(this, this.shot.px, FLOOR - 22, X + 'ht_' + held0).setOrigin(0.5, 1).setVisible(false); world.carry = this.carry;
     if (this.hf) { this.hf.actor(this.peter); this.hf.shade(this.carry); }
   }
   fit(): Fit { const wear = (k: Kind) => this.things.some((t, i) => t.kind === k && this.shot.got.has(i)); return wear('blazer') && wear('cap') ? 'R' : wear('blazer') ? 'K' : wear('cap') ? 'Q' : ''; }
@@ -336,11 +359,13 @@ export class HatTrickScene extends Phaser.Scene {
       this.walkStars = s.stars(); this.walkTakes = s.takes;
       this.def = { ...this.def, _stars: Math.min(this.def._stars ?? 3, this.walkStars) }; (window as any).__g2o.act = { id: this.def.id, title: s.takes === 1 ? 'One take' : `Take ${s.takes}`, stars: this.walkStars };
       this.say(`${this.th.winWalk(s.takes)} Through to the set.`); this.vf.clear(); music.stop(0.6);
+      if (this.x3) this.goSet(this.x3);
       this.next('through'); return;
     }
     this.drawWalk();
   }
   drawWalk() {
+    if (this.x3) return this.drawWalk3(this.x3);
     const s = this.shot, f = s.frame();
     this.peter.setTexture(pkey(this.fit(), f)).setPosition(s.px, FLOOR).setFlipX(s.dir < 0);
     this.carry!.setPosition(s.px + s.dir * 7, FLOOR - 20);
@@ -353,6 +378,7 @@ export class HatTrickScene extends Phaser.Scene {
   // ---------------------------------------------------------------- through the drape
   /** He walks on into the drape; it sweeps across the picture from the right; while it is dark the set takes the hall's place; it parts on the table. With reduced motion, a cut through black. */
   through(dt: number) {
+    if (this.x3) return this.through3(this.x3, dt);
     const t = this.phaseT, s = this.shot;
     if (t < WALK_IN) { s.px += s.p.speed * dt; s.dist += s.p.speed * dt; this.peter.setTexture(pkey(this.fit(), 1 + (Math.floor(s.dist / 5) % 6))).setPosition(s.px, FLOOR).setFlipX(false); this.carry!.setPosition(s.px + 7, FLOOR - 20); return; }
     if (this.calm) {
@@ -368,7 +394,7 @@ export class HatTrickScene extends Phaser.Scene {
     const e = smooth(tp / PART); a.setX(-166 * e); b.setX(160 + 166 * e);
     if (tp >= PART) { a.setVisible(false); b.setVisible(false); this.next('table'); }
   }
-  setReady = false;
+  setReady = false; /** The name plate that is up, if any. */ plate0: Phaser.GameObjects.GameObject[] = []; /** Where he sat, as he stands for the walk-off. */ stand0 = 0;
   /** The hall goes and the set comes, while the picture is dark: its room (the hi-fi layer changes looks), the music, the panel, the table, the lead seated at it with the cap on. */
   toTable() {
     this.setReady = true;
@@ -377,11 +403,20 @@ export class HatTrickScene extends Phaser.Scene {
     if (this.hf) this.hf.swap(LOOKS[this.th.hifi.table || '']); else { this.walkBg?.setVisible(false); this.setBg?.setVisible(true); }
     music.play(this.th.music[1], 1);
     this.head.setText(this.th.heading[1]); this.say(this.th.serve); this.info.setText(this.tb.steps());
-    for (const o of [this.tableIm, this.plate, this.glass, this.jar]) o.setVisible(true);
-    this.peter.setTexture(tkey('R')).setPosition(160, SEAT).setScale(TABLE_K / RT).setFlipX(false);
-    who(this, this.def, 4, 154);
+    if (this.x3) { this.glass.setVisible(true); this.jar.setVisible(true); this.carry?.setVisible(true); } // in XG the table, its cloth and the plate are the set's; he still has the blender, on his way round to his place
+    else { for (const o of [this.tableIm, this.plate, this.glass, this.jar]) o.setVisible(true); this.seat(); }
+    for (const o of this.plate0) { this.tweens.killTweensOf(o); o.destroy(); } // a quick walk: the first plate goes, so only one is up
+    this.plate0 = who(this, this.def, 4, 154);
     this.tell();
   }
+  /** The lead in his place behind the table, as the table's play has him: cap on, blazer on. */
+  seat() {
+    const tp = this.tp; this.carry?.setVisible(false);
+    this.peter.setTexture(tkey('R')).setPosition(tp.x, tp.y).setScale((TABLE_K / RT) * tp.k).setFlipX(false);
+    if (this.x3) this.foot = [this.x3.seat[0], this.x3.seat[2]];
+  }
+  /** A point of the 2D table's layout (about the lead's feet), where it is in XG's table pose. */
+  at(x: number, y: number): [number, number] { const tp = this.tp; return [tp.x + (x - 160) * tp.k, tp.y + (y - SEAT) * tp.k]; }
 
   // ---------------------------------------------------------------- the table
   buildTable(world: Record<string, Phaser.GameObjects.GameObject>) {
@@ -396,8 +431,8 @@ export class HatTrickScene extends Phaser.Scene {
     if (AUTO) inp = this.tb.bot(dt);
     const tb = this.tb, r = tb.update(dt, inp);
     if (r.say !== undefined) this.say(r.say);
-    if (r.serve) { this.capObj.setVisible(true).setPosition(160, SEAT - 66).setScale(S * 2.4); this.peter.setTexture(tkey('N')); this.tweens.add({ targets: this.capObj, x: 160, y: 132, scale: S * 1.6, duration: 600, ease: 'Sine.easeInOut' }); }
-    if (r.blend) { this.capObj.setTexture('ht_strips').setScale(S); this.tweens.add({ targets: this.capObj, x: 196, y: 121, alpha: 0, duration: 500, ease: 'Quad.easeIn' }); this.motor = loop('whine'); this.motor.set(0, 0.3); }
+    if (r.serve) { const pl = this.plate; this.capObj.setVisible(true).setPosition(...this.at(160, SEAT - 66)).setScale(S * 2.4 * this.tp.k); this.peter.setTexture(tkey('N')); this.tweens.add({ targets: this.capObj, x: pl.x, y: pl.y - 2, scale: S * 1.6, duration: 600, ease: 'Sine.easeInOut' }); }
+    if (r.blend) { this.capObj.setTexture('ht_strips').setScale(S); this.tweens.add({ targets: this.capObj, x: this.jar.x, y: this.jar.y - 14, alpha: 0, duration: 500, ease: 'Quad.easeIn' }); this.motor = loop('whine'); this.motor.set(0, 0.3); }
     if (tb.step === 'blend') this.motor?.set(tb.pulseT > 0 ? 0.9 : 0, 0.35 + tb.heat * 0.5);
     if (r.pour) this.motor?.set(0, 0);
     if (tb.reach > 0) this.peter.setTexture(tkey('N', Math.min(3, Math.round(tb.reach * 3))));
@@ -488,18 +523,109 @@ export class HatTrickScene extends Phaser.Scene {
     }
   }
 
+  // ---------------------------------------------------------------- XG: one camera from the hall to the table, in the 3D set
+  /** What the 3D set needs of the scene: where the table's play sits in the table pose, the things on the table where the 3D table has them, the mask that lets the flat and the table hide him. */
+  make3(x3: HatSet3D) {
+    const keep = { cam: [...x3.cam] as V3, pitch: x3.pitch }, [tx, tz, , th] = HT.table, mid: V3 = [tx, th, tz];
+    x3.pose(x3.table);
+    const [fx, fy] = x3.project(x3.seat), [mx, my] = x3.project(mid), on = (q: number[]): [number, number] => x3.project([tx + q[0], th + 0.01, tz + q[1]]);
+    this.tp = { x: fx, y: fy, k: (x3.scale(x3.seat) * HT.kx * WALK_K) / TABLE_K }; // the table's drawing of him, as large as the walk's would be there
+    this.mid0 = { x: mx, y: my, s: x3.scale(mid), k: x3.scale(x3.seat) * HT.kx };
+    this.plate.setPosition(...on(HT.plate)).setAlpha(0); this.glass.setPosition(...on(HT.glass)); this.jar.setPosition(...on(HT.jar)); // the plate is the set's own; the cap lands on it
+    x3.pose(keep);
+    const gm = (this.maskG = this.make.graphics({}, false)).createGeometryMask(); for (const o of [this.peter, this.carry, ...this.things.flatMap((t) => [t.o, t.prop])]) o?.setMask(gm); // what he gathers and its stands too: the flat passes in front of them
+  }
+  /** The table's middle on screen in the table pose, and how many units a metre is there; how many a walk unit is at his place. */ mid0 = { x: 160, y: 134, s: 1, k: 1 };
+  /** XG, the walk: the camera tracks the frame's middle along the hall; Peter, what he gathers and the viewfinder, where it sees them. */
+  drawWalk3(x3: HatSet3D) {
+    const s = this.shot, f = s.frame(), kx = HT.kx, fw = s.fw;
+    x3.pose(x3.walk); x3.cam[0] = (s.fx + fw / 2) * kx;
+    const at = (u: number, h: number) => x3.project([u * kx, h * kx, 0]), k = x3.scale([s.px * kx, 0, 0]) * kx, [px, py] = at(s.px, 0);
+    this.peter.setTexture(pkey(this.fit(), f)).setPosition(px, py).setScale((WALK_K * k) / RT).setFlipX(s.dir < 0);
+    this.carry!.setPosition(...at(s.px + s.dir * 7, 20)).setScale(k / RT);
+    for (const t of this.things) { t.prop?.setPosition(...at(t.x, 0)).setScale(k / RT); t.o.setPosition(...at(t.x, t.kind === 'blazer' ? 52 : -KINDS[t.kind].dy)).setScale(k / RT); }
+    this.foot = [s.px * kx, 0]; x3.focus = [s.px * kx, 1, 0];
+    const g = this.vf; g.clear();
+    drawViewfinder(g, s, 160 - (fw / 2) * k, 160 + (fw / 2) * k, 30, 176, this.time.now);
+    drawHold(g, s, px, py - 58 * k); drawCut(g, s);
+    this.info.setText(s.info());
+  }
+  /** The way through: on along the hall's line to past the flat, then across to his place behind the table; the camera starts where the walk left it. */
+  goSet(x3: HatSet3D) {
+    const x0 = this.shot.px * HT.kx, xb = HT.flat[1] - 0.1, [sx, , sz] = x3.seat, L = xb - x0 + Math.hypot(sx - xb, sz);
+    this.go = { x0, xb, d: 0, L, c0: x3.cam[0], T: L / (this.p.speed * HT.kx) };
+  }
+  tableFocus(): V3 { const [tx, tz, , th] = HT.table; return [tx, th, tz - 0.3]; }
+  /**
+   * XG, through to the set: he walks on past the end of the hall and round to his place behind the table; the camera keeps
+   * with him past the black flat, which wipes across the picture (behind it the light, the look, the music and the panel
+   * change), and glides into the table pose as he gets there. With reduced motion, a cut through black.
+   */
+  through3(x3: HatSet3D, _dt: number) {
+    const G = this.go!, t = this.phaseT;
+    if (this.calm) {
+      if (!this.setReady) { this.black.setAlpha(1).setDepth(905); this.toTable(); this.seat(); x3.pose(x3.table); x3.focus = this.tableFocus(); }
+      if (t >= DARK) { this.black.setAlpha(0).setDepth(880); this.next('table'); }
+      return;
+    }
+    const u = Math.min(1, t / G.T), v = this.p.speed * HT.kx, e = smooth((u - 0.45) / 0.55);
+    const h00 = 2 * u ** 3 - 3 * u ** 2 + 1, h10 = u ** 3 - 2 * u ** 2 + u, h01 = 3 * u ** 2 - 2 * u ** 3; // across at his pace at first, settling on the table's place
+    x3.pose(x3.walk, x3.table, e); x3.cam[0] = h00 * G.c0 + h10 * G.T * v + h01 * x3.table.cam[0];
+    if (!this.setReady && x3.cam[0] >= (HT.flat[0] + HT.flat[1]) / 2) this.toTable(); // the flat is across the whole picture
+    G.d = G.L * u;
+    const [sx, , sz] = x3.seat, a = G.d - (G.xb - G.x0), seg = Math.hypot(sx - G.xb, sz), x = a < 0 ? G.x0 + G.d : G.xb + ((sx - G.xb) * a) / seg, z = a < 0 ? 0 : (sz * a) / seg;
+    const k = x3.scale([x, 0, z]) * HT.kx, F = this.tableFocus(); this.foot = [x, z];
+    x3.focus = [x + (F[0] - x) * e, 1 + (F[1] - 1) * e, z + (F[2] - z) * e];
+    if (u >= 1) { x3.pose(x3.table); this.seat(); this.next('table'); return; }
+    this.peter.setTexture(pkey(this.fit(), 1 + (Math.floor(G.d / (5 * HT.kx)) % 6))).setPosition(...x3.project([x, 0, z])).setScale((WALK_K * k) / RT).setFlipX(false);
+    this.carry!.setPosition(...x3.project([x + 7 * HT.kx, 20 * HT.kx, z])).setScale(k / RT);
+  }
+  /** XG, every frame: his contact shadow, the things on the table while the camera moves, and what of him the flat and the table hide. */
+  place3(x3: HatSet3D) {
+    x3.hero = [this.foot[0], this.foot[1], 1, 0];
+    if (this.phase === 'through' && this.setReady) { // on the table, as the camera glides in
+      const [tx, tz, , th] = HT.table, on = (q: number[]): V3 => [tx + q[0], th + 0.01, tz + q[1]], k = x3.scale([tx, th, tz]) / this.mid0.s;
+      for (const [o, q] of [[this.glass, HT.glass], [this.jar, HT.jar]] as [Im, number[]][]) o.setPosition(...x3.project(on(q))).setScale(S * k);
+    }
+    const m = this.maskG!; m.clear().fillStyle(0xffffff);
+    const [f0, f1, fz] = HT.flat, A: V3 = [f0, 1, fz + 0.06], B: V3 = [f1, 1, fz + 0.06];
+    if (x3.depth(A) > 0.2 && x3.depth(B) > 0.2) { const a = x3.project(A)[0], b = x3.project(B)[0]; if (b > -20 && a < W + 20) { m.fillRect(-20, -20, a + 20, H + 40).fillRect(b, -20, W + 20 - b, H + 40); return; } }
+    const [tx, tz, tr, th] = HT.table, cl = (x: number) => Phaser.Math.Clamp(x, -20, W + 20), rim: [number, number][] = [];
+    for (let i = 16; i >= 0; i--) { const a = (Math.PI * i) / 16; rim.push(x3.project([tx - Math.cos(a) * (tr + 0.025), th + 0.01, tz - Math.sin(a) * (tr + 0.025)])); }
+    const R = x3.project([tx + tr + 0.09, 0, tz]), L = x3.project([tx - tr - 0.09, 0, tz]);
+    const pts: [number, number][] = [[-20, -20], [W + 20, -20], [W + 20, H + 40], [cl(R[0]), H + 40], [cl(R[0]), Math.min(R[1], H + 40)], ...rim, [cl(L[0]), Math.min(L[1], H + 40)], [cl(L[0]), H + 40], [-20, H + 40]];
+    m.fillPoints(pts.map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
+  }
+  /** XG, the walk-off: once he is up, the camera pulls back to the wide shot of the shell, and what is on the table goes with the table; he walks off along his line. */
+  outro3(x3: HatSet3D, t: number, dt: number) {
+    if (t < OUT_WALK) return;
+    if (!this.tbl) {
+      const c = this.add.container(0, 0); c.add([this.plate, this.glass, this.jar, this.napkin, this.capObj, this.g]);
+      this.children.moveTo(c, this.children.getIndex(this.peter) + 1); this.tbl = { c, p0: [this.mid0.x, this.mid0.y], s0: this.mid0.s };
+    }
+    if (!this.calm) x3.pose(x3.table, x3.wide, smooth((t - OUT_WALK) / (OUT_DIM[0] - OUT_WALK)));
+    const [tx, tz, , th] = HT.table, [mx, my] = x3.project([tx, th, tz]), k = x3.scale([tx, th, tz]) / this.tbl.s0, [p0x, p0y] = this.tbl.p0;
+    this.tbl.c.setScale(k).setPosition(mx - p0x * k, my - p0y * k);
+    this.walked += 1.3 * dt;
+    const [sx, , sz] = x3.seat, x = sx + this.walked, kk = x3.scale([x, 0, sz]) * HT.kx, [px, py] = x3.project([x, 0, sz]);
+    this.peter.setTexture(okey(1 + (Math.floor(this.walked / 0.34) % 6))).setPosition(px, py - 6 * this.tp.k * (kk / this.mid0.k)).setScale((WALK_K * kk) / RT);
+    this.foot = [x, sz];
+  }
+
   // ---------------------------------------------------------------- the walk-off
   /** He takes the napkin out of his collar, stands and walks off to the right; the closing captions come up, and the picture goes dark. Enter skips. */
   outro(dt: number) {
     const t = this.phaseT;
     if (just('b') || t >= OUT_T) return this.end();
     if (this.bubble && t > OUT_STAND - 0.3) this.bubble.setAlpha(Math.max(0, 1 - (t - OUT_STAND + 0.3) / 0.3));
-    if (t >= OUT_STAND && !this.napkin.visible) { // the napkin out, onto the table
-      this.napkin.setVisible(true).setPosition(160, 112); this.peter.setTexture(okey(0)); snd.move();
-      this.tweens.add({ targets: this.napkin, x: 146, y: 133, duration: 450, ease: 'Quad.easeIn' });
-      this.tweens.add({ targets: this.peter, y: SEAT - 6, duration: 400, ease: 'Sine.easeOut' });
+    if (t >= OUT_STAND && t < OUT_WALK + 0.1) { // the napkin out of his collar, onto the table beside the plate, as he stands (timed on the phase's clock, like the rest of the walk-off)
+      if (!this.napkin.visible) { this.napkin.setVisible(true); this.peter.setTexture(okey(0)); this.stand0 = this.peter.y; snd.move(); }
+      const L = Phaser.Math.Linear, e = Math.min(1, (t - OUT_STAND) / 0.45) ** 2, [ax, ay] = this.at(160, 112), [bx, by] = this.at(146, 133);
+      this.napkin.setPosition(L(ax, bx, e), L(ay, by, e)).setScale(S * 1.6 * L(Math.min(1.4, this.tp.k), this.tp.k, e));
+      if (t < OUT_WALK) this.peter.setY(L(this.stand0, this.at(160, SEAT - 6)[1], Math.sin((Math.min(1, (t - OUT_STAND) / 0.4) * Math.PI) / 2)));
     }
-    if (t >= OUT_WALK) { this.walked += OUT_V * dt; this.peter.setTexture(okey(1 + (Math.floor(this.walked / 9) % 6))).setX(160 + this.walked); }
+    if (this.x3) this.outro3(this.x3, t, dt);
+    else if (t >= OUT_WALK) { this.walked += OUT_V * dt; this.peter.setTexture(okey(1 + (Math.floor(this.walked / 9) % 6))).setX(160 + this.walked); }
     OUT_CARD.forEach((c0, i) => { const c1 = OUT_CARD[i + 1] ?? OUT_T, k = Math.min(smooth((t - c0) / 0.5), i + 1 < OUT_CARD.length ? 1 - smooth((t - c1 + 0.4) / 0.4) : 1); this.cards[i]?.setAlpha(Math.max(0, k)); });
     this.black.setAlpha(0.35 * smooth((t - OUT_CARD[0]) / 0.6) + 0.65 * smooth((t - OUT_DIM[0]) / (OUT_DIM[1] - OUT_DIM[0]))); // the picture dims under the captions, then goes dark
   }
@@ -516,6 +642,7 @@ export class HatTrickScene extends Phaser.Scene {
     else if (this.phase === 'through') this.through(dt);
     else if (this.phase === 'table') this.table(dt);
     else { this.outro(dt); if (!this.ended) this.drawTable(); }
+    if (this.x3 && !this.ended) this.place3(this.x3);
     if (!this.ended) this.tell();
   }
 }
