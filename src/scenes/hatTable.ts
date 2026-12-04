@@ -102,10 +102,10 @@ export class HatTable {
   /** The controls panel's rows for this step, and its note. */
   help(): { rows: [string, string][]; note: string } {
     const rows: Record<Step, [string, string][]> = {
-      serve: [], snip: [['↑ ↓', 'Steer the scissors onto the dashed cut line as they move across the cap.']],
-      blend: [['Space', 'Pulse the blender. Wait until the pieces have fallen back onto the blades: a pulse with them in the air only heats the motor.']],
+      serve: [], snip: [['↑ ↓', 'Steer the scissors onto the dashed cut line as they move across the cap.'], ['Mouse or finger', 'The scissors follow the pointer up and down, as fast as the arrows move them.']],
+      blend: [['Space or click', 'Pulse the blender (a click or a tap is Space). Wait until the pieces have fallen back onto the blades: a pulse with them in the air only heats the motor.']],
       pour: [['→', 'Tip the jar towards the glass: the further, the faster it pours.'], ['←', 'Stand it back up. The pieces keep sliding out for a moment after you do.']],
-      taste: [['Space', 'Take a pinch and eat it.']], done: [],
+      taste: [['Space or click', 'Take a pinch and eat it.']], done: [],
     };
     return { rows: rows[this.step], note: 'Snip, blend, pour, taste. Snip on the line, waste no pulses, and fill the glass to the middle of the green band for three stars. Overheat the motor or overfill the glass and it is a mess.' };
   }

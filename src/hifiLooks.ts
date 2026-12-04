@@ -26,6 +26,7 @@ import { cruiseLook } from './looks/cruise';
 import { wallopsLooks } from './looks/wallops';
 import { stennisLook } from './looks/stennis';
 import { sprintLook } from './looks/sprint';
+import { roadTripLooks } from './looks/roadtrip';
 import { hatWalkLook, hatSetLook } from './looks/hat';
 import { labLook } from './looks/lab';
 import { yardLook, basinLook } from './looks/yard';
@@ -281,4 +282,5 @@ export const LOOKS: Record<string, Look> = { listing: listingLook, workshop: wor
   lab: labLook,
   yard: yardLook,
   basin: basinLook,
+  ...roadTripLooks,
 };

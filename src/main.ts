@@ -28,6 +28,8 @@ import { ArcLabScene } from './scenes/ArcLab';
 import { EditBayScene } from './scenes/EditBay';
 import { SlotFinderScene } from './scenes/SlotFinder';
 import { WhiteboardScene } from './scenes/Whiteboard';
+import { RoadTripScene } from './scenes/RoadTrip';
+import { makeRoadTrip } from './roadtrip';
 import { HatTrickScene } from './scenes/HatTrick';
 import { FitOutScene } from './scenes/FitOut';
 import { SandbarScene } from './scenes/Sandbar';
@@ -41,7 +43,7 @@ class Boot extends Phaser.Scene {
   constructor() { super('Boot'); }
   preload() { for (const [id, url] of Object.entries(PATCHES)) this.load.image('patch_' + id, url); } // mission patches, for the fairing decal
   create() {
-    drawnWhenAsked(this, () => { makeArt(this); makeCreators(this); makeBackdrops(this); }); // each texture is drawn the first time a screen asks for it (art.ts)
+    drawnWhenAsked(this, () => { makeArt(this); makeCreators(this); makeBackdrops(this); makeRoadTrip(this); }); // each texture is drawn the first time a screen asks for it (art.ts)
     noteLevelGfx(this.game); // every scene exists by now
     const q = new URLSearchParams(location.search);
     const lvl = q.get('level');
@@ -57,7 +59,7 @@ Promise.all(['500', '600', '700'].map((w) => document.fonts.load(`${w} 16px "Cha
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, fullscreenTarget: 'stage' },
     render: { antialias: true, roundPixels: false, transparent: true }, // a canvas that can be clear: the XG map shows the 3D picture under it (scenes/map3d.ts); every scene still clears it to the colour below
     physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 620 } } },
-    scene: [Boot, TitleScene, MapScene, PlatformScene, LaunchScene, HotfireScene, HeliScene, OrbitRaiseScene, SprintScene, FaultFinderScene, SplashdownScene, CruiseScene, CountdownRaceScene, RideScene, OrbitOpsScene, DualCountScene, ArcLabScene, EditBayScene, SlotFinderScene, HatTrickScene, FitOutScene, SandbarScene, ChillDownScene, DescentScene, CatchScene, DriveScene, WhiteboardScene],
+    scene: [Boot, TitleScene, MapScene, PlatformScene, LaunchScene, HotfireScene, HeliScene, OrbitRaiseScene, SprintScene, FaultFinderScene, SplashdownScene, CruiseScene, CountdownRaceScene, RideScene, OrbitOpsScene, DualCountScene, ArcLabScene, EditBayScene, SlotFinderScene, HatTrickScene, FitOutScene, SandbarScene, ChillDownScene, DescentScene, CatchScene, DriveScene, WhiteboardScene, RoadTripScene],
   });
   const opaque = () => { const r = game.renderer as any; if (r?.config) r.config.backgroundColor = Phaser.Display.Color.ValueToColor('#05060c'); };
   if (game.renderer) opaque(); else game.events.once('boot', opaque);

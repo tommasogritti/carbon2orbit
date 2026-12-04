@@ -14,6 +14,8 @@ import type { V3 } from '../gfx3d/engine';
 import { TrackingShot, drawViewfinder, drawHold, drawCut, shotHelp, wrapCard, type ShotParams } from './trackingShot';
 import { PROPS as HT_PROPS, STRIDE } from './HatTrick';
 import { bayWalk } from './bayWalk';
+import { steerTip, steerBot, traceScore, stray, type Pt, type Move } from './pen';
+import { PointerTool } from './pointer';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 const H2 = 90; // half the picture's height, in the scene's units
@@ -152,7 +154,6 @@ const smooth = (k: number) => { k = Phaser.Math.Clamp(k, 0, 1); return k * k * (
 interface Box { key: string; x: number; y: number; w: number; h: number }
 interface Term extends Box { label: string; role: 'have' | 'barrier'; tick?: boolean; t: Phaser.GameObjects.Text; on: boolean; under?: boolean; hits: number }
 interface Piece extends Box { label: string; to: string; t: Phaser.GameObjects.Text; done: boolean; vis: number }
-type Pt = [number, number];
 const pad = (b: Box, d: number): Box => ({ key: b.key, x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
 const inside = (b: Box, x: number, y: number) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 /** A figure to trace, as a path in units around its centre. */
@@ -181,12 +182,13 @@ export class WhiteboardScene extends Phaser.Scene {
   back = 0; bxs = 0;
   /** SD and HD: the walk is side-on (`flat`), the board he pushes, the hall's plain picture, the HUD's own camera where the hi-fi layer has none, the cross-fade. */
   flat = false; board?: Im; walkBg?: Im; hudCam?: Phaser.Cameras.Scene2D.Camera; xf?: { snap: boolean; img?: Im; t: number };
+  /** The mouse, a finger or a pencil on the board (pointer.ts): made when the marker is first held, let go when the scene ends. */ ptr?: PointerTool;
   constructor() { super('Whiteboard'); }
 
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
     if (this.wp && this.phase === 'walk') return { title: 'The tracking shot', ...shotHelp(this.wp, this.th.walk!.goal) };
     if (this.phase === 'glide') return { title: 'To the board', rows: [['—', 'Nothing to press: the camera goes to the board, and the lesson starts by itself.']], note: 'Next, the lesson: you hold the marker.' };
-    const rows: [string, string][] = [['← ↑ ↓ →', 'Move the marker over the board.'], ['Space', 'Hold to press the marker on the board and draw; let go to lift it.']];
+    const rows: [string, string][] = [['← ↑ ↓ →', 'Move the marker over the board.'], ['Space', 'Hold to press the marker on the board and draw; let go to lift it.'], ['Mouse or finger', 'The marker follows the pointer (at the same speed as the arrows); hold the button, or touch the board, to draw, and lift to stop.']];
     const note: Record<Phase, string> = {
       walk: '', glide: '',
       intro: 'Watch the board: the lesson is about to start. You can already try the marker; nothing counts yet, and Enter skips ahead.',
@@ -201,7 +203,7 @@ export class WhiteboardScene extends Phaser.Scene {
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme];
     this.wp = this.th.walk ? this.p.walk : undefined; this.shot = undefined; this.things = []; this.carry = this.tray = undefined; this.vf = undefined; this.glide = undefined; this.rig = undefined; this.bd = undefined; this.walked = 0;
-    this.flat = false; this.board = this.walkBg = this.hudCam = undefined; this.xf = undefined;
+    this.flat = false; this.board = this.walkBg = this.hudCam = undefined; this.xf = undefined; this.ptr = undefined;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // no camera moves: cuts instead
     this.phase = this.wp ? 'walk' : 'intro'; this.phaseT = 0; this.t = 0; this.ended = false;
     this.x = 262; this.y = 118; this.vx = this.vy = 0; this.down = false; this.stroke = []; this.strokeFrom = ''; this.blocked = false; this.inks = [];
@@ -484,11 +486,10 @@ export class WhiteboardScene extends Phaser.Scene {
     if (this.ended) return;
     // input: the marker's tip, and whether it is pressed to the board
     let ix = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), iy = (held('down') ? 1 : 0) - (held('up') ? 1 : 0), pen = held('a');
+    const speed = (this.p.speed as [number, number])[this.down ? 1 : 0], ptr = (this.ptr ??= new PointerTool(this)); // the mouse, a finger or a pencil as well (pointer.ts): steered to, at the arrows' speed
+    ptr.keys(ix, iy); if (ptr.on) [ix, iy] = ptr.aim(this, speed); pen = pen || ptr.down;
     if (AUTO) [ix, iy, pen] = this.botStep(dt);
-    const n = Math.hypot(ix, iy), V = (this.p.speed as [number, number])[this.down ? 1 : 0]; if (n > 1) { ix /= n; iy /= n; } // a marker pressed to the board moves more slowly
-    const k = Math.min(1, dt * 12); this.vx += (ix * V - this.vx) * k; this.vy += (iy * V - this.vy) * k;
-    const ox = this.x, oy = this.y;
-    this.x = Phaser.Math.Clamp(this.x + this.vx * dt, BX0 + 1.5, BX1 - 1.5); this.y = Phaser.Math.Clamp(this.y + this.vy * dt, BY0 + 1.5, BY1 - 1.5);
+    const [ox, oy] = steerTip(this, ix, iy, speed, dt, [BX0 + 1.5, BY0 + 1.5, BX1 - 1.5, BY1 - 1.5]); // a marker pressed to the board moves more slowly (pen.ts)
     if (pen && !this.down && this.phase !== 'end') this.penDown();
     else if (!pen && this.down) this.penUp();
     if (this.down && !this.blocked) this.drawTo(ox, oy);
@@ -587,11 +588,8 @@ export class WhiteboardScene extends Phaser.Scene {
     }
     if (this.phase === 'shortcut') { if (this.strokeFrom) { snd.dud(); this.task.setText('A line has to reach a barrier on the right. Wiped.'); } return; }
     if (this.phase === 'sum' && this.trace.length) {
-      const near = (pts: Pt[], x: number, y: number, r: number) => pts.some(([a, b]) => (a - x) ** 2 + (b - y) ** 2 <= r * r);
-      if (!s.some(([x, y]) => near(this.trace, x, y, 6))) { snd.dud(); this.task.setText('That line is nowhere near the 3: wiped. Trace along the dots.'); return; }
-      this.traced.push(s); const all = this.traced.flat();
-      const cover = this.trace.filter(([x, y]) => near(all, x, y, 3.2)).length / this.trace.length;
-      this.acc = all.filter(([x, y]) => near(this.trace, x, y, 3)).length / all.length;
+      if (stray(this.trace, s)) { snd.dud(); this.task.setText('That line is nowhere near the 3: wiped. Trace along the dots.'); return; }
+      this.traced.push(s); const sc = traceScore(this.trace, this.traced), cover = sc.cover; this.acc = sc.acc;
       if (cover >= 0.88) {
         if (this.acc < 0.7) this.fault('A wild 3: it counts, but it is a fault.');
         this.inks.push(...this.traced.map((pts) => ({ pts, col: RED, kind: 'trace' as const }))); this.traced = []; this.trace = [];
@@ -604,16 +602,8 @@ export class WhiteboardScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- the bot
   /** The bot draws as a careful hand would: lift, move to the start, press, follow a route that keeps clear of every word, lift. */
-  botStep(dt: number): [number, number, boolean] {
-    if (this.botWait > 0) { this.botWait -= dt; return [0, 0, false]; }
-    if (!this.bot.length) this.bot = this.botPlan();
-    if (!this.bot.length) return [0, 0, false];
-    const m = this.bot[0], dx = m.to[0] - this.x, dy = m.to[1] - this.y, d = Math.hypot(dx, dy);
-    if (d < (m.pen ? 1.2 : 0.7) && (m.pen || Math.hypot(this.vx, this.vy) < 8)) { this.bot.shift(); if (this.bot.length && this.bot[0].pen !== m.pen) this.botWait = 0.08; return [0, 0, m.pen && !!this.bot.length && this.bot[0].pen]; }
-    const last = !this.bot[1] || this.bot[1].pen !== m.pen, slow = last ? Math.min(1, d / 5) : 1;
-    return [(dx / d) * slow, (dy / d) * slow, m.pen];
-  }
-  botPlan(): { to: Pt; pen: boolean }[] {
+  botStep(dt: number): [number, number, boolean] { return steerBot(this, this, dt, () => this.botPlan()); }
+  botPlan(): Move[] {
     if (this.phase === 'lesson') {
       const t = this.terms.filter((x) => x.role === 'barrier')[this.li]; if (!t || !t.on) return [];
       const y = t.y + t.h + 2.6; return [{ to: [t.x + 0.5, y], pen: false }, { to: [t.x + t.w - 0.5, y], pen: true }, { to: [t.x + t.w + 3, y + 6], pen: false }];

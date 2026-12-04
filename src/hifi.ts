@@ -67,7 +67,7 @@ export interface Look {
  * What the layer needs to know about the level: its width in units (W for a single-screen scene), and whichever of these
  * the scene has: a tile grid (platform levels), or a ground height and its gaps (rides).
  */
-export interface World { LW: number; TS?: number; ground?: number[][]; plats?: number[][]; height?: (x: number) => number; gaps?: number[][]; /** The scene already keeps its HUD on a camera of its own (the map): the layer adds none and sorts nothing. */ ownHud?: boolean }
+export interface World { LW: number; TS?: number; ground?: number[][]; plats?: number[][]; height?: (x: number) => number; gaps?: number[][]; /** A drive through two kinds of country: where the second begins. */ seam?: number; /** The scene already keeps its HUD on a camera of its own (the map): the layer adds none and sorts nothing. */ ownHud?: boolean }
 
 /** Texture resolution (pixels per unit) by key: far layers are drawn coarse on purpose, which reads as depth of field. */
 const RES: Record<string, number> = {};

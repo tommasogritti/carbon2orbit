@@ -10,7 +10,7 @@ From a rocket bike in a Dunedin workshop to the hundredth Electron, and on to Ne
 An unofficial, open-source browser game. Fan project, not affiliated with Rocket Lab.
 
 <!-- counts:start: written by `npm run readme` -->
-`33 playable levels` · `22 kinds of play` · `every fact sourced` · `art and sound made in code`
+`34 playable levels` · `23 kinds of play` · `every fact sourced` · `art and sound made in code`
 <!-- counts:end -->
 
 </div>
@@ -71,7 +71,7 @@ All 40 stops on the map, in story order. Graphics are the tiers G switches betwe
 | # | Level | Year | Where | Play | Graphics |
 | --- | --- | --- | --- | --- | --- |
 | 1 | The Rocket Bike | 1995–2000 | Dunedin, Aotearoa New Zealand | Platform | SD · HD · XG |
-| 2 | The rocket pilgrimage | early 2006 | The Mojave Desert and Minnesota, USA | Story card |  |
+| 2 | The rocket pilgrimage | early 2006 | The Mojave Desert and Minnesota, USA | Mini-game: a road trip across the United States | SD · HD |
 | 3 | Rocket Lab is founded | 2006 | Auckland | Story card |  |
 | 4 | Ātea-1 | 2009 | Great Mercury Island | Launch control | SD · HD |
 | 5 | Rutherford hot-fire | 2013–2016 | Auckland test stand | Mini-game: engine hot-fire | SD · HD |

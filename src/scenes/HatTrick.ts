@@ -11,6 +11,7 @@ import { can3d, type V3 } from '../gfx3d/engine';
 import { HT } from '../gfx3d/platformIndoor';
 import { HAT_3D } from '../gfxTiers';
 import { HatSet3D } from './hatset3d';
+import { PointerTool } from './pointer';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 
@@ -287,7 +288,7 @@ export class HatTrickScene extends Phaser.Scene {
     this.tb = new HatTable(this.p.table as TableParams);
   }
   create() {
-    cam(this); stopLoops(); music.play(this.th.music[0], 1);
+    cam(this); stopLoops(); this.ptr = undefined; music.play(this.th.music[0], 1);
     // XG graphics: the hall and the set drawn in 3D under the scene (hatset3d.ts); if the program cannot be built, HD as before
     let x3: HatSet3D | undefined; const set = HAT_3D[this.p.theme];
     if (xgOn() && can3d() && set) try { x3 = new HatSet3D(this); } catch (e) { console.error(e); }
@@ -396,6 +397,7 @@ export class HatTrickScene extends Phaser.Scene {
   }
   setReady = false; /** The name plate that is up, if any. */ plate0: Phaser.GameObjects.GameObject[] = []; /** Where he sat, as he stands for the walk-off. */ stand0 = 0;
   /** The hall goes and the set comes, while the picture is dark: its room (the hi-fi layer changes looks), the music, the panel, the table, the lead seated at it with the cap on. */
+  /** The mouse, a finger or a pencil at the table (pointer.ts): made when the table's play starts, let go when the scene ends. */ ptr?: PointerTool;
   toTable() {
     this.setReady = true;
     for (const t of this.things) { t.o.setVisible(false); t.prop?.setVisible(false); }
@@ -428,6 +430,8 @@ export class HatTrickScene extends Phaser.Scene {
   }
   table(dt: number) {
     let inp: TableInput = { dy: (held('down') ? 1 : 0) - (held('up') ? 1 : 0), space: just('a'), tip: (held('right') ? 1 : 0) - (held('left') ? 1 : 0) };
+    const ptr = (this.ptr ??= new PointerTool(this)); // the mouse, a finger or a pencil as well (pointer.ts): the scissors are steered towards it at the arrows' rate, and a press is Space
+    ptr.keys(inp.tip, inp.dy); if (ptr.on && this.tb.step === 'snip') inp.dy = Phaser.Math.Clamp((ptr.y - this.tb.sy) / (46 * Math.max(dt, 1e-3)), -1, 1); if (ptr.tap()) inp.space = true;
     if (AUTO) inp = this.tb.bot(dt);
     const tb = this.tb, r = tb.update(dt, inp);
     if (r.say !== undefined) this.say(r.say);
