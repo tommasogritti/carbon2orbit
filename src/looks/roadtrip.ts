@@ -8,7 +8,7 @@ import type { HiFi, Look, Grade } from '../hifi';
 // ------------------------------------------------------------------ The rocket pilgrimage (road-trip, spec §10.25): the hi-fi looks
 // No source gives the weather, the hour or the roads of the trip, so the light here is the game's, as the plain drawings
 // are (roadtrip.ts, docs/research/pilgrimage-references.md): a grey late-winter day on the plains, hard sun over the
-// Mojave, dusk on a Minnesota street, night over the Pacific. Each look keeps the plain drawing's shapes and relights them.
+// Mojave, dusk on a Minnesota street (with old snow lying: January 2006 there was unusually mild), night over the Pacific. Each look keeps the plain drawing's shapes and relights them.
 
 type Img = Phaser.GameObjects.Image;
 type Em = Phaser.GameObjects.Particles.ParticleEmitter;
@@ -17,7 +17,7 @@ const grade = (o: Partial<Grade>): Grade => ({ threshold: 0.8, bloom: 0.45, expo
 // ------------------------------------------------------------------ the drives: a road drawn from the ride's own heights
 interface Road { asphalt: [string, string]; edge: string; verge: [string, string, string]; speck: string[]; light: string; shade: string; lean: number }
 const ROADS: Record<string, Road> = {
-  prairie: { asphalt: ['#4c5058', '#383b42'], edge: '#f2d14a', verge: ['#e8edf2', '#d0d8e2', '#a8b4c4'], speck: ['rgba(120,104,80,.35)', 'rgba(255,255,255,.6)'], light: '255,255,255', shade: '40,54,80', lean: 0.4 },
+  prairie: { asphalt: ['#4c5058', '#383b42'], edge: '#f2d14a', verge: ['#bdb294', '#a69b7c', '#8a7e64'], speck: ['rgba(90,74,50,.4)', 'rgba(244,246,248,.85)', 'rgba(244,246,248,.85)'], light: '255,255,255', shade: '40,54,80', lean: 0.4 },
   mojave: { asphalt: ['#5a5652', '#423e3a'], edge: '#f2d14a', verge: ['#e8cd9c', '#d2ad78', '#a47e52'], speck: ['rgba(90,100,60,.5)', 'rgba(255,244,214,.5)', 'rgba(120,80,50,.4)'], light: '255,236,190', shade: '70,40,30', lean: 0.9 },
 };
 function road(c: C2, x0: number, hf: HiFi, R: Road, TOP: number, TALL: number) {
@@ -64,7 +64,7 @@ function rideLook(name: 'prairie' | 'mojave'): Look {
       const s = hf.scene, LW = hf.world.LW, h = hf.world.height!, TOP = 96, TALL = 84, RES = 3, sig = Math.round(h(400) * 7 + h(900) * 3 + h(1500));
       for (let i = 0; i * 256 < LW; i++) { const key = `hf_${name}_g${LW}_${sig}_${i}`; if (!s.textures.exists(key)) texAt(s, key, 256, TALL, RES, (c) => road(c, i * 256, hf, R, TOP, TALL)); s.add.image(i * 256, TOP, key).setOrigin(0).setScale(1 / RES).setDepth(0); }
       const cam = s.cameras.main;
-      if (P) s.add.particles(0, 0, 'puff', { x: { onEmit: () => cam.worldView.x + W + 10 } as any, y: { min: 100, max: 150 }, lifespan: 4000, speedX: { min: -140, max: -80 }, speedY: { min: -4, max: 4 }, scale: { min: S * 0.06, max: S * 0.14 }, alpha: { start: 0.8, end: 0.3 }, tint: 0xffffff, frequency: 40, advance: 3000 }).setDepth(6); // snow blowing across the plains
+      if (P) s.add.particles(0, 0, 'puff', { x: { onEmit: () => cam.worldView.x + W + 10 } as any, y: { min: 104, max: 150 }, lifespan: 4000, speedX: { min: -120, max: -70 }, speedY: { min: -4, max: 4 }, scale: { min: S * 0.05, max: S * 0.1 }, alpha: { start: 0.6, end: 0.2 }, tint: 0xc8b890, frequency: 220, advance: 3000 }).setDepth(6); // chaff off the bare fields on the wind (a mild winter: no snow falling)
       else s.add.particles(0, 0, 'puff', { x: { onEmit: () => cam.worldView.x + W + 10 } as any, y: { min: 112, max: 150 }, lifespan: 3600, speedX: { min: -90, max: -50 }, speedY: { min: -3, max: 2 }, scale: { min: S * 0.4, max: S * 1.2 }, alpha: { start: 0.18, end: 0 }, tint: 0xe6c89a, frequency: 160, advance: 3000 }).setDepth(6); // dust on the wind
       const shadow = hf.below(s.add.image(0, 0, 'hf_shadow').setScale(1.1, 0.7).setDepth(3.9), 'bike');
       const lamp = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(0, 0.5).setScale(0.5).setBlendMode('ADD').setDepth(4.1).setAlpha(P ? 0.7 : 0.25), 'bike');
@@ -155,7 +155,7 @@ const streetLook: Look = {
   grade: grade({ threshold: 0.7, bloom: 0.7, exposure: 1.04, contrast: 1.12, saturation: 1.06, shadows: [0.86, 0.94, 1.22], highs: [1.12, 1.02, 0.86], vignette: 0.5, streak: 0.12 }),
   live(hf) {
     const s = hf.scene;
-    const snow = s.add.particles(0, 0, 'puff', { x: { min: -20, max: 340 }, y: -4, lifespan: 7000, speedY: { min: 14, max: 26 }, speedX: { min: -10, max: 2 }, scale: { min: S * 0.05, max: S * 0.13 }, alpha: { start: 0.9, end: 0.6 }, tint: 0xffffff, frequency: 60, advance: 7000 }).setDepth(8);
+    const snow = s.add.particles(0, 0, 'puff', { x: { min: -20, max: 340 }, y: { min: 130, max: 176 }, lifespan: 5000, speedX: { min: -6, max: -2 }, speedY: { min: -1, max: 0 }, scale: { min: S * 0.6, max: S * 1.4 }, alpha: { values: [0, 0.12, 0] } as any, tint: 0xc8d4ff, frequency: 400, advance: 5000 }).setDepth(8); // a low mist over the old snow (no snow falling: the winter was a mild one)
     const beam = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(0, 0.5).setScale(0.5).setBlendMode('ADD').setAlpha(0.8), 'car');
     const door = hf.above(s.add.image(180.5, 124, 'puff').setScale(S * 3.2).setTint(0xffd8a0).setBlendMode('ADD').setAlpha(0), 'door');
     street = { beam, door, snow };

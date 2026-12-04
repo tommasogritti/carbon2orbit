@@ -16,13 +16,14 @@ const AUTO = new URLSearchParams(location.search).has('auto');
  * restart this scene with the trip so far (`Trip`):
  *   map     choose where to go next (↑ ↓, Space); the car crosses the map and the days tick on; then the leg is driven
  *           in the ride scene (Ride.ts, a car theme, `params.leg`), which hands its result back here
- *   base    a stop: walked back to the gate by a guard while the player looks round through the fence (`spots`)
+ *   base    a stop: kept walking to the gate by a guard while the player looks about at what is in plain sight (`spots`)
  *   ky      a stop: park on the driveway in the snow, and someone you have been writing to opens the door (`meet`)
  *   flight  the flight home: trace the plan on a napkin with a pen (pen.ts, shared with the whiteboard), lifting it when
  *           the seatbelt sign warns of a bump
  * and one result card at the end. Stars: the worst of the clock's, the drives', each stop's and the napkin's.
  */
-interface Place { id: string; name: string; lon: number; lat: number; stop?: 'base' | 'ky'; air?: boolean; side?: number; note: string }
+interface Place { id: string; name: string; lon: number; lat: number; stop?: 'base' | 'ky'; air?: boolean; airport?: string; side?: number; note: string }
+interface Opt { label: string; to?: string; days: number; fly?: boolean; land?: boolean }
 interface Trip { at: string; done: string[]; day: number; spills: number; overs: number; egg: boolean; park: number; seen: number; route: string[]; news?: string; met?: boolean }
 type Phase = 'map' | 'base' | 'ky' | 'flight';
 type Im = Phaser.GameObjects.Image;
@@ -33,7 +34,7 @@ export class RoadTripScene extends Phaser.Scene {
   def!: LevelDef; p: any; trip!: Trip; phase: Phase = 'map'; ended = false; t = 0; hf?: HiFi;
   places: Place[] = []; cap!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text; hud!: Phaser.GameObjects.Text;
   // map
-  opts: { label: string; to?: string; days: number; fly?: boolean }[] = []; sel = 0; moving = false; car?: Im; g?: Phaser.GameObjects.Graphics; optT: Phaser.GameObjects.Text[] = []; botT = 0;
+  opts: Opt[] = []; sel = 0; moving = false; car?: Im; g?: Phaser.GameObjects.Graphics; optT: Phaser.GameObjects.Text[] = []; botT = 0;
   // the base
   peter?: Im; guard?: Im; eye?: Im; mark?: Phaser.GameObjects.Text; spots: { o: Im; label: string; seen: boolean; k: number }[] = []; wx = 0; lx = 160; ly = 96; looking = 0; glance = 0; glanceT = 0; hurry = 0; walkT = 0; out = false; outT = 0;
   // Minnesota
@@ -45,7 +46,7 @@ export class RoadTripScene extends Phaser.Scene {
 
   init(d: { def: LevelDef; trip?: Trip; phase?: Phase }) {
     this.def = d.def; this.p = d.def.params; this.places = this.p.places; this.ended = false; this.t = 0;
-    this.trip = d.trip ? { ...d.trip, done: [...d.trip.done], route: [...d.trip.route] } : { at: this.p.start, done: [], day: 1, spills: 0, overs: 0, egg: false, park: 0, seen: 0, route: [this.p.start] };
+    this.trip = d.trip ? { ...d.trip, done: [...d.trip.done], route: [...d.trip.route] } : { at: '', done: [], day: 1, spills: 0, overs: 0, egg: false, park: 0, seen: 0, route: [] };
     this.phase = d.phase || 'map';
     this.opts = []; this.sel = 0; this.moving = false; this.optT = []; this.botT = 0;
     this.spots = []; this.looking = 0; this.glance = 0; this.glanceT = 2.5; this.hurry = 0; this.walkT = 0; this.out = false; this.outT = 0; this.lx = 160; this.ly = 96;
@@ -56,9 +57,9 @@ export class RoadTripScene extends Phaser.Scene {
 
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
     const p = this.p;
-    if (this.phase === 'map') return { title: 'The road trip: the map', rows: [['↑ ↓', 'Choose where to go next.'], ['Space or Enter', 'Go: the car crosses the map, then you drive the leg.']], note: `Kerryn has a month of work in the United States, and he has a few weeks: the game gives him ${p.days} days, and the clock is in the top corner. Each leg costs the days shown; each stop costs a day; each spill on the road costs half a day, and so does every 10 s a leg runs over its par. Three stars for the clock: home by day ${p.stars[0]}. No source gives the order of his stops: choose yours. You can fly home from an airport once both stops are done.` };
-    if (this.phase === 'base') return { title: 'The Mojave: back to the gate', rows: [['← ↑ ↓ →', 'Look round: move the ring over what is beyond the fence.'], ['Space', 'Hold on something to take it in.']], note: `A guard walks him back to the gate at his own pace. When the guard turns to look (the ! over him), let go of Space: caught staring, he is hurried along. Three stars for taking in at least ${p.base.three} of the ${SPOTS.length} things before the gate.` };
-    if (this.phase === 'ky') return { title: 'Minnesota: the driveway', rows: [['→', 'Accelerate.'], ['←', 'Brake; once stopped, back up slowly.']], note: 'Stop the car between the two orange stakes. The street is packed snow, so brakes bite slowly; past the driveway the plough has left a snowbank. Three stars for parking without running into it.' };
+    if (this.phase === 'map') return { title: 'The road trip: the map', rows: [['↑ ↓', 'Choose where he lands, then where to go next.'], ['Space or Enter', 'Go: the car crosses the map, then you drive the leg.']], note: `Kerryn has a month of work in the United States, and he has a few weeks: the game gives him ${p.days} days, and the clock is in the top corner. Each leg costs the days shown; each stop costs a day; each spill on the road costs half a day, and so does every 10 s a leg runs over its par. No source gives where he landed or the order of his stops: choose yours. He flies home from the airport nearest where the trip ends, once both stops are done. Either order, driven well, is home by day ${p.stars[0]}: three stars for the clock.` };
+    if (this.phase === 'base') return { title: 'The Mojave: sent on his way', rows: [['← ↑ ↓ →', 'Look round: move the ring over what is in plain sight.'], ['Space', 'Hold on something to take it in.']], note: `A guard keeps him walking to the gate, and he looks about him as he goes. When the guard turns (the ! over him), move on: lingering then, he is hurried along. Three stars for taking in at least ${p.base.three} of the ${SPOTS.length} things before the gate.` };
+    if (this.phase === 'ky') return { title: 'Minnesota: the driveway', rows: [['→', 'Accelerate.'], ['←', 'Brake; once stopped, back up slowly.']], note: 'Stop the car between the two orange stakes. The street is icy with old snow, so brakes bite slowly; past the driveway the plough has left a snowbank. Three stars for parking without running into it.' };
     return { title: 'The flight home: the napkin', rows: [['← ↑ ↓ →', 'Move the pen over the napkin.'], ['Space', 'Hold to press the pen and draw; let go to lift it.']], note: 'Trace the dotted figure, then the next. When the seatbelt sign lights, a bump is coming: lift the pen and wait, or the line jumps. Three stars for tracing at least 85% on the line.' };
   }
 
@@ -74,7 +75,7 @@ export class RoadTripScene extends Phaser.Scene {
     this.sub = T(this, 9, 15.4, '', '#ffe98a', 4.6, '600');
     this.cap = T(this, W / 2, 170, '', '#ffffff', 5.6, '600').setOrigin(0.5, 1).setAlign('center').setWordWrapWidth(296).setShadow(0, 1, '#000000', 3);
     if (this.phase === 'map') this.mapHud();
-    if (this.phase === 'map' && this.trip.route.length === 1) who(this, this.def, W - 104, 4);
+    if (this.phase === 'map' && !this.trip.at) who(this, this.def, W - 104, 4);
     this.clock();
     this.cameras.main.fadeIn(350, 5, 6, 12);
     if (hf) { hf.set({ phase: ['map', 'base', 'ky', 'flight'].indexOf(this.phase) }); hf.ready({ hud: this.children.list.slice(n1), lateHud: true }); }
@@ -95,6 +96,7 @@ export class RoadTripScene extends Phaser.Scene {
       T(this, x + (right ? 5 : -9), y - 4, q.name, done ? '#bfe9a8' : '#ffffff', 4.6, '700').setOrigin(right ? 0 : 1, 0.5).setShadow(0, 1, '#000000', 2);
       T(this, x + (right ? 5 : -9), y + 1.6, done ? 'done ✓' : q.note, '#ffe98a', 3.4, '600').setOrigin(right ? 0 : 1, 0.5).setShadow(0, 1, '#000000', 2);
     }
+    if (!this.trip.at) { for (const id of this.p.lands as string[]) this.opts.push({ label: `Land at ${this.place(id).airport || this.place(id).name}`, to: id, days: 0, land: true }); return; } // first, where he lands (the game's choice: no source says)
     const [x, y] = this.at(this.trip.at);
     this.car = img(this, x, y - 4, 'rt_carpin').setScale(S * 0.9);
     // where he can go from here: a stop not yet made, or, once both are done, home by air from an airport (driving to one if need be)
@@ -108,10 +110,10 @@ export class RoadTripScene extends Phaser.Scene {
   }
   mapHud() {
     panel(this, 196, 110, 120, 14 + this.opts.length * 10);
-    T(this, 201, 113, this.trip.done.length < 2 ? 'WHERE NEXT?' : 'BOTH STOPS DONE', '#aab4d4', 4.4, '700');
+    T(this, 201, 113, !this.trip.at ? 'WHERE DOES HE LAND?' : this.trip.done.length < 2 ? 'WHERE NEXT?' : 'BOTH STOPS DONE', '#aab4d4', 4.4, '700');
     this.opts.forEach((o, i) => this.optT.push(T(this, 201, 121 + i * 10, '', '#ffffff', 4.6, '700')));
     this.drawOpts();
-    if (this.trip.route.length === 1) this.say('Early 2006. Kerryn has a month of work in the United States, and he has come along for a few weeks with a rental car. No source gives the order of his stops: the route is yours.');
+    if (!this.trip.at) this.say('Early 2006, in CNBC’s telling. Kerryn has a month of work in the United States, and he has come along for a few weeks. No source gives where he landed, or the order of his stops: the route is yours.');
     else this.say('Where next? ↑ ↓ choose, SPACE go.');
   }
   at(id: string) { const q = this.place(id); return rtus(q.lon, q.lat); }
@@ -119,16 +121,17 @@ export class RoadTripScene extends Phaser.Scene {
   drawOpts() {
     const g = this.g!; g.clear();
     for (let i = 1; i < this.trip.route.length; i++) { const [ax, ay] = this.at(this.trip.route[i - 1]), [bx, by] = this.at(this.trip.route[i]); g.lineStyle(1.2, 0xffe98a, 1).lineBetween(ax, ay, bx, by); }
-    const [x, y] = this.at(this.trip.at);
+    const [x, y] = this.trip.at ? this.at(this.trip.at) : [0, 0];
     this.opts.forEach((o, i) => {
       const on = i === this.sel;
-      this.optT[i]?.setText(`${on ? '▶ ' : '   '}${o.label}${o.fly ? '' : `  +${o.days} day${o.days > 1 ? 's' : ''}`}`).setColor(on ? '#ffe98a' : '#c8d0e0');
+      this.optT[i]?.setText(`${on ? '▶ ' : '   '}${o.label}${o.fly || o.land ? '' : `  +${o.days} day${o.days > 1 ? 's' : ''}`}`).setColor(on ? '#ffe98a' : '#c8d0e0');
+      if (o.land) { const [bx, by] = this.at(o.to!); if (on) g.lineStyle(1.4, 0xffffff, 1).strokeCircle(bx, by, 4); return; }
       if (!o.to) return;
       const [bx, by] = this.at(o.to), n = Math.ceil(Math.hypot(bx - x, by - y) / 3);
       for (let k = 1; k < n; k += 2) { const t0 = k / n, t1 = Math.min(1, (k + 1) / n); g.lineStyle(on ? 1 : 0.6, on ? 0xffffff : 0x9fb0d0, on ? 1 : 0.6).lineBetween(x + (bx - x) * t0, y + (by - y) * t0, x + (bx - x) * t1, y + (by - y) * t1); }
     });
     const o = this.opts[this.sel];
-    if (o) this.sub.setText(o.fly ? `Home on day ${half(this.trip.day)}` : `Arrive day ${half(this.trip.day + o.days)} · home by day ${this.p.stars[0]} for three stars`);
+    if (o) this.sub.setText(o.land ? `Home by day ${this.p.stars[0]} for three stars` : o.fly ? `Home on day ${half(this.trip.day)}` : `Arrive day ${half(this.trip.day + o.days)} · home by day ${this.p.stars[0]} for three stars`);
   }
   mapStep(dt: number) {
     if (this.moving) return;
@@ -142,11 +145,17 @@ export class RoadTripScene extends Phaser.Scene {
     }
     if (go && this.opts[this.sel]) this.depart(this.opts[this.sel]);
   }
-  depart(o: { to?: string; days: number; fly?: boolean }) {
+  depart(o: Opt) {
     this.moving = true; snd.select();
+    if (o.land) { // the plane comes in over the Pacific, and the trip starts where it lands
+      const to = o.to!, [bx, by] = this.at(to), dest = this.place(to), plane = img(this, -20, by + 18, 'rt_plane').setScale(S * 0.9); this.hf?.hud(plane);
+      this.trip.at = to; this.trip.route = [to]; this.say(`He lands at ${dest.airport || dest.name}.`); snd.whoosh();
+      this.tweens.add({ targets: plane, x: bx, y: by - 4, duration: 1500, ease: 'Sine.easeOut', onComplete: () => this.go({ phase: dest.stop || 'map' }) });
+      return;
+    }
     const from = this.trip.at, [ax, ay] = this.at(from), d0 = this.trip.day;
     if (o.fly) { // the plane goes off the map's west edge, towards home
-      const plane = img(this, ax, ay - 4, 'rt_plane').setScale(S * 0.9); this.car?.setVisible(false); this.hf?.hud(plane);
+      const plane = img(this, ax, ay - 4, 'rt_plane').setScale(S * 0.9).setFlipX(true); this.car?.setVisible(false); this.hf?.hud(plane);
       this.say('Home to New Zealand. On the flight, the plan.'); snd.whoosh();
       this.tweens.add({ targets: plane, x: -20, y: ay + 18, duration: 1600, ease: 'Sine.easeIn', onComplete: () => this.go({ phase: 'flight' }) });
       return;
@@ -174,7 +183,7 @@ export class RoadTripScene extends Phaser.Scene {
   /** A stop is over: a day is spent, and the map comes back. */
   stopDone(id: string) { if (this.out) return; this.out = true; this.trip.done.push(id); this.trip.day += this.p.stopDays; this.clock(); this.time.delayedCall(AUTO ? 600 : 300, () => this.go({ phase: 'map' })); }
 
-  // ---------------------------------------------------------------- the base: walked back to the gate
+  // ---------------------------------------------------------------- the base: kept walking to the gate
   baseCreate() {
     const k = (s: string) => (this.hf ? this.hf.key(s) : s);
     img(this, 0, 0, k('rt_gate_b')).setOrigin(0);
@@ -200,7 +209,7 @@ export class RoadTripScene extends Phaser.Scene {
     if (AUTO) [ix, iy, look] = this.baseBot();
     const n = Math.hypot(ix, iy) || 1; this.lx = Phaser.Math.Clamp(this.lx + (ix / n) * B.eye * dt, 6, 314); this.ly = Phaser.Math.Clamp(this.ly + (iy / n) * B.eye * dt, 30, 140);
     this.eye!.setPosition(this.lx, this.ly).setAlpha(look ? 1 : 0.7);
-    if (look && this.glance === 2) { this.hurry = B.hurry[1]; this.looking = 0; for (const s of this.spots) if (!s.seen) s.k = 0; snd.deny(); this.say('Caught staring: the guard hurries him along.'); this.glance = 0; this.glanceT = B.every[0]; this.mark!.setAlpha(0); }
+    if (look && this.glance === 2) { this.hurry = B.hurry[1]; this.looking = 0; for (const s of this.spots) if (!s.seen) s.k = 0; snd.deny(); this.say('He lingers, and the guard hurries him along.'); this.glance = 0; this.glanceT = B.every[0]; this.mark!.setAlpha(0); }
     const s = this.spots.find((q) => !q.seen && this.over(q.o));
     for (const q of this.spots) if (q !== s && !q.seen) q.k = Math.max(0, q.k - dt);
     if (s && look) { s.k += dt / B.hold; if (s.k >= 1) { s.seen = true; this.trip.seen++; snd.pickup(); s.o.setTint(0xfff2b0); this.say(`${s.label}.`); } }
@@ -273,7 +282,6 @@ export class RoadTripScene extends Phaser.Scene {
     this.figs = NAPKIN_FIGS.map((f) => along(f.pts, 1.2));
     T(this, NAPKIN.x + 8, NAPKIN.y + 6, 'THE PLAN', '#23409a', 5.4, '700').setAngle(-2);
     this.labels = NAPKIN_FIGS.map((f) => T(this, f.at[0], f.at[1], f.label, '#23409a', 3.8, '600').setOrigin(0.5).setAngle(-1.5).setAlpha(0));
-    this.labels.push(T(this, 214, 146, 'built in New Zealand', '#23409a', 3.8, '600').setOrigin(0.5).setAngle(-1.5).setAlpha(0));
     this.hf?.tag({ g: this.g });
   }
   flightStep(dt: number) {
@@ -305,7 +313,7 @@ export class RoadTripScene extends Phaser.Scene {
       this.accs.push(sc.acc); this.strokes = []; snd.pickup();
       this.tweens.add({ targets: this.labels[this.fig], alpha: 1, duration: 500 });
       this.fig++;
-      if (this.fig >= this.figs.length) { this.tweens.add({ targets: this.labels[this.labels.length - 1], alpha: 1, duration: 600, delay: 400 }); this.say(this.p.napkin.done); }
+      if (this.fig >= this.figs.length) this.say(this.p.napkin.done);
       else this.say(this.p.napkin.next);
     } else this.say(`Traced ${Math.round(sc.cover * 100)}% of it: keep going along the dots.`);
   }
@@ -344,7 +352,7 @@ export class RoadTripScene extends Phaser.Scene {
     const route = tr.route.map((id) => this.place(id).name.replace(/^THE /, 'the ').toLowerCase().replace(/(^|\s)\w/g, (m) => m.toUpperCase()).replace(/^The /, 'the ')).join(' → ');
     finish(this, this.def, {
       success: true, stars, egg: tr.egg, title: 'The napkin',
-      text: `${tr.day > p.days ? 'The few weeks ran out. ' : ''}Home on day ${half(tr.day)} of ${p.days}, by way of ${route}. ${tr.spills ? `${tr.spills} spill${tr.spills > 1 ? 's' : ''}` : 'No spills'} on the road; ${this.places.some((q) => q.stop === 'base' && tr.done.includes(q.id)) ? `${tr.seen} of ${SPOTS.length} things seen through the fence` : 'no visit to the base'}; ${tr.park ? `${tr.park} run${tr.park > 1 ? 's' : ''} into the snowbank; ` : ''}the plan traced ${Math.round(acc * 100)}% on the line.${weak.length ? ` Stars are the worst of the parts: ${weak.join(', ')} held this one back.` : ''}`,
+      text: `${tr.day > p.days ? 'The few weeks ran out. ' : ''}Home on day ${half(tr.day)} of ${p.days}, by way of ${route}. ${tr.spills ? `${tr.spills} spill${tr.spills > 1 ? 's' : ''}` : 'No spills'} on the road; ${this.places.some((q) => q.stop === 'base' && tr.done.includes(q.id)) ? `${tr.seen} of ${SPOTS.length} things seen on the way to the gate` : 'no visit to the base'}; ${tr.park ? `${tr.park} run${tr.park > 1 ? 's' : ''} into the snowbank; ` : ''}the plan traced ${Math.round(acc * 100)}% on the line.${weak.length ? ` Stars are the worst of the parts: ${weak.join(', ')} held this one back.` : ''}`,
     });
   }
 

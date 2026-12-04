@@ -68,23 +68,24 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'pilgrimage', kind: 'minigame', mechanic: 'road-trip', status: 'flown', role: 'On a rocket pilgrimage · 2006',
     title: 'The rocket pilgrimage', date: 'early 2006', place: 'The Mojave Desert and Minnesota, USA', map: { x: 621, y: 264 }, // the Mojave of southern Nevada: the California part is too close to Long Beach to keep nodes apart
-    intro: 'For years Beck has been swapping notes with rocket builders overseas. In 2006 his wife, Kerryn, an engineer, has a month of work in the United States, and he goes along for a few weeks to meet them. In later tellings, he hopes NASA, or a company like Boeing, might take him on as an intern. It does not go that way. He turns up unannounced at a military base in the Mojave Desert and is sent away, and CNBC’s telling has him escorted off more than one site. In Minnesota, though, the rocketeer he has been writing to makes him welcome.',
-    fact: 'The trip settled it. Rather than design small brackets inside a big organisation, he would build rockets himself. On the flight home he planned the company and drew its logo on a napkin.',
-    how: 'You play Peter Beck, with a rental car and a clock. Kerryn has a month of work in the United States and he has a few weeks, which the game makes 21 days. On the map, ↑ ↓ and Space choose where to drive next: no source gives the order of his stops, so the route is yours. Each leg is a drive: → accelerate, ← brake. Brake for deer and tortoises until they move off, cross black ice under the speed on its sign, and keep the car level over the crests. A spill, and every 10 s over a leg’s par, costs half a day. In the Mojave a guard walks him back to the gate: steer the ring with the arrows and hold Space to take in what lies beyond the fence, but let go when the guard turns round. In Minnesota, stop the car on a snowy driveway between the stakes. On the flight home, trace the plan on a napkin (hold Space to press the pen) and lift the pen when the seatbelt sign warns of a bump. Three stars: home by day 9, no spills, four things seen at the gate, no snowbank, and the napkin traced 85% on the line.',
-    after: 'What the sources give: Kerryn’s month of work and his few weeks with her; the hope of an internship, in later tellings; the unannounced visit to a military base in the Mojave and being sent away (Metro, 2008); CNBC’s telling that he was escorted off more than one site; the welcome in Minnesota from Ky Michaelson, the rocketeer he had been writing to; and the plan and the logo drawn on a napkin on the flight home (CNBC; NZ Herald). Back in Auckland he said he would start the Ātea programme: suborbital rockets, built in New Zealand, that reach space. The game’s own: that he drove, the car, Los Angeles as the start, the route and its order, the days each leg takes, the deer, ice and tortoises, how each stop looks, the walk to the gate and all that is seen through the fence (the game names no base and shows no real hardware), the snowy driveway, and what is on the napkin, which is the plan, not the logo: no source shows the napkin.',
-    egg: 'An airmail envelope: before the trip Beck had spent years writing to rocket builders overseas (Metro, 2008; NZ Herald, 2013), and the welcome in Minnesota came from one of them.',
+    intro: 'For years Beck has been swapping notes with rocket builders overseas. In 2006 his wife, Kerryn, an engineer, has a month of work in the United States, and he goes along for a few weeks to meet them. In CNBC’s 2023 telling, he hopes NASA, or a company like Boeing, might take him on as an intern. It does not go that way. He turns up unannounced at a military base in the Mojave Desert and is sent away, and CNBC’s telling has him escorted off more than one site. In Minnesota, though, the rocketeer he has been writing to makes him welcome.',
+    fact: 'The trip settled it. Rather than design small brackets inside a big organisation, he would build rockets himself. On the flight home, CNBC says, he planned the company and drew a logo on a napkin; the NZ Herald says the first logo was drawn on a napkin.',
+    how: 'You play Peter Beck, with a rental car and a clock. Kerryn has a month of work in the United States and he has a few weeks, which the game makes 21 days. On the map, ↑ ↓ and Space choose where he lands, then where to drive next: no source gives either, so the route is yours, and either order of the stops, driven well, has him home by day 8. Each leg is a drive: → accelerate, ← brake. Brake for deer and tortoises until they move off, cross black ice under the speed on its sign, and keep the car level over the crests. A spill, and every 10 s over a leg’s par, costs half a day. In the Mojave a guard keeps him walking to the gate: steer the ring with the arrows and hold Space to take in what is in plain sight as he goes, but move on when the guard turns round, or he is hurried along. In Minnesota, stop the car on an icy driveway between the stakes. He flies home from the airport nearest where the trip ends; on the flight, trace the plan on a napkin (hold Space to press the pen) and lift the pen when the seatbelt sign warns of a bump. Three stars: home by day 9, no spills, four things seen on the way to the gate, no snowbank, and the napkin traced 85% on the line.',
+    after: 'What the sources give: Kerryn’s month of work and his few weeks with her; the hope of an internship (CNBC, 2023); the unannounced visit to a military base in the Mojave and being sent away (Metro, 2008); CNBC’s telling that he was escorted off more than one site; the welcome in Minnesota from Ky Michaelson, the rocketeer he had been writing to; and the napkin: on the flight home he planned the company and drew a logo on a napkin (CNBC), and the NZ Herald says the first logo was drawn on a napkin. Back in Auckland, Metro reports, he said he would start the Ātea programme, build suborbital rockets and go into space. The game’s own: the 21-day clock and the days each leg takes; that he drove, and the car; where he lands and the airport he leaves from; the route and its order; the deer, ice and tortoises; how each stop looks; the walk to the gate and everything seen on the way (the game names no base and shows no real hardware); meeting Michaelson at a house, since no source says where they met; the snow and all the weather (January 2006 was in fact unusually mild in the Twin Cities, by the Minnesota DNR’s record, so the snow is the game’s); and what is drawn on the napkin, the plan rather than the logo: the napkin is sourced, its drawing is the game’s.',
+    egg: 'An airmail envelope: before the trip Beck had spent years corresponding with rocket builders overseas (Metro, 2008; NZ Herald, 2013), and the welcome in Minnesota came from one of them.',
     photo: { file: 'beck_newman_2016.jpg', caption: 'Ten years on, NASA’s Deputy Administrator, Dava Newman, visits Rocket Lab: with Peter Beck, July 2016.', credit: 'US Embassy New Zealand, CC BY 2.0', page: C + 'Dr_Dava_Newman,_NASA_Deputy_Administrator_visit_to_New_Zealand,_July_11-18,_2016_(27619573814).jpg' },
     sources: [METRO_2008, NZH_2013, 'https://www.cnbc.com/2023/04/11/how-rocket-lab-ceo-peter-beck-built-multibillion-dollar-company.html', 'https://www.nzherald.co.nz/business/business-reports/deloitte-top-200-visionary-leader-peter-beck-rocket-lab/PN5EGZGQWMLGBZRSZLFKEKQF7Q/', WP + 'Peter_Beck'],
     params: {
-      days: 21, stars: [9, 13], start: 'la', stopDays: 1, botRoute: ['mojave', 'mn', 'fly'],
-      // where he can go: the stops are sourced; Los Angeles as the start is the game's own (no source says where he landed)
+      days: 21, stars: [9, 13], lands: ['vegas', 'mn'], stopDays: 1, botRoute: ['vegas', 'mojave', 'mn', 'fly'],
+      // where he can go: the two stops are sourced; the airports he lands at and leaves from are the game's own (no source says). Either
+      // order of the stops, driven well, ends on day 8: land near the first stop, fly home from the airport nearest the last.
       places: [
-        { id: 'la', name: 'LOS ANGELES', lon: -118.4, lat: 33.94, air: true, side: -1, note: 'airport · the start' },
-        { id: 'mojave', name: 'THE MOJAVE', lon: -116.5, lat: 35.2, stop: 'base', note: 'a military base' },
-        { id: 'mn', name: 'MINNESOTA', lon: -93.3, lat: 45.0, stop: 'ky', air: true, note: 'Ky Michaelson · airport' },
+        { id: 'vegas', name: 'LAS VEGAS', lon: -115.15, lat: 36.08, air: true, side: 1, note: 'airport' },
+        { id: 'mojave', name: 'THE MOJAVE', lon: -115.8, lat: 35.0, stop: 'base', side: -1, note: 'a military base' }, // a neutral point in the desert: no source names the base
+        { id: 'mn', name: 'MINNESOTA', lon: -93.3, lat: 45.0, stop: 'ky', air: true, airport: 'MINNEAPOLIS', note: 'Ky Michaelson · airport' },
       ],
       // [from, to, days on the road, track]: the game's own estimates
-      legs: [['la', 'mojave', 1, 'mojave'], ['la', 'mn', 4, 'prairie'], ['mojave', 'mn', 4, 'plains']],
+      legs: [['vegas', 'mojave', 1, 'mojave'], ['vegas', 'mn', 4, 'prairie'], ['mojave', 'mn', 4, 'plains']],
       tracks: {
         mojave: {
           theme: 'mojave', par: 26,
@@ -96,20 +97,20 @@ export const LEVELS: LevelDef[] = [
           theme: 'prairie', par: 34,
           terrain: [[0, 128], [220, 128], [400, 118], [580, 130], [760, 122], [940, 134], [1120, 126], [1300, 118], [1480, 128], [1660, 134], [1840, 124], [2020, 116], [2200, 128], [2380, 132], [2560, 124], [2700, 126]],
           zones: [['bog', 480, 80], ['slick', 900, 110, 58], ['mob', 1360, 18], ['bog', 1760, 90], ['slick', 2150, 120, 58], ['mob', 2480, 18]],
-          flags: [[300, 'Interstate, heading east'], [1240, 'Half way'], [2300, 'Snow on the fields']],
+          flags: [[300, 'Interstate, mile after mile'], [1240, 'Half way'], [2300, 'Old snow in the ditches']],
           egg: [1600, 8],
         },
         plains: {
           theme: 'prairie', par: 32,
           terrain: [[0, 126], [200, 126], [380, 134], [560, 122], [740, 128], [920, 116], [1100, 128], [1280, 134], [1460, 124], [1640, 118], [1820, 130], [2000, 124], [2180, 132], [2360, 126], [2500, 126]],
           zones: [['mob', 520, 18], ['slick', 860, 110, 58], ['bog', 1300, 90], ['mob', 1700, 18], ['slick', 2000, 110, 58]],
-          flags: [[300, 'Out of the desert, heading north-east'], [1200, 'Plains as far as you can see'], [2250, 'Minnesota']],
+          flags: [[300, 'Desert one way, plains the other'], [1200, 'Plains as far as you can see'], [2250, 'Fuel and coffee']],
           egg: [1560, 8],
         },
       },
       base: {
         walk: 11, eye: 70, hold: 0.9, warn: 0.7, look: 1.1, every: [2.2, 3.6], hurry: [1.8, 3], three: 4,
-        end: 'Sent away at the gate: he had turned up unannounced (Metro, 2008). In CNBC’s telling, he was escorted off more than one site.',
+        end: 'Sent away: he had turned up unannounced at a military base (Metro, 2008). In CNBC’s telling, he was escorted off more than one site.',
       },
       ky: {
         accel: 40, brake: 34, back: 10, roll: 6, tol: 5,
@@ -119,14 +120,14 @@ export const LEVELS: LevelDef[] = [
       napkin: {
         speed: [60, 30], warn: 1, bump: 1.2, every: [4, 6], jolt: 3.2,
         next: 'Next: where it goes.',
-        done: 'The plan: a rocket, to space, built in New Zealand. The sources say he drew the company’s logo on a napkin on this flight (CNBC; NZ Herald); the game leaves the logo out.',
+        done: 'The plan: a rocket, to space. On the flight home he planned the company and drew a logo on a napkin (CNBC); the NZ Herald says the first logo was drawn on a napkin. The game leaves the logo out.',
       },
     },
   },
   {
     id: 'founded', kind: 'card', status: 'flown',
     title: 'Rocket Lab is founded', date: '2006-06', place: 'Auckland', map: { x: 184, y: 215 },
-    intro: 'Back in Auckland, Beck says he will start the Ātea programme (ātea is Māori for space): suborbital rockets, built in New Zealand, that reach space. He has also decided that fuels this touchy are no longer a hobby to keep at home. In 2006 he founds Rocket Lab and goes looking for a backer. He spots Mark Rocket in the news, the first New Zealander to buy a ticket to space with Virgin Galactic, and emails him. Rocket travels up from Christchurch, hears the pitch and buys half the company.',
+    intro: 'Back in Auckland, Beck says he will start the Ātea programme (ātea is Māori for space): to build suborbital rockets and go into space. He has also decided that fuels this touchy are no longer a hobby to keep at home. In 2006 he founds Rocket Lab and goes looking for a backer. He spots Mark Rocket in the news, the first New Zealander to buy a ticket to space with Virgin Galactic, and emails him. Rocket travels up from Christchurch, hears the pitch and buys half the company.',
     fact: 'In August 2007 Rocket Lab unveiled a 5.5-metre mock-up of Ātea-1 at its base in Parnell, in rooms rented from Industrial Research, where Beck used to work, and said it hoped to fly six of them in September 2008. Its NZ$99,000 grant from the Foundation for Research, Science and Technology that year was, the foundation said, the first it had made to a space project since it was set up in 1990. Ātea-1 flew on 30 November 2009.',
     after: '',
     sources: [METRO_2008, NZH_2013, WP + 'Rocket_Lab', WP + 'Peter_Beck'],

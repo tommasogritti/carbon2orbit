@@ -14,8 +14,8 @@ const LAKES: [number, number, number, number][] = [[-87.6, 47.6, 3.4, 0.85], [-8
 /**
  * The map: the Pacific and the Gulf, Canada and Mexico in a muted tone, and the United States drawn as a satellite might
  * show it in late winter, much simplified: desert in the south-west, the Sierra and the Rockies, the plains, green in the
- * east, and snow lying across the northern plains and the upper Midwest (the game's picture of an ordinary late winter:
- * no source describes the weather of the trip). `part`: 1 the sea and the neighbours, 2 the United States, 4 the labels.
+ * east, and patches of snow across the northern plains and the upper Midwest (the game's picture: January 2006 was an
+ * unusually mild one in the Twin Cities, and no source describes the weather of the trip). `part`: 1 the sea and the neighbours, 2 the United States, 4 the labels.
  */
 export function usMap(real: C2, part = 7) {
   const pick = parts(real, part), r = rng(41); let c = pick(1);
@@ -35,7 +35,7 @@ export function usMap(real: C2, part = 7) {
   for (let i = 0; i < 46; i++) { const t = i / 45, lon = -114 + t * 9 + (r() - 0.5) * 3, lat = 48 - t * 13 + (r() - 0.5) * 2, [x, y] = rtus(lon, lat); poly(c, [x - 2.2, y + 1.6, x, y - 2.1, x + 2.2, y + 1.6], '#8f7d5e'); poly(c, [x - 0.8, y - 0.7, x, y - 2.1, x + 0.8, y - 0.7], 'rgba(244,246,250,.9)'); } // the Rockies, snow on the tops
   for (let i = 0; i < 14; i++) { const t = i / 13, [x, y] = rtus(-121.4 + t * 3.2 + (r() - 0.5), 40.4 - t * 5); poly(c, [x - 1.8, y + 1.3, x, y - 1.8, x + 1.8, y + 1.3], '#8a7a60'); poly(c, [x - 0.7, y - 0.6, x, y - 1.8, x + 0.7, y - 0.6], 'rgba(244,246,250,.9)'); } // the Sierra Nevada
   for (let i = 0; i < 12; i++) { const t = i / 11, [x, y] = rtus(-84 + t * 8, 34 + t * 8); poly(c, [x - 1.6, y + 1, x, y - 1.4, x + 1.6, y + 1], 'rgba(70,96,60,.8)'); } // the Appalachians
-  c.fillStyle = lg(c, 0, 26, 0, 76, [0, 'rgba(244,247,250,.78)'], [0.7, 'rgba(244,247,250,.5)'], [1, 'rgba(244,247,250,0)']); { const [x0] = rtus(-104, 0), [x1] = rtus(-82, 0); c.fillRect(x0, 26, x1 - x0, 50); } // late-winter snow on the northern plains and the upper Midwest
+  c.fillStyle = lg(c, 0, 26, 0, 76, [0, 'rgba(244,247,250,.34)'], [0.7, 'rgba(244,247,250,.18)'], [1, 'rgba(244,247,250,0)']); { const [x0] = rtus(-104, 0), [x1] = rtus(-82, 0); c.fillRect(x0, 26, x1 - x0, 50); } // late-winter snow on the northern plains and the upper Midwest
   for (let i = 0; i < 160; i++) { const [x0] = rtus(-104, 0), x = x0 + r() * 110, y = 28 + r() * 46; el(c, x, y, 0.6 + r() * 1.6, 0.3 + r() * 0.6, `rgba(${r() < 0.5 ? '120,130,110' : '255,255,255'},${0.08 + r() * 0.1})`); }
   c.restore();
   for (const [lon, lat, rx, ry] of LAKES) { const [x, y] = rtus(lon, lat); el(c, x, y, rx * 5, ry * 6, '#2f74b8', 'rgba(230,220,180,.8)', 0.4); }
@@ -48,11 +48,11 @@ export function usMap(real: C2, part = 7) {
 const offset = (p: [number, number], dx: number, dy: number): [number, number] => [p[0] + dx, p[1] + dy];
 
 // ------------------------------------------------------------------ the drives
-/** Far layer of the long drive: a late-winter sky over the plains, snow on flat fields, and the farm country's landmarks far off (generic, none of them a real place). `part`: 1 sky and fields, 4 clouds, 2 what stands. */
+/** Far layer of the long drive: a late-winter sky over the plains, bare fields with patches of old snow, and the farm country's landmarks far off (generic, none of them a real place). `part`: 1 sky and fields, 4 clouds, 2 what stands. */
 export function prairieFar(real: C2, part = 7) {
   const pick = parts(real, part), W = 520, r = rng(17); let c = pick(1);
   c.fillStyle = lg(c, 0, 0, 0, 100, [0, '#7fa6cc'], [0.6, '#bcd0e2'], [1, '#e6ecf1']); c.fillRect(0, 0, W, 100);
-  c.fillStyle = lg(c, 0, 99, 0, 180, [0, '#e4e9ee'], [0.4, '#d8dfe6'], [1, '#c6ced8']); c.fillRect(0, 99, W, 81);
+  c.fillStyle = lg(c, 0, 99, 0, 180, [0, '#c9c0a6'], [0.4, '#b9ae92'], [1, '#a69a80']); c.fillRect(0, 99, W, 81); for (let i = 0; i < 90; i++) { const x = r() * W, y = 101 + r() * r() * 72; el(c, x, y, 3 + r() * 12 * (1 + (y - 100) / 40), 0.5 + r() * (y - 96) / 30, 'rgba(238,242,246,.8)'); } // old snow lying in patches: the winter was a mild one
   for (let i = 0; i < 140; i++) { const x = r() * W, y = 102 + r() * 70; line(c, x, y, x + 6 + r() * 20, y, `rgba(120,110,90,${0.06 + r() * 0.08})`, 0.3); } // stubble showing through the snow
   c = pick(4); for (const [x, y, w, k] of [[30, 24, 150, 3], [230, 14, 120, 6], [380, 30, 160, 9]]) { c.save(); c.translate(x, y); cloud(c, w, w * 0.2, k, '#c8d4e0'); c.restore(); }
   c = pick(2);
@@ -64,10 +64,10 @@ export function prairieFar(real: C2, part = 7) {
   farm(262, 1); farm(470, 0.8); farm(70, 0.7);
   for (let x = 0; x < W; x += 26) line(c, x, 99, x, 92, '#6a6660', 0.3); line(c, 0, 93, W, 93, 'rgba(70,70,70,.35)', 0.2); // a power line on the horizon
 }
-/** Middle layer of the long drive: nearer fields under snow, fence posts, power poles, bare trees, bales and a billboard (lettering the game's). */
+/** Middle layer of the long drive: nearer fields with patches of old snow, fence posts, power poles, bare trees, bales and a billboard (lettering the game's). */
 export function prairieMid(c: C2) {
   const W = 760, r = rng(29), ridge = (x: number) => 116 + 5 * Math.sin(x * 0.009 + 0.5) + 3 * Math.sin(x * 0.027);
-  c.beginPath(); c.moveTo(0, 180); for (let x = 0; x <= W; x += 4) c.lineTo(x, ridge(x)); c.lineTo(W, 180); c.closePath(); c.fillStyle = lg(c, 0, 108, 0, 180, [0, '#eef2f6'], [0.5, '#dfe5eb'], [1, '#cdd5de']); c.fill();
+  c.beginPath(); c.moveTo(0, 180); for (let x = 0; x <= W; x += 4) c.lineTo(x, ridge(x)); c.lineTo(W, 180); c.closePath(); c.fillStyle = lg(c, 0, 108, 0, 180, [0, '#c4b99c'], [0.5, '#b2a688'], [1, '#9c9074']); c.fill(); for (let i = 0; i < 60; i++) { const x = r() * W, y = ridge(x) + 4 + r() * 56; el(c, x, y, 6 + r() * 20, 1 + r() * 3, 'rgba(238,242,246,.85)'); } // patches of old snow on bare fields
   for (let i = 0; i < 220; i++) { const x = r() * W, y = ridge(x) + 3 + r() * 50; line(c, x, y, x + 2 + r() * 8, y + 0.3, `rgba(130,110,80,${0.12 + r() * 0.16})`, 0.35); } // corn stubble in rows
   for (let i = 0; i < 18; i++) { const x = r() * W, y = ridge(x) + 6 + r() * 30; el(c, x, y, 8 + r() * 14, 1.2 + r(), 'rgba(140,120,90,.18)'); } // bare earth where the wind took the snow
   for (let x = 8; x < W; x += 9) { const y = ridge(x) + 1; line(c, x, y + 1, x, y - 4, '#6b5a48', 0.6); if (x + 9 < W) { line(c, x, y - 3, x + 9, ridge(x + 9) - 2, 'rgba(80,70,60,.6)', 0.2); line(c, x, y - 1.6, x + 9, ridge(x + 9) - 0.6, 'rgba(80,70,60,.6)', 0.2); } }
@@ -102,7 +102,7 @@ export function mojaveMid(c: C2) {
   for (let x = 30; x < W; x += 72) { const y = ridge(x) + 2; line(c, x, y, x, y - 22, '#6a5038', 0.8); line(c, x - 3, y - 20, x + 3, y - 20, '#6a5038', 0.5); if (x + 72 < W) { c.beginPath(); c.moveTo(x, y - 20); c.quadraticCurveTo(x + 36, y - 15, x + 72, ridge(x + 72) - 18); c.strokeStyle = 'rgba(40,40,46,.5)'; c.lineWidth = 0.2; c.stroke(); } }
 }
 
-// ------------------------------------------------------------------ the base: walked back to the gate
+// ------------------------------------------------------------------ the base: kept walking to the gate
 /** The gate scene's layout, in its units: where the walk starts and ends, the fence's foot, the path the two walk on. */
 export const YARD = { start: 296, gate: 52, fence: 128, feet: 162 };
 /**
@@ -141,13 +141,13 @@ export function gateYard(real: C2, part = 15) {
   rr(c, 60, 147, 1.6, 24, 0, '#f4f2ea'); text(c, 'STOP', 70, 168.6, 4, 'rgba(244,242,234,.85)', 700); // the stop line at the gate
   for (let i = 0; i < 40; i++) el(c, r() * 320, 174 + r() * 6, 1 + r() * 2, 0.6 + r(), 'rgba(110,110,70,.6)');
 }
-/** What he can take in through the fence on the way back to the gate: generic things of the game's own, none of it real hardware. [texture, x, y (its foot), what the caption says]. */
+/** What he can take in, in plain sight, on the way to the gate: generic, everyday things of the game's own, nothing rocket-like. [texture, x, y (its foot), what the caption says]. */
 export const SPOTS: [string, number, number, string][] = [
-  ['rt_spot_tanks', 84, 120, 'A row of white pressure tanks'],
-  ['rt_spot_dish', 112, 104, 'A tracking dish, pointed at the sky'],
-  ['rt_spot_motor', 166, 124, 'A long motor case on a flatbed trailer'],
-  ['rt_spot_tarp', 245, 120, 'Something long under a tarp, inside the hangar door'],
-  ['rt_spot_stand', 286, 84, 'A steel test stand on the ridge'],
+  ['rt_spot_tanks', 84, 120, 'A row of white tanks'],
+  ['rt_spot_dish', 112, 104, 'A satellite dish, pointed at the sky'],
+  ['rt_spot_motor', 166, 124, 'A long white tank on a trailer'],
+  ['rt_spot_tarp', 245, 120, 'Crates under a tarp, by the hangar door'],
+  ['rt_spot_stand', 286, 84, 'A water tower on the ridge'],
 ];
 
 // ------------------------------------------------------------------ Minnesota: the welcome
@@ -284,7 +284,7 @@ export function makeRoadTrip(scene: Phaser.Scene) {
     for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI; line(c, 6 - Math.cos(a) * 2.4, 5.6 - Math.sin(a) * 2.4, 6 + Math.cos(a) * 2.4, 5.6 + Math.sin(a) * 2.4, '#16171d', 0.5); } // a snowflake
     rr(c, 2.4, 11.6, 7.2, 4.4, 0.4, '#f4f4f0', OUT, 0.3); text(c, '35', 6, 13.4, 2.8, '#16171d', 700); text(c, 'MPH', 6, 15.3, 1.3, '#16171d', 700);
   });
-  tex(scene, 'airmail', 16, 12, (c) => { // an airmail envelope: the years of letters
+  tex(scene, 'airmail', 16, 12, (c) => { // an airmail envelope: the years of correspondence
     c.fillStyle = rg(c, 8, 6, 1, 8, [0, 'rgba(255,240,180,.55)'], [1, 'rgba(255,240,180,0)']); c.fillRect(0, 0, 16, 12);
     rr(c, 2, 2.4, 12, 7.6, 0.4, '#f8f6ee', OUT, 0.35); c.save(); c.beginPath(); c.roundRect(2, 2.4, 12, 7.6, 0.4); c.clip(); for (let x = -2; x < 16; x += 2) { const col = (x / 2) % 2 ? '#c8202e' : '#2350c8'; poly(c, [x, 2.4, x + 1, 2.4, x + 2, 3.4, x + 1, 3.4], col); poly(c, [x, 9, x + 1, 9, x + 2, 10, x + 1, 10], col); } c.restore();
     line(c, 2.2, 3.4, 8, 6.8, 'rgba(120,110,90,.6)', 0.3); line(c, 13.8, 3.4, 8, 6.8, 'rgba(120,110,90,.6)', 0.3); rr(c, 11, 3.8, 2, 2.2, 0.2, '#3a8a4c');
@@ -294,12 +294,12 @@ export function makeRoadTrip(scene: Phaser.Scene) {
   tex(scene, 'rt_plane', 14, 8, (c) => { poly(c, [1, 4, 12, 3.4, 13.6, 4, 12, 4.6], '#f4f6fa', OUT, 0.3); poly(c, [6, 4, 4, 0.4, 5.4, 0.4, 8.6, 4], '#dfe4ec', OUT, 0.3); poly(c, [6, 4, 4, 7.6, 5.4, 7.6, 8.6, 4], '#dfe4ec', OUT, 0.3); poly(c, [1.4, 4, 0.6, 2, 1.8, 2, 3, 4], '#dfe4ec', OUT, 0.25); });
   for (let i = 0; i < 4; i++) tex(scene, 'rt_guard' + i, 24, 34, (c) => guard(c, [0.9, 0.3, -0.9, -0.3][i]));
   tex(scene, 'rt_guard_look', 24, 34, (c) => guard(c, 0.1, 1));
-  // the things beyond the fence, generic and the game's own
+  // the things in plain sight behind the fence, generic, everyday and the game's own
   tex(scene, 'rt_spot_tanks', 34, 12, (c) => { for (let k = 0; k < 3; k++) { const y = 2 + k * 0; rr(c, 1 + k * 11, y + 3, 10, 6, 3, lg(c, 0, y + 3, 0, y + 9, [0, '#ffffff'], [1, '#b8bec8']), OUT, 0.3); line(c, 3 + k * 11, y + 9, 3 + k * 11, 11.6, '#6a7080', 0.5); line(c, 9 + k * 11, y + 9, 9 + k * 11, 11.6, '#6a7080', 0.5); } line(c, 1, 5, 33, 5, 'rgba(110,116,130,.6)', 0.3); });
   tex(scene, 'rt_spot_dish', 18, 22, (c) => { line(c, 9, 22, 9, 12, '#8a909a', 1.4); rr(c, 5, 19, 8, 3, 0.4, '#a8aeb8', OUT, 0.3); c.save(); c.translate(9, 9); c.rotate(-0.6); el(c, 0, 0, 8, 3, lg(c, -8, 0, 8, 0, [0, '#f4f6fa'], [1, '#b8bec8']), OUT, 0.35); line(c, 0, 0, 0, -6, '#6a7080', 0.4); c.restore(); });
-  tex(scene, 'rt_spot_motor', 46, 10, (c) => { rr(c, 2, 6, 42, 1.6, 0.3, '#3a3e48', OUT, 0.3); for (const x of [8, 12, 36, 40]) el(c, x, 8.4, 1.4, 1.4, '#16171d'); rr(c, 4, 1, 36, 5, 2.4, lg(c, 0, 1, 0, 6, [0, '#5a5e68'], [0.4, '#8a8e98'], [1, '#3a3e48']), OUT, 0.35); poly(c, [40, 1.6, 44, 2.6, 44, 4.4, 40, 5.4], '#4a4e58', OUT, 0.3); for (const x of [12, 22, 32]) line(c, x, 1, x, 6, 'rgba(20,20,26,.5)', 0.3); });
+  tex(scene, 'rt_spot_motor', 46, 10, (c) => { rr(c, 2, 6, 42, 1.6, 0.3, '#3a3e48', OUT, 0.3); for (const x of [8, 12, 36, 40]) el(c, x, 8.4, 1.4, 1.4, '#16171d'); rr(c, 5, 0.8, 36, 5.4, 2.7, lg(c, 0, 0.8, 0, 6.2, [0, '#ffffff'], [0.5, '#e2e6ec'], [1, '#aab0ba']), OUT, 0.35); for (const x of [14, 32]) rr(c, x, 0.4, 1.2, 6.2, 0.3, '#8a909a'); line(c, 6, 2.4, 40, 2.4, 'rgba(255,255,255,.7)', 0.3); }); // a plain tank on a trailer: water or fuel, nothing to read on it
   tex(scene, 'rt_spot_tarp', 30, 14, (c) => { c.beginPath(); c.moveTo(1, 13); c.quadraticCurveTo(2, 4, 12, 3); c.lineTo(29, 3.6); c.lineTo(29, 13); c.closePath(); c.fillStyle = lg(c, 0, 3, 0, 13, [0, '#6a7a5a'], [1, '#4a5640']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke(); for (const x of [8, 16, 24]) line(c, x, 3.6, x - 1, 13, 'rgba(20,26,16,.4)', 0.3); });
-  tex(scene, 'rt_spot_stand', 16, 34, (c) => { for (const x of [3, 13]) line(c, x, 34, x, 2, '#7a7e88', 0.8); for (let y = 4; y < 34; y += 4) { line(c, 3, y, 13, y, '#7a7e88', 0.4); line(c, 3, y, 13, y + 4, 'rgba(122,126,136,.7)', 0.3); } rr(c, 1, 0.6, 14, 2, 0.3, '#5a5e68'); rr(c, 6.4, 8, 3.2, 14, 1.2, '#d8dce4', OUT, 0.3); });
+  tex(scene, 'rt_spot_stand', 16, 34, (c) => { for (const [a, b] of [[3, 5.4], [13, 10.6]]) line(c, a, 34, b, 14, '#7a7e88', 0.8); for (let y = 18; y < 34; y += 5) line(c, 3.4, y, 12.6, y, '#7a7e88', 0.35); line(c, 8, 34, 8, 14, '#7a7e88', 0.5); rr(c, 2, 4, 12, 10, 4, lg(c, 2, 0, 14, 0, [0, '#e8eaee'], [1, '#a8aeb8']), OUT, 0.35); poly(c, [3, 4.6, 8, 0.6, 13, 4.6], '#9aa0aa', OUT, 0.3); line(c, 2.4, 11, 13.6, 11, 'rgba(90,96,106,.5)', 0.3); }); // a water tower
   tex(scene, 'rt_look', 20, 20, (c) => { el(c, 10, 10, 8.4, 8.4, undefined, '#ffffff', 0.7); el(c, 10, 10, 8.4, 8.4, undefined, 'rgba(0,0,0,.35)', 1.8); for (const a of [0, 1, 2, 3]) { const x = 10 + Math.cos((a * Math.PI) / 2) * 8.4, y = 10 + Math.sin((a * Math.PI) / 2) * 8.4; line(c, x, y, 10 + Math.cos((a * Math.PI) / 2) * 5.6, 10 + Math.sin((a * Math.PI) / 2) * 5.6, '#ffffff', 0.6); } });
   tex(scene, 'rt_kysil', 12, 30, (c) => { // whoever opens the door: a silhouette against the light, no likeness
     el(c, 6, 5, 3, 3.4, '#14161e'); rr(c, 1.6, 8.6, 8.8, 13, 2.4, '#14161e'); rr(c, 2.4, 20, 3.2, 9.6, 1, '#14161e'); rr(c, 6.4, 20, 3.2, 9.6, 1, '#14161e');
