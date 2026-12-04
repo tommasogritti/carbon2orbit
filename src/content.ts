@@ -4,7 +4,7 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard';
+  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip';
   parent?: string; // bonus nodes only: the map node they branch from
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
   status: 'flown' | 'in-progress' | 'announced';
@@ -66,13 +66,62 @@ export const LEVELS: LevelDef[] = [
     },
   },
   {
-    id: 'pilgrimage', kind: 'card', status: 'flown',
+    id: 'pilgrimage', kind: 'minigame', mechanic: 'road-trip', status: 'flown', role: 'On a rocket pilgrimage · 2006',
     title: 'The rocket pilgrimage', date: 'early 2006', place: 'The Mojave Desert and Minnesota, USA', map: { x: 621, y: 264 }, // the Mojave of southern Nevada: the California part is too close to Long Beach to keep nodes apart
-    intro: 'For years Beck has been swapping notes with rocket builders overseas. In 2006 his wife, Kerryn, an engineer, has a month of work in the United States, and he goes along for a few weeks to meet them. He hopes NASA, or a company like Boeing, might take him on as an intern. It does not go that way. He turns up unannounced at a military base in the Mojave Desert and is sent away, and CNBC’s telling has him escorted off more than one site. In Minnesota, though, the rocketeer he has been writing to makes him welcome.',
+    intro: 'For years Beck has been swapping notes with rocket builders overseas. In 2006 his wife, Kerryn, an engineer, has a month of work in the United States, and he goes along for a few weeks to meet them. In later tellings, he hopes NASA, or a company like Boeing, might take him on as an intern. It does not go that way. He turns up unannounced at a military base in the Mojave Desert and is sent away, and CNBC’s telling has him escorted off more than one site. In Minnesota, though, the rocketeer he has been writing to makes him welcome.',
     fact: 'The trip settled it. Rather than design small brackets inside a big organisation, he would build rockets himself. On the flight home he planned the company and drew its logo on a napkin.',
-    after: '',
+    how: 'You play Peter Beck, with a rental car and a clock. Kerryn has a month of work in the United States and he has a few weeks, which the game makes 21 days. On the map, ↑ ↓ and Space choose where to drive next: no source gives the order of his stops, so the route is yours. Each leg is a drive: → accelerate, ← brake. Brake for deer and tortoises until they move off, cross black ice under the speed on its sign, and keep the car level over the crests. A spill, and every 10 s over a leg’s par, costs half a day. In the Mojave a guard walks him back to the gate: steer the ring with the arrows and hold Space to take in what lies beyond the fence, but let go when the guard turns round. In Minnesota, stop the car on a snowy driveway between the stakes. On the flight home, trace the plan on a napkin (hold Space to press the pen) and lift the pen when the seatbelt sign warns of a bump. Three stars: home by day 9, no spills, four things seen at the gate, no snowbank, and the napkin traced 85% on the line.',
+    after: 'What the sources give: Kerryn’s month of work and his few weeks with her; the hope of an internship, in later tellings; the unannounced visit to a military base in the Mojave and being sent away (Metro, 2008); CNBC’s telling that he was escorted off more than one site; the welcome in Minnesota from Ky Michaelson, the rocketeer he had been writing to; and the plan and the logo drawn on a napkin on the flight home (CNBC; NZ Herald). Back in Auckland he said he would start the Ātea programme: suborbital rockets, built in New Zealand, that reach space. The game’s own: that he drove, the car, Los Angeles as the start, the route and its order, the days each leg takes, the deer, ice and tortoises, how each stop looks, the walk to the gate and all that is seen through the fence (the game names no base and shows no real hardware), the snowy driveway, and what is on the napkin, which is the plan, not the logo: no source shows the napkin.',
+    egg: 'An airmail envelope: before the trip Beck had spent years writing to rocket builders overseas (Metro, 2008; NZ Herald, 2013), and the welcome in Minnesota came from one of them.',
     photo: { file: 'beck_newman_2016.jpg', caption: 'Ten years on, NASA’s Deputy Administrator, Dava Newman, visits Rocket Lab: with Peter Beck, July 2016.', credit: 'US Embassy New Zealand, CC BY 2.0', page: C + 'Dr_Dava_Newman,_NASA_Deputy_Administrator_visit_to_New_Zealand,_July_11-18,_2016_(27619573814).jpg' },
     sources: [METRO_2008, NZH_2013, 'https://www.cnbc.com/2023/04/11/how-rocket-lab-ceo-peter-beck-built-multibillion-dollar-company.html', 'https://www.nzherald.co.nz/business/business-reports/deloitte-top-200-visionary-leader-peter-beck-rocket-lab/PN5EGZGQWMLGBZRSZLFKEKQF7Q/', WP + 'Peter_Beck'],
+    params: {
+      days: 21, stars: [9, 13], start: 'la', stopDays: 1, botRoute: ['mojave', 'mn', 'fly'],
+      // where he can go: the stops are sourced; Los Angeles as the start is the game's own (no source says where he landed)
+      places: [
+        { id: 'la', name: 'LOS ANGELES', lon: -118.4, lat: 33.94, air: true, side: -1, note: 'airport · the start' },
+        { id: 'mojave', name: 'THE MOJAVE', lon: -116.5, lat: 35.2, stop: 'base', note: 'a military base' },
+        { id: 'mn', name: 'MINNESOTA', lon: -93.3, lat: 45.0, stop: 'ky', air: true, note: 'Ky Michaelson · airport' },
+      ],
+      // [from, to, days on the road, track]: the game's own estimates
+      legs: [['la', 'mojave', 1, 'mojave'], ['la', 'mn', 4, 'prairie'], ['mojave', 'mn', 4, 'plains']],
+      tracks: {
+        mojave: {
+          theme: 'mojave', par: 26,
+          terrain: [[0, 128], [200, 128], [360, 120], [520, 132], [700, 124], [880, 134], [1040, 122], [1200, 128], [1380, 118], [1560, 130], [1740, 124], [1900, 132], [2080, 126], [2200, 126]],
+          zones: [['bog', 420, 70], ['mob', 820, 18], ['bog', 1260, 90], ['mob', 1680, 18]],
+          flags: [[300, 'Two lanes, and desert all round'], [1100, 'Sand across the road'], [1950, 'Nearly there']],
+        },
+        prairie: {
+          theme: 'prairie', par: 34,
+          terrain: [[0, 128], [220, 128], [400, 118], [580, 130], [760, 122], [940, 134], [1120, 126], [1300, 118], [1480, 128], [1660, 134], [1840, 124], [2020, 116], [2200, 128], [2380, 132], [2560, 124], [2700, 126]],
+          zones: [['bog', 480, 80], ['slick', 900, 110, 58], ['mob', 1360, 18], ['bog', 1760, 90], ['slick', 2150, 120, 58], ['mob', 2480, 18]],
+          flags: [[300, 'Interstate, heading east'], [1240, 'Half way'], [2300, 'Snow on the fields']],
+          egg: [1600, 8],
+        },
+        plains: {
+          theme: 'prairie', par: 32,
+          terrain: [[0, 126], [200, 126], [380, 134], [560, 122], [740, 128], [920, 116], [1100, 128], [1280, 134], [1460, 124], [1640, 118], [1820, 130], [2000, 124], [2180, 132], [2360, 126], [2500, 126]],
+          zones: [['mob', 520, 18], ['slick', 860, 110, 58], ['bog', 1300, 90], ['mob', 1700, 18], ['slick', 2000, 110, 58]],
+          flags: [[300, 'Out of the desert, heading north-east'], [1200, 'Plains as far as you can see'], [2250, 'Minnesota']],
+          egg: [1560, 8],
+        },
+      },
+      base: {
+        walk: 11, eye: 70, hold: 0.9, warn: 0.7, look: 1.1, every: [2.2, 3.6], hurry: [1.8, 3], three: 4,
+        end: 'Sent away at the gate: he had turned up unannounced (Metro, 2008). In CNBC’s telling, he was escorted off more than one site.',
+      },
+      ky: {
+        accel: 40, brake: 34, back: 10, roll: 6, tol: 5,
+        meet: 'In Minnesota, Ky Michaelson, the rocketeer he has been writing to, makes him welcome.',
+        fact: 'Two years before, on 17 May 2004, Michaelson’s team flew GoFast to about 116 km: the first amateur-built rocket verified to have reached space.',
+      },
+      napkin: {
+        speed: [60, 30], warn: 1, bump: 1.2, every: [4, 6], jolt: 3.2,
+        next: 'Next: where it goes.',
+        done: 'The plan: a rocket, to space, built in New Zealand. The sources say he drew the company’s logo on a napkin on this flight (CNBC; NZ Herald); the game leaves the logo out.',
+      },
+    },
   },
   {
     id: 'founded', kind: 'card', status: 'flown',
