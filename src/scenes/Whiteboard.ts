@@ -15,6 +15,7 @@ import { TrackingShot, drawViewfinder, drawHold, drawCut, shotHelp, wrapCard, ty
 import { PROPS as HT_PROPS, STRIDE } from './HatTrick';
 import { bayWalk } from './bayWalk';
 import { steerTip, steerBot, traceScore, stray, type Pt, type Move } from './pen';
+import { PointerTool } from './pointer';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 const H2 = 90; // half the picture's height, in the scene's units
@@ -181,12 +182,13 @@ export class WhiteboardScene extends Phaser.Scene {
   back = 0; bxs = 0;
   /** SD and HD: the walk is side-on (`flat`), the board he pushes, the hall's plain picture, the HUD's own camera where the hi-fi layer has none, the cross-fade. */
   flat = false; board?: Im; walkBg?: Im; hudCam?: Phaser.Cameras.Scene2D.Camera; xf?: { snap: boolean; img?: Im; t: number };
+  /** The mouse, a finger or a pencil on the board (pointer.ts): made when the marker is first held, let go when the scene ends. */ ptr?: PointerTool;
   constructor() { super('Whiteboard'); }
 
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
     if (this.wp && this.phase === 'walk') return { title: 'The tracking shot', ...shotHelp(this.wp, this.th.walk!.goal) };
     if (this.phase === 'glide') return { title: 'To the board', rows: [['—', 'Nothing to press: the camera goes to the board, and the lesson starts by itself.']], note: 'Next, the lesson: you hold the marker.' };
-    const rows: [string, string][] = [['← ↑ ↓ →', 'Move the marker over the board.'], ['Space', 'Hold to press the marker on the board and draw; let go to lift it.']];
+    const rows: [string, string][] = [['← ↑ ↓ →', 'Move the marker over the board.'], ['Space', 'Hold to press the marker on the board and draw; let go to lift it.'], ['Mouse or finger', 'The marker follows the pointer (at the same speed as the arrows); hold the button, or touch the board, to draw, and lift to stop.']];
     const note: Record<Phase, string> = {
       walk: '', glide: '',
       intro: 'Watch the board: the lesson is about to start. You can already try the marker; nothing counts yet, and Enter skips ahead.',
@@ -201,7 +203,7 @@ export class WhiteboardScene extends Phaser.Scene {
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params; this.th = THEMES[this.p.theme];
     this.wp = this.th.walk ? this.p.walk : undefined; this.shot = undefined; this.things = []; this.carry = this.tray = undefined; this.vf = undefined; this.glide = undefined; this.rig = undefined; this.bd = undefined; this.walked = 0;
-    this.flat = false; this.board = this.walkBg = this.hudCam = undefined; this.xf = undefined;
+    this.flat = false; this.board = this.walkBg = this.hudCam = undefined; this.xf = undefined; this.ptr = undefined;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // no camera moves: cuts instead
     this.phase = this.wp ? 'walk' : 'intro'; this.phaseT = 0; this.t = 0; this.ended = false;
     this.x = 262; this.y = 118; this.vx = this.vy = 0; this.down = false; this.stroke = []; this.strokeFrom = ''; this.blocked = false; this.inks = [];
@@ -484,8 +486,10 @@ export class WhiteboardScene extends Phaser.Scene {
     if (this.ended) return;
     // input: the marker's tip, and whether it is pressed to the board
     let ix = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), iy = (held('down') ? 1 : 0) - (held('up') ? 1 : 0), pen = held('a');
+    const speed = (this.p.speed as [number, number])[this.down ? 1 : 0], ptr = (this.ptr ??= new PointerTool(this)); // the mouse, a finger or a pencil as well (pointer.ts): steered to, at the arrows' speed
+    ptr.keys(ix, iy); if (ptr.on) [ix, iy] = ptr.aim(this, speed); pen = pen || ptr.down;
     if (AUTO) [ix, iy, pen] = this.botStep(dt);
-    const [ox, oy] = steerTip(this, ix, iy, (this.p.speed as [number, number])[this.down ? 1 : 0], dt, [BX0 + 1.5, BY0 + 1.5, BX1 - 1.5, BY1 - 1.5]); // a marker pressed to the board moves more slowly (pen.ts)
+    const [ox, oy] = steerTip(this, ix, iy, speed, dt, [BX0 + 1.5, BY0 + 1.5, BX1 - 1.5, BY1 - 1.5]); // a marker pressed to the board moves more slowly (pen.ts)
     if (pen && !this.down && this.phase !== 'end') this.penDown();
     else if (!pen && this.down) this.penUp();
     if (this.down && !this.blocked) this.drawTo(ox, oy);

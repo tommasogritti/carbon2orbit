@@ -7,6 +7,7 @@ import { hifi, type HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { rtus, SPOTS, YARD, STREET, NAPKIN, NAPKIN_FIGS, SPACE_Y } from '../roadtrip';
 import { steerTip, steerBot, traceScore, stray, along, nearAny, type Pt, type Move } from './pen';
+import { PointerTool } from './pointer';
 import type { Leg } from './Ride';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
@@ -61,8 +62,9 @@ export class RoadTripScene extends Phaser.Scene {
   // the base
   peter?: Im; guard?: Im; eye?: Im; mark?: Phaser.GameObjects.Text; spots: { o: Im; label: string; seen: boolean; k: number }[] = []; seeI = 0; seeBar?: Phaser.GameObjects.Graphics; wx = 0; lx = 160; ly = 96; looking = 0; glance = 0; glanceT = 0; hurry = 0; walkT = 0; out = false; outT = 0;
   // Minnesota
-  cx = -24; v = 0; parked = 0; bump = 0; parkDone = false; carIm?: Im; door?: Im; sil?: Im; eng?: Loop;
+  cx = -24; v = 0; parked = 0; bump = 0; parkDone = false; carIm?: Im; door?: Im; sil?: Im; eng?: Loop; crunch?: Loop;
   // the flight
+  /** The mouse, a finger or a pencil on the napkin (pointer.ts): made on the flight, let go when the scene ends. */ ptr?: PointerTool;
   tip = { x: 176, y: 140, vx: 0, vy: 0 }; down = false; stroke: Pt[] = []; strokes: Pt[][] = []; inks: Pt[][] = []; fig = 0; figs: Pt[][] = []; accs: number[] = []; bot: Move[] = []; botWait = 0;
   bumpT = 0; warn = 0; shake = 0; belt?: Phaser.GameObjects.Graphics; labels: Phaser.GameObjects.Text[] = []; r = rng(5); endT = 0;
   constructor() { super('RoadTrip'); }
@@ -83,11 +85,11 @@ export class RoadTripScene extends Phaser.Scene {
     if (this.phase === 'map') return { title: 'The road trip: the map', rows: [['↑ ↓', 'Choose where he lands, then where to go next.'], ['Space or Enter', 'Go: the car crosses the map, then you drive the leg.']], note: `Kerryn has a month of work in the United States, and he has a few weeks: the game gives him ${p.days} days, and the clock is in the top corner. Each leg costs the days shown; each stop costs a day; each spill on the road, each ticket and each tow costs half a day, and so does every 10 s a stretch of road runs over its par. Each leg is its own country: desert, red-rock canyons, high plains under the mountains, farmland. No source gives where he landed or the order of his stops: choose yours. He flies home from the airport nearest where the trip ends, once both stops are done. Either order, driven well, is home by day ${p.stars[0]}: three stars for the clock.` };
     if (this.phase === 'base') return { title: 'The Mojave: sent on his way', rows: [['← →', 'Choose what he looks at: a soft glow shows it.'], ['Space', 'Hold on it to take it in (the bar under it fills).']], note: `A guard walks him back to the gate, and he looks about him as he goes, at things anyone could see. The count is at the top: THINGS SEEN. When the guard turns (the ! over him), let go of Space: lingering then, he is hurried along and loses what he was half-way through. Three stars for taking in at least ${p.base.three} of the ${SPOTS.length} things before the gate; the walk ends at the gate either way.` };
     if (this.phase === 'ky') return { title: 'Minnesota: the driveway', rows: [['→', 'Accelerate.'], ['←', 'Brake; once stopped, back up slowly.']], note: 'Stop the car between the two orange stakes. The street is icy with old snow, so brakes bite slowly; past the driveway the plough has left a snowbank. Three stars for parking without running into it.' };
-    return { title: 'The flight home: the napkin', rows: [['← ↑ ↓ →', 'Move the pen over the napkin.'], ['Space', 'Hold to press the pen and draw; let go to lift it.']], note: 'Trace the dotted figure, then the next. When the seatbelt sign lights, a bump is coming: lift the pen and wait, or the line jumps. Three stars for tracing at least 85% on the line.' };
+    return { title: 'The flight home: the napkin', rows: [['← ↑ ↓ →', 'Move the pen over the napkin.'], ['Space', 'Hold to press the pen and draw; let go to lift it.'], ['Mouse or finger', 'The pen follows the pointer (at the same speed as the arrows); hold the button, or touch the napkin, to draw, and lift to stop.']], note: 'Trace the dotted figure, then the next. When the seatbelt sign lights, a bump is coming: lift the pen and wait, or the line jumps. Three stars for tracing at least 85% on the line.' };
   }
 
   create() {
-    cam(this); stopLoops();
+    cam(this); stopLoops(); this.ptr = undefined;
     music.play(({ map: 'map', base: 'launch', ky: 'workshop', flight: 'space' } as Record<Phase, string>)[this.phase], 1);
     const hf = (this.hf = hifi(this, LOOKS[LOOK[this.phase]]));
     const n0 = this.children.length;
@@ -286,7 +288,7 @@ export class RoadTripScene extends Phaser.Scene {
     this.sil = img(this, 180.5, 134, 'rt_kysil').setOrigin(0.5, 1).setScale(S * 0.62).setAlpha(0);
     this.carIm = img(this, this.cx, STREET.road, 'rentalcar').setOrigin(0.5, 0.92);
     this.peter = img(this, STREET.stop, STREET.road - 2, 'Wpeter0').setOrigin(0.5, 1).setScale(S * 0.62).setVisible(false);
-    this.eng = loop('tyres');
+    this.eng = loop('car'); this.crunch = loop('tyres'); // the drives' engine (audio.ts), and old snow crunching under the tyres
     this.hf?.tag({ car: this.carIm, door: this.door });
   }
   kyStep(dt: number) {
@@ -310,7 +312,8 @@ export class RoadTripScene extends Phaser.Scene {
     if (thr > 0) this.v += K.accel * dt; else if (thr < 0) this.v = this.v > 0.3 ? Math.max(0, this.v - K.brake * dt) : Math.max(-K.back, this.v - K.accel * 0.4 * dt);
     else this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), K.roll * dt);
     this.cx += this.v * dt; this.carIm!.setPosition(this.cx, STREET.road);
-    this.eng?.set(Math.min(0.6, 0.15 + Math.abs(this.v) / 60), Math.abs(this.v) / 60);
+    const sp = Math.abs(this.v) / 132; // the ride's top speed (Ride.ts VMAX), so the engine is geared as on the road
+    this.eng?.set(thr > 0 && this.v > -0.3 ? 1 : thr < 0 && this.v < 0.3 ? 0.5 : 0, sp); this.crunch?.set(Math.min(1, Math.abs(this.v) / 8) * 0.9, 1.05); // under throttle, backing up, idling under the brake; the crunch rises from a crawl
     if (this.cx + 19 >= STREET.bank + 4) { // into the snowbank
       this.trip.park++; this.bump = 1; this.v = 0; snd.crash(); this.carIm!.setAngle(-3); this.hf ? this.hf.shake(0.5) : this.cameras.main.shake(200, 0.005);
       this.say('Into the snowbank. Back to the corner: brake earlier, the snow is slick.');
@@ -318,7 +321,7 @@ export class RoadTripScene extends Phaser.Scene {
     const ok = Math.abs(this.cx - STREET.stop) <= K.tol && Math.abs(this.v) < 1.5;
     this.parked = ok ? this.parked + dt : 0;
     this.sub.setText(ok ? 'Parked…' : `Stop between the orange stakes${this.trip.park ? ` · ${this.trip.park} in the snowbank` : ''}`);
-    if (this.parked > 0.5) { this.parkDone = true; this.v = 0; this.eng?.set(0); snd.select(); this.peter!.setVisible(true); this.walkT = 0; this.say('Parked. He walks up to the door.'); }
+    if (this.parked > 0.5) { this.parkDone = true; this.v = 0; this.eng?.stop(); this.crunch?.stop(); snd.select(); /* parked: the engine is switched off before he gets out */ this.peter!.setVisible(true); this.walkT = 0; this.say('Parked. He walks up to the door.'); }
     this.hf?.set({ x: this.cx, y: STREET.road - 8, v: this.v });
   }
 
@@ -342,8 +345,10 @@ export class RoadTripScene extends Phaser.Scene {
     if (this.bumpT <= 0 && this.shake <= 0) { this.shake = F.bump; this.hf?.shake(0.35); }
     if (this.shake > 0) { this.shake -= dt; if (this.shake <= 0) { this.warn = 0; this.bumpT = F.every[0] + this.r() * (F.every[1] - F.every[0]); } }
     let ix = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), iy = (held('down') ? 1 : 0) - (held('up') ? 1 : 0), pen = held('a');
+    const speed = (F.speed as [number, number])[this.down ? 1 : 0], ptr = (this.ptr ??= new PointerTool(this)); // the mouse, a finger or a pencil as well (pointer.ts), only on the flight
+    ptr.keys(ix, iy); if (ptr.on) [ix, iy] = ptr.aim(this.tip, speed); pen = pen || ptr.down;
     if (AUTO) [ix, iy, pen] = this.warn ? (this.bot = [], [0, 0, false]) : steerBot(this, this.tip, dt, () => this.flightPlan());
-    const [ox, oy] = steerTip(this.tip, ix, iy, (F.speed as [number, number])[this.down ? 1 : 0], dt, NAPKIN.box);
+    const [ox, oy] = steerTip(this.tip, ix, iy, speed, dt, NAPKIN.box);
     if (this.shake > 0) { const j = F.jolt; this.tip.x = Phaser.Math.Clamp(this.tip.x + (this.r() - 0.5) * j, NAPKIN.box[0], NAPKIN.box[2]); this.tip.y = Phaser.Math.Clamp(this.tip.y + (this.r() - 0.5) * j, NAPKIN.box[1], NAPKIN.box[3]); }
     if (pen && !this.down) { this.down = true; this.stroke = [[this.tip.x, this.tip.y]]; }
     else if (!pen && this.down) this.penUp();
