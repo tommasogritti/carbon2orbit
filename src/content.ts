@@ -33,6 +33,9 @@ export interface LevelDef {
 const WP = 'https://en.wikipedia.org/wiki/';
 const C = 'https://commons.wikimedia.org/wiki/File:';
 const RL = 'https://rocketlabcorp.com/';
+/** The early years, told by Beck and Mark Rocket themselves (Metro, April 2008; the live page is gone, so the archived copy) and by NZ Herald’s 2013 profile. */
+const METRO_2008 = 'https://web.archive.org/web/20220209060718/https://www.metromag.co.nz/society/society-etc/rocket-labs-peter-beck-and-mark-rocket-on-their-space-plans';
+const NZH_2013 = 'https://www.nzherald.co.nz/lifestyle/to-infinity-and-beyond/VESZPJ27MA2SMWLBBD5DBVCXUM/';
 /** What goes aboard Return On Investment, for both acts of its level: [key, kind, label, place along the deck (-1 stern to 1 bow), weight, goes over]. */
 const ROI_ITEMS = [
   ['t1', 'thruster', 'Thruster 1', -0.78, 3], ['t2', 'thruster', 'Thruster 2', -0.66, 3], ['t3', 'thruster', 'Thruster 3', 0.76, 3], ['t4', 'thruster', 'Thruster 4', 0.88, 3],
@@ -63,13 +66,21 @@ export const LEVELS: LevelDef[] = [
     },
   },
   {
+    id: 'pilgrimage', kind: 'card', status: 'flown',
+    title: 'The rocket pilgrimage', date: 'early 2006', place: 'The Mojave Desert and Minnesota, USA', map: { x: 621, y: 264 }, // the Mojave of southern Nevada: the California part is too close to Long Beach to keep nodes apart
+    intro: 'For years Beck has been swapping notes with rocket builders overseas. In 2006 his wife, Kerryn, an engineer, has a month of work in the United States, and he goes along for a few weeks to meet them. He hopes NASA, or a company like Boeing, might take him on as an intern. It does not go that way. He turns up unannounced at a military base in the Mojave Desert and is sent away, and CNBC’s telling has him escorted off more than one site. In Minnesota, though, the rocketeer he has been writing to makes him welcome.',
+    fact: 'The trip settled it. Rather than design small brackets inside a big organisation, he would build rockets himself. On the flight home he planned the company and drew its logo on a napkin.',
+    after: '',
+    photo: { file: 'beck_newman_2016.jpg', caption: 'Ten years on, NASA’s Deputy Administrator, Dava Newman, visits Rocket Lab: with Peter Beck, July 2016.', credit: 'US Embassy New Zealand, CC BY 2.0', page: C + 'Dr_Dava_Newman,_NASA_Deputy_Administrator_visit_to_New_Zealand,_July_11-18,_2016_(27619573814).jpg' },
+    sources: [METRO_2008, NZH_2013, 'https://www.cnbc.com/2023/04/11/how-rocket-lab-ceo-peter-beck-built-multibillion-dollar-company.html', 'https://www.nzherald.co.nz/business/business-reports/deloitte-top-200-visionary-leader-peter-beck-rocket-lab/PN5EGZGQWMLGBZRSZLFKEKQF7Q/', WP + 'Peter_Beck'],
+  },
+  {
     id: 'founded', kind: 'card', status: 'flown',
     title: 'Rocket Lab is founded', date: '2006-06', place: 'Auckland', map: { x: 184, y: 215 },
-    intro: 'In 2006 Beck joins his wife’s work trip to the United States and turns his side of it into a self-guided “rocket pilgrimage”: Ky “Rocketman” Michaelson in Minnesota, then NASA and the big aerospace contractors. He comes home convinced nobody is building the small, cheap rocket he has in mind. So in June 2006 he starts a company to do it.',
-    fact: 'One of the first seed investors was an internet entrepreneur who had already changed his surname to… Rocket. Mark Rocket was co-director from 2007 to 2011. Sir Stephen Tindall, founder of The Warehouse, was another early backer.',
+    intro: 'Back in Auckland, Beck says he will start the Ātea programme (ātea is Māori for space): suborbital rockets, built in New Zealand, that reach space. He has also decided that fuels this touchy are no longer a hobby to keep at home. In 2006 he founds Rocket Lab and goes looking for a backer. He spots Mark Rocket in the news, the first New Zealander to buy a ticket to space with Virgin Galactic, and emails him. Rocket travels up from Christchurch, hears the pitch and buys half the company.',
+    fact: 'In August 2007 Rocket Lab unveiled a 5.5-metre mock-up of Ātea-1 at its base in Parnell, in rooms rented from Industrial Research, where Beck used to work, and said it hoped to fly six of them in September 2008. Its NZ$99,000 grant from the Foundation for Research, Science and Technology that year was, the foundation said, the first it had made to a space project since it was set up in 1990. Ātea-1 flew on 30 November 2009.',
     after: '',
-    photo: { file: 'beck_newman_2016.jpg', caption: 'Peter Beck (right) with NASA Deputy Administrator Dava Newman, 2016. On the wall behind them: the Ātea-1 sounding rocket and its siblings.', credit: 'US Embassy New Zealand, CC BY 2.0', page: C + 'Dr_Dava_Newman,_NASA_Deputy_Administrator_visit_to_New_Zealand,_July_11-18,_2016_(27619573814).jpg' },
-    sources: [WP + 'Rocket_Lab', WP + 'Peter_Beck'],
+    sources: [METRO_2008, NZH_2013, WP + 'Rocket_Lab', WP + 'Peter_Beck'],
   },
   {
     id: 'atea-1', kind: 'launch', mechanic: 'launch', status: 'flown', role: 'Founder · Rocket Lab, 2009',
@@ -790,19 +801,19 @@ export const PEOPLE: LevelDef[] = [
   {
     id: 'first-backers', kind: 'person', status: 'flown', parent: 'founded',
     title: 'Mark Rocket and Sir Stephen Tindall', date: '2006–2007', place: 'Auckland', map: { x: 160, y: 198 },
-    intro: 'Mark Rocket is an internet entrepreneur who changed his surname from Stevens to Rocket in 2000 and set himself the goal of being the first New Zealander in space. He becomes a seed investor in Rocket Lab and its co-director from 2007 to 2011. Sir Stephen Tindall, founder of The Warehouse, met Beck at Industrial Research Ltd and is another early backer. <br><img class="inline" src="assets/photos/stephen_tindall.jpg" alt="Sir Stephen Tindall"> <span class="src">Sir Stephen Tindall. Photo: New Zealand Government, Office of the Governor-General, CC BY 4.0.</span>',
+    intro: 'Mark Rocket is an internet entrepreneur who changed his surname from Stevens to Rocket in 2000 and set himself the goal of being the first New Zealander in space. He buys half of Rocket Lab and is its co-director from 2007 to 2011. In 2008 both men said the company would carry no weapons; as defence work grew, Rocket was uneasy with it, and Beck bought him out. Sir Stephen Tindall, founder of The Warehouse, met Beck at Industrial Research Ltd and is another early backer. <br><img class="inline" src="assets/photos/stephen_tindall.jpg" alt="Sir Stephen Tindall"> <span class="src">Sir Stephen Tindall. Photo: New Zealand Government, Office of the Governor-General, CC BY 4.0.</span>',
     fact: 'Mark Rocket got there. On 1 June 2025 he flew on Blue Origin’s New Shepard NS-32 and became the first New Zealander to reach space. He now runs Kea Aerospace in Christchurch.',
     after: '',
     photo: { file: 'mark_rocket.jpg', caption: 'Mark Rocket.', credit: 'RocketNZ, CC BY-SA 4.0', page: C + 'Mark_Rocket_sm.jpg' },
-    sources: [WP + 'Mark_Rocket', WP + 'Stephen_Tindall', WP + 'Rocket_Lab'],
+    sources: [WP + 'Mark_Rocket', WP + 'Stephen_Tindall', WP + 'Rocket_Lab', METRO_2008, NZH_2013],
   },
   {
-    id: 'ky-michaelson', kind: 'person', status: 'flown', parent: 'founded',
+    id: 'ky-michaelson', kind: 'person', status: 'flown', parent: 'pilgrimage',
     title: 'Ky “Rocketman” Michaelson', date: '2006', place: 'Minnesota, USA', map: { x: 710, y: 216 },
-    intro: 'On his 2006 trip to the United States, Beck goes to Minnesota to meet Ky Michaelson, a rocketeer he had written to beforehand, known to everyone as Rocketman. It is the first stop on a self-guided “rocket pilgrimage” that takes in NASA and the big aerospace contractors.',
-    fact: 'Beck came home from that trip convinced that nobody was building the small, cheap launcher he had in mind, and started Rocket Lab the same year.',
+    intro: 'On his 2006 trip to the United States, Beck goes to Minnesota to meet Ky Michaelson, known as Rocketman, a rocket builder he has been writing to for some time. Elsewhere on the trip he was turned away; here he is made welcome.',
+    fact: 'Two years earlier, on 17 May 2004, Michaelson’s Civilian Space eXploration Team launched its GoFast rocket from Nevada’s Black Rock Desert to about 116 km: the first amateur-built rocket verified to have reached space.',
     after: '',
-    sources: [WP + 'Peter_Beck'],
+    sources: [WP + 'Peter_Beck', WP + 'Civilian_Space_eXploration_Team', METRO_2008],
   },
   {
     id: 'michael-fay', kind: 'person', status: 'flown', parent: 'atea-1',
@@ -896,7 +907,7 @@ export const PEOPLE: LevelDef[] = [
   },
   {
     id: 'adam-spice', kind: 'person', status: 'flown', parent: 'going-public', portrait: 'a',
-    title: 'Adam Spice', date: '2018–', place: 'Chief Financial Officer', map: { x: 634, y: 256 },
+    title: 'Adam Spice', date: '2018–', place: 'Chief Financial Officer', map: { x: 638, y: 252 },
     intro: 'Rocket Lab’s Chief Financial Officer. He joins in May 2018 from the chip-maker MaxLinear, where he had been CFO since 2011; its revenue grew from about $70 million in 2010 to $421 million in 2017. Three years later, with him as CFO, the company lists on the Nasdaq through its merger with Vector Acquisition Corporation. The level next door is his.',
     fact: 'When he left, MaxLinear’s announcement described Rocket Lab as a privately held launch company based in Huntington Beach. Three years later it was listed on the Nasdaq.',
     after: '',
