@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { D, S, C2, el, line, lg, rg, rng } from '../art';
+import { D, S, C2, el, line, lg, rg, rng, fadeDraw } from '../art';
 import { W } from '../core';
 import { prairieFar, prairieMid, mojaveFar, mojaveMid, highFar, highMid, lakesFar, lakesMid, usMap, gateYard, kyStreet, cabin, STREET, NAPKIN } from '../roadtrip';
 import { texAt, soft, add, halo, sheet, relight } from '../hifi';
@@ -44,69 +44,139 @@ function road(c: C2, x0: number, hf: HiFi, R: Road, TOP: number, TALL: number) {
   run(0.25, R.edge, 0.4); run(-0.05, 'rgba(255,255,255,.35)', 0.2); // the yellow edge line, and the light along it
 }
 /**
- * The headlights' beam: a cone that fades with distance from the lamp, softened, then cut by an ellipse that reaches
- * nothing at the texture's edges, so no edge of it ever shows, however bright the grade. Its origin is the lamp (LAMP_O).
+ * The headlights' beam: one smooth elliptical glow ahead of the lamp, a gradient that is strongest just in front of it and falls
+ * to exactly nothing on an ellipse wholly inside the texture. No shape is filled and nothing is cut, so the beam has no edge
+ * anywhere, and its box never shows, however bright the grade. Drawn at RES 3 and shown at 1/3 (LAMP_S), so it is LAMP_W × LAMP_H
+ * units in the world (it was once shown at 0.5, three times too big, and the cone's sides read as a hard-edged band).
+ * Its origin is the lamp (LAMP_O). It is blended SCREEN, never ADD: Phaser's ADD is (ONE, DST_ALPHA), which darkens whatever lies under
+ * the texture's whole box wherever the frame's alpha is below 1 (under hazy, half-transparent layers): that was the dark band that rode with the car.
  */
-const LAMP_W = 72, LAMP_H = 28, LAMP_X = 6, LAMP_O = LAMP_X / LAMP_W;
+const LAMP_W = 44, LAMP_H = 14, LAMP_X = 2, LAMP_O = LAMP_X / LAMP_W, LAMP_S = 1 / 3;
 function lampTex(scene: Phaser.Scene) {
   if (scene.textures.exists('hf_rt_lamp')) return;
   texAt(scene, 'hf_rt_lamp', LAMP_W, LAMP_H, 3, (c) => {
-    const cy = LAMP_H / 2;
-    soft(c, 3); c.fillStyle = rg(c, LAMP_X, cy, 0, LAMP_W - LAMP_X - 6, [0, 'rgba(255,246,214,.6)'], [0.35, 'rgba(255,246,214,.3)'], [1, 'rgba(255,246,214,0)']);
-    c.beginPath(); c.moveTo(LAMP_X, cy - 1); c.lineTo(LAMP_W - 10, cy - 8); c.lineTo(LAMP_W - 10, cy + 8); c.lineTo(LAMP_X, cy + 1); c.closePath(); c.fill(); soft(c, 0);
-    c.save(); c.globalCompositeOperation = 'destination-in'; c.translate(LAMP_W / 2, cy); c.scale(LAMP_W / 2, cy); c.fillStyle = rg(c, 0, 0, 0, 1, [0, 'rgba(0,0,0,1)'], [0.7, 'rgba(0,0,0,1)'], [0.97, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']); c.fillRect(-1, -1, 2, 2); c.restore(); // feathered to nothing well inside every edge
+    const cy = LAMP_H / 2, rx = (LAMP_W - LAMP_X - 2) / 2, ry = cy - 1.5;
+    c.save(); c.translate(LAMP_X + rx, cy); c.scale(rx, ry); // the unit circle is the ellipse from the lamp forward
+    const g = c.createRadialGradient(-0.6, 0, 0, 0, 0, 1); for (const [o, a] of [[0, 0.55], [0.25, 0.36], [0.5, 0.16], [0.75, 0.04], [1, 0]]) g.addColorStop(o, `rgba(255,246,214,${a})`); c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, 0.999, 0, Math.PI * 2); c.fill(); c.restore(); // a glow centred near the lamp, reaching zero before the ellipse's rim
   });
 }
-function rideLook(name: string): Look {
-  const K = RIDES[name], P = K.cool, SKY = 400, FAR = 520, MID = 760, SUN = K.sun, R = ROADS[name];
-  let o: { shadow: Img; lamp: Img; spray: Em } | undefined;
+const SKY = 400, FAR = 520, MID = 760;
+const rideGrade = (K: Ride): Grade => K.cool && !K.overcast ? grade({ threshold: 0.9, bloom: 0.26, exposure: 1.0, contrast: 1.12, saturation: 1.02, shadows: [0.9, 0.96, 1.12], highs: [1.04, 1.02, 0.98], vignette: 0.4 })
+  : K.cool ? grade({ threshold: 0.94, bloom: 0.2, exposure: 0.94, contrast: 1.14, saturation: 0.96, shadows: [0.88, 0.95, 1.12], highs: [1.0, 1.01, 1.03], vignette: 0.4 })
+  : grade({ threshold: 0.88, bloom: 0.32, exposure: 1.0, contrast: 1.16, saturation: 1.12, shadows: [0.92, 0.94, 1.08], highs: [1.08, 1.03, 0.92], vignette: 0.42, fringe: 0.005 });
+/** A drive's sky, far and mid backdrops (`hf_<name>_sky`, `_far`, `_mid`), drawn once whichever drive asks first. */
+function rideTex(scene: Phaser.Scene, name: string) {
+  if (scene.textures.exists(`hf_${name}_sky`)) return;
+  const K = RIDES[name], P = K.cool, SUN = K.sun;
+  texAt(scene, `hf_${name}_sky`, SKY, 110, 2, (c) => {
+    const [sx, sy] = SUN;
+    if (K.overcast) { c.fillStyle = lg(c, 0, 0, 0, 110, [0, K.sky[0]], [0.5, K.sky[1]], [1, K.sky[2]]); c.fillRect(0, 0, SKY, 110); halo(c, sx, sy, 50, '255,244,226', 0.22); el(c, sx, sy, 4, 4, 'rgba(255,250,236,.6)'); soft(c, 4); const r = rng(4); for (let i = 0; i < 18; i++) el(c, r() * SKY, 10 + r() * 60, 30 + r() * 50, 5 + r() * 6, `rgba(${200 + r() * 30},${210 + r() * 26},${226},${0.25 + r() * 0.3})`); soft(c, 0); } // a pale sun through a high, thin overcast
+    else { c.fillStyle = lg(c, 0, 0, 0, 110, [0, K.sky[0]], [0.5, K.sky[1]], [1, K.sky[2]]); c.fillRect(0, 0, SKY, 110); halo(c, sx, sy, 60, '255,246,220', P ? 0.16 : 0.22); halo(c, sx, sy, 16, '255,252,240', P ? 0.5 : 0.7); el(c, sx, sy, 5, 5, '#fffef8'); } // a clear sky: hard sun over the desert, a cold bright one in the mountains
+  });
+  texAt(scene, `hf_${name}_far`, FAR, 180, 3, (c) => {
+    c.drawImage(sheet(FAR, 180, 3, (t) => { K.far(t, 6); t.globalCompositeOperation = 'source-atop'; t.fillStyle = lg(t, 0, 60, 0, 104, [0, P ? 'rgba(150,170,196,.12)' : 'rgba(236,220,200,.22)'], [1, P ? 'rgba(170,186,206,.25)' : 'rgba(244,230,206,.34)']); t.fillRect(0, 0, FAR, 180); }), 0, 0, FAR, 180); // air between: far things pale
+    c.drawImage(sheet(FAR, 180, 3, (t) => { K.far(t, 1); t.globalCompositeOperation = 'destination-in'; t.fillRect(0, 98, FAR, 82); }), 0, 0, FAR, 180); // the floor of the plain in front of them
+    if (K.heat) { soft(c, 2); c.fillStyle = lg(c, 0, 96, 0, 106, [0, 'rgba(255,240,210,0)'], [0.5, 'rgba(255,240,210,.5)'], [1, 'rgba(255,240,210,0)']); c.fillRect(0, 96, FAR, 10); soft(c, 0); } // the heat on the desert floor
+  });
+  texAt(scene, `hf_${name}_mid`, MID, 180, 4, (c) => {
+    c.drawImage(sheet(MID, 180, 4, (t) => {
+      K.mid(t); t.globalCompositeOperation = 'source-atop';
+      t.fillStyle = lg(t, 0, 100, 0, 180, [0, P ? 'rgba(255,250,240,.06)' : 'rgba(255,236,190,.16)'], [1, P ? 'rgba(50,70,100,.24)' : 'rgba(90,50,30,.2)']); t.fillRect(0, 0, MID, 180);
+      soft(t, 4); const r = rng(5); for (let i = 0; i < 8; i++) el(t, r() * MID, 130 + r() * 40, 30 + r() * 40, 6, P ? 'rgba(70,90,120,.12)' : 'rgba(80,50,30,.14)'); soft(t, 0); // cloud shadows on the land
+      t.fillStyle = P ? 'rgba(120,140,170,.08)' : 'rgba(250,236,210,.08)'; t.fillRect(0, 0, MID, 180); // a little air in front of it
+    }), 0, 0, MID, 180);
+  });
+}
+/** What blows across the road: chaff off the bare fields (a mild winter: no snow falling), or dust. */
+function wind(hf: HiFi, cool: boolean, now: boolean) {
+  const s = hf.scene, cam = s.cameras.main, x = { onEmit: () => cam.worldView.x + W + 10 } as any, pre = now ? 3000 : 0;
+  return cool ? s.add.particles(0, 0, 'puff', { x, y: { min: 104, max: 150 }, lifespan: 4000, speedX: { min: -120, max: -70 }, speedY: { min: -4, max: 4 }, scale: { min: S * 0.05, max: S * 0.1 }, alpha: { start: 0.6, end: 0.2 }, tint: 0xc8b890, frequency: 220, advance: pre, emitting: now }).setDepth(6)
+    : s.add.particles(0, 0, 'puff', { x, y: { min: 112, max: 150 }, lifespan: 3600, speedX: { min: -90, max: -50 }, speedY: { min: -3, max: 2 }, scale: { min: S * 0.4, max: S * 1.2 }, alpha: { start: 0.18, end: 0 }, tint: 0xe6c89a, frequency: 160, advance: pre, emitting: now }).setDepth(6);
+}
+/**
+ * The road under the car, in chunks drawn from the ride's own heights. A drive through two kinds of country (`names`, the
+ * second from `seam`) changes its verge over BLEND units either side of the seam: each chunk there is both roads, one fading
+ * out as the other fades in, added together.
+ */
+function roads(hf: HiFi, names: string[], seam: number) {
+  const s = hf.scene, LW = hf.world.LW, h = hf.world.height!, TOP = 96, TALL = 84, RES = 3, BLEND = 120, sig = Math.round(h(400) * 7 + h(900) * 3 + h(1500)), id = names.join('-');
+  const [RA, RB] = names.map((n) => ROADS[n]);
+  for (let i = 0; i * 256 < LW; i++) {
+    const key = `hf_${id}_g${LW}_${sig}_${i}`, x0 = i * 256;
+    if (!s.textures.exists(key)) texAt(s, key, 256, TALL, RES, (c) => {
+      if (!RB || x0 + 256 <= seam - BLEND) return road(c, x0, hf, RA, TOP, TALL);
+      if (x0 >= seam + BLEND) return road(c, x0, hf, RB, TOP, TALL);
+      c.globalCompositeOperation = 'lighter';
+      for (const [R, a, b] of [[RA, 1, 0], [RB, 0, 1]] as [Road, number, number][]) c.drawImage(sheet(256, TALL, RES, (t) => { road(t, x0, hf, R, TOP, TALL); t.globalCompositeOperation = 'destination-in'; t.fillStyle = lg(t, seam - BLEND - x0, 0, seam + BLEND - x0, 0, [0, `rgba(0,0,0,${a})`], [1, `rgba(0,0,0,${b})`]); t.fillRect(0, 0, 256, TALL); }), 0, 0, 256, TALL);
+    });
+    s.add.image(x0, TOP, key).setOrigin(0).setScale(1 / RES).setDepth(0);
+  }
+}
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/**
+ * A drive's look. One kind of country (`names` of one) is the plain parallax stack. Two (a long leg, joined into one drive
+ * by RoadTrip.ts) change along the way: the mid layer is both countries' laid end to end, twice as wide, so it scrolls past
+ * twice as far and its seam comes by in the middle of the drive; the road's verge changes at the seam itself; and as the
+ * camera passes the middle the sky, the far hills, the grade, the wind and the headlights' strength cross over from the
+ * first country's to the second's (MIX of the drive).
+ */
+function rideLook(...names: string[]): Look {
+  const [a, b] = names, KA = RIDES[a], KB = b ? RIDES[b] : KA, BAND = 120, MW = 2 * MID - BAND, MIX = [0.42, 0.58];
+  const gA = rideGrade(KA), gB = rideGrade(KB), g: Grade = { ...gA, shadows: [...gA.shadows], highs: [...gA.highs] }; // the grade the post pass reads: a journey moves it along
+  let o: { shadow: Img; lamp: Img; spray: Em; wind: Em[]; sky?: Img; far?: Img[]; k: number; seam: number } | undefined;
   return {
     build(scene) {
-      texAt(scene, `hf_${name}_sky`, SKY, 110, 2, (c) => {
-        const [sx, sy] = SUN;
-        if (K.overcast) { c.fillStyle = lg(c, 0, 0, 0, 110, [0, K.sky[0]], [0.5, K.sky[1]], [1, K.sky[2]]); c.fillRect(0, 0, SKY, 110); halo(c, sx, sy, 50, '255,244,226', 0.22); el(c, sx, sy, 4, 4, 'rgba(255,250,236,.6)'); soft(c, 4); const r = rng(4); for (let i = 0; i < 18; i++) el(c, r() * SKY, 10 + r() * 60, 30 + r() * 50, 5 + r() * 6, `rgba(${200 + r() * 30},${210 + r() * 26},${226},${0.25 + r() * 0.3})`); soft(c, 0); } // a pale sun through a high, thin overcast
-        else { c.fillStyle = lg(c, 0, 0, 0, 110, [0, K.sky[0]], [0.5, K.sky[1]], [1, K.sky[2]]); c.fillRect(0, 0, SKY, 110); halo(c, sx, sy, 60, '255,246,220', P ? 0.16 : 0.22); halo(c, sx, sy, 16, '255,252,240', P ? 0.5 : 0.7); el(c, sx, sy, 5, 5, '#fffef8'); } // a clear sky: hard sun over the desert, a cold bright one in the mountains
-      });
-      texAt(scene, `hf_${name}_far`, FAR, 180, 3, (c) => {
-        c.drawImage(sheet(FAR, 180, 3, (t) => { K.far(t, 6); t.globalCompositeOperation = 'source-atop'; t.fillStyle = lg(t, 0, 60, 0, 104, [0, P ? 'rgba(150,170,196,.12)' : 'rgba(236,220,200,.22)'], [1, P ? 'rgba(170,186,206,.25)' : 'rgba(244,230,206,.34)']); t.fillRect(0, 0, FAR, 180); }), 0, 0, FAR, 180); // air between: far things pale
-        c.drawImage(sheet(FAR, 180, 3, (t) => { K.far(t, 1); t.globalCompositeOperation = 'destination-in'; t.fillRect(0, 98, FAR, 82); }), 0, 0, FAR, 180); // the floor of the plain in front of them
-        if (K.heat) { soft(c, 2); c.fillStyle = lg(c, 0, 96, 0, 106, [0, 'rgba(255,240,210,0)'], [0.5, 'rgba(255,240,210,.5)'], [1, 'rgba(255,240,210,0)']); c.fillRect(0, 96, FAR, 10); soft(c, 0); } // the heat on the desert floor
-      });
-      texAt(scene, `hf_${name}_mid`, MID, 180, 4, (c) => {
-        c.drawImage(sheet(MID, 180, 4, (t) => {
-          K.mid(t); t.globalCompositeOperation = 'source-atop';
-          t.fillStyle = lg(t, 0, 100, 0, 180, [0, P ? 'rgba(255,250,240,.06)' : 'rgba(255,236,190,.16)'], [1, P ? 'rgba(50,70,100,.24)' : 'rgba(90,50,30,.2)']); t.fillRect(0, 0, MID, 180);
-          soft(t, 4); const r = rng(5); for (let i = 0; i < 8; i++) el(t, r() * MID, 130 + r() * 40, 30 + r() * 40, 6, P ? 'rgba(70,90,120,.12)' : 'rgba(80,50,30,.14)'); soft(t, 0); // cloud shadows on the land
-          t.fillStyle = P ? 'rgba(120,140,170,.08)' : 'rgba(250,236,210,.08)'; t.fillRect(0, 0, MID, 180); // a little air in front of it
-        }), 0, 0, MID, 180);
-      });
+      for (const n of names) rideTex(scene, n);
       lampTex(scene);
+      if (b) { texAt(scene, `hf_${a}_mid_r`, MID, 180, 4, fadeDraw(scene, `hf_${a}_mid`, MID, 180, 'r', BAND)); texAt(scene, `hf_${b}_mid_l`, MID, 180, 4, fadeDraw(scene, `hf_${b}_mid`, MID, 180, 'l', BAND)); }
     },
-    layers: [{ key: `hf_${name}_sky`, w: SKY }, { key: `hf_${name}_far`, w: FAR }, { key: `hf_${name}_mid`, w: MID }],
+    layers: b ? [] : [{ key: `hf_${a}_sky`, w: SKY }, { key: `hf_${a}_far`, w: FAR }, { key: `hf_${a}_mid`, w: MID }],
     mirror: 0,
-    grade: P && !K.overcast ? grade({ threshold: 0.9, bloom: 0.26, exposure: 1.0, contrast: 1.12, saturation: 1.02, shadows: [0.9, 0.96, 1.12], highs: [1.04, 1.02, 0.98], vignette: 0.4 }) : P ? grade({ threshold: 0.94, bloom: 0.2, exposure: 0.94, contrast: 1.14, saturation: 0.96, shadows: [0.88, 0.95, 1.12], highs: [1.0, 1.01, 1.03], vignette: 0.4 })
-      : grade({ threshold: 0.88, bloom: 0.32, exposure: 1.0, contrast: 1.16, saturation: 1.12, shadows: [0.92, 0.94, 1.08], highs: [1.08, 1.03, 0.92], vignette: 0.42, fringe: 0.005 }),
+    grade: g,
     live(hf) {
-      const s = hf.scene, LW = hf.world.LW, h = hf.world.height!, TOP = 96, TALL = 84, RES = 3, sig = Math.round(h(400) * 7 + h(900) * 3 + h(1500));
-      for (let i = 0; i * 256 < LW; i++) { const key = `hf_${name}_g${LW}_${sig}_${i}`; if (!s.textures.exists(key)) texAt(s, key, 256, TALL, RES, (c) => road(c, i * 256, hf, R, TOP, TALL)); s.add.image(i * 256, TOP, key).setOrigin(0).setScale(1 / RES).setDepth(0); }
-      const cam = s.cameras.main;
-      if (P) s.add.particles(0, 0, 'puff', { x: { onEmit: () => cam.worldView.x + W + 10 } as any, y: { min: 104, max: 150 }, lifespan: 4000, speedX: { min: -120, max: -70 }, speedY: { min: -4, max: 4 }, scale: { min: S * 0.05, max: S * 0.1 }, alpha: { start: 0.6, end: 0.2 }, tint: 0xc8b890, frequency: 220, advance: 3000 }).setDepth(6); // chaff off the bare fields on the wind (a mild winter: no snow falling)
-      else s.add.particles(0, 0, 'puff', { x: { onEmit: () => cam.worldView.x + W + 10 } as any, y: { min: 112, max: 150 }, lifespan: 3600, speedX: { min: -90, max: -50 }, speedY: { min: -3, max: 2 }, scale: { min: S * 0.4, max: S * 1.2 }, alpha: { start: 0.18, end: 0 }, tint: 0xe6c89a, frequency: 160, advance: 3000 }).setDepth(6); // dust on the wind
+      const s = hf.scene, seam = b ? hf.world.seam ?? hf.world.LW / 2 : Infinity;
+      Object.assign(g, gA, { shadows: [...gA.shadows], highs: [...gA.highs] });
+      roads(hf, names, seam);
       const shadow = hf.below(s.add.image(0, 0, 'hf_shadow').setScale(1.1, 0.7).setDepth(3.9), 'bike');
-      const lamp = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(LAMP_O, 0.5).setScale(0.5).setBlendMode('ADD').setDepth(4.1).setAlpha(K.overcast ? 0.7 : 0.3), 'bike');
-      const spray = s.add.particles(0, 0, 'puff', { speedX: { min: -80, max: -20 }, speedY: { min: -30, max: -6 }, gravityY: 120, lifespan: { min: 300, max: 600 }, scale: { start: S * 0.25, end: S * 0.7 }, alpha: { start: 0.5, end: 0 }, tint: P ? 0xf2f6fa : 0xd8bf94, frequency: 30, emitting: false }).setDepth(3.5);
-      o = { shadow, lamp, spray };
+      const lamp = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(LAMP_O, 0.5).setScale(LAMP_S).setBlendMode('SCREEN').setDepth(4.1).setAlpha(KA.overcast ? 0.7 : 0.3), 'bike');
+      const spray = s.add.particles(0, 0, 'puff', { speedX: { min: -80, max: -20 }, speedY: { min: -30, max: -6 }, gravityY: 120, lifespan: { min: 300, max: 600 }, scale: { start: S * 0.25, end: S * 0.7 }, alpha: { start: 0.5, end: 0 }, tint: KA.cool ? 0xf2f6fa : 0xd8bf94, frequency: 30, emitting: false }).setDepth(3.5);
+      o = { shadow, lamp, spray, wind: [wind(hf, KA.cool, true)], k: 0, seam };
+      if (b) {
+        const on = (w: number, x: number, key: string, d: number) => hf.on(w, x, 0, key).setOrigin(0).setDepth(d);
+        on(SKY, 0, `hf_${a}_sky`, -10); o.sky = on(SKY, 0, `hf_${b}_sky`, -9.9).setAlpha(0);
+        o.far = [on(FAR, 0, `hf_${a}_far`, -9.6), on(FAR, 0, `hf_${b}_far`, -9.5).setAlpha(0)];
+        on(MW, 0, `hf_${a}_mid_r`, -9.1); on(MW, MID - BAND, `hf_${b}_mid_l`, -9); // the seam, in the middle of the layer, passes the middle of the screen halfway through the drive
+        o.wind.push(wind(hf, KB.cool, false));
+      }
     },
     step(hf) {
       if (!o) return;
       const st = hf.state, h = hf.world.height!, gy = h(st.x), gap = Math.max(0, gy - st.y), rot = st.rot || 0;
+      if (b) { // the country changes: crossing over as the camera passes the middle of the drive
+        const v = hf.scene.cameras.main.worldView, f = Phaser.Math.Clamp(((v.centerX - W / 2) / (hf.world.LW - W) - MIX[0]) / (MIX[1] - MIX[0]), 0, 1), k = f * f * (3 - 2 * f);
+        if (k !== o.k) {
+          o.k = k; o.sky!.setAlpha(k); o.far![0].setAlpha(1 - k); o.far![1].setAlpha(k);
+          for (const key of ['threshold', 'bloom', 'exposure', 'contrast', 'saturation', 'vignette', 'grain', 'fringe'] as const) g[key] = mix(gA[key], gB[key], k);
+          for (let i = 0; i < 3; i++) { g.shadows[i] = mix(gA.shadows[i], gB.shadows[i], k); g.highs[i] = mix(gA.highs[i], gB.highs[i], k); }
+          o.lamp.setAlpha(mix(KA.overcast ? 0.7 : 0.3, KB.overcast ? 0.7 : 0.3, k)); o.wind[0].emitting = k < 0.5; o.wind[1].emitting = k >= 0.5;
+        }
+        o.spray.setParticleTint((st.x < o.seam ? KA : KB).cool ? 0xf2f6fa : 0xd8bf94);
+      }
       o.shadow.setPosition(st.x, gy + 0.6).setRotation(Math.atan2(h(st.x + 2) - h(st.x - 2), 4)).setAlpha(0.8 / (1 + gap / 16));
       o.lamp.setPosition(st.x + 19 * Math.cos(rot) - 3.6 * Math.sin(rot), st.y - 3.6 * Math.cos(rot) + 19 * Math.sin(rot) - 2).setRotation(rot);
       o.spray.setPosition(st.x - 12, st.y - 1); o.spray.emitting = !st.air && Math.abs(st.v) > 50;
-      if (P) hf.rays(hf.wx(SKY, SUN[0]), SUN[1], K.overcast ? 0.12 : 0.16, 0xf4f0e6, 30); else { hf.rays(hf.wx(SKY, SUN[0]), SUN[1], 0.2, 0xfff2d6, 26); if (K.heat) hf.heat(st.x + 120, 112, 30, 0.35); } // the pale sun through cloud; the desert's sun, and the road ahead swimming in the heat
+      if ((o.k < 0.5 ? KA : KB).heat) hf.heat(st.x + 120, 112, 30, 0.35); // the road ahead swimming in the heat. No light shafts on a drive: the car, low against a bright sky, cut a hard-edged dark wedge out of them that rode along with it
     },
     stop() { o = undefined; },
   };
+}
+const JOURNEYS = new Map<string, Look>();
+/** The look for a drive through these kinds of country, in order (one or two): one look per journey, made the first time it is driven. */
+export function driveLook(names: string[]): Look {
+  if (names.length === 1) return roadTripLooks[names[0]];
+  const id = names.join('>'); let l = JOURNEYS.get(id); if (!l) JOURNEYS.set(id, (l = rideLook(...names)));
+  return l;
 }
 
 // ------------------------------------------------------------------ the map: the trip on a paper road map
@@ -149,7 +219,7 @@ const gateLook: Look = {
     const s = hf.scene;
     s.add.particles(0, 0, 'puff', { x: 330, y: { min: 120, max: 176 }, lifespan: 5000, speedX: { min: -70, max: -40 }, speedY: { min: -3, max: 2 }, scale: { min: S * 0.5, max: S * 1.4 }, alpha: { start: 0.16, end: 0 }, tint: 0xe6c89a, frequency: 260, advance: 4000 }).setDepth(5); // dust along the road
     const pS = hf.below(s.add.image(0, 0, 'hf_shadow').setScale(0.6, 0.5), 'peter'), gS = hf.below(s.add.image(0, 0, 'hf_shadow').setScale(0.6, 0.5), 'guard');
-    const glint = s.add.image(0, 0, 'puff').setScale(S * 0.6).setTint(0xfff6d8).setBlendMode('ADD').setAlpha(0); // the sun off the dish as it turns
+    const glint = s.add.image(0, 0, 'puff').setScale(S * 0.6).setTint(0xfff6d8).setBlendMode('SCREEN').setAlpha(0); // the sun off the dish as it turns
     gate = { pS, gS, glint };
   },
   step(hf) {
@@ -182,8 +252,8 @@ const streetLook: Look = {
   live(hf) {
     const s = hf.scene;
     const snow = s.add.particles(0, 0, 'puff', { x: { min: -20, max: 340 }, y: { min: 130, max: 176 }, lifespan: 5000, speedX: { min: -6, max: -2 }, speedY: { min: -1, max: 0 }, scale: { min: S * 0.6, max: S * 1.4 }, alpha: { values: [0, 0.12, 0] } as any, tint: 0xc8d4ff, frequency: 400, advance: 5000 }).setDepth(8); // a low mist over the old snow (no snow falling: the winter was a mild one)
-    lampTex(s); const beam = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(LAMP_O, 0.5).setScale(0.5).setBlendMode('ADD').setAlpha(0.8), 'car');
-    const door = hf.above(s.add.image(180.5, 124, 'puff').setScale(S * 3.2).setTint(0xffd8a0).setBlendMode('ADD').setAlpha(0), 'door');
+    lampTex(s); const beam = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(LAMP_O, 0.5).setScale(LAMP_S).setBlendMode('SCREEN').setAlpha(0.8), 'car');
+    const door = hf.above(s.add.image(180.5, 124, 'puff').setScale(S * 3.2).setTint(0xffd8a0).setBlendMode('SCREEN').setAlpha(0), 'door');
     street = { beam, door, snow };
   },
   step(hf) {
@@ -213,8 +283,8 @@ const cabinLook: Look = {
   grade: grade({ threshold: 0.93, bloom: 0.3, exposure: 0.96, contrast: 1.12, saturation: 1.04, shadows: [0.84, 0.92, 1.24], highs: [1.06, 1.03, 0.94], vignette: 0.55, grain: 0.03 }),
   live(hf) {
     const s = hf.scene;
-    const nav = s.add.image(70, 76, 'puff').setScale(S * 0.5).setTint(0xff4040).setBlendMode('ADD').setAlpha(0); // the wingtip light, out of the window
-    const ink = hf.below(s.add.image(0, 0, 'puff').setScale(S * 0.7).setTint(0xfff4dc).setBlendMode('ADD').setAlpha(0.25), 'g');
+    const nav = s.add.image(70, 76, 'puff').setScale(S * 0.5).setTint(0xff4040).setBlendMode('SCREEN').setAlpha(0); // the wingtip light, out of the window
+    const ink = hf.below(s.add.image(0, 0, 'puff').setScale(S * 0.7).setTint(0xfff4dc).setBlendMode('SCREEN').setAlpha(0.25), 'g');
     cab = { nav, ink };
   },
   step(hf) {

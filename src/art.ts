@@ -64,6 +64,17 @@ export function canvasTex(scene: Phaser.Scene, key: string, w: number, h: number
   fn(c, w, h);
   return scene.textures.addImage(key, cv as unknown as HTMLImageElement)!;
 }
+/**
+ * Draws texture `src` (a backdrop `w` × `h` units) faded to nothing over `band` units at one side: 'r' its right edge, 'l' its
+ * left. Two backdrops laid side by side and overlapping by `band`, one faded right and the next faded left, blend into each
+ * other (a drive whose country changes along the way). For `canvasTex` or `texAt`, at the source's own resolution.
+ */
+export const fadeDraw = (scene: Phaser.Scene, src: string, w: number, h: number, side: 'l' | 'r', band: number) => (c: C2) => {
+  c.drawImage(scene.textures.get(src).getSourceImage() as HTMLCanvasElement, 0, 0, w, h);
+  const k = band / w, g = c.createLinearGradient(0, 0, w, 0);
+  if (side === 'r') { g.addColorStop(0, '#000'); g.addColorStop(1 - k, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); } else { g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(k, '#000'); g.addColorStop(1, '#000'); }
+  c.globalCompositeOperation = 'destination-in'; c.fillStyle = g; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
+};
 export const lg = (c: C2, x0: number, y0: number, x1: number, y1: number, ...stops: Stop[]) => { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
 export const rg = (c: C2, x: number, y: number, r0: number, r1: number, ...stops: Stop[]) => { const g = c.createRadialGradient(x, y, r0, x, y, r1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
 

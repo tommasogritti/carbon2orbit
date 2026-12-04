@@ -30,6 +30,29 @@ type Im = Phaser.GameObjects.Image;
 const LOOK: Record<Phase, string> = { map: 'rtmap', base: 'rtgate', ky: 'rtstreet', flight: 'rtcabin' };
 const half = (d: number) => (d >= 1 ? `${Math.floor(d)}` : "") + (d % 1 ? "½" : "");
 
+type Track = { theme: string; name: string; par: number; terrain: number[][]; zones?: unknown[][]; events?: unknown[][]; flags?: unknown[][]; egg?: number[]; fuel?: number[] };
+/**
+ * One drive from a leg's stretches, in the order they are met: their roads end to end, and each stretch's hazards, events,
+ * flags and pick-ups moved along by where it starts. Where two meet, the `junction`'s events (a gas station) stand at the seam,
+ * and the drive starts with the junction's fuel. `parts` says where each kind of country lies, for the ride's scenery.
+ * Its par is the stretches' pars together.
+ */
+export function join(tracks: Track[], junction?: { fuel?: number[]; events?: unknown[][] }) {
+  if (tracks.length === 1) return tracks[0];
+  const out = { theme: tracks[0].theme, name: tracks.map((t) => t.name).join(', then '), par: 0, terrain: [] as number[][], zones: [] as unknown[][], events: [] as unknown[][], flags: [] as unknown[][], egg: undefined as number[] | undefined, fuel: junction?.fuel, parts: [] as { theme: string; x0: number; x1: number }[] };
+  const at = (e: unknown[], x0: number) => { const o = [...e]; o[1] = (o[1] as number) + x0; if (o[0] === 'truck') o[3] = (o[3] as number) + x0; return o; }; // [kind, x, ...]: a truck also turns off at an x of its own
+  let x0 = 0;
+  tracks.forEach((t, i) => {
+    const L = t.terrain[t.terrain.length - 1][0];
+    if (i) { out.terrain.pop(); for (const e of junction?.events || []) out.events.push(at(e, x0)); } // the last point of one road is the first of the next
+    out.terrain.push(...t.terrain.map(([x, y]) => [x + x0, y]));
+    out.zones.push(...(t.zones || []).map((z) => at(z, x0))); out.events.push(...(t.events || []).map((e) => at(e, x0)));
+    out.flags.push(...(t.flags || []).map(([x, name]) => [(x as number) + x0, name]));
+    if (t.egg) out.egg = [t.egg[0] + x0, t.egg[1]];
+    out.par += t.par; out.parts.push({ theme: t.theme, x0, x1: x0 + L }); x0 += L;
+  });
+  return out;
+}
 export class RoadTripScene extends Phaser.Scene {
   def!: LevelDef; p: any; trip!: Trip; phase: Phase = 'map'; ended = false; t = 0; hf?: HiFi;
   places: Place[] = []; cap!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text; hud!: Phaser.GameObjects.Text;
@@ -166,28 +189,26 @@ export class RoadTripScene extends Phaser.Scene {
       onComplete: () => this.time.delayedCall(300, () => this.drive(from, to, track)) });
   }
   /**
-   * Drives a leg in the ride scene, which hands its result back here (Ride.ts, `Leg`). A leg is one track or a run of
-   * them (`legs`' fourth item): a long leg crosses more than one kind of country, in the order met going east, and in
-   * reverse going west. Each stretch is played the same way round whichever way the leg is driven, so both orders of the
-   * trip are the same drive.
+   * Drives a leg in the ride scene, which hands its result back here (Ride.ts, `Leg`). Every leg is driven once, as one
+   * drive: a long leg crosses two kinds of country (`legs`' fourth item, in the order met going east), and `join` lays
+   * their roads end to end in the order they are met, so the scenery changes along the way. Each stretch is played the same
+   * way round whichever way the leg is driven, so both orders of the trip are the same drive.
    */
-  drive(from: string, to: string, track: string | string[], i = 0, sum = { spills: 0, faults: 0, secs: 0, par: 0, cards: 0, cardsOf: 0, egg: false }, sc: Phaser.Scene = this) {
+  drive(from: string, to: string, track: string | string[]) {
     const trip = this.trip, def = this.def, dest = this.place(to), [a] = this.legOf(from, to), segs = [track].flat();
     if (a !== from) segs.reverse();
-    const tr = this.p.tracks[segs[i]];
+    const tr = join(segs.map((k) => this.p.tracks[k]), this.p.junction);
     const leg: Leg = {
-      hud: `DAY ${half(trip.day + (sum.spills + sum.faults) * 0.5)}${segs.length > 1 ? ` · ${i + 1}/${segs.length}` : ''}`, intro: `${this.place(from).name} → ${dest.name}: ${tr.name}`,
+      hud: `DAY ${half(trip.day)}`, intro: `${this.place(from).name} → ${dest.name}: ${tr.name}`,
       done: (sc2, r) => {
-        const s2 = { spills: sum.spills + r.spills, faults: sum.faults + r.faults, secs: sum.secs + r.secs, par: sum.par + r.par, cards: sum.cards + r.cards, cardsOf: sum.cardsOf + r.cardsOf, egg: sum.egg || r.egg };
-        if (i + 1 < segs.length) { this.drive(from, to, track, i + 1, s2, sc2); return; } // on into the next kind of country
-        const over = Math.max(0, Math.ceil((s2.secs - s2.par) / 10)), cost = (s2.spills + s2.faults + over) * 0.5, n = (k: number, w: string) => `${k} ${w}${k > 1 ? 's' : ''}`;
-        const t2: Trip = { ...trip, at: to, day: trip.day + cost, spills: trip.spills + s2.spills, faults: trip.faults + s2.faults, overs: trip.overs + over, cards: trip.cards + s2.cards, cardsOf: trip.cardsOf + s2.cardsOf, egg: trip.egg || s2.egg };
-        const bad = [s2.spills && n(s2.spills, 'spill'), s2.faults && `${n(s2.faults, 'ticket')} or tow${s2.faults > 1 ? 's' : ''}`].filter(Boolean);
-        t2.news = `The drive: ${bad.length ? bad.join(', ') : 'clean'}${over ? `, ${over * 10} s over par` : ', inside par'}${s2.cardsOf ? `, ${s2.cards} of ${s2.cardsOf} postcards` : ''}${cost ? ` (+${half(cost)} day${cost > 1 ? 's' : ''})` : ''}.`;
+        const over = Math.max(0, Math.ceil((r.secs - r.par) / 10)), cost = (r.spills + r.faults + over) * 0.5, n = (k: number, w: string) => `${k} ${w}${k > 1 ? 's' : ''}`;
+        const t2: Trip = { ...trip, at: to, day: trip.day + cost, spills: trip.spills + r.spills, faults: trip.faults + r.faults, overs: trip.overs + over, cards: trip.cards + r.cards, cardsOf: trip.cardsOf + r.cardsOf, egg: trip.egg || r.egg };
+        const bad = [r.spills && n(r.spills, 'spill'), r.faults && `${n(r.faults, 'ticket')} or tow${r.faults > 1 ? 's' : ''}`].filter(Boolean);
+        t2.news = `The drive: ${bad.length ? bad.join(', ') : 'clean'}${over ? `, ${over * 10} s over par` : ', inside par'}${r.cardsOf ? `, ${r.cards} of ${r.cardsOf} postcards` : ''}${cost ? ` (+${half(cost)} day${cost > 1 ? 's' : ''})` : ''}.`;
         sc2.scene.start('RoadTrip', { def, trip: t2, phase: dest.stop && !t2.done.includes(to) ? dest.stop : t2.done.length >= 2 ? 'flight' : 'map' }); // once both stops are made, a drive to an airport ends in the flight home
       },
     };
-    sc.scene.start('Ride', { def: { ...def, mechanic: 'ride', params: { ...tr, leg } } });
+    this.scene.start('Ride', { def: { ...def, mechanic: 'ride', params: { ...tr, leg } } });
   }
   go(d: { phase: Phase }) { this.cameras.main.fadeOut(300, 5, 6, 12); this.time.delayedCall(320, () => this.scene.start('RoadTrip', { def: this.def, trip: this.trip, phase: d.phase })); }
   /** A stop is over: a day is spent, and the map comes back. */

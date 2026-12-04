@@ -70,8 +70,8 @@ export const LEVELS: LevelDef[] = [
     title: 'The rocket pilgrimage', date: 'early 2006', place: 'The Mojave Desert and Minnesota, USA', map: { x: 621, y: 264 }, // the Mojave of southern Nevada: the California part is too close to Long Beach to keep nodes apart
     intro: 'For years Beck has been swapping notes with rocket builders overseas. In 2006 his wife, Kerryn, an engineer, has a month of work in the United States, and he goes along for a few weeks to meet them. In CNBC’s 2023 telling, he hopes NASA, or a company like Boeing, might take him on as an intern. It does not go that way. He turns up unannounced at a military base in the Mojave Desert and is sent away, and CNBC’s telling has him escorted off more than one site. In Minnesota, though, the rocketeer he has been writing to makes him welcome.',
     fact: 'The trip settled it. Rather than design small brackets inside a big organisation, he would build rockets himself. On the flight home, CNBC says, he planned the company and drew a logo on a napkin; the NZ Herald says the first logo was drawn on a napkin.',
-    how: 'You play Peter Beck, with a rental car and a clock. Kerryn has a month of work in the United States and he has a few weeks, which the game makes 21 days. On the map, ↑ ↓ and Space choose where he lands, then where to drive next: no source gives either, so the route is yours, and either order of the stops, driven well, has him home by day 8. Each leg is a drive through its own country, the long ones through two: → accelerate, ← brake, Space the horn. A hill sign gives the speed for the crest after it: a little over, the car hops off the top and lands with a jolt; well over, it flies and comes down hard enough to crash. A deer waiting by the road, or a wild burro on it, has to be honked off: honk in time and it runs, drive into it and it is a spill. Well over the speed on an ice sign the car slides, and a tap of ← catches it. On the road: fill up in a gas station’s bay before the gauge runs dry, wait for the flagger’s SLOW and the train at a crossing, pass a slow truck only in a passing lane, keep to a town’s limit, and pick up postcards if you like. A spill, a ticket or a tow, and every 10 s over a leg’s par, costs half a day. In the Mojave a guard keeps him walking to the gate: ← → choose what he looks at (a soft glow shows it) and hold Space until the bar under it fills, to take in what is in plain sight as he goes. The count is at the top. Let go when the guard turns round, or he is hurried along. In Minnesota, stop the car on an icy driveway between the stakes. He flies home from the airport nearest where the trip ends; on the flight, trace the plan on a napkin (hold Space to press the pen) and lift the pen when the seatbelt sign warns of a bump. Three stars: home by day 9, no spills, tickets or tows, four things seen on the way to the gate, no snowbank, and the napkin traced 85% on the line.',
-    after: 'What the sources give: Kerryn’s month of work and his few weeks with her; the hope of an internship (CNBC, 2023); the unannounced visit to a military base in the Mojave and being sent away (Metro, 2008); CNBC’s telling that he was escorted off more than one site; the welcome in Minnesota from Ky Michaelson, the rocketeer he had been writing to; and the napkin: on the flight home he planned the company and drew a logo on a napkin (CNBC), and the NZ Herald says the first logo was drawn on a napkin. Back in Auckland, Metro reports, he said he would start the Ātea programme, build suborbital rockets and go into space. The game’s own: the 21-day clock and the days each leg takes; that he drove, and the car; where he lands and the airport he leaves from; the route and its order; the country each leg crosses and everything on the road (the deer, the wild burro and the horn, the ice, the hills and their speed signs, the gas stations and the fuel gauge, the road works, the truck, the towns and their patrol car, the train, the tumbleweeds, the gusts and the postcards); how each stop looks; the walk to the gate and everything seen on the way (the game names no base and shows no real hardware); meeting Michaelson at a house, since no source says where they met; the snow and all the weather (January 2006 was in fact unusually mild in the Twin Cities, by the Minnesota DNR’s record, so the snow is the game’s); and what is drawn on the napkin, the plan rather than the logo: the napkin is sourced, its drawing is the game’s.',
+    how: 'You play Peter Beck, with a rental car and a clock. Kerryn has a month of work in the United States and he has a few weeks, which the game makes 21 days. On the map, ↑ ↓ and Space choose where he lands, then where to drive next: no source gives either, so the route is yours, and either order of the stops, driven well, has him home by day 8. Each leg is one drive through its own country; on the long ones the country changes on the way, with a gas station where it does: → accelerate, ← brake, Space the horn. A hill sign gives the speed for the crest after it: a little over, the car hops off the top and lands with a jolt; well over, it flies and comes down hard enough to crash. A deer waiting by the road, or a wild burro on it, has to be honked off: honk in time and it runs, drive into it and it is a spill. Well over the speed on an ice sign the car slides, and a tap of ← catches it. On the road: fill up in a gas station’s bay before the gauge runs dry, wait for the flagger’s SLOW and the train at a crossing, pass a slow truck only in a passing lane, keep to a town’s limit, and pick up postcards if you like. A spill, a ticket or a tow, and every 10 s over a drive’s par, costs half a day. In the Mojave a guard keeps him walking to the gate: ← → choose what he looks at (a soft glow shows it) and hold Space until the bar under it fills, to take in what is in plain sight as he goes. The count is at the top. Let go when the guard turns round, or he is hurried along. In Minnesota, stop the car on an icy driveway between the stakes. He flies home from the airport nearest where the trip ends; on the flight, trace the plan on a napkin (hold Space to press the pen) and lift the pen when the seatbelt sign warns of a bump. Three stars: home by day 9, no spills, tickets or tows, four things seen on the way to the gate, no snowbank, and the napkin traced 85% on the line.',
+    after: 'What the sources give: Kerryn’s month of work and his few weeks with her; the hope of an internship (CNBC, 2023); the unannounced visit to a military base in the Mojave and being sent away (Metro, 2008); CNBC’s telling that he was escorted off more than one site; the welcome in Minnesota from Ky Michaelson, the rocketeer he had been writing to; and the napkin: on the flight home he planned the company and drew a logo on a napkin (CNBC), and the NZ Herald says the first logo was drawn on a napkin. Back in Auckland, Metro reports, he said he would start the Ātea programme, build suborbital rockets and go into space. The game’s own: the 21-day clock and the days each leg takes; that he drove, and the car; where he lands and the airport he leaves from; the route and its order; the country each leg crosses and everything on the road, the car’s sound and the driving music (the deer, the wild burro and the horn, the ice, the hills and their speed signs, the gas stations and the fuel gauge, the road works, the truck, the towns and their patrol car, the train, the tumbleweeds, the gusts and the postcards); how each stop looks; the walk to the gate and everything seen on the way (the game names no base and shows no real hardware); meeting Michaelson at a house, since no source says where they met; the snow and all the weather (January 2006 was in fact unusually mild in the Twin Cities, by the Minnesota DNR’s record, so the snow is the game’s); and what is drawn on the napkin, the plan rather than the logo: the napkin is sourced, its drawing is the game’s.',
     egg: 'An airmail envelope: before the trip Beck had spent years corresponding with rocket builders overseas (Metro, 2008; NZ Herald, 2013), and the welcome in Minnesota came from one of them.',
     photo: { file: 'beck_newman_2016.jpg', caption: 'Ten years on, NASA’s Deputy Administrator, Dava Newman, visits Rocket Lab: with Peter Beck, July 2016.', credit: 'US Embassy New Zealand, CC BY 2.0', page: C + 'Dr_Dava_Newman,_NASA_Deputy_Administrator_visit_to_New_Zealand,_July_11-18,_2016_(27619573814).jpg' },
     sources: [METRO_2008, NZH_2013, 'https://www.cnbc.com/2023/04/11/how-rocket-lab-ceo-peter-beck-built-multibillion-dollar-company.html', 'https://www.nzherald.co.nz/business/business-reports/deloitte-top-200-visionary-leader-peter-beck-rocket-lab/PN5EGZGQWMLGBZRSZLFKEKQF7Q/', WP + 'Peter_Beck'],
@@ -84,9 +84,11 @@ export const LEVELS: LevelDef[] = [
         { id: 'mojave', name: 'THE MOJAVE', lon: -115.8, lat: 35.0, stop: 'base', side: -1, note: 'a military base' }, // a neutral point in the desert: no source names the base
         { id: 'mn', name: 'MINNESOTA', lon: -93.3, lat: 45.0, stop: 'ky', air: true, airport: 'MINNEAPOLIS', note: 'Ky Michaelson · airport' },
       ],
-      // [from, to, days on the road, track or tracks]: the game's own estimates. A long leg crosses two kinds of country,
-      // listed going east (RoadTrip.ts drives them in reverse order going west); each stretch has its own road and events (roadLeg.ts)
+      // [from, to, days on the road, track or tracks]: the game's own estimates. A long leg is one drive through two kinds of country,
+      // listed going east: RoadTrip.ts joins their roads end to end, in reverse order going west, so the country changes along the way;
+      // each stretch keeps its own road and events (roadLeg.ts), and where they meet (`junction`) there is a gas station
       legs: [['vegas', 'mojave', 1, 'desert'], ['vegas', 'mn', 4, ['canyon', 'plains']], ['mojave', 'mn', 4, ['range', 'lakes']]],
+      junction: { fuel: [0.8, 44], events: [['gas', 40]] }, // the tank at the start of a long drive and how long a full one lasts; what stands at the seam (x from it)
       tracks: {
         // the Mojave: two lanes over hills signed with a speed (over it the car leaves the road), tumbleweeds, gusts, road works and a wild burro
         desert: {
@@ -97,39 +99,39 @@ export const LEVELS: LevelDef[] = [
             ['card', 560, 8], ['card', 1560, 8], ['card', 2000, 8], ['card', 2780, 8]],
           flags: [[150, 'Two lanes, and desert all round'], [1600, 'Hills: mind the signs'], [3040, 'Nearly there']],
         },
-        // red-rock canyon country: climbs and crests, a gas station, gusts, road works and a deer
+        // red-rock canyon country: climbs and crests, gusts, road works and a deer
         canyon: {
-          theme: 'canyon', name: 'red-rock canyon country', par: 38, fuel: [0.42, 40],
-          terrain: [[0, 132], [220, 132], [520, 114], [656, 118], [684, 102], [712, 118], [900, 124], [1200, 130], [1500, 120], [1716, 126], [1744, 110], [1772, 126], [2000, 132], [2300, 122], [2600, 128], [2900, 128]],
-          zones: [['crest', 644, 60, 75], ['crest', 1704, 60, 75], ['mob', 2640, 18]],
-          events: [['wind', 360, 360], ['gas', 1300], ['works', 2050, 200], ['card', 900, 8], ['card', 1840, 8], ['card', 2420, 8]],
-          flags: [[150, 'Red rock, both sides'], [1100, 'Gas, food, next right'], [2340, 'The road climbs on']],
+          theme: 'canyon', name: 'red-rock canyon country', par: 27,
+          terrain: [[0, 132], [200, 132], [460, 114], [596, 118], [624, 102], [652, 118], [820, 124], [1100, 130], [1236, 126], [1264, 110], [1292, 126], [1500, 132], [1800, 124], [2000, 128]],
+          zones: [['crest', 584, 60, 75], ['crest', 1224, 60, 75], ['mob', 1840, 18]],
+          events: [['wind', 300, 300], ['works', 1450, 180], ['card', 800, 8], ['card', 1380, 8]],
+          flags: [[150, 'Red rock, both sides'], [1100, 'The road climbs on']],
         },
-        // the plains: two farm towns with a speed limit, a slow truck and a passing lane, a deer, black ice
+        // the plains: a farm town with a speed limit, a slow truck and a passing lane, a deer, black ice
         plains: {
-          theme: 'prairie', name: 'the plains and their farm towns', par: 41,
-          terrain: [[0, 126], [300, 126], [600, 120], [900, 130], [1200, 124], [1500, 128], [1800, 120], [2100, 128], [2400, 124], [2700, 126], [3000, 126]],
-          zones: [['mob', 2060, 18], ['slick', 2720, 120, 58]],
-          events: [['town', 400, 300, 50], ['truck', 1000, 66, 1950], ['passing', 1300, 540], ['town', 2250, 260, 50], ['card', 880, 8], ['card', 1700, 8], ['card', 2600, 8]],
-          flags: [[150, 'Interstate, mile after mile'], [1240, 'Plains as far as you can see'], [2900, 'Old snow in the ditches']],
-          egg: [1180, 8],
+          theme: 'prairie', name: 'the plains and their farm towns', par: 28,
+          terrain: [[0, 126], [300, 126], [600, 120], [900, 130], [1200, 124], [1500, 128], [1800, 122], [2000, 126]],
+          zones: [['mob', 1560, 18], ['slick', 1760, 120, 58]],
+          events: [['town', 350, 260, 50], ['truck', 760, 66, 1450], ['passing', 1000, 380], ['card', 700, 8], ['card', 1300, 8]],
+          flags: [[150, 'Interstate, mile after mile'], [1200, 'Old snow in the ditches']],
+          egg: [1200, 8],
         },
-        // high plains under snowy mountains: a long climb behind a truck, crests, a gas station, crosswinds, a deer and a drift
+        // high plains under snowy mountains: a climb behind a truck, crests, crosswinds, a drift and a deer
         range: {
-          theme: 'range', name: 'high plains under the mountains', par: 34, fuel: [0.4, 38],
-          terrain: [[0, 136], [250, 136], [650, 114], [866, 118], [894, 102], [922, 118], [1100, 124], [1400, 132], [1700, 120], [1916, 124], [1944, 108], [1972, 124], [2200, 130], [2500, 124], [2800, 128], [3000, 128]],
-          zones: [['crest', 854, 60, 75], ['crest', 1904, 60, 75], ['mob', 2320, 18], ['bog', 2660, 70]],
-          events: [['truck', 420, 58, 1720], ['passing', 560, 520], ['gas', 1250], ['wind', 1450, 480], ['card', 1000, 8], ['card', 1560, 8], ['card', 2440, 8]],
-          flags: [[150, 'Mountains ahead'], [1120, 'Gas, and a long way on'], [2560, 'Snow fences: the wind blows here']],
+          theme: 'range', name: 'high plains under the mountains', par: 26,
+          terrain: [[0, 136], [220, 136], [560, 114], [756, 118], [784, 102], [812, 118], [980, 124], [1180, 130], [1376, 124], [1404, 108], [1432, 124], [1640, 130], [1850, 126], [2000, 128]],
+          zones: [['crest', 744, 60, 75], ['crest', 1364, 60, 75], ['bog', 1560, 70], ['mob', 1820, 18]],
+          events: [['truck', 380, 58, 1250], ['passing', 520, 420], ['wind', 1000, 380], ['card', 900, 8], ['card', 1500, 8]],
+          flags: [[150, 'Mountains ahead'], [1250, 'Snow fences: the wind blows here']],
         },
-        // lake country near Minnesota: a train at a level crossing, a town, black ice twice, a deer, a drift
+        // lake country near Minnesota: a train at a level crossing, black ice, a town, a deer, a drift
         lakes: {
-          theme: 'lakes', name: 'lake country, frozen over', par: 44,
-          terrain: [[0, 126], [300, 124], [600, 130], [900, 122], [1200, 128], [1500, 124], [1800, 130], [2100, 122], [2400, 126], [2700, 124], [3000, 126]],
-          zones: [['slick', 1000, 120, 58], ['mob', 2060, 18], ['slick', 2320, 140, 58], ['bog', 2700, 70]],
-          events: [['train', 700], ['town', 1280, 300, 50], ['card', 480, 8], ['card', 1900, 8], ['card', 2560, 8]],
-          flags: [[150, 'Lakes, frozen over'], [1760, 'Ice-fishing shacks out on the lake'], [2880, 'Minnesota at last']],
-          egg: [1820, 8],
+          theme: 'lakes', name: 'lake country, frozen over', par: 30,
+          terrain: [[0, 126], [300, 124], [600, 130], [900, 122], [1200, 128], [1500, 124], [1800, 130], [2000, 126]],
+          zones: [['slick', 880, 120, 58], ['mob', 1560, 18], ['bog', 1820, 70]],
+          events: [['train', 520], ['town', 1100, 280, 50], ['card', 400, 8], ['card', 1480, 8]],
+          flags: [[150, 'Lakes, frozen over'], [1300, 'Ice-fishing shacks out on the lake']],
+          egg: [1660, 8],
         },
       },
       base: {

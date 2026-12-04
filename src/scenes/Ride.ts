@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { W, H, T, held, just, finish, img, fix, panel, who, HX } from '../core';
-import { D, S } from '../art';
+import { D, S, canvasTex, fadeDraw } from '../art';
 import type { LevelDef } from '../content';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
+import { driveLook } from '../looks/roadtrip';
 import { RoadEvents } from './roadLeg';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
@@ -60,7 +61,7 @@ const THEMES: Record<string, {
 /** A rental-car theme: no hop (Space is the horn), mph on the speedometer, mileposts for flags, the exit sign for a goal; an animal on the road is honked off. */
 function car(name: string, o: { art: Record<string, string>; hurt: Record<string, string>; bog: [number, number]; slick?: [number, number]; dust: number; ground: [number, number, number] }): (typeof THEMES)[string] {
   return {
-    music: 'mahia', amb: 'tyres', layers: [[`bg_${name}_far`, 520], [`bg_${name}_mid`, 760]], hifi: name, vehicle: 'rentalcar', goal: 'rt_exit', egg: 'airmail', pw: {}, noHop: true, unit: ['mph', 0.6], flag: 'milepost',
+    music: 'road', amb: 'tyres', layers: [[`bg_${name}_far`, 520], [`bg_${name}_mid`, 760]], hifi: name, vehicle: 'rentalcar', goal: 'rt_exit', egg: 'airmail', pw: {}, noHop: true, unit: ['mph', 0.6], flag: 'milepost',
     ...o, hurt: { slick: 'Black ice: the slide went on, and off into the ditch', flip: 'Came down wrong way up', crest: 'Too fast over the hill: it flew, and came down too hard', ...o.hurt },
     title: 'On the road', text: (t, c) => `${t} s${c ? `, ${c} spill${c > 1 ? 's' : ''}` : ''}.`,
   };
@@ -96,22 +97,26 @@ export class RideScene extends Phaser.Scene {
         has('train') && 'Stop at the crossing while the lights flash.',
         has('wind') && 'Gusts push against the car.',
         has('card') && 'Postcards by the road are yours to pick up.',
-        `A spill, a ticket or a tow costs half a day on the trip’s clock, and so does every 10 s over the stretch’s par of ${this.p.par} s.`,
+        `A spill, a ticket or a tow costs half a day on the trip’s clock, and so does every 10 s over the drive’s par of ${this.p.par} s.`,
       ].filter(Boolean).join(' ') };
     }
     return { title: 'Riding', rows, note: `Ride through every ${(this.p.flagWord || 'flag').toLowerCase()} flag to finish. Three stars for no spills inside ${this.p.par} seconds.` };
   }
+  /** A drive through two kinds of country: where each lies (RoadTrip.ts `join`); the plain far layers that cross over, and how far they have. */
+  parts?: { theme: string; x0: number; x1: number }[]; far?: Phaser.GameObjects.Image[]; mixK = 0; dustOf = -1;
+  /** The kind of country at x: its colours and its creatures. */
+  country(x: number) { const q = this.parts?.find((u) => x < u.x1); return q ? THEMES[q.theme] : this.th; }
   leg?: Leg; road?: RoadEvents; slide = 0; hornT = 0; lift = 0; wreck = 0; spin = 0; shade?: Phaser.GameObjects.Ellipse;
   /** The horn (a car): an animal within earshot ahead runs off the road. */
   honk() {
-    this.hornT = 0.4; snd.horn();
+    this.hornT = 0.4; snd.carHorn();
     const z = this.zones.find((q) => q.kind === 'mob' && !q.gone && q.x1 - this.x > -4 && q.x0 - this.x < HONK);
     if (!z) return;
     z.gone = true; const o = z.o!; this.tweens.killTweensOf(o);
     this.tweens.add({ targets: o, x: o.x + 30, y: this.ground(o.x + 30) - 9, scale: S * 0.8, alpha: 0, duration: 900, ease: 'Sine.easeIn' });
     this.say(this.th.art.mob === 'deer' ? 'Honk! The deer bounds off' : 'Honk! The burro trots off the road');
   }
-  init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.leg = this.p.leg; this.road = undefined; this.slide = 0; this.hornT = 0; this.lift = 0; this.wreck = 0; this.th = THEMES[this.p.theme]; this.pts = this.p.terrain; this.len = this.pts[this.pts.length - 1][0]; this.x = 30; this.v = 0; this.air = false; this.t = 0; this.crashes = 0; this.got = 0; this.egg = false; this.secret = false; this.done = false; this.stun = 0; this.safe = 30; this.zones = []; this.flags = []; this.items = []; this.hits = []; this.power = ''; this.powerT = 0; this.rot = 0; }
+  init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.leg = this.p.leg; this.road = undefined; this.slide = 0; this.hornT = 0; this.lift = 0; this.wreck = 0; this.th = THEMES[this.p.theme]; this.parts = this.p.parts; this.far = undefined; this.mixK = 0; this.dustOf = -1; this.pts = this.p.terrain; this.len = this.pts[this.pts.length - 1][0]; this.x = 30; this.v = 0; this.air = false; this.t = 0; this.crashes = 0; this.got = 0; this.egg = false; this.secret = false; this.done = false; this.stun = 0; this.safe = 30; this.zones = []; this.flags = []; this.items = []; this.hits = []; this.power = ''; this.powerT = 0; this.rot = 0; }
   /** Height of the ground at x: smooth through the control points, and bottomless inside a gap. */
   ground(x: number): number {
     if ((this.p.gaps as number[][] | undefined)?.some(([a, b]) => x > a && x < b)) return H + 60;
@@ -125,14 +130,28 @@ export class RideScene extends Phaser.Scene {
   inGap(x: number) { return this.ground(x) > H; }
   create() {
     const p = this.p, TH = this.th, LW = this.len;
-    stopLoops(); music.play(TH.music); loop(TH.amb).set(0.5); this.eng = loop('whine');
+    stopLoops(); music.play(TH.music); if (TH.noHop) this.eng = loop('car'); else { loop(TH.amb).set(0.5); this.eng = loop('whine'); } // a car's loop has its own tyres and wind
     this.cameras.main.setZoom(D).setBounds(0, 0, LW, H);
     // a theme with a `hifi` look gets the cinematic layer (hifi.ts): its own backdrop and ground, the same ride
-    const hf = (this.hf = hifi(this, LOOKS[TH.hifi || ''], { LW, height: (x) => this.ground(x), gaps: p.gaps || [] })), deco: Phaser.GameObjects.Image[] = [];
-    if (hf) hf.backdrop(); else TH.layers.forEach(([key, w], i) => { const f = (w - W) / (LW - W); img(this, HX * (1 - f), 0, key).setOrigin(0).setScrollFactor(f, 1).setDepth(-10 + i); });
+    // a drive through two kinds of country (`parts`, joined by RoadTrip.ts) changes its scenery halfway (see `country`)
+    const parts = this.parts, look = parts ? driveLook(parts.map((q) => THEMES[q.theme].hifi!)) : LOOKS[TH.hifi || ''];
+    const hf = (this.hf = hifi(this, look, { LW, height: (x) => this.ground(x), gaps: p.gaps || [], seam: parts?.[1].x0 })), deco: Phaser.GameObjects.Image[] = [];
+    const layer = (key: string, w: number, x: number, d: number) => { const f = (w - W) / (LW - W); return img(this, HX * (1 - f) + x, 0, key).setOrigin(0).setScrollFactor(f, 1).setDepth(d); };
+    if (hf) hf.backdrop();
+    else if (parts) { // the far hills cross over as the camera passes the middle; the near country is both laid end to end, overlapping by BAND, its seam passing in the middle
+      const [A, B] = parts.map((q) => THEMES[q.theme].layers), BAND = 120, [far, mid] = [A[0][0], A[1][0]], [farB, midB] = [B[0][0], B[1][0]];
+      for (const [src, side] of [[mid, 'r'], [midB, 'l']] as [string, 'l' | 'r'][]) if (!this.textures.exists(src + '_' + side)) canvasTex(this, src + '_' + side, 760, 180, D, fadeDraw(this, src, 760, 180, side, BAND));
+      this.far = [layer(far, 520, 0, -10), layer(farB, 520, 0, -9.5).setAlpha(0)];
+      layer(mid + '_r', 2 * 760 - BAND, 0, -9); layer(midB + '_l', 2 * 760 - BAND, 760 - BAND, -8.9);
+    } else TH.layers.forEach(([key, w], i) => layer(key, w, 0, -10 + i));
     // the ground: one filled shape, a lighter top edge, a worn line where the bike goes (a look draws its own, from the same heights)
-    const g = this.add.graphics().setDepth(0).setVisible(!hf), [top, body, track] = TH.ground;
-    const flush = (x0: number, x1: number) => {
+    const g = this.add.graphics().setDepth(0).setVisible(!hf);
+    // a drive through two kinds of country goes from one's colours to the other's over 240 units, in 12 runs
+    const lerp = (c0: number, c1: number, k: number) => [16, 8, 0].reduce((o, sh) => o | (Math.round(((c0 >> sh) & 255) + (((c1 >> sh) & 255) - ((c0 >> sh) & 255)) * k) << sh), 0);
+    const spans: [number, number, [number, number, number]][] = [[0, LW, TH.ground]];
+    if (parts) { const [A, B] = parts.map((q) => THEMES[q.theme].ground), x = parts[1].x0, N = 12, BL = 120; spans.splice(0, 1, [0, x - BL, A], ...Array.from({ length: N }, (_, i) => [x - BL + (i * 2 * BL) / N, x - BL + ((i + 1) * 2 * BL) / N, A.map((c, j) => lerp(c, B[j], (i + 0.5) / N))] as [number, number, [number, number, number]]), [x + BL, LW, B]); }
+    const flush = (u0: number, u1: number) => { for (const [a0, a1, col] of spans) { const x0 = Math.max(u0, a0), x1 = Math.min(u1, a1); if (x1 > x0) run(x0, x1, col); } };
+    const run = (x0: number, x1: number, [top, body, track]: [number, number, number]) => {
       g.fillStyle(body).beginPath().moveTo(x0, H + 4); for (let x = x0; x < x1; x += 4) g.lineTo(x, this.ground(x)); g.lineTo(x1, this.ground(x1)).lineTo(x1, H + 4).closePath().fillPath();
       g.lineStyle(3, top, 1).beginPath().moveTo(x0, this.ground(x0) + 1.2); for (let x = x0 + 4; x < x1; x += 4) g.lineTo(x, this.ground(x) + 1.2); g.lineTo(x1, this.ground(x1) + 1.2).strokePath();
       g.lineStyle(0.8, track, 0.7).beginPath().moveTo(x0, this.ground(x0) + 0.4); for (let x = x0 + 4; x < x1; x += 4) g.lineTo(x, this.ground(x) + 0.4); g.lineTo(x1, this.ground(x1) + 0.4).strokePath();
@@ -144,12 +163,12 @@ export class RideScene extends Phaser.Scene {
       const z: Zone = { kind, x0, x1: x0 + w, lim };
       if (kind === 'crest') deco.push(img(this, x0 - 110, this.ground(x0 - 110), 'rt_crestsign').setOrigin(0.5, 1).setDepth(1)); // a HILL sign with the speed to take it at
       else if (kind === 'bog' || kind === 'slick') { // soft ground, or a slick stretch: drawn on the road itself, in the theme's colours
-        const [deep, spot] = (kind === 'bog' ? TH.bog : TH.slick) || [0x4a3620, 0x7a5a34], drift = kind === 'bog' && !!TH.bog, bg = this.add.graphics().setDepth(1);
+        const Z = this.country(x0), [deep, spot] = (kind === 'bog' ? Z.bog : Z.slick) || [0x4a3620, 0x7a5a34], drift = kind === 'bog' && !!Z.bog, bg = this.add.graphics().setDepth(1);
         bg.fillStyle(deep, kind === 'slick' ? 0.7 : 0.9).beginPath().moveTo(x0, this.ground(x0)); for (let x = x0; x <= x0 + w; x += 4) bg.lineTo(x, this.ground(x) + 0.4 - (drift ? 2.6 * Math.sin(((x - x0) / w) * Math.PI) : 0)); for (let x = x0 + w; x >= x0; x -= 4) bg.lineTo(x, this.ground(x) + 3.4); bg.closePath().fillPath();
         for (let x = x0 + 5; x < x0 + w; x += 11) bg.fillStyle(spot, 0.9).fillEllipse(x, this.ground(x) + (kind === 'slick' ? 0.6 : 1.6) - (drift ? 2 * Math.sin(((x - x0) / w) * Math.PI) : 0), kind === 'slick' ? 7 : 4, kind === 'slick' ? 0.5 : 1);
         if (kind === 'slick' && lim) deco.push(img(this, x0 - 40, this.ground(x0 - 40), 'rt_icesign').setOrigin(0.5, 1).setDepth(1)); // a sign before it
       }
-      else if (kind !== 'crest') deco.push((z.o = img(this, (z.x0 + z.x1) / 2, this.ground((z.x0 + z.x1) / 2), TH.art[kind]).setOrigin(0.5, 1).setDepth(2).setRotation(this.slope((z.x0 + z.x1) / 2))));
+      else if (kind !== 'crest') deco.push((z.o = img(this, (z.x0 + z.x1) / 2, this.ground((z.x0 + z.x1) / 2), this.country(x0).art[kind] ?? TH.art[kind]).setOrigin(0.5, 1).setDepth(2).setRotation(this.slope((z.x0 + z.x1) / 2))));
       z.out = true;
       if (kind === 'mob' && TH.noHop) { // a car: a yellow sign well before, and a deer waits by the road until the car comes near, then steps out
         deco.push(img(this, x0 - 150, this.ground(x0 - 150), TH.art.mob === 'deer' ? 'rt_deersign' : 'rt_burrosign').setOrigin(0.5, 1).setDepth(1));
@@ -184,7 +203,7 @@ export class RideScene extends Phaser.Scene {
     this.dust.emitParticleAt(this.x, this.y, 26); this.sparks(this.x, this.y, 18);
     if (this.shade) this.shade.setVisible(false);
   }
-  sparks(x: number, y: number, n: number) { const e = this.add.particles(x, y, 'puff', { speedX: { min: -30, max: 120 }, speedY: { min: -90, max: -20 }, gravityY: 320, lifespan: { min: 200, max: 500 }, scale: { start: S * 0.12, end: 0 }, tint: [0xfff2b0, 0xffc04a, 0xff8a2a], blendMode: 'ADD', emitting: false }).setDepth(4.5); e.explode(n); this.time.delayedCall(700, () => e.destroy()); }
+  sparks(x: number, y: number, n: number) { const e = this.add.particles(x, y, 'puff', { speedX: { min: -30, max: 120 }, speedY: { min: -90, max: -20 }, gravityY: 320, lifespan: { min: 200, max: 500 }, scale: { start: S * 0.12, end: 0 }, tint: [0xfff2b0, 0xffc04a, 0xff8a2a], blendMode: 'SCREEN', emitting: false }).setDepth(4.5); e.explode(n); this.time.delayedCall(700, () => e.destroy()); }
   wrecking(dt: number) {
     this.t += dt; this.wreck -= dt; const k = this.wreck / WRECK;
     this.v = Math.max(0, this.v - 110 * dt); this.x += this.v * dt; const gy = this.ground(this.x);
@@ -301,7 +320,11 @@ export class RideScene extends Phaser.Scene {
     if (this.shade) { const gy = this.ground(this.x), gap = gy - this.y; this.shade.setVisible(this.air && gap > 0.5).setPosition(this.x, gy + 0.6).setScale(1 / (1 + gap / 30), 1).setAlpha(0.3 / (1 + gap / 16)); }
     this.hf?.set({ x: this.x, y: this.y, v: this.v, air: this.air ? 1 : 0, thr: b.thr, rot: this.rot });
     this.dust.emitting = !this.air && Math.abs(this.v) > 50; this.dust.setPosition(this.x - 9, this.y);
-    this.eng.set(0.25 + 0.5 * Math.abs(b.thr), Math.min(1, Math.abs(this.v) / VMAX));
+    if (this.parts) {
+      const d = this.country(this.x).dust ?? 0xcdbf9a; if (d !== this.dustOf) { this.dustOf = d; this.dust.setParticleTint(d); }
+      if (this.far) { const v = this.cameras.main.worldView, f = Phaser.Math.Clamp(((v.centerX - W / 2) / (this.len - W) - 0.42) / 0.16, 0, 1), k = f * f * (3 - 2 * f); if (k !== this.mixK) { this.mixK = k; this.far[0].setAlpha(1 - k); this.far[1].setAlpha(k); } }
+    }
+    this.eng.set(TH.noHop ? Math.max(0, b.thr) : 0.25 + 0.5 * Math.abs(b.thr), Math.min(1, Math.abs(this.v) / VMAX)); // a car's engine is loaded by the throttle alone, and idles under the brake
     const [unit, uk] = TH.unit || ['km/h', KMH];
     this.hud.setText(`${this.leg?.hud ? this.leg.hud + '   ' : ''}${Math.round(Math.abs(this.v) * uk)} ${unit}   ${this.flags.length && !this.leg ? `${this.p.flagWord || 'FLAGS'} ${this.got}/${this.flags.length}   ` : ''}${this.t.toFixed(0)} s${this.leg ? ` / ${this.p.par} s` : ''}`);
     if (this.x >= this.len - 46) {

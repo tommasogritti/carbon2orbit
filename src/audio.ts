@@ -81,6 +81,24 @@ function noise(o: NoiseOpt) {
   src.start(t, Math.random()); src.stop(t + o.dur + 0.05);
 }
 const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
+/**
+ * One toot of a car's two-tone horn: two horns a major third apart (about 410 and 515 Hz), their buzz from a square and a
+ * saw driven a little into clipping, shaped by the horns' resonances (a broad one near 1.5 kHz, a narrower one near 2.6 kHz)
+ * and kept off the top so it is not shrill. Quick to sound, quick to stop.
+ */
+function toot(c: AudioContext, t: number, dur: number) {
+  const pre = c.createGain(), shaper = c.createWaveShaper(), curve = new Float32Array(512); pre.gain.value = 0.55;
+  for (let i = 0; i < 512; i++) { const x = (i / 511) * 2 - 1; curve[i] = Math.tanh(x * 2.4); } shaper.curve = curve;
+  const hp = c.createBiquadFilter(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
+  hp.type = 'highpass'; hp.frequency.value = 300; f1.type = 'peaking'; f1.frequency.value = 1500; f1.Q.value = 1.1; f1.gain.value = 7; f2.type = 'peaking'; f2.frequency.value = 2600; f2.Q.value = 2.2; f2.gain.value = 4;
+  lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.5;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.085, t + 0.012); g.gain.setValueAtTime(0.085, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.045);
+  for (const [f, type] of [[410, 'square'], [515, 'sawtooth']] as [number, OscillatorType][]) {
+    const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f * 0.97, t); o.frequency.linearRampToValueAtTime(f, t + 0.025); // the diaphragm comes up to pitch
+    o.connect(pre); o.start(t); o.stop(t + dur + 0.08);
+  }
+  pre.connect(shaper).connect(hp).connect(f1).connect(f2).connect(lp).connect(g).connect(sfxBus);
+}
 
 /** Kept for older call sites: a plain beep with an optional pitch slide in Hz. */
 export function beep(freq = 440, dur = 0.08, type: OscillatorType = 'square', vol = 0.04, slide = 0) {
@@ -133,6 +151,7 @@ export const snd = {
   },
   crash: () => { noise({ dur: 0.7, vol: 0.5, f: 1800, to: 200 }); tone({ f: 200, to: 60, dur: 0.5, type: 'sawtooth', vol: 0.2, lp: 900 }); },
   // the drive: a truck's two-note air horn, a jolt over a cattle stop
+  carHorn: () => { const c = ac(), t = c.currentTime; toot(c, t, 0.12); toot(c, t + 0.19, 0.3); }, // two short toots of a car's horn
   horn: () => { tone({ f: 142, to: 165, dur: 0.6, type: 'sawtooth', vol: 0.16, lp: 2400, a: 0.03 }); tone({ f: 180, to: 208, dur: 0.6, type: 'sawtooth', vol: 0.13, lp: 2400, a: 0.03 }); noise({ dur: 0.5, vol: 0.05, type: 'bandpass', f: 2400, a: 0.03 }); },
   rattle: () => [0, 0.07, 0.15, 0.22].forEach((at) => noise({ dur: 0.07, vol: 0.22, type: 'bandpass', f: 380, q: 1.3, at })),
   bikeGo: () => { noise({ dur: 1.3, vol: 0.35, type: 'bandpass', f: 600, to: 3200, q: 0.8, a: 0.05 }); tone({ f: 90, to: 380, dur: 1.2, type: 'sawtooth', vol: 0.12, lp: 1200 }); },
@@ -171,7 +190,7 @@ export const snd = {
 
 // ---------------------------------------------------------------- continuous loops
 export interface Loop { set(level: number, tone?: number): void; stop(): void }
-type LoopKind = 'rumble' | 'rotor' | 'sea' | 'hiss' | 'whine' | 'diesel' | 'tyres' | 'airhorn';
+type LoopKind = 'rumble' | 'rotor' | 'sea' | 'hiss' | 'whine' | 'diesel' | 'tyres' | 'airhorn' | 'car';
 const loops = new Set<Loop>();
 export function loop(kind: LoopKind): Loop {
   const c = ac(), t = c.currentTime, g = c.createGain(); g.gain.value = 0; g.connect(sfxBus);
@@ -224,6 +243,38 @@ export function loop(kind: LoopKind): Loop {
       on = want;
     };
     const me: Loop = { set(level) { blow(level); }, stop() { if (!loops.delete(me)) return; g.gain.setTargetAtTime(0, c.currentTime, 0.05); nodes.forEach((x) => x.stop(c.currentTime + 0.4)); } };
+    loops.add(me); return me;
+  } else if (kind === 'car') { // a mid-size saloon on the road: its engine, its tyres and the wind. set(load, speed): load 0..1 is the throttle, speed 0..1 of the car's top speed
+    // The engine is a four-cylinder: it fires twice a turn of the crank, so its note is rpm / 30 Hz, with a rougher half-order under it. Revs follow
+    // the speed through a four-speed automatic (they climb in each gear and drop at each change up, the throttle easing for a moment), and
+    // never fall below a quiet idle; at low speed under throttle the torque converter lets them rise ahead of the car. Load (the throttle)
+    // makes it louder and brighter, and its exhaust breathes harder. Tyres roar more the faster it goes; past about half speed the wind joins in.
+    const UP = [0.19, 0.38, 0.61], DOWN = [0.14, 0.3, 0.51], RPM = [20500, 11000, 6700, 4100], IDLE = 800; // shift points (of top speed), revs per unit of speed in each gear
+    const shaper = c.createWaveShaper(), curve = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = (i / 511) * 2 - 1; curve[i] = Math.tanh(x * 1.8); } shaper.curve = curve;
+    const fire = osc('sawtooth', 27), half = osc('triangle', 13), hg = c.createGain(), lp = c.createBiquadFilter(), eg = c.createGain(); hg.gain.value = 0.4; lp.type = 'lowpass'; lp.Q.value = 1.3; lp.frequency.value = 320; eg.gain.value = 0.2;
+    fire.connect(shaper).connect(lp); half.connect(hg).connect(lp); lp.connect(eg).connect(g);
+    const ex = c.createBiquadFilter(), chop = c.createGain(), beat = osc('square', 27), bg = c.createGain(), xg = c.createGain(); ex.type = 'bandpass'; ex.frequency.value = 300; ex.Q.value = 0.9; chop.gain.value = 0.5; bg.gain.value = 0.5; xg.gain.value = 0.1; // the exhaust: noise breathed out on each firing
+    beat.connect(bg).connect(chop.gain); src().connect(ex).connect(chop).connect(xg).connect(g);
+    const road = c.createBiquadFilter(), rg = c.createGain(), roar = c.createBiquadFilter(), og = c.createGain(); road.type = 'bandpass'; road.frequency.value = 500; road.Q.value = 0.6; roar.type = 'lowpass'; roar.frequency.value = 160; rg.gain.value = 0; og.gain.value = 0;
+    src().connect(road).connect(rg).connect(g); src().connect(roar).connect(og).connect(g);
+    const wind = c.createBiquadFilter(), wg = c.createGain(); wind.type = 'bandpass'; wind.frequency.value = 1100; wind.Q.value = 0.4; wg.gain.value = 0; src().connect(wind).connect(wg).connect(g);
+    let gear = 0, shift = 0, sp = 0, last = c.currentTime;
+    g.gain.setTargetAtTime(0.42, t, 0.1);
+    const me: Loop = {
+      set(level, tn) {
+        const n = c.currentTime, dt = Math.min(0.1, n - last); last = n; if (tn !== undefined) sp = Math.max(0, Math.min(1, tn));
+        if (gear < 3 && sp > UP[gear]) { gear++; shift = 0.16; } else if (gear > 0 && sp < DOWN[gear - 1]) gear--;
+        shift = Math.max(0, shift - dt); const load = Math.max(0, Math.min(1, level)) * (shift > 0 ? 0.15 : 1);
+        const rpm = Math.min(6200, Math.max(IDLE + (gear === 0 ? 1500 * load * (1 - sp / UP[0]) : 0), sp * RPM[gear] + (gear === 0 ? IDLE * 0.5 : 0))), r = (rpm - IDLE) / 5400;
+        const k = shift > 0 ? 0.03 : 0.09; // revs drop fast at a change, and follow the road a little more slowly
+        fire.frequency.setTargetAtTime(rpm / 30, n, k); half.frequency.setTargetAtTime(rpm / 60, n, k); beat.frequency.setTargetAtTime(rpm / 30, n, k);
+        lp.frequency.setTargetAtTime(220 + 900 * r + 700 * load, n, 0.06); eg.gain.setTargetAtTime((0.1 + 0.25 * load) * (0.65 + 0.5 * r), n, 0.06);
+        ex.frequency.setTargetAtTime(180 + 520 * r, n, 0.08); xg.gain.setTargetAtTime(0.03 + 0.12 * load, n, 0.06);
+        rg.gain.setTargetAtTime(0.22 * sp, n, 0.15); road.frequency.setTargetAtTime(300 + 700 * sp, n, 0.15); og.gain.setTargetAtTime(0.5 * sp, n, 0.15);
+        wg.gain.setTargetAtTime(0.5 * Math.max(0, (sp - 0.45) / 0.55) ** 2, n, 0.2);
+      },
+      stop() { if (!loops.delete(me)) return; g.gain.setTargetAtTime(0, c.currentTime, 0.05); nodes.forEach((x) => x.stop(c.currentTime + 0.4)); },
+    };
     loops.add(me); return me;
   } else { // whine: electric pump motor
     const o = osc('sawtooth', 300), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 3; o.connect(bp).connect(g);
@@ -293,6 +344,20 @@ const SONGS: Record<string, Song> = {
       [[0, 76, 4], [4, 79, 4], [8, 83, 6], [14, 81, 2]], [[0, 79, 8], [8, 76, 8]],
       [[0, 71, 4], [4, 74, 4], [8, 79, 4], [12, 83, 4]], [[0, 81, 6], [6, 78, 2], [8, 74, 8]],
       [[0, 76, 4], [4, 79, 4], [8, 84, 4], [12, 83, 4]], [[0, 81, 12], [12, 74, 4]],
+    ],
+  },
+  // The open road (the pilgrimage's drives): D major, a steady eighth-note bass, a brushed backbeat, a tune that looks down the road
+  road: {
+    name: 'road', bpm: 116, pad: 0.8,
+    chords: [[38, 4, 7], [38, 4, 7], [43, 4, 7], [38, 4, 7], [35, 3, 7], [43, 4, 7], [45, 4, 7], [45, 4, 7]],
+    bass: [0, _, 0, _, 7, _, 0, _, 0, _, 0, _, 7, _, 12, _],
+    arp: [0, _, 1, 2, _, 1, 2, _, 0, _, 1, 2, _, 1, 2, _],
+    drums: { k: 'x.......x.x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' },
+    lead: [
+      [[0, 74, 3], [3, 76, 1], [4, 78, 4], [8, 81, 6], [14, 78, 2]], [[0, 76, 4], [4, 74, 4], [8, 69, 8]],
+      [[0, 71, 3], [3, 74, 1], [4, 79, 4], [8, 78, 4], [12, 76, 4]], [[0, 78, 6], [6, 76, 2], [8, 74, 8]],
+      [[0, 74, 3], [3, 76, 1], [4, 78, 4], [8, 83, 6], [14, 81, 2]], [[0, 79, 4], [4, 78, 4], [8, 76, 4], [12, 74, 4]],
+      [[0, 76, 6], [6, 78, 2], [8, 81, 8]], [[0, 79, 4], [4, 76, 4], [8, 73, 8]],
     ],
   },
   // The Auckland factory: bright and mechanical, F major, a steady machine pulse
