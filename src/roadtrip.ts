@@ -90,16 +90,99 @@ export function mojaveFar(real: C2, part = 7) {
   el(c, 170, 101.2, 100, 1.3, 'rgba(246,238,220,.45)'); el(c, 390, 101.4, 54, 0.9, 'rgba(246,238,220,.38)'); // dry lake beds, pale in the haze
   for (let x = 20; x < W; x += 70) { const y = 101; line(c, x - 3, y, x, y - 12, '#7a7680', 0.4); line(c, x + 3, y, x, y - 12, '#7a7680', 0.4); line(c, x - 2.4, y - 9, x + 2.4, y - 9, '#7a7680', 0.35); line(c, x, y - 12, x + 70, y - 12 + Math.sin(x) * 0.5, 'rgba(90,90,100,.3)', 0.2); } // a line of pylons crossing the desert
 }
+/**
+ * A rock outcrop on a middle layer: a ragged, rounded skyline (no straight edge anywhere), banded with soft strata, lit
+ * from the top and fading at its foot into the colour of the ground in front, `col` [top, middle, ground]. `flat` (0 to 1) squares the shoulders
+ * for a mesa: its top stays ragged and its sides slope out into talus, so it is never a block.
+ */
+function outcrop(c: C2, x: number, y: number, w: number, h: number, seed: number, col: [string, string, string], flat = 0) {
+  const q = rng(seed), top: number[] = [];
+  for (let i = 0; i <= 24; i++) { const t = i / 24, bell = Math.pow(Math.sin(t * Math.PI), 0.55 - flat * 0.4); top.push(x - w + t * 2 * w, y - h * bell * (0.82 + q() * 0.18) + (q() - 0.5) * 1.6); }
+  c.beginPath(); c.moveTo(x - w - 4, y + 4); for (let i = 0; i < top.length; i += 2) c.lineTo(top[i], top[i + 1]); c.lineTo(x + w + 4, y + 4); c.closePath();
+  c.save(); c.clip(); c.fillStyle = lg(c, 0, y - h, 0, y + 2, [0, col[0]], [0.6, col[1]], [1, col[2]]); c.fillRect(x - w - 6, y - h - 2, 2 * w + 12, h + 8);
+  for (let k = 1; k < 5; k++) { const sy = y - h + (k * h) / 5.4; c.beginPath(); c.moveTo(x - w, sy); for (let t = 0; t <= 1; t += 0.05) c.lineTo(x - w + t * 2 * w, sy + Math.sin(t * 9 + k) * 0.8); c.strokeStyle = `rgba(120,70,50,${0.12 - k * 0.018})`; c.lineWidth = 0.7; c.stroke(); } // strata, faint
+  c.fillStyle = lg(c, x - w, 0, x + w, 0, [0, 'rgba(255,240,220,.12)'], [0.5, 'rgba(255,240,220,0)'], [1, 'rgba(90,50,40,.1)']); c.fillRect(x - w - 6, y - h - 2, 2 * w + 12, h + 8); // the sun on one side
+  c.restore();
+}
 /** Middle layer of the desert drive: the desert floor, creosote, Joshua trees, a rocky butte and the road's power poles. */
 export function mojaveMid(c: C2) {
   const W = 760, r = rng(31), ridge = (x: number) => 118 + 4 * Math.sin(x * 0.008 + 1) + 2 * Math.sin(x * 0.031);
-  { const x = 430, y = ridge(x); poly(c, [x - 40, y + 2, x - 30, y - 16, x - 10, y - 20, x + 14, y - 22, x + 30, y - 14, x + 44, y + 2], lg(c, 0, y - 22, 0, y, [0, '#b0714c'], [1, '#8a5a3e']), 'rgba(60,30,20,.4)', 0.3); for (let k = 0; k < 4; k++) line(c, x - 30 + k * 4, y - 14 + k * 3.4, x + 30 - k * 3, y - 14 + k * 3.4, 'rgba(70,40,25,.3)', 0.4); } // a rocky butte
+  outcrop(c, 430, ridge(430) + 3, 46, 18, 71, ['#c99a7a', '#d8b48e', '#e2c69a']); // a rocky outcrop, pale in the haze
   c.beginPath(); c.moveTo(0, 180); for (let x = 0; x <= W; x += 4) c.lineTo(x, ridge(x)); c.lineTo(W, 180); c.closePath(); c.fillStyle = lg(c, 0, 110, 0, 180, [0, '#e2c69a'], [0.5, '#d4b080'], [1, '#c09a6a']); c.fill();
   for (let i = 0; i < 260; i++) { const x = r() * W, y = ridge(x) + 2 + r() * 56, s = 0.6 + r() * 1.4; el(c, x, y, s * 1.4, s * 0.8, `rgba(${80 + r() * 30},${96 + r() * 20},${60},.75)`); } // creosote bushes
   const joshua = (x: number, s: number) => { const y = ridge(x) + 1; line(c, x, y, x, y - 10 * s, '#6b5a44', 1.2 * s); const tip = (tx: number, ty: number) => { for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2; line(c, tx, ty, tx + Math.cos(a) * 1.6 * s, ty + Math.sin(a) * 1.6 * s, '#5f7a3c', 0.35 * s); } el(c, tx, ty, 0.9 * s, 0.9 * s, '#6f8a44'); };
     for (const [dx, h, k] of [[-1, 4, -1], [1, 6, 1], [0, 2, 0]] as number[][]) { const bx = x, by = y - (6 + h * 0.6) * s, ex = bx + k * 4 * s, ey = by - h * s; line(c, bx, by, ex, ey + 1.4 * s, '#6b5a44', 0.8 * s); tip(ex + dx * 0.3, ey); } }; // Joshua trees: a trunk, a few arms, a spiky tuft at each end
   for (const [x, s] of [[60, 1], [150, 1.2], [176, 0.8], [270, 1.1], [520, 1], [560, 1.3], [640, 0.9], [720, 1.1]]) joshua(x, s);
   for (let x = 30; x < W; x += 72) { const y = ridge(x) + 2; line(c, x, y, x, y - 22, '#6a5038', 0.8); line(c, x - 3, y - 20, x + 3, y - 20, '#6a5038', 0.5); if (x + 72 < W) { c.beginPath(); c.moveTo(x, y - 20); c.quadraticCurveTo(x + 36, y - 15, x + 72, ridge(x + 72) - 18); c.strokeStyle = 'rgba(40,40,46,.5)'; c.lineWidth = 0.2; c.stroke(); } }
+}
+
+/** The country between the desert and the plains, in two kinds (generic shapes, no real place): `range`, high plains under snowy mountains, pines on their flanks; `canyon`, red-rock mesas and buttes. `part`: 1 sky and floor, 4 cloud, 2 mountains. */
+export type High = 'range' | 'canyon';
+export function highFar(real: C2, kind: High, part = 7) {
+  const pick = parts(real, part), W = 520, R = kind === 'range', r = rng(R ? 37 : 43); let c = pick(1);
+  c.fillStyle = R ? lg(c, 0, 0, 0, 104, [0, '#4f7fb6'], [0.6, '#9dbad6'], [1, '#e2e8ec']) : lg(c, 0, 0, 0, 104, [0, '#2b6fc0'], [0.6, '#86b8e0'], [1, '#f0e0cc']); c.fillRect(0, 0, W, 104);
+  c.fillStyle = R ? lg(c, 0, 100, 0, 180, [0, '#b8ae8e'], [1, '#9a9070']) : lg(c, 0, 100, 0, 180, [0, '#d8946a'], [1, '#b8704a']); c.fillRect(0, 100, W, 80);
+  if (R) for (let i = 0; i < 70; i++) { const x = r() * W, y = 102 + r() * r() * 70; el(c, x, y, 3 + r() * 10, 0.5 + r() * 1.4, 'rgba(240,244,248,.75)'); } // old snow on the high plain
+  c = pick(4); for (const [x, y, w, k] of [[60, 20, 130, 4], [300, 12, 150, 8]]) { c.save(); c.translate(x, y); cloud(c, w, w * 0.2, k, R ? '#c4d0dc' : '#d8e6f4'); c.restore(); }
+  c = pick(2);
+  if (R) {
+    const peaks = (y0: number, amp: number, seed: number, rock: string, snowTo: number) => {
+      const q = rng(seed), pts: number[] = []; for (let x = -10; x <= W + 10; x += 14 + q() * 14) pts.push(x, y0 - amp * (0.35 + q() * 0.65));
+      c.beginPath(); c.moveTo(-10, 104); for (let i = 0; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.lineTo(W + 10, 104); c.closePath(); c.fillStyle = rock; c.fill();
+      for (let i = 0; i < pts.length; i += 2) { const x = pts[i], y = pts[i + 1]; if (y > snowTo) continue; const d = Math.min(9, snowTo - y); poly(c, [x - d * 0.9, y + d, x, y, x + d * 0.8, y + d, x + d * 0.3, y + d * 0.8, x - d * 0.2, y + d * 1.05], 'rgba(246,248,252,.92)'); } // snow down from each peak
+    };
+    peaks(84, 34, 5, '#8c94a8', 70); peaks(94, 22, 9, '#76808e', 82);
+    for (let x = 0; x < W; x += 2.2) { const h = 3 + Math.abs(Math.sin(x * 0.07)) * 3 + r() * 2; if (Math.sin(x * 0.013) < -0.3) continue; poly(c, [x - 1.2, 101, x, 101 - h, x + 1.2, 101], `rgba(${36 + r() * 16},${60 + r() * 14},48,.9)`); } // dark pines on the lower slopes
+    for (let x = 40; x < W; x += 110) { line(c, x, 101, x, 92, '#6a6660', 0.4); line(c, x - 4, 92, x + 4, 92, '#6a6660', 0.3); } // a line of poles across the plain
+  } else {
+    const mesa = (x: number, w: number, top: number, seed: number) => outcrop(c, x + w / 2, 103, w / 2 + 10, 103 - top, seed, ['#d08a66', '#c8805c', '#c88a62'], 1); // mesas in the haze: ragged tops, talus at their feet, faint strata
+    for (const [x, w, top] of [[20, 70, 70], [150, 40, 78], [250, 110, 66], [420, 60, 74]]) mesa(x, w, top, x + 7);
+    for (const [x, h] of [[120, 30], [128, 22], [370, 34], [490, 26]]) poly(c, [x - 3, 102, x - 1.6, 102 - h, x + 1.6, 102 - h, x + 3, 102], '#b8603e', 'rgba(80,30,20,.4)', 0.3); // buttes like chimneys
+    for (let i = 0; i < 60; i++) { const x = r() * W; el(c, x, 101 + r() * 2, 1 + r() * 2, 0.8 + r(), 'rgba(70,90,60,.6)'); } // juniper on the far flats
+  }
+}
+/** Middle layer: `range`, sagebrush flats with snow, slatted snow fences and a ranch windmill; `canyon`, red sand, juniper, rock spires and a red rock wall. */
+export function highMid(c: C2, kind: High) {
+  const W = 760, R = kind === 'range', r = rng(R ? 53 : 59), ridge = (x: number) => 117 + 5 * Math.sin(x * 0.007 + (R ? 2 : 4)) + 2 * Math.sin(x * 0.029);
+  if (!R) for (const [x, w, h, k] of [[240, 50, 30, 73], [590, 40, 34, 79]]) outcrop(c, x, ridge(x) + 3, w, h, k, ['#c87a54', '#d08a60', '#d68a5c']); // red rock, broken and weathered
+  c.beginPath(); c.moveTo(0, 180); for (let x = 0; x <= W; x += 4) c.lineTo(x, ridge(x)); c.lineTo(W, 180); c.closePath();
+  c.fillStyle = R ? lg(c, 0, 110, 0, 180, [0, '#b6ac8c'], [0.5, '#a49a7a'], [1, '#8c8266']) : lg(c, 0, 110, 0, 180, [0, '#d68a5c'], [0.5, '#c27448'], [1, '#a85e3a']); c.fill();
+  if (R) {
+    for (let i = 0; i < 50; i++) { const x = r() * W, y = ridge(x) + 4 + r() * 50; el(c, x, y, 5 + r() * 16, 1 + r() * 2.4, 'rgba(240,244,248,.8)'); } // old snow
+    for (let i = 0; i < 300; i++) { const x = r() * W, y = ridge(x) + 2 + r() * 56, s = 0.6 + r() * 1.2; el(c, x, y, s * 1.5, s * 0.8, `rgba(${110 + r() * 20},${120 + r() * 16},100,.8)`); } // sagebrush, grey-green
+    for (let x = 60; x < W; x += 240) { const y = ridge(x) + 2; for (let k = 0; k < 24; k++) line(c, x + k * 1.4, y, x + k * 1.4 + 2, y - 8, '#6a5a48', 0.4); line(c, x, y - 2, x + 34, y - 2, '#5a4a3a', 0.5); line(c, x, y - 6, x + 34, y - 6, '#5a4a3a', 0.5); } // snow fences, slats leaning to the wind
+    { const x = 470, y = ridge(x) + 2; for (const dx of [-4, 4]) line(c, x + dx, y, x, y - 26, '#7a7e86', 0.5); for (let k = 1; k < 5; k++) line(c, x - 4 + k * 0.8, y - k * 5, x + 4 - k * 0.8, y - k * 5, '#7a7e86', 0.3); for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; line(c, x, y - 27, x + Math.cos(a) * 6, y - 27 + Math.sin(a) * 6, '#8a8e96', 0.5); } poly(c, [x + 1, y - 27, x + 10, y - 29, x + 10, y - 25], '#8a8e96'); } // a ranch windmill
+  } else {
+    for (let i = 0; i < 200; i++) { const x = r() * W, y = ridge(x) + 2 + r() * 56, s = 0.8 + r() * 1.6; el(c, x, y, s * 1.4, s, `rgba(${60 + r() * 20},${84 + r() * 20},56,.8)`); } // juniper and saltbush
+    for (const [x, h] of [[90, 26], [100, 18], [380, 30], [660, 22], [672, 30]]) { const y = ridge(x) + 2; poly(c, [x - 3, y, x - 2, y - h * 0.6, x - 2.6, y - h * 0.62, x - 1.4, y - h, x + 1.4, y - h, x + 2.6, y - h * 0.62, x + 2, y - h * 0.6, x + 3, y], lg(c, 0, y - h, 0, y, [0, '#d07a50'], [1, '#9a5236']), 'rgba(70,30,20,.4)', 0.3); el(c, x, y - h - 1, 2.6, 1.4, '#c8a07a'); } // rock spires, a cap stone on each
+  }
+  for (let x = 30; x < W; x += 76) { const y = ridge(x) + 2; line(c, x, y, x, y - 22, '#6a5038', 0.8); line(c, x - 3, y - 20, x + 3, y - 20, '#6a5038', 0.5); if (x + 76 < W) { c.beginPath(); c.moveTo(x, y - 20); c.quadraticCurveTo(x + 38, y - 15, x + 76, ridge(x + 76) - 18); c.strokeStyle = 'rgba(40,40,46,.5)'; c.lineWidth = 0.2; c.stroke(); } }
+}
+
+/** Far layer of the last stretch into Minnesota: lake country in late winter, a frozen lake under a grey sky, dark pines and bare birch along the shore (generic, no real place). `part`: 1 sky and ground, 4 cloud, 2 the woods. */
+export function lakesFar(real: C2, part = 7) {
+  const pick = parts(real, part), W = 520, r = rng(61); let c = pick(1);
+  c.fillStyle = lg(c, 0, 0, 0, 100, [0, '#8a9cb4'], [0.6, '#c2ccd8'], [1, '#e8ecf0']); c.fillRect(0, 0, W, 100);
+  c.fillStyle = lg(c, 0, 99, 0, 180, [0, '#b8b4a2'], [1, '#9a9682']); c.fillRect(0, 99, W, 81);
+  for (const [x, w] of [[40, 150], [300, 190]]) { el(c, x + w / 2, 103, w / 2, 3.2, lg(c, 0, 100, 0, 106, [0, '#e4ecf2'], [1, '#c8d4de'])); for (let k = 0; k < 6; k++) line(c, x + 10 + r() * (w - 20), 102 + r() * 2.4, x + 20 + r() * (w - 20), 102.6 + r() * 2, 'rgba(150,170,190,.5)', 0.25); } // frozen lakes, the ice grey-white
+  c = pick(4); for (const [x, y, w, k] of [[0, 18, 200, 12], [220, 10, 180, 14], [400, 26, 160, 16]]) { c.save(); c.translate(x, y); cloud(c, w, w * 0.22, k, '#b4c0cc'); c.restore(); }
+  c = pick(2);
+  for (let x = 0; x < W; x += 1.8) { const lake = (x > 40 && x < 190) || (x > 300 && x < 490); const h = (lake ? 4 : 8) + Math.abs(Math.sin(x * 0.11)) * 4 + r() * 3; poly(c, [x - 1.3, 100, x, 100 - h, x + 1.3, 100], `rgba(${30 + r() * 14},${48 + r() * 12},44,.9)`); } // dark pines along the far shores
+  for (let i = 0; i < 26; i++) { const x = r() * W, h = 6 + r() * 6; line(c, x, 100, x, 100 - h, 'rgba(236,236,230,.85)', 0.5); } // birch, white among them
+}
+/** Middle layer: the near shore of a frozen lake, ice-fishing shacks out on it, birch and pines, a fence and a mailbox (generic; the shacks are the game's picture of a Minnesota winter). */
+export function lakesMid(c: C2) {
+  const W = 760, r = rng(67), ridge = (x: number) => 119 + 4 * Math.sin(x * 0.008 + 3) + 2 * Math.sin(x * 0.03);
+  el(c, 260, 121, 160, 6, lg(c, 0, 115, 0, 127, [0, '#e8eef4'], [1, '#c4d0dc'])); el(c, 620, 122, 110, 5, lg(c, 0, 117, 0, 127, [0, '#e8eef4'], [1, '#c4d0dc'])); // the ice, near
+  for (const [x, col] of [[200, '#b8402e'], [236, '#2f5d9a'], [300, '#4a7a3a'], [600, '#c8a02a']] as [number, string][]) { rr(c, x, 113, 7, 6, 0.3, col, OUT, 0.3); poly(c, [x - 0.5, 113, x + 3.5, 110.6, x + 7.5, 113], '#5a5048'); rr(c, x + 2.6, 115.4, 1.8, 3.6, 0.2, '#3a3028'); } // ice-fishing shacks out on the lake
+  c.beginPath(); c.moveTo(0, 180); for (let x = 0; x <= W; x += 4) { const lake = (x > 110 && x < 410) || (x > 520 && x < 720); c.lineTo(x, ridge(x) + (lake ? 8 : 0)); } c.lineTo(W, 180); c.closePath(); c.fillStyle = lg(c, 0, 112, 0, 180, [0, '#c4bea8'], [0.5, '#b0aa94'], [1, '#98927c']); c.fill();
+  for (let i = 0; i < 70; i++) { const x = r() * W, y = ridge(x) + 10 + r() * 50; el(c, x, y, 6 + r() * 18, 1 + r() * 2.6, 'rgba(240,244,248,.85)'); } // old snow
+  const pine = (x: number, s: number) => { const y = ridge(x) + 2; line(c, x, y, x, y - 4 * s, '#4a3a2c', 0.8 * s); for (let k = 0; k < 4; k++) poly(c, [x - (5 - k) * s, y - (3 + k * 4) * s, x, y - (9 + k * 4) * s, x + (5 - k) * s, y - (3 + k * 4) * s], k % 2 ? '#2e4a38' : '#365440', 'rgba(20,30,24,.4)', 0.2); };
+  const birch = (x: number, s: number) => { const y = ridge(x) + 2; line(c, x, y, x, y - 18 * s, '#eeeee8', 1 * s); for (let k = 0; k < 5; k++) line(c, x - 0.4, y - (3 + k * 3) * s, x + 0.4, y - (3 + k * 3) * s, '#2a2a28', 0.4 * s); for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k - 2.5) * 0.4; line(c, x, y - (10 + (k % 3) * 2) * s, x + Math.cos(a) * 7 * s, y - (10 + (k % 3) * 2) * s + Math.sin(a) * 7 * s, 'rgba(110,90,80,.7)', 0.3 * s); } };
+  for (const [x, s] of [[30, 1], [60, 1.2], [90, 0.9], [430, 1.1], [460, 1.3], [490, 1], [740, 1.1]]) pine(x, s);
+  for (const [x, s] of [[46, 1], [76, 0.9], [444, 1.1], [476, 0.8], [505, 1], [726, 1]]) birch(x, s);
+  for (let x = 8; x < W; x += 10) { const y = ridge(x) + 2; line(c, x, y + 1, x, y - 4, '#6b5a48', 0.6); }
+  { const x = 410, y = ridge(x) + 2; line(c, x, y, x, y - 8, '#6a5a48', 0.6); rr(c, x - 2.4, y - 11, 5, 3.4, 1.6, '#3a4250', OUT, 0.3); } // a mailbox by a drive
 }
 
 // ------------------------------------------------------------------ the base: kept walking to the gate
@@ -269,10 +352,12 @@ export function makeRoadTrip(scene: Phaser.Scene) {
     el(c, 9.4, 8.6, 5.6, 3, lg(c, 0, 5.6, 0, 11.6, [0, '#a8784c'], [1, '#7a5434']), OUT, 0.35); el(c, 9.4, 10.6, 4, 1, 'rgba(240,232,220,.7)');
     poly(c, [3.6, 7.4, 2.4, 5.6, 3.2, 8.6], '#f4f2ea', OUT, 0.25); line(c, 13.4, 7.6, 15, 3.6, '#8a5e3a', 1.6); el(c, 15.8, 3.2, 1.8, 1.2, '#9a6a42', OUT, 0.3); el(c, 17.2, 3.6, 0.5, 0.4, '#1a1410'); poly(c, [14.8, 2.6, 14.2, 0.6, 15.6, 2.2], '#8a5e3a', OUT, 0.2); el(c, 15.8, 3, 0.3, 0.3, '#1a1410');
   });
-  tex(scene, 'tortoise', 12, 7, (c) => { // a desert tortoise
-    el(c, 10.2, 5, 1.4, 1, '#7a6a4a', OUT, 0.25); for (const x of [3.4, 8]) rr(c, x - 0.8, 4.4, 1.6, 2.4, 0.6, '#7a6a4a', OUT, 0.25);
-    c.beginPath(); c.moveTo(1.6, 5.4); c.quadraticCurveTo(5.4, -0.6, 9.4, 5.4); c.closePath(); c.fillStyle = lg(c, 0, 1, 0, 5.4, [0, '#a08250'], [1, '#6a5232']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.3; c.stroke();
-    for (const [x, y] of [[4, 3.4], [6.6, 3.2], [5.4, 1.8]]) el(c, x, y, 1, 0.8, undefined, 'rgba(50,36,20,.6)', 0.2);
+  tex(scene, 'burro', 20, 17, (c) => { // a wild burro, standing on the road (the Mojave has them; this one is the game's)
+    for (const [x, d] of [[4.6, 0], [6.2, 0.3], [13, 0], [14.4, -0.3]]) { line(c, x, 10.4, x + d, 16.2, '#6a5e52', 1); rr(c, x + d - 0.7, 15.6, 1.4, 0.9, 0.2, '#2a2420'); }
+    el(c, 9.6, 9, 6, 3.2, lg(c, 0, 5.8, 0, 12.2, [0, '#9a8c7e'], [1, '#76695c']), OUT, 0.35); el(c, 9.6, 11, 4.2, 1, 'rgba(236,228,214,.7)'); line(c, 3.8, 8, 2.4, 11, '#5a5046', 0.6); el(c, 2.2, 11.4, 0.6, 1, '#3a322c');
+    c.beginPath(); c.moveTo(13.6, 8); c.lineTo(15.6, 3.6); c.lineTo(17.4, 4.4); c.lineTo(15.6, 9); c.closePath(); c.fillStyle = '#8a7c6e'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.3; c.stroke(); line(c, 13.8, 7.6, 15.8, 3.4, '#3a322c', 0.7); // the neck and its dark mane
+    el(c, 17.4, 5, 2.2, 1.5, '#8a7c6e', OUT, 0.3); el(c, 18.8, 5.6, 1, 0.9, '#e8e0d2'); el(c, 17, 4.4, 0.35, 0.35, '#1a1410');
+    for (const dx of [-0.6, 0.6]) { c.beginPath(); c.ellipse(16.2 + dx, 1.8, 0.6, 2, -0.3, 0, Math.PI * 2); c.fillStyle = '#7a6c60'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.25; c.stroke(); } // the long ears
   });
   tex(scene, 'milepost', 5, 14, (c) => { line(c, 2.5, 14, 2.5, 4, '#9aa0aa', 0.6); rr(c, 0.4, 0.4, 4.2, 5, 0.5, '#1f7a44', '#f4f4f0', 0.35); rr(c, 1.2, 1.4, 2.6, 0.5, 0.2, '#f4f4f0'); rr(c, 1.2, 2.6, 2.6, 1.6, 0.2, '#f4f4f0'); });
   tex(scene, 'rt_exit', 34, 30, (c) => { // a big green sign at the end of each leg: an arrow and EXIT (generic)
@@ -300,10 +385,74 @@ export function makeRoadTrip(scene: Phaser.Scene) {
   tex(scene, 'rt_spot_motor', 46, 10, (c) => { rr(c, 2, 6, 42, 1.6, 0.3, '#3a3e48', OUT, 0.3); for (const x of [8, 12, 36, 40]) el(c, x, 8.4, 1.4, 1.4, '#16171d'); rr(c, 5, 0.8, 36, 5.4, 2.7, lg(c, 0, 0.8, 0, 6.2, [0, '#ffffff'], [0.5, '#e2e6ec'], [1, '#aab0ba']), OUT, 0.35); for (const x of [14, 32]) rr(c, x, 0.4, 1.2, 6.2, 0.3, '#8a909a'); line(c, 6, 2.4, 40, 2.4, 'rgba(255,255,255,.7)', 0.3); }); // a plain tank on a trailer: water or fuel, nothing to read on it
   tex(scene, 'rt_spot_tarp', 30, 14, (c) => { c.beginPath(); c.moveTo(1, 13); c.quadraticCurveTo(2, 4, 12, 3); c.lineTo(29, 3.6); c.lineTo(29, 13); c.closePath(); c.fillStyle = lg(c, 0, 3, 0, 13, [0, '#6a7a5a'], [1, '#4a5640']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke(); for (const x of [8, 16, 24]) line(c, x, 3.6, x - 1, 13, 'rgba(20,26,16,.4)', 0.3); });
   tex(scene, 'rt_spot_stand', 16, 34, (c) => { for (const [a, b] of [[3, 5.4], [13, 10.6]]) line(c, a, 34, b, 14, '#7a7e88', 0.8); for (let y = 18; y < 34; y += 5) line(c, 3.4, y, 12.6, y, '#7a7e88', 0.35); line(c, 8, 34, 8, 14, '#7a7e88', 0.5); rr(c, 2, 4, 12, 10, 4, lg(c, 2, 0, 14, 0, [0, '#e8eaee'], [1, '#a8aeb8']), OUT, 0.35); poly(c, [3, 4.6, 8, 0.6, 13, 4.6], '#9aa0aa', OUT, 0.3); line(c, 2.4, 11, 13.6, 11, 'rgba(90,96,106,.5)', 0.3); }); // a water tower
-  tex(scene, 'rt_look', 20, 20, (c) => { el(c, 10, 10, 8.4, 8.4, undefined, '#ffffff', 0.7); el(c, 10, 10, 8.4, 8.4, undefined, 'rgba(0,0,0,.35)', 1.8); for (const a of [0, 1, 2, 3]) { const x = 10 + Math.cos((a * Math.PI) / 2) * 8.4, y = 10 + Math.sin((a * Math.PI) / 2) * 8.4; line(c, x, y, 10 + Math.cos((a * Math.PI) / 2) * 5.6, 10 + Math.sin((a * Math.PI) / 2) * 5.6, '#ffffff', 0.6); } });
+  tex(scene, 'rt_seeglow', 32, 24, (c) => { c.save(); c.translate(16, 12); c.scale(16, 12); c.fillStyle = rg(c, 0, 0, 0, 1, [0, 'rgba(255,236,170,.75)'], [0.55, 'rgba(255,226,150,.35)'], [1, 'rgba(255,220,140,0)']); c.fillRect(-1, -1, 2, 2); c.restore(); }); // what he is looking at: a soft warm glow behind it, no ring and no marks
   tex(scene, 'rt_kysil', 12, 30, (c) => { // whoever opens the door: a silhouette against the light, no likeness
     el(c, 6, 5, 3, 3.4, '#14161e'); rr(c, 1.6, 8.6, 8.8, 13, 2.4, '#14161e'); rr(c, 2.4, 20, 3.2, 9.6, 1, '#14161e'); rr(c, 6.4, 20, 3.2, 9.6, 1, '#14161e');
   });
   tex(scene, 'rt_door', 10, 20, (c) => { c.fillStyle = lg(c, 0, 0, 0, 20, [0, '#ffe2a8'], [1, '#f0b870']); c.fillRect(0.6, 0.6, 8.8, 19.4); });
   tex(scene, 'rt_glow', 16, 16, (c) => { c.fillStyle = rg(c, 8, 8, 0, 8, [0, 'rgba(255,220,160,.9)'], [0.5, 'rgba(255,200,130,.3)'], [1, 'rgba(255,200,130,0)']); c.fillRect(0, 0, 16, 16); });
+  // ---- the country between, and what happens on the road (scenes/roadLeg.ts): all generic, no brand, no insignia, the game's own
+  tex(scene, 'bg_range_far', 520, 180, (c) => highFar(c, 'range')); tex(scene, 'bg_range_mid', 760, 180, (c) => highMid(c, 'range'));
+  tex(scene, 'bg_canyon_far', 520, 180, (c) => highFar(c, 'canyon')); tex(scene, 'bg_canyon_mid', 760, 180, (c) => highMid(c, 'canyon'));
+  tex(scene, 'bg_lakes_far', 520, 180, (c) => lakesFar(c)); tex(scene, 'bg_lakes_mid', 760, 180, lakesMid);
+  const diamond = (c: C2, col: string, plate?: string) => { line(c, 6, 22, 6, 10, '#8a909a', 0.7); poly(c, [6, 0.6, 11.2, 5.6, 6, 10.6, 0.8, 5.6], col, OUT, 0.4); if (plate) { rr(c, 1.4, 11.6, 9.2, 4, 0.4, '#f4f4f0', OUT, 0.3); text(c, plate, 6, 13.7, 2.2, '#16171d', 700); } };
+  tex(scene, 'rt_deersign', 12, 22, (c) => { diamond(c, '#f2c418'); const k = '#16171d'; el(c, 5.6, 5.8, 2.2, 1, k); line(c, 4, 6.2, 2.8, 8, k, 0.45); line(c, 4.4, 6.2, 3.6, 8.2, k, 0.45); line(c, 7.2, 6, 8.6, 7.6, k, 0.45); line(c, 7.4, 5.6, 8.6, 4, k, 0.6); el(c, 8.8, 3.6, 0.9, 0.55, k); line(c, 8.6, 3.2, 8.2, 2.2, k, 0.3); line(c, 9, 3.2, 9.4, 2.2, k, 0.3); }); // a leaping deer
+  tex(scene, 'rt_burrosign', 12, 22, (c) => { diamond(c, '#f2c418', 'BURROS'); const k = '#16171d'; el(c, 5.6, 6, 2.4, 1.2, k); for (const x of [3.8, 4.6, 6.6, 7.4]) line(c, x, 6.6, x, 8.4, k, 0.45); line(c, 7.6, 5.6, 8.8, 4.2, k, 0.8); el(c, 9.2, 4.2, 0.9, 0.6, k); line(c, 8.8, 3.8, 8.4, 2, k, 0.35); line(c, 9.2, 3.8, 9.2, 2, k, 0.35); line(c, 3.4, 5.8, 2.8, 7, k, 0.3); }); // a wild burro
+  tex(scene, 'rt_crestsign', 12, 22, (c) => { diamond(c, '#f2c418', '45 MPH'); c.beginPath(); c.moveTo(2.6, 7.4); c.quadraticCurveTo(6, 1.4, 9.4, 7.4); c.strokeStyle = '#16171d'; c.lineWidth = 0.7; c.stroke(); rr(c, 5, 3.2, 2.2, 1, 0.3, '#16171d'); }); // a hill: it hides what is past it, and over the speed on its plate the car leaves the road
+  tex(scene, 'rt_windsign', 12, 22, (c) => { diamond(c, '#f2c418', 'GUSTS'); line(c, 3.6, 8, 3.6, 3, '#16171d', 0.5); poly(c, [3.6, 3, 8.6, 3.8, 8.4, 5.2, 3.6, 4.8], '#16171d'); for (const x of [5.2, 6.8]) line(c, x, 3.2, x, 5, '#f2c418', 0.3); }); // a windsock
+  tex(scene, 'rt_works_sign', 14, 24, (c) => { line(c, 7, 24, 7, 12, '#8a909a', 0.7); poly(c, [7, 0.6, 13.2, 6.6, 7, 12.6, 0.8, 6.6], '#f28a18', OUT, 0.4); text(c, 'ROAD', 7, 5, 1.9, '#16171d', 800); text(c, 'WORK', 7, 7, 1.9, '#16171d', 800); text(c, 'AHEAD', 7, 9, 1.5, '#16171d', 800); });
+  const flagger = (c: C2, stop: boolean) => { // a road worker with a stop/slow paddle (generic)
+    for (const x of [4.6, 7]) rr(c, x - 0.9, 15, 1.8, 8.4, 0.5, '#2f3a54', OUT, 0.25);
+    rr(c, 3.2, 8, 5.6, 7.6, 1.2, '#d8f034', OUT, 0.3); line(c, 3.4, 11.4, 8.6, 11.4, '#e8e8e8', 0.6); line(c, 3.4, 13, 8.6, 13, '#e8e8e8', 0.6); // a hi-vis vest
+    el(c, 6, 6, 1.9, 2, '#c89070', OUT, 0.3); rr(c, 3.6, 3.2, 4.8, 1.6, 0.8, '#f2a818', OUT, 0.3); rr(c, 3, 4.4, 6, 0.6, 0.3, '#f2a818'); // a hard hat
+    line(c, 8.4, 10, 10.4, 9, '#2f3a54', 0.9); line(c, 10.6, 23, 10.6, 4.6, '#7a7e86', 0.4);
+    if (stop) { const p: number[] = []; for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; p.push(10.6 + Math.cos(a) * 3.2, 3.4 + Math.sin(a) * 3.2); } poly(c, p, '#d0202a', '#f4f4f0', 0.35); text(c, 'STOP', 10.6, 3.5, 1.6, '#f4f4f0', 800); }
+    else { poly(c, [10.6, 0.2, 13.8, 3.4, 10.6, 6.6, 7.4, 3.4], '#f28a18', OUT, 0.35); text(c, 'SLOW', 10.6, 3.5, 1.5, '#16171d', 800); }
+  };
+  tex(scene, 'rt_flag_stop', 14, 24, (c) => flagger(c, true)); tex(scene, 'rt_flag_slow', 14, 24, (c) => flagger(c, false));
+  tex(scene, 'rt_cone', 4, 5, (c) => { poly(c, [0.4, 4.8, 1.6, 0.4, 2.4, 0.4, 3.6, 4.8], '#f2781a', OUT, 0.25); line(c, 1.2, 2.4, 2.8, 2.4, '#f4f4f0', 0.6); });
+  tex(scene, 'rt_gas', 70, 34, (c) => { // a roadside gas station: a canopy over a pump, a small store (no brand)
+    rr(c, 40, 14, 28, 19, 0.4, lg(c, 0, 14, 0, 33, [0, '#e8e2d4'], [1, '#c8c0ae']), OUT, 0.35); rr(c, 40, 12, 28, 3.6, 0.3, '#3a6ab0', OUT, 0.3); text(c, 'FOOD · COFFEE', 54, 13.9, 2.2, '#f4f4f0', 700);
+    rr(c, 43, 18, 10, 8, 0.3, 'rgba(255,236,180,.85)', OUT, 0.3); rr(c, 57, 19, 6, 14, 0.3, 'rgba(70,90,120,.9)', OUT, 0.3);
+    for (const x of [6, 30]) rr(c, x, 6, 2, 27, 0.3, '#d8dce2', OUT, 0.3); rr(c, 1, 2, 36, 5, 0.6, '#f4f4f0', OUT, 0.35); rr(c, 1, 4.4, 36, 1.4, 0, '#c8202e'); text(c, 'GAS', 19, 3.4, 2.4, '#16171d', 800);
+    rr(c, 15, 20, 7, 13, 0.6, '#c8202e', OUT, 0.3); rr(c, 16.2, 22, 4.6, 3.4, 0.3, '#16171d'); line(c, 21, 26, 24, 29, '#16171d', 0.4); rr(c, 13, 32.4, 11, 1.4, 0.3, '#9aa0aa');
+  });
+  tex(scene, 'rt_gas_sign', 14, 36, (c) => { line(c, 7, 36, 7, 12, '#8a909a', 1); rr(c, 1, 1, 12, 11, 1, '#1f6e40', '#f4f4f0', 0.5); text(c, 'GAS', 7, 4.4, 3.2, '#f4f4f0', 800); text(c, 'NEXT RIGHT', 7, 8.6, 1.7, '#f4f4f0', 700); });
+  tex(scene, 'rt_truck', 78, 28, (c) => { // a big rig with a plain box trailer, seen from its left side, going the same way
+    el(c, 40, 27, 38, 1, 'rgba(0,0,0,.25)');
+    rr(c, 1, 2, 54, 20, 0.6, lg(c, 0, 2, 0, 22, [0, '#f4f4f2'], [1, '#c8ccd2']), OUT, 0.4); for (let x = 6; x < 54; x += 6) line(c, x, 3, x, 21, 'rgba(120,126,136,.35)', 0.3); rr(c, 1, 21, 54, 1.6, 0, '#6a707a');
+    c.beginPath(); c.moveTo(57, 24); c.lineTo(57, 6); c.lineTo(66, 6); c.quadraticCurveTo(70, 6, 71, 12); c.lineTo(77, 14); c.lineTo(77, 24); c.closePath(); c.fillStyle = lg(c, 0, 6, 0, 24, [0, '#b8402e'], [1, '#8a2e22']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.4; c.stroke();
+    poly(c, [62, 7.4, 66.6, 7.4, 69.4, 12.6, 62, 12.6], 'rgba(40,56,80,.92)'); line(c, 58.4, 3, 58.4, 10, '#9aa0aa', 0.8); rr(c, 75.4, 15, 1.6, 2, 0.4, '#fff4cc'); rr(c, 55, 22, 22, 2, 0.4, '#5a606c');
+    for (const x of [8, 14, 46, 60, 71]) { el(c, x, 24.6, 3, 3, '#16171d', OUT, 0.3); el(c, x, 24.6, 1.6, 1.6, '#9aa0aa'); }
+  });
+  tex(scene, 'rt_passing', 14, 24, (c) => { line(c, 7, 24, 7, 12, '#8a909a', 0.7); rr(c, 1, 1, 12, 11, 0.6, '#f4f4f0', OUT, 0.4); text(c, 'PASSING', 7, 4, 2, '#16171d', 800); text(c, 'LANE', 7, 6.6, 2, '#16171d', 800); line(c, 4, 10, 4, 7.8, '#16171d', 0.5); line(c, 10, 10, 10, 7.8, '#16171d', 0.5); });
+  tex(scene, 'rt_passing_end', 14, 24, (c) => { line(c, 7, 24, 7, 12, '#8a909a', 0.7); poly(c, [7, 0.6, 13.2, 6.6, 7, 12.6, 0.8, 6.6], '#f2c418', OUT, 0.4); text(c, 'LANE', 7, 5.4, 1.9, '#16171d', 800); text(c, 'ENDS', 7, 7.8, 1.9, '#16171d', 800); });
+  tex(scene, 'rt_town', 118, 36, (c) => { // a small town's main street: false fronts and awnings (the names are the game's)
+    const shop = (x: number, w: number, h: number, wall: string, name: string, awn: string) => { rr(c, x, 36 - h, w, h, 0.3, wall, OUT, 0.35); rr(c, x - 0.6, 36 - h - 1.4, w + 1.2, 1.6, 0.3, 'rgba(60,50,40,.6)'); text(c, name, x + w / 2, 36 - h + 3.6, 2.6, '#f4f0e4', 800); for (let k = 0; k < Math.floor(w / 4); k++) poly(c, [x + k * 4, 36 - h * 0.5, x + k * 4 + 4, 36 - h * 0.5, x + k * 4 + 4.4, 36 - h * 0.5 + 3, x + k * 4 - 0.4, 36 - h * 0.5 + 3], k % 2 ? '#f4f0e4' : awn); rr(c, x + 2, 36 - h * 0.5 + 4, w * 0.5, 36 - (36 - h * 0.5 + 4) - 1, 0.2, 'rgba(255,236,180,.7)', OUT, 0.25); rr(c, x + w - 7, 36 - 11, 5, 11, 0.2, 'rgba(70,60,50,.9)'); };
+    shop(2, 30, 26, '#8e4a36', 'CAFE', '#c8202e'); shop(34, 34, 30, '#6a7a8e', 'HARDWARE', '#2f6a3a'); shop(70, 24, 22, '#b89a6a', 'BAKERY', '#2350c8'); shop(96, 20, 28, '#7a5a46', 'POST', '#8a7a5a');
+  });
+  const limit = (c: C2, n: string) => { line(c, 6, 24, 6, 13, '#8a909a', 0.7); rr(c, 1, 1, 10, 12.4, 0.6, '#f4f4f0', OUT, 0.4); text(c, 'SPEED', 6, 3, 1.8, '#16171d', 800); text(c, 'LIMIT', 6, 5, 1.8, '#16171d', 800); text(c, n, 6, 9.6, 4.6, '#16171d', 800); };
+  tex(scene, 'rt_limit', 12, 24, (c) => limit(c, '30')); tex(scene, 'rt_limit_end', 12, 24, (c) => limit(c, '65'));
+  tex(scene, 'rt_patrol', 40, 17, (c) => { // a patrol car parked by the road: plain, a light bar, no insignia and no words
+    el(c, 20, 16.2, 18, 0.9, 'rgba(0,0,0,.25)');
+    c.beginPath(); c.moveTo(1.6, 12.6); c.lineTo(1.4, 9); c.quadraticCurveTo(2, 7.4, 6, 7.2); c.lineTo(11.6, 6.8); c.quadraticCurveTo(14, 2.6, 18, 2.4); c.lineTo(25.4, 2.4); c.quadraticCurveTo(28, 2.6, 31.4, 6.6); c.lineTo(36.2, 7.4); c.quadraticCurveTo(38.6, 8, 38.8, 10); c.lineTo(38.6, 12.6); c.closePath();
+    c.fillStyle = lg(c, 0, 2, 0, 13, [0, '#f6f7f9'], [0.5, '#e2e4e8'], [0.52, '#1c1e24'], [1, '#121418']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.4; c.stroke();
+    poly(c, [13, 7, 15.4, 3.6, 19.6, 3.4, 19.6, 7], 'rgba(40,56,80,.92)'); poly(c, [20.6, 3.4, 25, 3.4, 29.6, 7, 20.6, 7], 'rgba(40,56,80,.92)');
+    rr(c, 17, 1, 3.4, 1.6, 0.4, '#d0202a', OUT, 0.2); rr(c, 20.4, 1, 3.4, 1.6, 0.4, '#2350c8', OUT, 0.2);
+    for (const x of [8.6, 31]) { el(c, x, 13.6, 2.6, 2.6, '#16171d', OUT, 0.3); el(c, x, 13.6, 1.5, 1.5, '#b8c0cc'); }
+  });
+  tex(scene, 'rt_postcard', 10, 8, (c) => { // a postcard from the road
+    c.fillStyle = rg(c, 5, 4, 1, 6, [0, 'rgba(255,240,180,.5)'], [1, 'rgba(255,240,180,0)']); c.fillRect(0, 0, 10, 8);
+    rr(c, 1.4, 1.4, 7.2, 5.2, 0.3, '#f8f4e8', OUT, 0.3); rr(c, 2, 2, 3.8, 4, 0.2, lg(c, 0, 2, 0, 6, [0, '#7fb0dc'], [0.6, '#e8c896'], [1, '#c8905a'])); rr(c, 6.4, 2, 1.6, 1.8, 0.1, '#c8202e'); for (const y of [4.4, 5.4]) line(c, 6.2, y, 8.2, y, 'rgba(90,80,70,.6)', 0.2);
+  });
+  tex(scene, 'rt_weed', 10, 10, (c) => { const q = rng(77); for (let k = 0; k < 26; k++) { const a = q() * Math.PI * 2, b = a + 1 + q() * 2, r1 = 1.5 + q() * 3, r2 = 1.5 + q() * 3; c.beginPath(); c.moveTo(5 + Math.cos(a) * r1, 5 + Math.sin(a) * r1); c.quadraticCurveTo(5, 5, 5 + Math.cos(b) * r2, 5 + Math.sin(b) * r2); c.strokeStyle = `rgba(${150 + q() * 40},${120 + q() * 30},80,.95)`; c.lineWidth = 0.35; c.stroke(); } }); // a tumbleweed
+  const xing = (c: C2, lit: number) => { line(c, 7, 34, 7, 4, '#d8dce2', 0.9); for (const a of [0.6, -0.6]) { c.save(); c.translate(7, 6); c.rotate(a); rr(c, -6.4, -0.9, 12.8, 1.8, 0.2, '#f4f4f0', OUT, 0.3); c.restore(); } rr(c, 2, 13, 10, 3, 0.4, '#16171d'); for (const [k, x] of [[1, 3.8], [2, 10.2]]) { el(c, x, 14.5, 1.6, 1.6, lit & k ? '#ff3a2a' : '#5a1a16', OUT, 0.25); if (lit & k) el(c, x, 14.5, 3, 3, 'rgba(255,80,50,.3)'); } rr(c, 4.6, 20, 4.8, 2.4, 0.3, '#f4f4f0', OUT, 0.25); text(c, '2 TRACKS', 7, 21.2, 1.2, '#16171d', 800); }; // a crossbuck and its two lamps
+  tex(scene, 'rt_xing', 14, 34, (c) => xing(c, 0)); tex(scene, 'rt_xing_l', 14, 34, (c) => xing(c, 1)); tex(scene, 'rt_xing_r', 14, 34, (c) => xing(c, 2));
+  tex(scene, 'rt_arm', 34, 3, (c) => { rr(c, 0, 0.6, 34, 1.8, 0.6, '#f4f4f0', OUT, 0.3); for (let x = 3; x < 34; x += 6) rr(c, x, 0.6, 3, 1.8, 0, '#d0202a'); el(c, 1.4, 1.5, 1.4, 1.4, '#3a3e48'); });
+  // a freight train going across the road, seen end on as each car passes: the engine, then boxcars, tank cars and hoppers (generic, no railroad's colours)
+  tex(scene, 'rt_loco', 24, 34, (c) => { rr(c, 2, 4, 20, 26, 2, lg(c, 0, 4, 0, 30, [0, '#e8d24a'], [1, '#b89a2a']), OUT, 0.4); rr(c, 5, 8, 14, 7, 0.6, 'rgba(40,56,80,.92)', OUT, 0.3); line(c, 12, 8, 12, 15, OUT, 0.5); for (const x of [6, 18]) { el(c, x, 20, 1.6, 1.6, '#fff4cc', OUT, 0.3); el(c, x, 20, 3.4, 3.4, 'rgba(255,244,200,.35)'); } rr(c, 4, 26, 16, 2, 0.3, '#3a3e48'); rr(c, 1, 30, 22, 2.4, 0.3, '#2a2c32'); });
+  tex(scene, 'rt_wagon0', 24, 34, (c) => { rr(c, 1.6, 3, 20.8, 28, 0.8, lg(c, 0, 3, 0, 31, [0, '#8e4a36'], [1, '#6a3626']), OUT, 0.4); for (let y = 6; y < 30; y += 3) line(c, 3, y, 21, y, 'rgba(40,20,14,.3)', 0.3); for (let y = 8; y < 28; y += 3) line(c, 18.6, y, 20.6, y, '#d8d0c4', 0.4); rr(c, 1, 31, 22, 2.4, 0.3, '#2a2c32'); }); // a boxcar's end, a ladder up it
+  tex(scene, 'rt_wagon1', 24, 34, (c) => { el(c, 12, 17, 10, 10, lg(c, 0, 7, 0, 27, [0, '#3a3e48'], [1, '#1c1e24']), OUT, 0.4); el(c, 12, 17, 6, 6, undefined, 'rgba(255,255,255,.12)', 0.5); rr(c, 9, 4, 6, 3, 0.6, '#3a3e48', OUT, 0.3); rr(c, 2, 27, 20, 4, 0.3, '#2a2c32'); rr(c, 1, 31, 22, 2.4, 0.3, '#2a2c32'); }); // a tank car
+  tex(scene, 'rt_wagon2', 24, 34, (c) => { poly(c, [1.6, 6, 22.4, 6, 22.4, 24, 16, 30, 8, 30, 1.6, 24], lg(c, 0, 6, 0, 30, [0, '#9aa0aa'], [1, '#6a707a']), OUT, 0.4); for (let x = 5; x < 22; x += 4) line(c, x, 6, x, 24, 'rgba(40,44,52,.3)', 0.4); rr(c, 1, 31, 22, 2.4, 0.3, '#2a2c32'); }); // a covered hopper
+
 }

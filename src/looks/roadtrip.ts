@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { D, S, C2, el, line, lg, rg, rng } from '../art';
 import { W } from '../core';
-import { prairieFar, prairieMid, mojaveFar, mojaveMid, usMap, gateYard, kyStreet, cabin, STREET, NAPKIN } from '../roadtrip';
+import { prairieFar, prairieMid, mojaveFar, mojaveMid, highFar, highMid, lakesFar, lakesMid, usMap, gateYard, kyStreet, cabin, STREET, NAPKIN } from '../roadtrip';
 import { texAt, soft, add, halo, sheet, relight } from '../hifi';
 import type { HiFi, Look, Grade } from '../hifi';
 
@@ -19,46 +19,72 @@ interface Road { asphalt: [string, string]; edge: string; verge: [string, string
 const ROADS: Record<string, Road> = {
   prairie: { asphalt: ['#4c5058', '#383b42'], edge: '#f2d14a', verge: ['#bdb294', '#a69b7c', '#8a7e64'], speck: ['rgba(90,74,50,.4)', 'rgba(244,246,248,.85)', 'rgba(244,246,248,.85)'], light: '255,255,255', shade: '40,54,80', lean: 0.4 },
   mojave: { asphalt: ['#5a5652', '#423e3a'], edge: '#f2d14a', verge: ['#e8cd9c', '#d2ad78', '#a47e52'], speck: ['rgba(90,100,60,.5)', 'rgba(255,244,214,.5)', 'rgba(120,80,50,.4)'], light: '255,236,190', shade: '70,40,30', lean: 0.9 },
+  lakes: { asphalt: ['#4c5058', '#383b42'], edge: '#f2d14a', verge: ['#c0baa4', '#a8a28c', '#8a8470'], speck: ['rgba(90,74,50,.4)', 'rgba(244,246,248,.9)', 'rgba(244,246,248,.9)'], light: '255,255,255', shade: '40,54,80', lean: 0.4 },
+  range: { asphalt: ['#4c5058', '#383b42'], edge: '#f2d14a', verge: ['#b4aa8a', '#9c9274', '#7e7660'], speck: ['rgba(110,124,100,.6)', 'rgba(244,246,248,.8)', 'rgba(90,80,64,.4)'], light: '255,252,244', shade: '40,54,90', lean: 0.6 },
+  canyon: { asphalt: ['#5a5652', '#423e3a'], edge: '#f2d14a', verge: ['#d88e60', '#c0744a', '#9a5a38'], speck: ['rgba(70,96,60,.6)', 'rgba(255,220,190,.45)', 'rgba(110,50,30,.45)'], light: '255,226,190', shade: '80,30,30', lean: 0.8 },
+};
+/** Each drive's light: cool (grey or crisp, chaff on the wind) or hot (hard sun, dust); its sky, its sun, its two backdrop drawings. */
+interface Ride { cool: boolean; sky: [string, string, string]; sun: [number, number]; far: (c: C2, part: number) => void; mid: (c: C2) => void; heat?: boolean; overcast?: boolean }
+const RIDES: Record<string, Ride> = {
+  prairie: { cool: true, overcast: true, sky: ['#6f8fb4', '#a9bfd6', '#e8eef4'], sun: [96, 30], far: (c, k) => prairieFar(c, k), mid: prairieMid },
+  mojave: { cool: false, heat: true, sky: ['#1d5cae', '#6fa6d8', '#f0e4c8'], sun: [300, 26], far: (c, k) => mojaveFar(c, k), mid: mojaveMid },
+  range: { cool: true, sky: ['#3f74b4', '#8fb4dc', '#e4ecf2'], sun: [220, 22], far: (c, k) => highFar(c, 'range', k), mid: (c) => highMid(c, 'range') },
+  canyon: { cool: false, sky: ['#1f62b8', '#78b0e0', '#f4e2cc'], sun: [130, 20], far: (c, k) => highFar(c, 'canyon', k), mid: (c) => highMid(c, 'canyon') },
+  lakes: { cool: true, overcast: true, sky: ['#7a8ca6', '#b4c0d0', '#e4e8ee'], sun: [260, 34], far: (c, k) => lakesFar(c, k), mid: lakesMid },
 };
 function road(c: C2, x0: number, hf: HiFi, R: Road, TOP: number, TALL: number) {
   const h = hf.world.height!, r = rng(11 + x0), CW = 256, y = (x: number) => h(x) - TOP;
   const body = lg(c, 0, 0, 0, TALL, [0, R.verge[0]], [0.35, R.verge[1]], [1, R.verge[2]]);
   c.beginPath(); c.moveTo(0, TALL); for (let x = x0 - 1; x <= x0 + CW + 1; x += 1) c.lineTo(x - x0, y(x) + 2.8); c.lineTo(CW + 1, TALL); c.closePath(); c.fillStyle = body; c.fill(); // the verge and the embankment under the road
-  for (let px = 0; px < CW; px += 1) { const x = x0 + px, d = (h(x + 1) - h(x - 1)) / 2, lit = (d * R.lean + 0.6) / Math.hypot(1, d) - 0.6; if (Math.abs(lit) < 0.01) continue; c.fillStyle = lit > 0 ? `rgba(${R.light},${Math.min(0.35, lit * 3)})` : `rgba(${R.shade},${Math.min(0.35, -lit * 3)})`; c.fillRect(px, y(x) + 3, 1.02, 40); } // slopes toward the light, and away
+  for (let px = 0; px < CW; px += 1) { const x = x0 + px, d = (h(x + 1) - h(x - 1)) / 2, lit = (d * R.lean + 0.6) / Math.hypot(1, d) - 0.6; if (Math.abs(lit) < 0.004) continue; const a = Math.min(0.22, Math.abs(lit) * 1.2), col = lit > 0 ? R.light : R.shade, top = y(x) + 2.6; c.fillStyle = lg(c, 0, top, 0, top + 34, [0, `rgba(${col},${a})`], [0.4, `rgba(${col},${a * 0.5})`], [1, `rgba(${col},0)`]); c.fillRect(px, top, 1.02, 34); } // slopes toward the light, and away: strongest under the road, fading to nothing below, so no edge shows
   for (let i = 0; i < 520; i++) { const x = x0 + r() * CW, d = 4 + r() * r() * 70; el(c, x - x0, y(x) + d, 0.4 + r() * 1.4, 0.2 + r() * 0.5, R.speck[i % R.speck.length]); } // what lies on the verge: stubble through snow, or creosote and stones
   const run = (off: number, col: string, lw: number) => { c.beginPath(); for (let x = x0 - 2; x <= x0 + CW + 2; x += 2) x === x0 - 2 ? c.moveTo(x - x0, y(x) + off) : c.lineTo(x - x0, y(x) + off); c.strokeStyle = col; c.lineWidth = lw; c.stroke(); };
   run(1.4, R.asphalt[1], 3.4); run(1.0, R.asphalt[0], 2.2); // the road, side on: its top and its edge
   for (let i = 0; i < 260; i++) { const x = x0 + r() * CW; line(c, x - x0, y(x) + 0.4 + r() * 2.4, x - x0 + 0.4 + r() * 1.2, y(x) + 0.4 + r() * 2.4, `rgba(255,255,255,${0.03 + r() * 0.06})`, 0.2); } // the grain of the asphalt
   run(0.25, R.edge, 0.4); run(-0.05, 'rgba(255,255,255,.35)', 0.2); // the yellow edge line, and the light along it
 }
-function rideLook(name: 'prairie' | 'mojave'): Look {
-  const P = name === 'prairie', SKY = 400, FAR = 520, MID = 760, SUN: [number, number] = P ? [96, 30] : [300, 26], R = ROADS[name];
+/**
+ * The headlights' beam: a cone that fades with distance from the lamp, softened, then cut by an ellipse that reaches
+ * nothing at the texture's edges, so no edge of it ever shows, however bright the grade. Its origin is the lamp (LAMP_O).
+ */
+const LAMP_W = 72, LAMP_H = 28, LAMP_X = 6, LAMP_O = LAMP_X / LAMP_W;
+function lampTex(scene: Phaser.Scene) {
+  if (scene.textures.exists('hf_rt_lamp')) return;
+  texAt(scene, 'hf_rt_lamp', LAMP_W, LAMP_H, 3, (c) => {
+    const cy = LAMP_H / 2;
+    soft(c, 3); c.fillStyle = rg(c, LAMP_X, cy, 0, LAMP_W - LAMP_X - 6, [0, 'rgba(255,246,214,.6)'], [0.35, 'rgba(255,246,214,.3)'], [1, 'rgba(255,246,214,0)']);
+    c.beginPath(); c.moveTo(LAMP_X, cy - 1); c.lineTo(LAMP_W - 10, cy - 8); c.lineTo(LAMP_W - 10, cy + 8); c.lineTo(LAMP_X, cy + 1); c.closePath(); c.fill(); soft(c, 0);
+    c.save(); c.globalCompositeOperation = 'destination-in'; c.translate(LAMP_W / 2, cy); c.scale(LAMP_W / 2, cy); c.fillStyle = rg(c, 0, 0, 0, 1, [0, 'rgba(0,0,0,1)'], [0.7, 'rgba(0,0,0,1)'], [0.97, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']); c.fillRect(-1, -1, 2, 2); c.restore(); // feathered to nothing well inside every edge
+  });
+}
+function rideLook(name: string): Look {
+  const K = RIDES[name], P = K.cool, SKY = 400, FAR = 520, MID = 760, SUN = K.sun, R = ROADS[name];
   let o: { shadow: Img; lamp: Img; spray: Em } | undefined;
   return {
     build(scene) {
       texAt(scene, `hf_${name}_sky`, SKY, 110, 2, (c) => {
         const [sx, sy] = SUN;
-        if (P) { c.fillStyle = lg(c, 0, 0, 0, 110, [0, '#6f8fb4'], [0.5, '#a9bfd6'], [1, '#e8eef4']); c.fillRect(0, 0, SKY, 110); halo(c, sx, sy, 50, '255,244,226', 0.22); el(c, sx, sy, 4, 4, 'rgba(255,250,236,.6)'); soft(c, 4); const r = rng(4); for (let i = 0; i < 18; i++) el(c, r() * SKY, 10 + r() * 60, 30 + r() * 50, 5 + r() * 6, `rgba(${200 + r() * 30},${210 + r() * 26},${226},${0.25 + r() * 0.3})`); soft(c, 0); } // a pale sun through a high, thin overcast
-        else { c.fillStyle = lg(c, 0, 0, 0, 110, [0, '#1d5cae'], [0.5, '#6fa6d8'], [0.9, '#d8dccc'], [1, '#f0e4c8']); c.fillRect(0, 0, SKY, 110); halo(c, sx, sy, 60, '255,246,220', 0.22); halo(c, sx, sy, 16, '255,252,240', 0.7); el(c, sx, sy, 5, 5, '#fffef8'); } // hard sun in a clear sky
+        if (K.overcast) { c.fillStyle = lg(c, 0, 0, 0, 110, [0, K.sky[0]], [0.5, K.sky[1]], [1, K.sky[2]]); c.fillRect(0, 0, SKY, 110); halo(c, sx, sy, 50, '255,244,226', 0.22); el(c, sx, sy, 4, 4, 'rgba(255,250,236,.6)'); soft(c, 4); const r = rng(4); for (let i = 0; i < 18; i++) el(c, r() * SKY, 10 + r() * 60, 30 + r() * 50, 5 + r() * 6, `rgba(${200 + r() * 30},${210 + r() * 26},${226},${0.25 + r() * 0.3})`); soft(c, 0); } // a pale sun through a high, thin overcast
+        else { c.fillStyle = lg(c, 0, 0, 0, 110, [0, K.sky[0]], [0.5, K.sky[1]], [1, K.sky[2]]); c.fillRect(0, 0, SKY, 110); halo(c, sx, sy, 60, '255,246,220', P ? 0.16 : 0.22); halo(c, sx, sy, 16, '255,252,240', P ? 0.5 : 0.7); el(c, sx, sy, 5, 5, '#fffef8'); } // a clear sky: hard sun over the desert, a cold bright one in the mountains
       });
       texAt(scene, `hf_${name}_far`, FAR, 180, 3, (c) => {
-        c.drawImage(sheet(FAR, 180, 3, (t) => { (P ? prairieFar : mojaveFar)(t, 6); t.globalCompositeOperation = 'source-atop'; t.fillStyle = lg(t, 0, 60, 0, 104, [0, P ? 'rgba(150,170,196,.12)' : 'rgba(236,220,200,.22)'], [1, P ? 'rgba(170,186,206,.25)' : 'rgba(244,230,206,.34)']); t.fillRect(0, 0, FAR, 180); }), 0, 0, FAR, 180); // air between: far things pale
-        c.drawImage(sheet(FAR, 180, 3, (t) => { (P ? prairieFar : mojaveFar)(t, 1); t.globalCompositeOperation = 'destination-in'; t.fillRect(0, 98, FAR, 82); }), 0, 0, FAR, 180); // the floor of the plain in front of them
-        if (!P) { soft(c, 2); c.fillStyle = lg(c, 0, 96, 0, 106, [0, 'rgba(255,240,210,0)'], [0.5, 'rgba(255,240,210,.5)'], [1, 'rgba(255,240,210,0)']); c.fillRect(0, 96, FAR, 10); soft(c, 0); } // the heat on the desert floor
+        c.drawImage(sheet(FAR, 180, 3, (t) => { K.far(t, 6); t.globalCompositeOperation = 'source-atop'; t.fillStyle = lg(t, 0, 60, 0, 104, [0, P ? 'rgba(150,170,196,.12)' : 'rgba(236,220,200,.22)'], [1, P ? 'rgba(170,186,206,.25)' : 'rgba(244,230,206,.34)']); t.fillRect(0, 0, FAR, 180); }), 0, 0, FAR, 180); // air between: far things pale
+        c.drawImage(sheet(FAR, 180, 3, (t) => { K.far(t, 1); t.globalCompositeOperation = 'destination-in'; t.fillRect(0, 98, FAR, 82); }), 0, 0, FAR, 180); // the floor of the plain in front of them
+        if (K.heat) { soft(c, 2); c.fillStyle = lg(c, 0, 96, 0, 106, [0, 'rgba(255,240,210,0)'], [0.5, 'rgba(255,240,210,.5)'], [1, 'rgba(255,240,210,0)']); c.fillRect(0, 96, FAR, 10); soft(c, 0); } // the heat on the desert floor
       });
       texAt(scene, `hf_${name}_mid`, MID, 180, 4, (c) => {
         c.drawImage(sheet(MID, 180, 4, (t) => {
-          (P ? prairieMid : mojaveMid)(t); t.globalCompositeOperation = 'source-atop';
+          K.mid(t); t.globalCompositeOperation = 'source-atop';
           t.fillStyle = lg(t, 0, 100, 0, 180, [0, P ? 'rgba(255,250,240,.06)' : 'rgba(255,236,190,.16)'], [1, P ? 'rgba(50,70,100,.24)' : 'rgba(90,50,30,.2)']); t.fillRect(0, 0, MID, 180);
           soft(t, 4); const r = rng(5); for (let i = 0; i < 8; i++) el(t, r() * MID, 130 + r() * 40, 30 + r() * 40, 6, P ? 'rgba(70,90,120,.12)' : 'rgba(80,50,30,.14)'); soft(t, 0); // cloud shadows on the land
           t.fillStyle = P ? 'rgba(120,140,170,.08)' : 'rgba(250,236,210,.08)'; t.fillRect(0, 0, MID, 180); // a little air in front of it
         }), 0, 0, MID, 180);
       });
-      if (!scene.textures.exists('hf_rt_lamp')) texAt(scene, 'hf_rt_lamp', 40, 10, 2, (c) => { soft(c, 1); c.fillStyle = lg(c, 0, 0, 40, 0, [0, 'rgba(255,246,214,.55)'], [1, 'rgba(255,246,214,0)']); c.beginPath(); c.moveTo(0, 4); c.lineTo(40, 0); c.lineTo(40, 10); c.lineTo(0, 6); c.closePath(); c.fill(); soft(c, 0); });
+      lampTex(scene);
     },
     layers: [{ key: `hf_${name}_sky`, w: SKY }, { key: `hf_${name}_far`, w: FAR }, { key: `hf_${name}_mid`, w: MID }],
     mirror: 0,
-    grade: P ? grade({ threshold: 0.94, bloom: 0.2, exposure: 0.94, contrast: 1.14, saturation: 0.96, shadows: [0.88, 0.95, 1.12], highs: [1.0, 1.01, 1.03], vignette: 0.4 })
+    grade: P && !K.overcast ? grade({ threshold: 0.9, bloom: 0.26, exposure: 1.0, contrast: 1.12, saturation: 1.02, shadows: [0.9, 0.96, 1.12], highs: [1.04, 1.02, 0.98], vignette: 0.4 }) : P ? grade({ threshold: 0.94, bloom: 0.2, exposure: 0.94, contrast: 1.14, saturation: 0.96, shadows: [0.88, 0.95, 1.12], highs: [1.0, 1.01, 1.03], vignette: 0.4 })
       : grade({ threshold: 0.88, bloom: 0.32, exposure: 1.0, contrast: 1.16, saturation: 1.12, shadows: [0.92, 0.94, 1.08], highs: [1.08, 1.03, 0.92], vignette: 0.42, fringe: 0.005 }),
     live(hf) {
       const s = hf.scene, LW = hf.world.LW, h = hf.world.height!, TOP = 96, TALL = 84, RES = 3, sig = Math.round(h(400) * 7 + h(900) * 3 + h(1500));
@@ -67,7 +93,7 @@ function rideLook(name: 'prairie' | 'mojave'): Look {
       if (P) s.add.particles(0, 0, 'puff', { x: { onEmit: () => cam.worldView.x + W + 10 } as any, y: { min: 104, max: 150 }, lifespan: 4000, speedX: { min: -120, max: -70 }, speedY: { min: -4, max: 4 }, scale: { min: S * 0.05, max: S * 0.1 }, alpha: { start: 0.6, end: 0.2 }, tint: 0xc8b890, frequency: 220, advance: 3000 }).setDepth(6); // chaff off the bare fields on the wind (a mild winter: no snow falling)
       else s.add.particles(0, 0, 'puff', { x: { onEmit: () => cam.worldView.x + W + 10 } as any, y: { min: 112, max: 150 }, lifespan: 3600, speedX: { min: -90, max: -50 }, speedY: { min: -3, max: 2 }, scale: { min: S * 0.4, max: S * 1.2 }, alpha: { start: 0.18, end: 0 }, tint: 0xe6c89a, frequency: 160, advance: 3000 }).setDepth(6); // dust on the wind
       const shadow = hf.below(s.add.image(0, 0, 'hf_shadow').setScale(1.1, 0.7).setDepth(3.9), 'bike');
-      const lamp = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(0, 0.5).setScale(0.5).setBlendMode('ADD').setDepth(4.1).setAlpha(P ? 0.7 : 0.25), 'bike');
+      const lamp = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(LAMP_O, 0.5).setScale(0.5).setBlendMode('ADD').setDepth(4.1).setAlpha(K.overcast ? 0.7 : 0.3), 'bike');
       const spray = s.add.particles(0, 0, 'puff', { speedX: { min: -80, max: -20 }, speedY: { min: -30, max: -6 }, gravityY: 120, lifespan: { min: 300, max: 600 }, scale: { start: S * 0.25, end: S * 0.7 }, alpha: { start: 0.5, end: 0 }, tint: P ? 0xf2f6fa : 0xd8bf94, frequency: 30, emitting: false }).setDepth(3.5);
       o = { shadow, lamp, spray };
     },
@@ -77,7 +103,7 @@ function rideLook(name: 'prairie' | 'mojave'): Look {
       o.shadow.setPosition(st.x, gy + 0.6).setRotation(Math.atan2(h(st.x + 2) - h(st.x - 2), 4)).setAlpha(0.8 / (1 + gap / 16));
       o.lamp.setPosition(st.x + 19 * Math.cos(rot) - 3.6 * Math.sin(rot), st.y - 3.6 * Math.cos(rot) + 19 * Math.sin(rot) - 2).setRotation(rot);
       o.spray.setPosition(st.x - 12, st.y - 1); o.spray.emitting = !st.air && Math.abs(st.v) > 50;
-      if (P) hf.rays(hf.wx(SKY, SUN[0]), SUN[1], 0.12, 0xf4f0e6, 30); else { hf.rays(hf.wx(SKY, SUN[0]), SUN[1], 0.2, 0xfff2d6, 26); hf.heat(st.x + 120, 112, 30, 0.35); } // the pale sun through cloud; the desert's sun, and the road ahead swimming in the heat
+      if (P) hf.rays(hf.wx(SKY, SUN[0]), SUN[1], K.overcast ? 0.12 : 0.16, 0xf4f0e6, 30); else { hf.rays(hf.wx(SKY, SUN[0]), SUN[1], 0.2, 0xfff2d6, 26); if (K.heat) hf.heat(st.x + 120, 112, 30, 0.35); } // the pale sun through cloud; the desert's sun, and the road ahead swimming in the heat
     },
     stop() { o = undefined; },
   };
@@ -156,7 +182,7 @@ const streetLook: Look = {
   live(hf) {
     const s = hf.scene;
     const snow = s.add.particles(0, 0, 'puff', { x: { min: -20, max: 340 }, y: { min: 130, max: 176 }, lifespan: 5000, speedX: { min: -6, max: -2 }, speedY: { min: -1, max: 0 }, scale: { min: S * 0.6, max: S * 1.4 }, alpha: { values: [0, 0.12, 0] } as any, tint: 0xc8d4ff, frequency: 400, advance: 5000 }).setDepth(8); // a low mist over the old snow (no snow falling: the winter was a mild one)
-    const beam = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(0, 0.5).setScale(0.5).setBlendMode('ADD').setAlpha(0.8), 'car');
+    lampTex(s); const beam = hf.above(s.add.image(0, 0, 'hf_rt_lamp').setOrigin(LAMP_O, 0.5).setScale(0.5).setBlendMode('ADD').setAlpha(0.8), 'car');
     const door = hf.above(s.add.image(180.5, 124, 'puff').setScale(S * 3.2).setTint(0xffd8a0).setBlendMode('ADD').setAlpha(0), 'door');
     street = { beam, door, snow };
   },
@@ -200,4 +226,4 @@ const cabinLook: Look = {
   stop() { cab = undefined; },
 };
 
-export const roadTripLooks: Record<string, Look> = { prairie: rideLook('prairie'), mojave: rideLook('mojave'), rtmap: mapLook, rtgate: gateLook, rtstreet: streetLook, rtcabin: cabinLook };
+export const roadTripLooks: Record<string, Look> = { prairie: rideLook('prairie'), mojave: rideLook('mojave'), range: rideLook('range'), canyon: rideLook('canyon'), lakes: rideLook('lakes'), rtmap: mapLook, rtgate: gateLook, rtstreet: streetLook, rtcabin: cabinLook };

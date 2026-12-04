@@ -5,13 +5,19 @@ import type { LevelDef } from '../content';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
+import { RoadEvents } from './roadLeg';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 const G = 430, ACC = 150, VMAX = 132, HOP = 128; // px/s², px/s
 const KMH = 0.42; // what one px/s reads as on the speedometer
-type Zone = { kind: string; x0: number; x1: number; lim?: number; o?: Phaser.GameObjects.Image; gone?: boolean };
+type Zone = { kind: string; x0: number; x1: number; lim?: number; o?: Phaser.GameObjects.Image; gone?: boolean; out?: boolean; step?: number };
 /** A ride played as one leg of a longer level (the road trip, RoadTrip.ts): no name plate and no result card; the result goes back to `done`. */
-export interface Leg { done: (scene: Phaser.Scene, r: { spills: number; secs: number; par: number; egg: boolean }) => void; hud?: string; intro?: string }
+export interface LegResult { spills: number; secs: number; par: number; egg: boolean; faults: number; cards: number; cardsOf: number }
+export interface Leg { done: (scene: Phaser.Scene, r: LegResult) => void; hud?: string; intro?: string }
+/** A car on black ice (noHop themes): it slides only well over the sign's speed, and a slide is caught by braking; left alone this long, it ends in the ditch. */
+const ICE_SLIDE = 1.3, ICE_CAUGHT = 1.12, ICE_SECS = 0.8;
+/** A car: how far ahead a deer by the road steps out, and how long it takes; how fast the nose tips in the air; how far off level it may land (a bump over HARD, a spill over FLIP). */
+const STEP_AT = 240, STEP_SECS = 1.3, HONK = 300, CAR_TIP = 1.3, CAR_HARD = 0.32, CAR_FLIP = 0.95;
 
 /**
  * What changes from one riding level to the next: the look of the ground, the backdrop strips, the vehicle, what the
@@ -20,6 +26,7 @@ export interface Leg { done: (scene: Phaser.Scene, r: { spills: number; secs: nu
  *   block something solid: hop it
  *   bog   soft ground: drags, unless the grip power-up is on
  *   slick a slippery stretch (black ice): cross it below its speed limit (the zone's fourth number) or spin off
+ *   crest a hill (a car): over it above its speed limit (the zone's fourth number, on a sign before it) the car leaves the road and crashes
  *   gap   a break in the ground (set by the terrain itself): jump it
  * A theme with `noHop` has no hop (a car): what is in the way is met by slowing down, and crests still throw it into the air.
  */
@@ -36,21 +43,24 @@ const THEMES: Record<string, {
     pw: { K: { name: 'KNOBBLY TYRES', secs: 9, tip: 'Knobbly tyres: mud cannot hold you, and they bite for a higher hop', vehicle: 'dirtbike_k', hop: 1.3 } },
     title: 'End of the track', text: (t, c) => `Across the station in ${t} s${c ? `, with ${c} spill${c > 1 ? 's' : ''}` : ' without a spill'}. Past the last fence the land stops, and there is nothing in front of it but ocean.`,
   },
-  // The rocket pilgrimage, early 2006: a rental car on the long drive across the plains to Minnesota, late winter (roadtrip.ts draws it; docs/research/pilgrimage-references.md)
-  prairie: {
-    music: 'mahia', amb: 'tyres', layers: [['bg_prairie_far', 520], ['bg_prairie_mid', 760]], hifi: 'prairie', vehicle: 'rentalcar', ground: [0x4a4d55, 0x8c8a74, 0xf2d14a], goal: 'rt_exit', egg: 'airmail',
-    art: { mob: 'deer' }, hurt: { mob: 'A deer on the road! Brake until it bounds off', slick: 'Black ice: too fast, and off into the ditch', flip: 'Came down wrong way up' },
-    pw: {}, noHop: true, unit: ['mph', 0.6], flag: 'milepost', bog: [0xdfe6ee, 0xf6f9fc], slick: [0x9fc4e0, 0xe6f4ff], mobV: 26, dust: 0xe6ecf2,
-    title: 'On the road', text: (t, c) => `${t} s${c ? `, ${c} spill${c > 1 ? 's' : ''}` : ''}.`,
-  },
-  // the Mojave: a two-lane desert highway with dips, sand blowing across it and the odd desert tortoise
-  mojave: {
-    music: 'mahia', amb: 'tyres', layers: [['bg_mojave_far', 520], ['bg_mojave_mid', 760]], hifi: 'mojave', vehicle: 'rentalcar', ground: [0x55524e, 0xc8a878, 0xf2d14a], goal: 'rt_exit', egg: 'airmail',
-    art: { mob: 'tortoise' }, hurt: { mob: 'A desert tortoise crossing! Slow right down and let it pass', flip: 'Came down wrong way up' },
-    pw: {}, noHop: true, unit: ['mph', 0.6], flag: 'milepost', bog: [0xc9a06a, 0xe8c896], mobV: 26, dust: 0xd8bf94,
-    title: 'On the road', text: (t, c) => `${t} s${c ? `, ${c} spill${c > 1 ? 's' : ''}` : ''}.`,
-  },
+  // The rocket pilgrimage, early 2006 (roadtrip.ts draws it; docs/research/pilgrimage-references.md): a rental car on the
+  // roads between, through five kinds of country: the farm country of the plains in late winter, the Mojave, high plains
+  // under snowy mountains, red-rock canyon country, and lake country near Minnesota. What happens on each stretch is the
+  // track's own (roadLeg.ts).
+  prairie: car('prairie', { art: { mob: 'deer' }, hurt: { mob: 'Into a deer on the road! Honk (Space) when one waits by the road' }, bog: [0xdfe6ee, 0xf6f9fc], slick: [0x9fc4e0, 0xe6f4ff], dust: 0xe6ecf2, ground: [0x4a4d55, 0x8c8a74, 0xf2d14a] }),
+  mojave: car('mojave', { art: { mob: 'burro' }, hurt: { mob: 'Into a wild burro on the road! Honk (Space) when you see one' }, bog: [0xc9a06a, 0xe8c896], dust: 0xd8bf94, ground: [0x55524e, 0xc8a878, 0xf2d14a] }),
+  range: car('range', { art: { mob: 'deer' }, hurt: { mob: 'Into a deer on the road! Honk (Space) when one waits by the road' }, bog: [0xdfe6ee, 0xf6f9fc], slick: [0x9fc4e0, 0xe6f4ff], dust: 0xe0e4e8, ground: [0x4a4d55, 0xa49a7a, 0xf2d14a] }),
+  canyon: car('canyon', { art: { mob: 'deer' }, hurt: { mob: 'Into a deer on the road! Honk (Space) when one waits by the road' }, bog: [0xc8805a, 0xe0a07a], dust: 0xd89a70, ground: [0x55524e, 0xc27448, 0xf2d14a] }),
+  lakes: car('lakes', { art: { mob: 'deer' }, hurt: { mob: 'Into a deer on the road! Honk (Space) when one waits by the road' }, bog: [0xdfe6ee, 0xf6f9fc], slick: [0x9fc4e0, 0xe6f4ff], dust: 0xe6ecf2, ground: [0x4a4d55, 0xb0aa94, 0xf2d14a] }),
 };
+/** A rental-car theme: no hop (Space is the horn), mph on the speedometer, mileposts for flags, the exit sign for a goal; an animal on the road is honked off. */
+function car(name: string, o: { art: Record<string, string>; hurt: Record<string, string>; bog: [number, number]; slick?: [number, number]; dust: number; ground: [number, number, number] }): (typeof THEMES)[string] {
+  return {
+    music: 'mahia', amb: 'tyres', layers: [[`bg_${name}_far`, 520], [`bg_${name}_mid`, 760]], hifi: name, vehicle: 'rentalcar', goal: 'rt_exit', egg: 'airmail', pw: {}, noHop: true, unit: ['mph', 0.6], flag: 'milepost',
+    ...o, hurt: { slick: 'Black ice: the slide went on, and off into the ditch', flip: 'Came down wrong way up', crest: 'Too fast over the hill: airborne, and off the road', ...o.hurt },
+    title: 'On the road', text: (t, c) => `${t} s${c ? `, ${c} spill${c > 1 ? 's' : ''}` : ''}.`,
+  };
+}
 
 /**
  * A side-on ride over rolling ground. → throttle, ← brake, Space hops; in the air ← → tip the nose so both wheels meet
@@ -64,13 +74,40 @@ export class RideScene extends Phaser.Scene {
   constructor() { super('Ride'); }
   /** The controls panel (H or the ? button): what the keys do right now, in this level and this phase. Shape agreed with core's showHelp. */
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
-    const TH = this.th, rows: [string, string][] = [['→', 'Throttle.'], ['←', 'Brake.'], ...(TH.noHop ? [] : [['Space or ↑', 'Hop.'] as [string, string]]), ['← → in the air', 'Tip the vehicle so that both wheels meet the slope.']];
+    const TH = this.th, rows: [string, string][] = [['→', 'Throttle.'], ['←', 'Brake.'], ...(TH.noHop ? [['Space', 'Horn: honk an animal off the road.'] as [string, string]] : [['Space or ↑', 'Hop.'] as [string, string]]), ['← → in the air', 'Tip the vehicle so that both wheels meet the slope.']];
     for (const [code] of (this.p.powerups || []) as [string, number, number][]) if (TH.pw[code]) rows.push(['Pick-up', `${TH.pw[code].tip}. Lasts ${TH.pw[code].secs} seconds.`]);
-    if (this.leg) return { title: 'Driving', rows, note: `Drive to the end of the leg. ${this.zones.some((z) => z.kind === 'mob') ? `Brake for ${TH.art.mob === 'deer' ? 'deer' : 'tortoises'} until they move off. ` : ''}${this.zones.some((z) => z.kind === 'slick') ? 'Cross black ice under its speed limit (the sign before it). ' : ''}${this.zones.some((z) => z.kind === 'bog') ? 'Drifts across the road drag. ' : ''}Over a crest, ← → keep the car level so it lands on its wheels. Each spill costs half a day on the trip's clock, and so does every 10 s over the leg's par of ${this.p.par} s.` };
+    if (this.leg) {
+      const ev = new Set(((this.p.events || []) as (string | number)[][]).map((e) => e[0])), has = (k: string) => ev.has(k);
+      if (has('gas')) rows.push(['← in a gas bay', 'Stop between the white lines to fill up.']);
+      return { title: 'Driving', rows, note: [
+        'Drive to the exit sign.',
+        this.zones.some((z) => z.kind === 'mob') && `A yellow sign warns of ${TH.art.mob === 'deer' ? 'deer: one waits by the road and steps out as you come' : 'wild burros on the road'}. Honk the horn (Space) when you see it and it runs off; drive into it and it is a spill.`,
+        this.zones.some((z) => z.kind === 'slick') && 'Black ice is signed with its speed: well over it the car slides; tap ← to catch the slide.',
+        this.zones.some((z) => z.kind === 'bog') && 'Sand and drifts across the road drag.',
+        this.zones.some((z) => z.kind === 'crest') && 'A HILL sign gives the speed for the crest after it: over that, the car leaves the road and crashes.',
+        has('gas') && 'Watch the fuel gauge: an empty tank means a tow, half a day.',
+        has('works') && 'At road works the flagger’s paddle says STOP or SLOW: wait on STOP, go through under 36 mph on SLOW.',
+        has('truck') && 'A slow truck can only be passed in a passing lane.',
+        has('town') && 'Keep to a town’s speed limit, or the patrol car pulls you over.',
+        has('train') && 'Stop at the crossing while the lights flash.',
+        has('wind') && 'Gusts push against the car.',
+        has('card') && 'Postcards by the road are yours to pick up.',
+        `A spill, a ticket or a tow costs half a day on the trip’s clock, and so does every 10 s over the stretch’s par of ${this.p.par} s.`,
+      ].filter(Boolean).join(' ') };
+    }
     return { title: 'Riding', rows, note: `Ride through every ${(this.p.flagWord || 'flag').toLowerCase()} flag to finish. Three stars for no spills inside ${this.p.par} seconds.` };
   }
-  leg?: Leg;
-  init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.leg = this.p.leg; this.th = THEMES[this.p.theme]; this.pts = this.p.terrain; this.len = this.pts[this.pts.length - 1][0]; this.x = 30; this.v = 0; this.air = false; this.t = 0; this.crashes = 0; this.got = 0; this.egg = false; this.secret = false; this.done = false; this.stun = 0; this.safe = 30; this.zones = []; this.flags = []; this.items = []; this.hits = []; this.power = ''; this.powerT = 0; this.rot = 0; }
+  leg?: Leg; road?: RoadEvents; slide = 0; hornT = 0; crash = false;
+  /** The horn (a car): an animal within earshot ahead runs off the road. */
+  honk() {
+    this.hornT = 0.4; snd.horn();
+    const z = this.zones.find((q) => q.kind === 'mob' && !q.gone && q.x1 - this.x > -4 && q.x0 - this.x < HONK);
+    if (!z) return;
+    z.gone = true; const o = z.o!; this.tweens.killTweensOf(o);
+    this.tweens.add({ targets: o, x: o.x + 30, y: this.ground(o.x + 30) - 9, scale: S * 0.8, alpha: 0, duration: 900, ease: 'Sine.easeIn' });
+    this.say(this.th.art.mob === 'deer' ? 'Honk! The deer bounds off' : 'Honk! The burro trots off the road');
+  }
+  init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.leg = this.p.leg; this.road = undefined; this.slide = 0; this.hornT = 0; this.crash = false; this.th = THEMES[this.p.theme]; this.pts = this.p.terrain; this.len = this.pts[this.pts.length - 1][0]; this.x = 30; this.v = 0; this.air = false; this.t = 0; this.crashes = 0; this.got = 0; this.egg = false; this.secret = false; this.done = false; this.stun = 0; this.safe = 30; this.zones = []; this.flags = []; this.items = []; this.hits = []; this.power = ''; this.powerT = 0; this.rot = 0; }
   /** Height of the ground at x: smooth through the control points, and bottomless inside a gap. */
   ground(x: number): number {
     if ((this.p.gaps as number[][] | undefined)?.some(([a, b]) => x > a && x < b)) return H + 60;
@@ -99,13 +136,19 @@ export class RideScene extends Phaser.Scene {
     flush(start, LW);
     for (const [kind, x0, w, lim] of (p.zones || []) as [string, number, number, number?][]) {
       const z: Zone = { kind, x0, x1: x0 + w, lim };
-      if (kind === 'bog' || kind === 'slick') { // soft ground, or a slick stretch: drawn on the road itself, in the theme's colours
+      if (kind === 'crest') deco.push(img(this, x0 - 110, this.ground(x0 - 110), 'rt_crestsign').setOrigin(0.5, 1).setDepth(1)); // a HILL sign with the speed to take it at
+      else if (kind === 'bog' || kind === 'slick') { // soft ground, or a slick stretch: drawn on the road itself, in the theme's colours
         const [deep, spot] = (kind === 'bog' ? TH.bog : TH.slick) || [0x4a3620, 0x7a5a34], drift = kind === 'bog' && !!TH.bog, bg = this.add.graphics().setDepth(1);
         bg.fillStyle(deep, kind === 'slick' ? 0.7 : 0.9).beginPath().moveTo(x0, this.ground(x0)); for (let x = x0; x <= x0 + w; x += 4) bg.lineTo(x, this.ground(x) + 0.4 - (drift ? 2.6 * Math.sin(((x - x0) / w) * Math.PI) : 0)); for (let x = x0 + w; x >= x0; x -= 4) bg.lineTo(x, this.ground(x) + 3.4); bg.closePath().fillPath();
         for (let x = x0 + 5; x < x0 + w; x += 11) bg.fillStyle(spot, 0.9).fillEllipse(x, this.ground(x) + (kind === 'slick' ? 0.6 : 1.6) - (drift ? 2 * Math.sin(((x - x0) / w) * Math.PI) : 0), kind === 'slick' ? 7 : 4, kind === 'slick' ? 0.5 : 1);
         if (kind === 'slick' && lim) deco.push(img(this, x0 - 40, this.ground(x0 - 40), 'rt_icesign').setOrigin(0.5, 1).setDepth(1)); // a sign before it
       }
-      else deco.push((z.o = img(this, (z.x0 + z.x1) / 2, this.ground((z.x0 + z.x1) / 2), TH.art[kind]).setOrigin(0.5, 1).setDepth(2).setRotation(this.slope((z.x0 + z.x1) / 2))));
+      else if (kind !== 'crest') deco.push((z.o = img(this, (z.x0 + z.x1) / 2, this.ground((z.x0 + z.x1) / 2), TH.art[kind]).setOrigin(0.5, 1).setDepth(2).setRotation(this.slope((z.x0 + z.x1) / 2))));
+      z.out = true;
+      if (kind === 'mob' && TH.noHop) { // a car: a yellow sign well before, and a deer waits by the road until the car comes near, then steps out
+        deco.push(img(this, x0 - 150, this.ground(x0 - 150), TH.art.mob === 'deer' ? 'rt_deersign' : 'rt_burrosign').setOrigin(0.5, 1).setDepth(1));
+        if (TH.art.mob === 'deer') { z.out = false; z.o!.setY(z.o!.y - 7).setScale(S * 0.85).setDepth(0.5).setRotation(0); }
+      }
       this.zones.push(z);
     }
     for (const [x, name] of p.flags as [number, string][]) { const o = img(this, x, this.ground(x), TH.flag || 'rideflag').setOrigin(0.2, 1).setDepth(1); deco.push(o); this.flags.push({ x, name, got: false, o }); }
@@ -113,35 +156,39 @@ export class RideScene extends Phaser.Scene {
     const float = (kind: string, a: number[] | undefined, key: string) => { if (!a) return; const o = img(this, a[0], solid(a[0]) - a[1], key).setDepth(3); this.tweens.add({ targets: o, y: o.y - 3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); hf?.glow(o, kind.startsWith('pw') ? 0x9fe6ff : 0xffe98a, 2.4, 0.4); this.items.push({ x: a[0], y: o.y, kind, o }); };
     float('egg', p.egg, TH.egg); float('secret', p.secret, 'secret'); for (const [code, x, hgt] of (p.powerups || []) as [string, number, number][]) float('pw:' + code, [x, hgt], 'pw_' + code);
     deco.push(img(this, LW - 40, this.ground(LW - 40), TH.goal).setOrigin(0.5, 1).setDepth(1));
+    if (this.leg) this.road = new RoadEvents(this as any, p, deco); // what else happens on this stretch of road (roadLeg.ts)
     this.dust = this.add.particles(0, 0, 'puff', { speedX: { min: -50, max: -10 }, speedY: { min: -30, max: -4 }, lifespan: 420, scale: { start: S * 0.25, end: S * 0.8 }, alpha: { start: 0.55, end: 0 }, tint: TH.dust ?? 0xcdbf9a, frequency: 30, emitting: false }).setDepth(3);
     this.y = this.ground(this.x);
     this.bike = img(this, this.x, this.y, TH.vehicle).setOrigin(0.5, 0.92).setDepth(4);
     this.cameras.main.startFollow(this.bike, false, 0.14, 0.1, -46, 26);
-    fix(panel(this, 4, 4, this.leg ? 168 : 132, 14)).setDepth(10); this.hud = fix(T(this, 9, 6.5, '', '#ffffff', 6.4, '700')).setDepth(11);
+    fix(panel(this, 4, 4, this.leg ? 176 : 132, this.road?.shows() ? 24 : 14)).setDepth(10); this.hud = fix(T(this, 9, 6.5, '', '#ffffff', 6.4, '700')).setDepth(11);
+    this.road?.hud();
     this.msg = fix(T(this, W / 2, 36, '', '#ffe98a', 9, '700')).setOrigin(0.5).setDepth(11).setShadow(0, 1, '#000000', 3).setAlign('center');
     this.pwT = fix(T(this, 9, 22, '', '#bfe9ff', 5.6, '700')).setDepth(11);
     if (!this.leg) who(this, this.def, W - 104, 4, false, fix);
-    this.say(this.leg?.intro || (TH.noHop ? '→ accelerate · ← brake' : '→ throttle · ← brake · SPACE hop'));
+    this.say(this.leg ? `${this.leg.intro ?? ''}\n→ accelerate · ← brake${this.zones.some((z) => z.kind === 'mob') ? ' · SPACE horn' : ''}` : TH.noHop ? '→ accelerate · ← brake · SPACE horn' : '→ throttle · ← brake · SPACE hop');
     if (hf) { hf.set({ x: this.x, y: this.y, v: 0, air: 0, thr: 0, rot: 0 }); hf.tag({ bike: this.bike }); hf.ready({ props: [this.bike], deco }); }
   }
   say(s: string) { this.msg.setText(s).setAlpha(1); this.tweens.killTweensOf(this.msg); this.tweens.add({ targets: this.msg, alpha: 0, delay: 1500, duration: 400 }); }
   spill(why: string) {
     if (this.done) return;
     this.crashes++; this.hits.push(why + '@' + Math.round(this.x)); snd.crash(); this.say(why); this.cameras.main.shake(180, 0.006); this.cameras.main.flash(120, 255, 255, 255);
-    this.x = this.safe; this.y = this.ground(this.x); this.v = 0; this.air = false; this.rot = this.slope(this.x); this.stun = 0.5;
+    this.x = this.safe; this.y = this.ground(this.x); this.v = 0; this.air = false; this.crash = false; this.slide = 0; this.rot = this.slope(this.x); this.stun = 0.5;
   }
   bot() {
-    let thr = 1, hop = false, lean = 0; const v = this.v;
-    if (this.air) { const want = this.slope(this.x + this.vx * 0.22); lean = Math.abs(want - this.rot) > 0.08 ? Math.sign(want - this.rot) : 0; return { thr, hop, lean }; }
+    let thr = 1, hop = false, lean = 0; const v = this.v, honk = false;
+    if (this.air) { const want = this.slope(this.x + this.vx * 0.22); lean = Math.abs(want - this.rot) > 0.08 ? Math.sign(want - this.rot) : 0; return { thr, hop, lean, honk }; }
     if (this.th.noHop) { // a car: brake in time for whatever has to be crossed slowly, and hold under its limit across it
       for (const z of this.zones) {
-        if (z.gone || (z.kind !== 'mob' && z.kind !== 'slick')) continue;
-        const L = z.kind === 'mob' ? (this.th.mobV ?? 26) * 0.6 : (z.lim ?? 60) * 0.8, k = z.x0 - this.x;
+        if (z.gone || (z.kind !== 'crest' && z.kind !== 'slick')) continue;
+        const L = (z.lim ?? 60) * (z.kind === 'crest' ? 0.88 : 0.8), k = z.x0 - this.x;
         if (this.x > z.x1 || k > 220) continue;
-        if (k <= 0) { thr = v > L ? -1 : v < L * 0.8 ? 0.5 : 0; break; }
+        if (k <= 0) { thr = v > L ? -1 : v < L * 0.8 ? 1 : 0; break; }
         if (v > L && (v * v - L * L) / (2 * 120) > k - 6) { thr = -1; break; }
       }
-      return { thr, hop, lean };
+      const r = this.road?.bot(); if (r !== undefined) thr = Math.min(thr, r);
+      const honk = this.zones.some((z) => z.kind === 'mob' && !z.gone && z.x0 - this.x < 220 && z.x0 - this.x > 0);
+      return { thr, hop, lean, honk };
     }
     for (const z of this.zones) {
       if (z.gone || z.kind === 'bog') continue; const k = z.x0 - this.x; if (k < -6 || k > 90) continue;
@@ -154,13 +201,23 @@ export class RideScene extends Phaser.Scene {
   update(_t: number, dms: number) {
     if (this.done) return;
     const dt = Math.min(0.04, dms / 1000), TH = this.th; this.t += dt; this.stun = Math.max(0, this.stun - dt);
-    const b = AUTO ? this.bot() : { thr: (held('right') ? 1 : 0) - (held('left') ? 1 : 0), hop: !TH.noHop && (just('a') || just('up')), lean: (held('right') ? 1 : 0) - (held('left') ? 1 : 0) };
+    const b: { thr: number; hop: boolean; lean: number; honk?: boolean } = AUTO ? this.bot() : { honk: !!TH.noHop && just('a'), thr: (held('right') ? 1 : 0) - (held('left') ? 1 : 0), hop: !TH.noHop && (just('a') || just('up')), lean: (held('right') ? 1 : 0) - (held('left') ? 1 : 0) };
     if (this.stun > 0) { b.thr = 0; b.hop = false; }
+    this.hornT = Math.max(0, this.hornT - dt);
+    if (b.honk && this.hornT <= 0) this.honk();
+    if (this.road) b.thr = this.road.before(dt, b.thr);
+    const ice = TH.noHop && !this.air ? this.zones.find((z) => z.kind === 'slick' && this.x > z.x0 && this.x < z.x1) : undefined;
+    if (!ice) this.slide = 0;
+    else if (this.slide > 0) { // sliding on black ice: braking catches it; left alone, it ends in the ditch
+      if (b.thr < 0) { this.v = Math.max(0, this.v - 95 * dt); this.slide = Math.max(0.01, this.slide - dt); if (this.v <= (ice.lim ?? 60) * ICE_CAUGHT) { this.slide = 0; snd.select(); this.say('Caught it'); } }
+      else if ((this.slide += dt) > ICE_SECS) { this.slide = 0; return this.spill(TH.hurt.slick); }
+      b.thr = Math.min(b.thr, 0) * 0.4; // on ice the brakes bite gently, and the throttle does nothing
+    } else if (Math.abs(this.v) > (ice.lim ?? 60) * ICE_SLIDE) { this.slide = 0.01; snd.hurt(); this.say('Sliding on the ice! Tap ← to catch it'); }
     if (this.power) { this.powerT -= dt; if (this.powerT <= 0) { this.power = ''; this.pwT.setText(''); this.bike.setTexture(TH.vehicle); snd.powerEnd(); } else this.pwT.setText(`${TH.pw[this.power].name} ${'▮'.repeat(Math.ceil(this.powerT))}`); }
     const bog = !this.air && this.power !== 'K' && this.zones.some((z) => z.kind === 'bog' && this.x > z.x0 && this.x < z.x1);
     if (!this.air) {
       const th = this.slope(this.x);
-      this.v += (b.thr * ACC * (bog ? 0.55 : 1) + G * Math.sin(th) * 0.8 - this.v * (bog ? 2.6 : 0.5) - Math.sign(this.v) * 6) * dt;
+      this.v += (b.thr * ACC * (bog ? 0.55 : 1) + G * Math.sin(th) * (TH.noHop ? 0.5 : 0.8) - this.v * (bog ? 2.6 : 0.5) - Math.sign(this.v) * 6) * dt;
       this.v = Phaser.Math.Clamp(this.v, -40, VMAX);
       const nx = this.x + this.v * Math.cos(th) * dt, ng = this.ground(nx);
       this.vx = this.v * Math.cos(th); this.vy = this.v * Math.sin(th);
@@ -171,19 +228,31 @@ export class RideScene extends Phaser.Scene {
       if (!this.air && Math.abs(this.v) < 3 && !this.inGap(this.x) && !this.zones.some((z) => !z.gone && this.x > z.x0 - 30 && this.x < z.x1 + 12)) this.safe = this.x;
       if (!this.air && this.v > 40 && Math.floor(this.x / 90) !== Math.floor((this.x - this.v * dt) / 90) && !this.inGap(this.x - 40) && !this.zones.some((z) => !z.gone && this.x - 40 > z.x0 - 30 && this.x - 40 < z.x1 + 12)) this.safe = this.x - 40;
     } else {
-      this.vy += G * dt; this.x += this.vx * dt; this.y += this.vy * dt; this.rot += b.lean * 2.6 * dt;
+      this.vy += G * dt; this.x += this.vx * dt; this.y += this.vy * dt; this.rot += b.lean * (TH.noHop ? CAR_TIP : 2.6) * dt;
       const gy = this.ground(this.x);
       if (this.y > H + 30) return this.spill(TH.hurt.gap);
       if (this.y >= gy && gy < H) {
-        const th = this.slope(this.x);
-        if (Math.abs(Phaser.Math.Angle.Wrap(this.rot - th)) > 0.85) return this.spill(TH.hurt.flip);
+        const th = this.slope(this.x), off = Math.abs(Phaser.Math.Angle.Wrap(this.rot - th));
+        if (this.crash) { this.crash = false; return this.spill(TH.hurt.crest); }
+        if (off > (TH.noHop ? CAR_FLIP : 0.85)) return this.spill(TH.hurt.flip);
         this.air = false; this.y = gy; this.v = this.vx * Math.cos(th) + this.vy * Math.sin(th); this.rot = th; snd.land(); this.dust.emitParticleAt(this.x, this.y, 6);
+        if (TH.noHop && off > CAR_HARD) { this.v *= 0.6; this.cameras.main.shake(140, 0.005); this.say('A hard landing: keep it level over the crests'); } // a car landed nose first or tail first: a jolt, not a spill
       }
     }
     // hazards on the ground
+    if (TH.noHop) for (const z of this.zones) { // a deer by the road steps out as the car comes, on the ride's own clock
+      if (z.kind !== 'mob' || z.out || z.gone) continue;
+      if (z.step === undefined) { if (z.x0 - this.x < STEP_AT && this.x < z.x0) z.step = 0; else continue; }
+      z.step += dt; const o = z.o!, mid = (z.x0 + z.x1) / 2, k = Math.min(1, z.step / STEP_SECS), e = 0.5 - 0.5 * Math.cos(Math.PI * k), y = this.ground(mid);
+      o.setY(y - 7 * (1 - e)).setScale(S * (0.85 + 0.15 * e));
+      if (k >= 1) { z.out = true; o.setDepth(2).setRotation(this.slope(mid)); }
+    }
     if (!this.air) for (const z of this.zones) {
       if (z.gone || z.kind === 'bog' || this.x < z.x0 || this.x > z.x1) continue;
-      if (z.kind === 'slick') { if (Math.abs(this.v) > (z.lim ?? 60)) return this.spill(TH.hurt.slick); continue; }
+      if (z.kind === 'slick') { if (!TH.noHop && Math.abs(this.v) > (z.lim ?? 60)) return this.spill(TH.hurt.slick); continue; }
+      if (z.kind === 'crest') { if (Math.abs(this.v) > (z.lim ?? 75)) { this.air = true; this.crash = true; this.vy = Math.min(this.vy, 0) - 90; this.vx = this.v; snd.jump(); } continue; } // too fast over the hill: off the road
+      if (z.kind === 'mob' && !z.out) continue; // still by the road
+      if (z.kind === 'mob' && TH.noHop) return this.spill(TH.hurt.mob); // a car: only the horn moves it
       if (z.kind === 'mob' && Math.abs(this.v) < (TH.mobV ?? 26)) { z.gone = true; snd.baa(); this.tweens.add({ targets: z.o, y: z.o!.y - 4, x: z.o!.x + 14, alpha: 0.5, duration: 500 }); continue; } // slow enough: they wander off
       return this.spill(TH.hurt[z.kind]);
     }
@@ -193,7 +262,11 @@ export class RideScene extends Phaser.Scene {
       if (it.kind === 'egg') { this.egg = true; snd.egg(); this.say('Easter egg!'); } else if (it.kind === 'secret') { this.secret = true; snd.secret(); this.say('Blueprint found! Secret unlocked'); }
       else { const code = it.kind.slice(3), pw = TH.pw[code]; this.power = code; this.powerT = pw.secs; snd.power(); this.say(pw.tip); if (pw.vehicle) this.bike.setTexture(pw.vehicle); }
     }
-    this.bike.setPosition(this.x, this.y).setRotation(this.rot);
+    this.road?.after(dt);
+    if (TH.noHop && !this.air) { // a car sits on its two wheels: tilted to the road under them, and over a crest on top of it, never sunk into a dip
+      const a = this.ground(this.x - 11), c = this.ground(this.x + 11), mid = Math.min((a + c) / 2, this.ground(this.x));
+      this.bike.setPosition(this.x, mid).setRotation(Math.atan2(c - a, 22) + (this.slide ? Math.sin(this.t * 22) * 0.08 : 0));
+    } else this.bike.setPosition(this.x, this.y).setRotation(this.rot + (this.slide ? Math.sin(this.t * 22) * 0.08 : 0));
     this.hf?.set({ x: this.x, y: this.y, v: this.v, air: this.air ? 1 : 0, thr: b.thr, rot: this.rot });
     this.dust.emitting = !this.air && Math.abs(this.v) > 50; this.dust.setPosition(this.x - 9, this.y);
     this.eng.set(0.25 + 0.5 * Math.abs(b.thr), Math.min(1, Math.abs(this.v) / VMAX));
@@ -202,7 +275,7 @@ export class RideScene extends Phaser.Scene {
     if (this.x >= this.len - 46) {
       if (this.got < this.flags.length) { this.x = this.len - 47; this.v = Math.min(this.v, 0); this.say(`${this.flags.length - this.got} still to find: go back`); return; }
       this.done = true; this.eng.set(0); this.dust.emitting = false;
-      if (this.leg) { const leg = this.leg, r = { spills: this.crashes, secs: this.t, par: this.p.par, egg: this.egg }; this.time.delayedCall(700, () => leg.done(this, r)); return; }
+      if (this.leg) { const leg = this.leg, r: LegResult = { spills: this.crashes, secs: this.t, par: this.p.par, egg: this.egg, faults: this.road?.faults ?? 0, cards: this.road?.cards ?? 0, cardsOf: this.road?.cardsOf ?? 0 }; this.time.delayedCall(700, () => leg.done(this, r)); return; }
       const stars = this.crashes === 0 && this.t <= this.p.par ? 3 : this.crashes <= 2 ? 2 : 1;
       this.time.delayedCall(900, () => finish(this, this.def, { success: true, stars, egg: this.egg, secret: this.secret, title: TH.title, text: TH.text(this.t.toFixed(0), this.crashes) + (stars < 3 ? ` Three stars for no spills inside ${this.p.par} s.` : '') }));
     }
