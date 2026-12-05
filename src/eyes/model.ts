@@ -38,6 +38,7 @@ export interface Photo { t: number; h: number; at: V2; quad: V2[]; edge: number;
 
 export const EDGE_N = 72;          // the fire's edge in stretches of 5° round its centre: the phone's map fills in by these
 const FIRE_N = 180;                // the edge's shape, 2° a step
+const CREW_TAU = 1.3;              // how much smoke the appliance still shows through (its light bar flashes); the edge hides under 0.85
 export const SMOKE_N = 8;          // where the smoke comes from: eight places on the edge
 const SHARP = 0.15;                // rad/s of swing above which a picture blurs
 const FRAME_X = 98, FRAME_Y = 73.5; // the picture's half size on the 320 × 180 screen (4:3, centred): the brackets
@@ -178,7 +179,7 @@ export class EyesModel {
     for (let i = 0; i < 3; i++) this.vel[i] += (want[i] - this.vel[i]) * kv;
     for (let i = 0; i < 3; i++) this.pos[i] += this.vel[i] * dt;
     const w0 = (2 * Math.PI) / 2.6, gx = 0.55 * Math.sin(this.tl * 0.83) * Math.sin(this.tl * 0.31 + 1) + 0.35 * Math.sin(this.tl * 1.9), gz = 0.5 * Math.sin(this.tl * 0.71 + 2) * Math.sin(this.tl * 0.23) + 0.3 * Math.sin(this.tl * 2.3 + 1);
-    const gust = this.gustK * (0.6 + 0.5 * Math.abs(Math.sin(this.tl * 0.19)));
+    const gust = this.gustK * (0.6 + 0.5 * Math.abs(Math.sin(this.tl * 0.19 + 0.41)));
     for (let i = 0; i < 2; i++) { const g = i ? gz : gx; this.swingV[i] += (-w0 * w0 * this.swing[i] - 2 * 0.07 * w0 * this.swingV[i] + g * gust) * dt; this.swing[i] += this.swingV[i] * dt; }
     if (this.trail.length === 0 || Math.hypot(this.pos[0] - this.trail[this.trail.length - 1][0], this.pos[2] - this.trail[this.trail.length - 1][1]) > 8) this.trail.push([this.pos[0], this.pos[2]]);
     if (this.agl() <= 0.6) { this.pos[1] = this.land.h(this.pos[0], this.pos[2]) + 0.6; this.phase = 'down'; this.landedAt = 0; }
@@ -238,7 +239,7 @@ export class EyesModel {
     // how smoky the picture is overall, for the thumbnail
     for (const [sx, sy] of [[160, 90], [110, 60], [210, 60], [110, 120], [210, 120]]) { const g = this.ground(c, sx, sy); smokeIn += Math.min(1, this.smokeBetween(c.p, g, src) / 1.2) / 5; }
     let crew: 0 | 1 | 2 = 0; const kp: V3 = [this.crewPos[0], this.land.h(this.crewPos[0], this.crewPos[1]) + 1.5, this.crewPos[1]];
-    if (this.inFrame(c, kp, 4) && this.smokeBetween(c.p, kp, src) < 0.85) { crew = agl < this.sc.people && !blur ? 2 : 1; if (crew === 2 && !this.crewFound) { this.crewFound = true; news.push('CREW FOUND'); } else if (crew === 1) news.push(blur ? 'BLURRED: THE CREW?' : 'TOO HIGH TO MAKE OUT PEOPLE'); }
+    if (this.inFrame(c, kp, 4) && this.smokeBetween(c.p, kp, src) < CREW_TAU) { crew = agl < this.sc.people && !blur ? 2 : 1; if (crew === 2 && !this.crewFound) { this.crewFound = true; news.push('CREW FOUND'); } else if (crew === 1) news.push(blur ? 'BLURRED: THE CREW?' : 'TOO HIGH TO MAKE OUT PEOPLE'); }
     let route: Photo['route'];
     for (const r of this.sc.routes) {
       const cp: V3 = [r.check[0], this.land.h(r.check[0], r.check[1]) + 1, r.check[1]];
@@ -246,7 +247,7 @@ export class EyesModel {
       const st = this.routeState(r, src); this.routeSeen[r.id] = { ok: st.ok, t: this.tl, why: st.why }; route = { id: r.id, ok: st.ok, why: st.why };
       news.push(`${r.name}: ${st.ok ? 'CLEAR' : st.why.toUpperCase()}`); break;
     }
-    if (!this.wayOut && this.crewFound) { const ok = this.sc.routes.find((r) => { const q = this.routeSeen[r.id]; return q?.ok && this.tl - q.t < 20; }); if (ok) { this.wayOut = { id: ok.id, t: this.tl }; news.push('WAY OUT SENT TO THE CREW'); } }
+    if (!this.wayOut && this.crewFound) { const ok = this.sc.routes.find((r) => { const q = this.routeSeen[r.id]; return q?.ok && this.tl - q.t < 30; }); if (ok) { this.wayOut = { id: ok.id, t: this.tl }; news.push('WAY OUT SENT TO THE CREW'); } }
     if (edge) news.unshift(`EDGE +${edge}`);
     if (blur) news.unshift('BLURRED: IT WAS SWINGING');
     else if (!edge && hidden && fireIn) news.push('THE EDGE IS UNDER SMOKE');

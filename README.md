@@ -74,7 +74,7 @@ All 41 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 2 | The rocket pilgrimage | early 2006 | The Mojave Desert and Minnesota, USA | Mini-game: a road trip across the United States | SD · HD |
 | 3 | Rocket Lab is founded | 2006 | Auckland | Story card |  |
 | 4 | Ātea-1 | 2009 | Great Mercury Island | Launch control | SD · HD |
-| 5 | Instant Eyes | 2010–2012 | Auckland (where it was test-flown is not public) | Mini-game: a camera under a parachute over a scrub fire | SD · HD · XG |
+| 5 | Instant Eyes | 2010–2012 | Auckland; flown in New Zealand, then in Florida (2012) | Mini-game: a camera under a parachute over a scrub fire | SD · HD · XG |
 | 6 | Rutherford hot-fire | 2013–2016 | Auckland test stand | Mini-game: engine hot-fire | SD · HD |
 | 7 | Go Find the Launch Site (played as Shaun D’Mello) | about 2015 | Māhia Peninsula | Mini-game: off-road ride | SD · HD |
 | 8 | Road to Māhia | 2016 | Māhia Peninsula | Mini-game: a drive along the real road in 3D | SD · HD · XG |

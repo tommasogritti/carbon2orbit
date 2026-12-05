@@ -22,7 +22,12 @@ uniform vec4 uTubeD;      // its axis (unit); the muzzle flash 0..1
 uniform vec4 uRocket;     // the rocket (x, y, z); its exhaust 0..1
 uniform vec4 uSmokeTrail;      // the trail's start (x, y, z); seconds since launch (negative: none)
 uniform vec4 uCrew;       // the appliance: x, z, heading (rad); 1 while the crew stand by it
-uniform vec4 uEyesK;      // 0 on the hill, 1 under the parachute; the picture's quality 0..1; 0; 0
+uniform vec4 uEyesK;      // 0 on the hill, 1 under the parachute; the picture's quality 0..1; grass over the lens on landing 0..1; the camera's height over the ground (m)
+uniform vec4 uPlumeA, uPlumeB;   // the box the drawn smoke can be in (min x, y, z; max x, y, z)
+uniform vec4 uChute;      // the canopy (x, y, z); 1 under it (for its shadow)
+uniform vec4 uSpent;      // the spent rocket falling away (x, y, z); 1 while it is in sight
+uniform vec4 uFence;      // a fence on the hill: a point on it (x, z) and its direction (x, z)
+uniform vec4 uFireB;      // the box round the burning ground: its half-width round uFireC (m), the lowest and highest y the wisps reach, 0
 
 #define TAU 6.2831853
 float lumi(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -45,6 +50,16 @@ vec4 landAt(vec2 xz){ return textureLod(uLandT, landUV(xz), 0.0); }     // groun
 vec4 coverAt(vec2 xz){ return textureLod(uCoverT, landUV(xz), 0.0); }   // scrub, bush, pine, the airstrip
 float roadD(vec2 xz){ return textureLod(uRoadT, landUV(xz), 0.0).r; }
 float groundH(vec2 xz){ float k = inLand(xz); if (k >= 1.0) return landAt(xz).r; float h = farH(xz); return k > 0.0 ? mix(h, landAt(xz).r, k) : h; }
+/** The ground's height without the grid's bilinear creases: a cubic B-spline in four bilinear lookups, for normals. (A quintic
+ *  step between texels flattened the slope at every texel's edge, which showed as a grid from 700 m.) */
+float landHs(vec2 xz){
+  vec2 n = vec2(textureSize(uLandT, 0)), u = landUV(xz) * n - 0.5, i = floor(u), f = u - i, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0, w3 = f3 / 6.0;
+  vec2 g0 = w0 + w1, g1 = w2 + w3, h0 = (i - 0.5 + w1 / g0) / n, h1 = (i + 1.5 + w3 / g1) / n;
+  return g0.y * (g0.x * textureLod(uLandT, h0, 0.0).r + g1.x * textureLod(uLandT, vec2(h1.x, h0.y), 0.0).r)
+       + g1.y * (g0.x * textureLod(uLandT, vec2(h0.x, h1.y), 0.0).r + g1.x * textureLod(uLandT, h1, 0.0).r);
+}
+float groundHs(vec2 xz){ float k = inLand(xz); if (k >= 1.0) return landHs(xz); float h = farH(xz); return k > 0.0 ? mix(h, landHs(xz), k) : h; }
 /** The fire's edge, as the rules have it: how far a point is outside it (negative inside). */
 float fireR(float a){ return textureLod(uFireT, vec2(fract(a / TAU) + 0.5 / 180.0, 0.5), 0.0).r; }
 float fireD(vec2 xz){ vec2 d = xz - uFireC.xy; return length(d) - fireR(atan(d.y, d.x)); }
@@ -56,16 +71,14 @@ float growth(vec2 xz, vec4 cv, float burnt){
   float sc = cv.r * (1.4 + 1.6 * n1) * smoothstep(0.32, 0.6, n * 0.6 + n1 * 0.5);
   float bu = cv.g * (4.5 + 4.0 * n) * smoothstep(0.25, 0.5, n1 * 0.5 + n * 0.6);
   float pi = cv.b * (15.0 + 3.0 * n1) * (0.82 + 0.18 * cos((xz.x * 0.6 + xz.y * 0.1) * 1.3));
-  return max(max(sc, bu), pi) * (1.0 - burnt * 0.9) * (1.0 - cv.a);
+  return max(max(sc, bu), pi) * (1.0 - burnt * 0.75) * (1.0 - cv.a);   // burnt scrub stands as dark stumps
 }
 float farGrowth(vec2 xz){ float n = n2(xz / 40.0), n1 = n2(xz / 9.0 + 0.2); return 5.0 * smoothstep(0.55, 0.75, n * 0.7 + n1 * 0.4); }
 /** The surface the rays meet: the ground and what grows on it. */
-float surfH(vec2 xz){
-  float k = inLand(xz), g = groundH(xz);
-  if (k <= 0.0) return g + farGrowth(xz);
-  float burnt = step(fireD(xz), 0.0);
-  return g + mix(farGrowth(xz), growth(xz, coverAt(xz), burnt), k);
-}
+float growAt(vec2 xz){ float k = inLand(xz); if (k <= 0.0) return farGrowth(xz); float g = mix(farGrowth(xz), growth(xz, coverAt(xz), step(fireD(xz), 0.0)), k);
+  return uEyesK.z > 0.0 ? g * smoothstep(1.5, 6.0, length(xz - uCam.xz)) : g; }   // landed: the camera lies in a clearing of its own, not inside a bush
+float surfH(vec2 xz){ return groundH(xz) + growAt(xz); }
+float surfHs(vec2 xz){ return groundHs(xz) + growAt(xz); }
 float marchLand(vec3 ro, vec3 rd, float tMax, float jit){
   float top = uLandK.y + 25.0, t = 0.0;
   if (ro.y > top) { if (rd.y >= -1e-4) return 1e9; t = (ro.y - top) / -rd.y; }
@@ -84,10 +97,10 @@ float marchLand(vec3 ro, vec3 rd, float tMax, float jit){
 }
 /** The sun's light reaching a point over the land: the hills' and the trees' shadows, marched towards the sun. */
 float sunVis(vec3 p){
-  float s = 1.0, t = 0.6;
+  float s = 1.0, t = 2.0;
   for (int i = 0; i < 18; i++) {
     vec3 q = p + uSun * t; if (q.y > uLandK.y + 25.0) break;
-    float y = q.y - (i < 7 ? surfH(q.xz) : groundH(q.xz) + 4.0); s = min(s, 6.0 * y / t); if (s < 0.02) break;
+    float y = q.y - (i < 7 ? surfH(q.xz) : groundH(q.xz) + 4.0);   // (bilinear is enough for shadows, and a quarter of the lookups) s = min(s, 6.0 * y / t); if (s < 0.02) break;
     t += max(0.6, t * 0.35);
   }
   return clamp(s, 0.0, 1.0);
@@ -102,7 +115,7 @@ vec2 smokeAt(vec3 p){
     float dd = max(d, 0.0); vec2 e = q.xz - uWind.xy * d;
     float R = 40.0 + 0.28 * dd, yc = 12.0 + 150.0 * (1.0 - exp(-dd / 350.0)), Rv = 30.0 + 0.24 * dd;
     float g = S.w * exp(-dot(e, e) / (R * R) - sq(q.y - yc) / (Rv * Rv)) * exp(-dd / 1100.0) * smoothstep(-60.0, 10.0, d);
-    s += g; gl += g * S.w * exp(-max(q.y, 0.0) / 45.0 - dd / 120.0);
+    s += g * mix(1.0, 0.5, smoothstep(250.0, 1300.0, dd)); gl += g * S.w * S.w * exp(-max(q.y, 0.0) / 40.0 - dd / 60.0);
   }
   return vec2(s, gl);
 }
@@ -113,18 +126,19 @@ float billowLo(vec3 p){ return clamp((texture(uN3, billowQ(p) / 190.0).r - 0.42)
 float billow(vec3 p){
   vec3 q = billowQ(p);
   float a = texture(uN3, q / 190.0).r, b = texture(uN3, q / 52.0 + 0.37).g, c = texture(uN3, q / 18.0 + 0.71).b;
-  return clamp((a * 0.65 + b * 0.4 + c * 0.15 - 0.42) * 5.0, 0.0, 3.0);   // about the rules' mean on the whole, in billows with gaps between
+  return clamp((a * 0.7 + b * 0.45 + c * 0.12 - 0.50) * 8.0, 0.0, 3.5);   // about the rules' mean on the whole, in billows with holes that show the ground
 }
 
 // ---------------------------------------------------------------- what stands: the tube, the appliance and the crew
 /** The tube, in its own frame (y along it, from its base): a black aluminium tube with ribs, bright end caps, a red button, a label. */
 vec2 tubeSD(vec3 q){
   float body = sdCyl(q - vec3(0.0, 0.15, 0.0), 0.0235 + 0.0008 * smoothstep(0.6, 0.9, sin(q.y * 260.0)) * step(0.07, q.y) * step(q.y, 0.16), 0.15);
-  float cap0 = sdCyl(q - vec3(0.0, 0.012, 0.0), 0.0262, 0.012), cap1 = sdCyl(q - vec3(0.0, 0.29, 0.0), 0.0262, 0.01);
+  float sl = step(0.75, fract(atan(q.z, q.x) * 8.0 / TAU + 0.5)) * step(0.012, q.y) * step(q.y, 0.056);   // eight slots in the rear cap
+  float cap0 = sdCyl(q - vec3(0.0, 0.033, 0.0), 0.0262 - 0.0018 * sl, 0.033), cap1 = sdCyl(q - vec3(0.0, 0.288, 0.0), 0.0262, 0.012);
   float btn = length(q - vec3(0.0, 0.075, 0.025)) - 0.0065;
   float d = min(body, min(cap0, cap1)); float m = 1.0;
   if (cap0 < body || cap1 < body) m = 2.0; if (btn < d) { d = btn; m = 3.0; }
-  if (m < 1.5 && q.y > 0.19 && q.y < 0.245) m = 4.0;   // the label
+  if (m < 1.5 && q.y > 0.17 && q.y < 0.225) m = 4.0;   // the label
   return vec2(d, m);
 }
 /** The fire crew's appliance and the crew beside it, in the appliance's frame (x along it, y up from the ground). */
@@ -136,6 +150,20 @@ vec2 crewSD(vec3 q, float people){
   if (people > 0.5) for (int i = 0; i < 4; i++) { vec3 o = q - vec3(-3.0 + float(i) * 2.0, 0.0, 2.6 + 0.6 * sin(float(i) * 2.3));
     float s = sdSeg(o, vec3(0.0, 0.3, 0.0), vec3(0.0, 1.45, 0.0)) - 0.24; if (s < d) { d = s; m = 14.0; } }
   return vec2(d, m);
+}
+/** The nearest of a jittered grid's points: distance (in cells), the vector to it, its id, and the gap to the second nearest. */
+float cells(vec2 x, float jit, out vec2 r, out float id, out float gap){
+  vec2 i = floor(x), f = x - i; float d1 = 9.0, d2 = 9.0;
+  for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++) {
+    vec2 g = vec2(float(xx), float(yy)), c = i + g, o = 0.5 + jit * (vec2(hash12(c), hash12(c + 17.31)) - 0.5), v = g + o - f; float d = dot(v, v);
+    if (d < d1) { d2 = d1; d1 = d; r = v; id = hash12(c + 3.7); } else if (d < d2) d2 = d;
+  }
+  gap = sqrt(d2) - sqrt(d1); return sqrt(d1);
+}
+/** A farm fence on the hill: posts every 3 m (a gate post among them), in their frame (x along the fence from uFence.xy, y up from the ground there). */
+float fenceSD(vec3 q){
+  float i = floor(q.x / 3.0 + 0.5), x = q.x - i * 3.0, big = step(abs(i - 2.0), 0.5);
+  return sdBox(vec3(x, q.y - 0.6 - 0.15 * big, q.z), vec3(0.05 + 0.04 * big, 0.6 + 0.15 * big, 0.05 + 0.04 * big));
 }
 mat3 tubeM(){ vec3 y = uTubeD.xyz, x = normalize(cross(y, vec3(0.0, 0.0, 1.0) + 1e-4)), z = cross(x, y); return mat3(x, y, z); }
 
@@ -158,14 +186,27 @@ float smokeShade(vec3 p){ float t = smokeAt(p + uSun * 70.0).x * 70.0 + smokeAt(
 `;
 
 const EYES_MAIN = /* glsl */ `
+/** The smoke the rules leave out (it hides nothing): wisps curling up off the burning edge, leaning downwind, and a few
+ *  smouldering stumps behind it. Density in the plume's units, and the edge's glow on it. */
+vec2 wispAt(vec3 p){
+  float y = p.y - groundH(p.xz); if (y > 95.0 || y < -3.0) return vec2(0.0);
+  vec2 b = p.xz - uWind.xy * y * 0.9;                     // where what is here rose from
+  vec2 be = p.xz - uWind.xy * y * 2.2; float fd = fireD(b), fe = fireD(be), h = heatAt(be);   // the edge's own smoke lies low, blown flat
+  if (min(fd, fe) > 25.0) return vec2(0.0);
+  float e = exp(-sq((fe + 3.0) / (8.0 + 0.6 * y))) * (0.25 + h) * exp(-y / 22.0);
+  e *= smoothstep(0.3, 0.6, n2(be / 40.0 + vec2(0.0, uFireC.z * 0.01)) * 0.6 + 0.5 * h);   // in tongues, thicker at the head
+  float sm = 0.0;
+  if (fd < -30.0) { vec2 r; float id, gap; float cd = cells(b / 70.0, 0.8, r, id, gap); sm = step(id, 0.22) * exp(-sq(cd * 70.0 / (1.8 + 0.1 * y))) * exp(-y / 35.0); }
+  return vec2(0.7 * e + 1.3 * sm, e * h * exp(-y / 12.0));
+}
 void main(){
   Rc = RG + uAlt; Cc = vec3(0.0, -Rc, 0.0); gDay = smoothstep(-0.14, 0.04, uSun.y) * 0.985 + 0.015;
   vec2 pc = (gl_FragCoord.xy + uJit - 0.5 * uRes) / (0.5 * uRes.y);
   vec3 rd = normalize(uCamM * vec3(pc * uTan, 1.0)), ro = uCam;
-  float jit = ign(gl_FragCoord.xy, uFrame), jit2 = ign(gl_FragCoord.yx + 17.0, uFrame);
+  float jit = ign(gl_FragCoord.xy, uFrame), jit2 = ign(gl_FragCoord.yx + 17.0, uFrame), jw = hash12(gl_FragCoord.xy * 1.37 + mod(uFrame, 61.0) * 19.19);   // jw: white noise for the smoke marches (IGN left a grid in thin smoke)
   float foot = 2.0 * uTan / uRes.y;      // a pixel's width at a metre
   bool hill = uEyesK.x < 0.5;
-  // ---- what the ray meets: the land, the tube in Peter's hands, the appliance
+  // ---- what the ray meets: the land, the tube in Peter's hands, the appliance, the fence, the spent rocket
   float tG = marchLand(ro, rd, hill ? 30000.0 : 9000.0, jit);
   float tT = 1e9, mT = 0.0;
   if (uTube.w > 0.5) { vec2 b = sphere(ro, rd, uTube.xyz + uTubeD.xyz * 0.15, 0.2); if (b.y > 0.0) { mat3 M = tubeM(); float t = max(b.x, 0.0);
@@ -173,14 +214,25 @@ void main(){
   float tK = 1e9, mK = 0.0; vec3 cK = vec3(uCrew.x, groundH(uCrew.xy), uCrew.y);
   { vec2 b = sphere(ro, rd, cK + vec3(0.0, 1.5, 0.0), 7.5); mat2 R = rot(uCrew.z);
     if (b.y > 0.0 && b.x < tG) { float t = max(b.x, 0.0); for (int i = 0; i < 48; i++) { vec3 q = ro + rd * t - cK; q.xz = R * q.xz; vec2 d = crewSD(q, uCrew.w); if (d.x < 0.0008 * t + 0.002) { tK = t; mK = d.y; break; } t += d.x; if (t > b.y) break; } } }
-  float tHit = min(tG, min(tT, tK));
+  // the fence: posts along a line in front of Peter, each standing on the ground under it
+  float tF = 1e9; vec3 fq = vec3(0.0); vec2 fa = uFence.xy, fu = uFence.zw, fv = vec2(-fu.y, fu.x);
+  if (hill && uFence.z * uFence.z + uFence.w * uFence.w > 0.5) {
+    vec2 c = fa; vec2 b = sphere(ro, rd, vec3(c.x, groundH(c) + 0.7, c.y), 40.0);
+    if (b.y > 0.0 && b.x < tG) { float t = max(b.x, 0.0);
+      for (int i = 0; i < 56; i++) { vec3 p = ro + rd * t; vec2 l = p.xz - fa; vec3 q = vec3(dot(l, fu), p.y - groundH(p.xz), dot(l, fv));
+        if (abs(q.x) > 36.0) { t += 0.5; if (t > b.y) break; continue; }
+        float d = fenceSD(q); if (d < 0.002) { tF = t; fq = q; break; } t += max(d, 0.01); if (t > min(b.y, tG)) break; } } }
+  float tS = 1e9;
+  if (uSpent.w > 0.5) { vec2 b = sphere(ro, rd, uSpent.xyz, 0.5); if (b.y > 0.0) { float t = max(b.x, 0.0);
+    for (int i = 0; i < 32; i++) { float d = sdSeg(ro + rd * t - uSpent.xyz, vec3(0.0, -0.13, 0.0), vec3(0.12, 0.13, 0.04)) - 0.022; if (d < 0.0005) { tS = t; break; } t += d; if (t > b.y) break; } } }
+  float tHit = min(min(tG, tF), min(min(tT, tK), tS));
   vec3 col; float depth = 3000.0;
   if (tHit > 1e8) {
     // ---- the sky, and the sun in it
     col = skyAt(vec3(0.0, 1.0, 0.0), rd);
     float mu = dot(rd, uSun); col += sunT(0.25, uSun.y) * SUN * 60.0 * smoothstep(0.99996, 0.99999, mu);
   } else if (tHit == tT) {
-    // ---- the tube: anodised black, bead-blasted aluminium caps, a red button, a yellow and black label
+    // ---- the tube: anodised black, a slotted aluminium rear cap and a short front one, a red button, a yellow and black label
     vec3 p = ro + rd * tHit; mat3 M = tubeM(); vec3 q = transpose(M) * (p - uTube.xyz); vec2 e = vec2(0.0004, -0.0004);
     vec3 Nq = normalize(e.xyy * tubeSD(q + e.xyy).x + e.yyx * tubeSD(q + e.yyx).x + e.yxy * tubeSD(q + e.yxy).x + e.xxx * tubeSD(q + e.xxx).x), N = M * Nq, V = -rd;
     vec3 alb = vec3(0.025); float rough = 0.42, spec = 0.55;
@@ -188,8 +240,18 @@ void main(){
     else if (mT > 2.5 && mT < 3.5) { alb = vec3(0.7, 0.03, 0.02); rough = 0.3; }
     else if (mT > 3.5) { float a = atan(q.z, q.x); alb = fract(a * 3.0 + q.y * 40.0) < 0.5 ? vec3(0.75, 0.6, 0.02) : vec3(0.02); rough = 0.6; }
     col = lit(alb, N, V, rough, spec, 1.0, 0.9);
-    col += skyAt(vec3(0.0, 1.0, 0.0), reflect(rd, N)) * spec * 0.12;          // the sky in the anodising and on the caps
+    col += skyAt(vec3(0.0, 1.0, 0.0), reflect(rd, N)) * spec * 0.12;
     depth = -tHit;
+  } else if (tHit == tS) {
+    vec3 p = ro + rd * tHit; vec3 N = normalize(p - uSpent.xyz - vec3(0.0, clamp(p.y - uSpent.y, -0.13, 0.13), 0.0));
+    col = lit(vec3(0.03), N, -rd, 0.4, 0.5, 1.0, 1.0); depth = tHit * 0.001;
+  } else if (tHit == tF) {
+    // ---- a fence post: grey, weathered pine
+    vec3 p = ro + rd * tHit; vec2 e = vec2(0.003, -0.003);
+    vec3 Nq = normalize(e.xyy * fenceSD(fq + e.xyy) + e.yyx * fenceSD(fq + e.yyx) + e.yxy * fenceSD(fq + e.yxy) + e.xxx * fenceSD(fq + e.xxx));
+    vec3 N = normalize(vec3(fu.x, 0.0, fu.y) * Nq.x + vec3(0.0, Nq.y, 0.0) + vec3(fv.x, 0.0, fv.y) * Nq.z);
+    vec3 alb = vec3(0.32, 0.29, 0.25) * (0.75 + 0.5 * n2(vec2(fq.x * 9.0, fq.y * 0.8)));
+    col = lit(alb, N, -rd, 0.8, 0.1, sunVis(p + N * 0.05), 0.9); depth = tHit * 0.001;
   } else if (tHit == tK) {
     vec3 p = ro + rd * tHit; mat2 R = rot(uCrew.z); vec2 e = vec2(0.01, -0.01);
     vec3 q = p - cK; q.xz = R * q.xz;
@@ -204,94 +266,150 @@ void main(){
   } else {
     // ---- the land
     vec3 p = ro + rd * tHit, V = -rd; vec2 xz = p.xz; float k = inLand(xz);
-    float ef = max(0.35, tHit * foot * 1.2);
-    vec3 N = normalize(vec3(surfH(xz - vec2(ef, 0.0)) - surfH(xz + vec2(ef, 0.0)), 2.0 * ef, surfH(xz - vec2(0.0, ef)) - surfH(xz + vec2(0.0, ef))));
-    vec4 L4 = k > 0.0 ? landAt(xz) : vec4(0.0, 1e3, 1e3, 1e3), C4 = k > 0.0 ? coverAt(xz) : vec4(0.0); float dr = k > 0.0 ? roadD(xz) : 1e3;
-    float g = groundH(xz), above = max(surfH(xz) - g, 0.0), fd = k > 0.0 ? fireD(xz) : 1e3, burnt = step(fd, 0.0);
-    float n = n2(xz / 9.0), nf = n2(xz / 1.7 + 0.31), nb = n2(xz / 31.0 + 0.6);
-    // the pasture: summer gold on the tops, greener in the gullies and by the water
+    float px = tHit * foot;                                         // a pixel, in metres, here
+    float ef = max(0.35, px * 1.2);
+    vec3 N = normalize(vec3(surfHs(xz - vec2(ef, 0.0)) - surfHs(xz + vec2(ef, 0.0)), 2.0 * ef, surfHs(xz - vec2(0.0, ef)) - surfHs(xz + vec2(0.0, ef))));
+    vec4 L4 = k > 0.0 ? landAt(xz) : vec4(0.0, 1e3, 1e3, 1e3), C4 = k > 0.0 ? coverAt(xz) : vec4(0.0); float dr = k > 0.0 ? abs(roadD(xz)) : 1e3;
+    L4.yzw = abs(L4.yzw);                                            // (the distances are signed, so they interpolate without a crease)
+    float g = groundH(xz), above = max(surfH(xz) - g, 0.0), fd = k > 0.0 ? fireD(xz) : 1e3;
+    float n = n2(xz / 9.0), nf = n2(xz / 4.1 + 0.31), nb = n2(xz / 31.0 + 0.6);
+    // the edge as the eye sees it: ragged at two scales round the rules' line
+    float fdv = fd + (n2(xz / 9.0 + 0.4) - 0.5) * 10.0 + (n2(xz / 2.3 + 0.8) - 0.5) * 3.0;
+    // an island here and there that the fire went round
+    float island = 0.0;
+    if (fd < 15.0 && fd > -140.0) { vec2 cr; float cid, cgap; float cd = cells(xz / 30.0, 0.8, cr, cid, cgap);
+      island = step(cid, 0.07) * step(cd + (n2(xz / 7.0 + 0.2) - 0.5) * 0.35 + (n2(xz / 2.1) - 0.5) * 0.12, 0.3); }
+    float burnt = step(fdv, 0.0) * (1.0 - island);
+    // the pasture: summer-dry on the tops, greener in the gullies and by the water, a tint to each paddock and a fence round it
     float wet = clamp(1.0 - L4.z / 120.0, 0.0, 1.0) * 0.6 + clamp(0.6 - g / 220.0, 0.0, 1.0) * 0.5;
-    float pd = n2(xz / 140.0 + 0.13);   // paddocks drier and greener in patches
-    vec3 alb = mix(mix(vec3(0.34, 0.31, 0.16), vec3(0.25, 0.28, 0.13), smoothstep(0.35, 0.7, pd)), vec3(0.17, 0.24, 0.1), wet) * (0.82 + 0.26 * nb + 0.18 * nf);
+    vec2 pr; float pid, pgap; cells(xz / 220.0, 0.55, pr, pid, pgap);
+    vec3 alb = mix(vec3(0.17, 0.165, 0.075), vec3(0.075, 0.15, 0.04), clamp(wet + 0.35 + (pid - 0.5) * 0.25 + (nb - 0.5) * 0.5, 0.0, 1.0)) * (0.93 + 0.14 * (pid - 0.5)) * (0.84 + 0.22 * nb + 0.1 * n);
+    float slope = 1.0 - N.y;
+    alb *= mix(1.0, 0.9 + 0.1 * sin(g * 2.4), smoothstep(0.22, 0.35, slope) * smoothstep(1.3, 0.6, px));     // terracettes: the stock's paths along the slope
+    if (uEyesK.w < 150.0) alb *= mix(1.0, 0.86 + 0.28 * n2(xz / 0.5 + 0.2), smoothstep(0.3, 0.12, px));        // tussock, close up
     float rough = 0.9, spec = 0.08;
-    // what grows: the higher it stands, the more of it shows
-    // how much of the ground it hides: scrub and bush close over it in their clumps, as growth() raises them
+    // what grows: crowns of scrub, bush and pine, each at its own size, with dark gaps between
     float gn = n2(xz / 23.0), gn1 = n2(xz / 6.5 + 0.5);
     float fc = max(max(min(1.0, C4.r * 1.4) * smoothstep(0.22, 0.42, gn * 0.6 + gn1 * 0.5), min(1.0, C4.g * 1.4) * smoothstep(0.15, 0.35, gn1 * 0.5 + gn * 0.6)), C4.b);
-    float gr = max(clamp(above / 3.0, 0.0, 1.0), fc * k), tot = max(C4.r + C4.g + C4.b, 1e-3);
-    vec3 grow = (C4.r * mix(vec3(0.085, 0.1, 0.05), vec3(0.15, 0.15, 0.08), nf) + C4.g * vec3(0.05, 0.085, 0.04) + C4.b * vec3(0.03, 0.055, 0.035)) / tot;
-    if (k < 1.0) grow = mix(vec3(0.06, 0.09, 0.045), grow, k);
-    alb = mix(alb, grow * (0.75 + 0.5 * nf), gr * (1.0 - burnt));
-    alb = mix(alb, vec3(0.42, 0.42, 0.22) * (0.9 + 0.2 * nf), C4.a);                              // the airstrip, mown
-    // bare earth, gravel, seal and water
-    // (each as wide as it is, but never under a pixel and a half, and fading as it thins, so far off it is a line, not dashes)
-    float px = tHit * foot * 1.5;
-    #define BAND(d, w) (smoothstep(max(w, px) + px, max(w, px) - px * 0.5, d) * min(1.0, (w) / px))
-    alb = mix(alb, vec3(0.36, 0.27, 0.18) * (0.85 + 0.3 * nf), BAND(L4.w, 6.5));                   // the firebreak, bulldozed
-    alb = mix(alb, vec3(0.5, 0.46, 0.38) * (0.9 + 0.2 * nf), BAND(L4.y, 2.4) * (1.0 - 0.6 * burnt));  // the farm track's gravel
-    alb = mix(alb, vec3(0.08, 0.08, 0.085), BAND(dr, 3.5));                                         // the road's seal
-    alb = mix(alb, vec3(0.5, 0.48, 0.43) * (0.8 + 0.4 * nf), BAND(L4.z, 5.5));                      // the stream's shingle
+    float gr = max(clamp(above / 3.0, 0.0, 1.0), fc * k);
+    float isPine = step(max(C4.r, C4.g), C4.b - 0.01), isBush = (1.0 - isPine) * step(C4.r, C4.g);
+    float cs = mix(mix(2.5, 9.0, isBush), 3.5, isPine);
+    vec2 r; float id, gap; float d = cells(xz / cs, mix(0.9, 0.2, isPine), r, id, gap);
+    float crad = 0.4 + 0.12 * id, crown = smoothstep(crad + 0.07, crad - 0.07, d), near = smoothstep(0.3 * cs, 0.12 * cs, px);   // only once a crown is a few pixels wide (no moiré)
+    vec3 crownC = mix(mix(vec3(0.07, 0.085, 0.04), vec3(0.03, 0.06, 0.03), isBush), vec3(0.025, 0.045, 0.03), isPine) * (0.8 + 0.4 * id);
+    crownC = mix(crownC, vec3(0.6, 0.57, 0.45), (1.0 - isPine - isBush) * step(0.94, hash12(floor(xz / 0.6))) * 0.3 * near);   // mānuka in flower: cream specks
+    if (k < 1.0) crownC = mix(vec3(0.05, 0.075, 0.04), crownC, k);
+    float cov = gr * k + (1.0 - k) * clamp(above / 3.0, 0.0, 1.0);
+    vec3 covC = mix(crownC * 0.8, mix(alb * 0.35, crownC, crown), near);
+    alb = mix(alb, covC, cov * (1.0 - burnt));
+    N = normalize(N - vec3(r.x, 0.0, r.y) / crad * 0.6 * crown * near * cov * (1.0 - burnt));
+    // lone trees in the paddocks, and the shadows they throw away from the sun
+    if (k > 0.0) { vec2 tr; float tid, tgap; vec2 so = -uSun.xz / max(uSun.y, 0.2) * 7.0;
+      float td = cells(xz / 38.0, 0.9, tr, tid, tgap) * 38.0, ts = length(tr * 38.0 + so);   // the nearest tree, and its shadow thrown off it
+      float lone = step(tid, 0.1) * (1.0 - cov) * (1.0 - burnt) * (1.0 - C4.a), rr = 3.0 + 3.0 * tid / 0.1;
+      if (lone > 0.0) { float cTree = smoothstep(rr + px, rr - px, td), cSh = smoothstep(rr * 1.1 + px, rr * 0.9 - px, ts);
+        alb = mix(alb, alb * 0.25, cSh * (1.0 - cTree)); alb = mix(alb, vec3(0.03, 0.06, 0.025) * (0.8 + 0.4 * n2(xz / 1.3)), cTree); } }
+    // the fences between paddocks
+    alb *= 1.0 - 0.4 * smoothstep(px + 0.2, 0.2, pgap * 220.0 * 0.5) * min(1.0, 0.4 / px) * (1.0 - cov) * k;
+    alb = mix(alb, vec3(0.28, 0.27, 0.14) * (0.9 + 0.2 * nf), C4.a);                              // the airstrip, mown
+    // bare earth, gravel, seal and water (each as wide as it is, never under a pixel and a half, fading as it thins)
+    float pxb = px * 1.5;
+    #define BAND(d, w) (smoothstep(max(w, pxb) + pxb, max(w, pxb) - pxb * 0.5, d) * min(1.0, (w) / pxb))
+    alb = mix(alb, vec3(0.30, 0.22, 0.15) * (0.85 + 0.3 * nf), BAND(L4.w, 6.5));                   // the firebreak, bulldozed
+    alb = mix(alb, vec3(0.42, 0.39, 0.32) * (0.9 + 0.2 * nf), BAND(L4.y, 2.4) * (1.0 - 0.6 * burnt));  // the farm track's gravel
+    alb *= 1.0 - 0.45 * smoothstep(0.35, 0.1, abs(L4.y - 0.8)) * smoothstep(0.3, 0.08, px) * (1.0 - burnt);   // its wheel ruts, close up
+    alb = mix(alb, vec3(0.06, 0.06, 0.065), BAND(dr, 3.5));                                         // the road's seal
+    alb = mix(alb, vec3(0.42, 0.40, 0.36) * (0.8 + 0.4 * nf), BAND(L4.z, 5.5));                    // the stream's shingle
     float water = BAND(L4.z, 2.5);
     vec3 E = vec3(0.0);
+    float h = heatAt(xz);
     if (burnt > 0.5) {
-      // ash: black where it burnt hardest, grey-white where it burnt out, embers still glowing behind the edge
-      float ash = smoothstep(0.35, 0.75, n2(xz / 14.0 + 0.2)) * smoothstep(-6.0, -40.0, fd), was = fc;
-      alb = mix(vec3(0.03, 0.027, 0.024), vec3(0.24, 0.23, 0.22), ash * mix(0.7, 0.25, was)) * (0.85 + 0.3 * n);       // grey where grass burnt, black where scrub did
-      float emb = exp(fd / 14.0) * smoothstep(0.62, 0.86, n2(xz / 2.3 + vec2(uFireC.z * 0.03, 0.0)));
-      E += vec3(1.0, 0.32, 0.06) * SUN * 1.6 * emb * heatAt(xz) * (0.7 + 0.3 * sin(uFireC.z * 6.0 + nf * 20.0));
-    }
-    // the burning edge: a band of flame, never thinner than a few pixels so it reads from 700 m up
-    if (k > 0.0 && abs(fd) < 60.0) {
-      float seg = mix(0.2, 1.0, smoothstep(0.3, 0.62, n2(xz / 40.0 + vec2(uFireC.z * 0.004, 0.0))));   // flaring in runs, smouldering between
-      float w = max(1.6, tHit * foot * 2.0) * (0.6 + 0.6 * seg), h = heatAt(xz) * seg, fl = 0.65 + 0.35 * sin(uFireC.z * 9.0 + nf * 30.0) * sin(uFireC.z * 5.3 + n * 17.0);
-      float band = exp(-sq((fd + 0.5) / w)), halo = exp(-sq(fd / (w * 3.0))) * 0.06;
-      E += vec3(1.0, 0.4, 0.08) * SUN * (1.2 + 4.5 * h) * (band * fl + halo) + vec3(1.0, 0.75, 0.4) * SUN * 2.5 * h * band * band * fl * fl;
-      alb *= 1.0 - 0.7 * smoothstep(20.0, 0.0, fd) * (1.0 - burnt);                                // scorched just outside it
+      // char, with white ash in streaks along the wind, burnt scrub standing as dark stumps, embers just behind the edge
+      vec2 wq = vec2(dot(xz, uWind.xy), dot(xz, vec2(-uWind.y, uWind.x)));
+      float ash = smoothstep(0.6, 0.8, n2(wq / vec2(60.0, 9.0) + 0.3)) * smoothstep(-8.0, -45.0, fdv);
+      alb = mix(vec3(0.018, 0.016, 0.015), vec3(0.34, 0.33, 0.31), ash * (1.0 - 0.7 * fc)) * (0.85 + 0.3 * nf);
+      alb *= 1.0 - 0.6 * fc * step(0.55, n2(xz / 1.5 + 0.2));
+      float emb = exp(fdv / 10.0) * smoothstep(0.62, 0.86, n2(xz / 2.3 + vec2(uFireC.z * 0.03, 0.0)));
+      E += vec3(1.0, 0.3, 0.05) * SUN * 0.15 * emb * h * (0.7 + 0.3 * sin(uFireC.z * 6.0 + nf * 20.0));
+    } else alb = mix(alb, vec3(0.10, 0.07, 0.04), smoothstep(22.0, 4.0, fdv) * 0.85 * k * (1.0 - island));   // the scorched fringe outside it
+    // the burning edge: flames deeper at the head, leaning downwind, broken into smouldering dots along the back
+    if (k > 0.0 && abs(fd) < 70.0) {
+      vec2 xs = xz - uWind.xy * (2.0 + 10.0 * h) * n2(xz / 3.0 + uFireC.z * vec2(0.9, 0.3));
+      float fs = fireD(xs) + (n2(xs / 9.0 + 0.4) - 0.5) * 10.0 + (n2(xs / 2.3 + 0.8) - 0.5) * 3.0;
+      float w = max(mix(1.2, 9.0, h * h), 1.3 * px), fl = 0.65 + 0.35 * sin(uFireC.z * 9.0 + nf * 30.0) * sin(uFireC.z * 5.3 + n * 17.0);
+      float band = exp(-sq((fs + 0.5 * w) / (0.5 * w + 0.5 * px)));
+      if (h < 0.35) band *= smoothstep(0.45, 0.6, n2(xz / 25.0 + 0.1));
+      band *= 0.35 + 0.65 * smoothstep(0.3, 0.65, n2(xz / 14.0 + uFireC.z * vec2(0.02, 0.05)));            // hot runs and quieter stretches
+      float halo = exp(-sq(fs / (w * 3.0 + 6.0))) * 0.015;
+      E += vec3(1.0, 0.26, 0.03) * SUN * (0.25 + 0.9 * h) * (band * fl + halo) + vec3(1.0, 0.6, 0.2) * SUN * 1.2 * h * band * band * fl * fl;
+      E *= mix(1.0, 2.2, smoothstep(300.0, 1500.0, tHit));                                                  // a line a pixel wide still reads from far off
     }
     float sh = sunVis(p + N * 0.2) * smokeShade(p);
-    float ao = clamp(0.55 + 0.45 * (above / max(growth(xz, C4, burnt) + 0.2, 0.2)), 0.35, 1.0);    // under the canopy it is darker
+    // the parachute's shadow, low down
+    if (uChute.w > 0.5) { float hc = uChute.y - p.y; if (hc < 120.0) { float dd = length(cross(uChute.xyz - p, uSun)), pen = 0.01 * hc + px;
+      sh *= 1.0 - 0.55 * smoothstep(0.6 + pen, 0.6 - pen, dd); } }
+    float ao = clamp(0.55 + 0.45 * (above / max(growth(xz, C4, burnt) + 0.2, 0.2)), 0.35, 1.0);
+    if (hill && tHit < 25.0) {                                       // the grass at Peter's feet: blades that catch the sun
+      vec2 gq = xz / 0.08; N = normalize(N + vec3(n2(gq) - 0.5, 0.0, n2(gq + 0.5) - 0.5) * 0.5 + vec3(n2(xz / 0.4) - 0.5, 0.0, n2(xz / 0.4 + 0.3) - 0.5) * 0.4);
+      spec = 0.3 * smoothstep(0.55, 0.8, n2(xz / 0.05 + 0.1)); rough = 0.45; alb *= 0.85 + 0.3 * n2(xz / 0.15);
+    }
     if (water > 0.01) { vec3 R = reflect(rd, vec3(0.0, 1.0, 0.0)); vec3 wc = vec3(0.02, 0.035, 0.03) * skyAmb(vec3(0.0, 1.0, 0.0)) * 3.0 + skyAt(vec3(0.0, 1.0, 0.0), R) * (0.02 + 0.98 * pow(1.0 - max(dot(V, vec3(0.0, 1.0, 0.0)), 0.0), 5.0)) * 0.8;
       col = mix(lit(alb, N, V, rough, spec, sh, ao), wc, water); }
     else col = lit(alb, N, V, rough, spec, sh, ao);
     col += E;
     depth = tHit * 0.001;
   }
-  // ---- the rocket's trail on the hill: puffs along its line, drifting off with the wind
+  // ---- the launch: a brief puff at the muzzle (no trail: the sources call it smokeless, or a puff), and the exhaust's point of light
   if (uSmokeTrail.w >= 0.0) {
-    vec3 a = uSmokeTrail.xyz, b = uRocket.xyz; vec3 sc = sunCol(); float T = 1.0; vec3 S = vec3(0.0);
-    for (int i = 0; i < 14; i++) {
-      float u = (float(i) + 0.5) / 14.0, age = max(0.0, uSmokeTrail.w - u * u * 4.5 * 0.35);
-      vec3 c = mix(a, b, u * u) + vec3(uWind.x, 0.15, uWind.y) * uWind.z * age;
-      float r = 0.4 + 0.08 * length(c - a) * 0.12 + age * 1.6, oc = dot(c - ro, rd); if (oc < 0.0 || oc > tHit) continue;
-      float d2 = dot(c - ro, c - ro) - oc * oc, rho = exp(-d2 / (r * r)) * exp(-age * 0.12);
-      float al = (1.0 - exp(-rho * 1.2 * smoothstep(0.0, 0.2, uSmokeTrail.w - u * u * 0.35 * 4.5 + 0.2))) * smoothstep(3.0, 12.0, length(c - a));   // (none in Peter's face)
-      S += T * al * (sc * (0.06 + 0.02 * hg(dot(rd, uSun), 0.4)) + skyAmb(vec3(0.0, 1.0, 0.0)) * 1.1) * 0.7; T *= 1.0 - al;
+    vec3 a = uSmokeTrail.xyz; float age = uSmokeTrail.w, T = 1.0; vec3 S = vec3(0.0), sc = sunCol();
+    if (age < 2.5) for (int i = 0; i < 5; i++) {
+      float fi = float(i), ag = max(age - fi * 0.03, 0.0);
+      vec3 c = a + vec3(uTubeD.x, uTubeD.y, uTubeD.z) * (0.15 + fi * 0.35) * (1.0 - exp(-ag * 4.0)) + vec3(uWind.x, 0.25, uWind.y) * ag * 1.6;
+      float rr = 0.12 + 0.9 * (1.0 - exp(-ag * 1.5)) + 0.1 * fi, oc = dot(c - ro, rd); if (oc < 0.0 || oc > tHit) continue;
+      float d2 = dot(c - ro, c - ro) - oc * oc, rho = exp(-d2 / (rr * rr)) * exp(-ag * 1.4) * (1.0 - 0.15 * fi);
+      float al = 1.0 - exp(-rho * 1.5); S += T * al * (sc * 0.05 + skyAmb(vec3(0.0, 1.0, 0.0)) * 0.9) * 0.8; T *= 1.0 - al;
     }
     col = col * T + S;
-    // the exhaust: a white-hot point that flares as the rocket goes
     vec3 rv = uRocket.xyz - ro; float ot = dot(rv, rd); if (ot > 0.0 && ot < tHit && uRocket.w > 0.0) { float d = length(rv - rd * ot) / max(ot * foot, 1e-4);
-      col += vec3(1.0, 0.85, 0.6) * SUN * 30.0 * uRocket.w * exp(-d * d * 0.35) + vec3(1.0, 0.6, 0.3) * SUN * 1.5 * uRocket.w * exp(-d * 0.25); }
+      col += vec3(1.0, 0.85, 0.6) * SUN * 8.0 * uRocket.w * exp(-d * d * 0.35) + vec3(1.0, 0.6, 0.3) * SUN * 1.5 * uRocket.w * exp(-d * 0.8); }
   }
   // ---- the muzzle flash
   if (uTubeD.w > 0.0 && uTube.w > 0.5) { vec3 mz = uTube.xyz + uTubeD.xyz * 0.32; float ot = max(dot(mz - ro, rd), 0.0), d = length(mz - ro - rd * ot);
     col += vec3(1.0, 0.8, 0.5) * SUN * 6.0 * uTubeD.w * exp(-d * d / 0.003); }
-  // ---- the smoke: marched through the band of air it can be in, lit by the sun through itself, glowing over the fire
-  {
-    float y0 = -50.0, y1 = 760.0, tA = 0.0, tB = min(tHit, hill ? 6000.0 : 5000.0);
-    if (rd.y < 0.0) { tA = max(0.0, (ro.y - y1) / -rd.y); tB = min(tB, (ro.y - y0) / -rd.y); } else if (rd.y > 0.0) tB = min(tB, (y1 - ro.y) / rd.y);
+  // ---- the wisps off the edge and the smouldering stumps: a short march through the burning ground's box
+  if (uFireB.x > 0.0) {
+    vec3 inv = 1.0 / (rd + vec3(1e-6)), a = vec3(uFireC.x - uFireB.x, uFireB.y, uFireC.y - uFireB.x), b = vec3(uFireC.x + uFireB.x, uFireB.z, uFireC.y + uFireB.x);
+    vec3 t0 = (a - ro) * inv, t1 = (b - ro) * inv, tl = min(t0, t1), th = max(t0, t1);
+    float tA = max(max(max(tl.x, tl.y), tl.z), 0.0), tB = min(min(min(th.x, th.y), th.z), tHit);
     if (tB > tA) {
-      int N = hill ? 32 : int(clamp((tB - tA) / 14.0, 12.0, 24.0)); float dt = (tB - tA) / float(N), T = 1.0; vec3 S = vec3(0.0), sc = sunCol(), amb = skyAmb(vec3(0.0, 1.0, 0.0));
+      int N = hill ? 6 : int(clamp((tB - tA) / 10.0, 5.0, 10.0)); float dt = (tB - tA) / float(N), T = 1.0; vec3 S = vec3(0.0);
+      vec3 Lw = sunCol() * 0.55 * smokeShade(ro + rd * (0.5 * (tA + tB))) + skyAmb(vec3(0.0, 1.0, 0.0)) * 0.4;
+      for (int i = 0; i < 14; i++) {
+        if (i >= N) break;
+        vec3 p = ro + rd * (tA + (float(i) + jw) * dt); vec2 w = wispAt(p); if (w.x < 0.01) continue;
+        float rho = w.x * (0.5 + 0.5 * billowLo(p)), a2 = 1.0 - exp(-rho * 0.013 * dt);
+        S += T * a2 * (vec3(0.66, 0.64, 0.62) * Lw + vec3(1.0, 0.32, 0.06) * SUN * 0.08 * w.y / max(w.x, 0.01)); T *= 1.0 - a2;
+      }
+      col = col * T + S;
+    }
+  }
+  // ---- the smoke: marched through the plume's own box, lit by the sun through itself, opaque by the fire and thin far off
+  {
+    vec3 inv = 1.0 / (rd + vec3(1e-6)), t0 = (uPlumeA.xyz - ro) * inv, t1 = (uPlumeB.xyz - ro) * inv, tl = min(t0, t1), th = max(t0, t1);
+    float tA = max(max(max(tl.x, tl.y), tl.z), 0.0), tB = min(min(min(th.x, th.y), th.z), min(tHit, hill ? 6000.0 : 5000.0));
+    if (tB > tA) {
+      int N = hill ? 20 : int(clamp((tB - tA) / 14.0, 10.0, 20.0)); float dt = (tB - tA) / float(N), T = 1.0; vec3 S = vec3(0.0), sc = sunCol(), amb = skyAmb(vec3(0.0, 1.0, 0.0));
       float ph = (0.6 * hg(dot(rd, uSun), 0.45) + 0.4 * hg(dot(rd, uSun), -0.15)) / (4.0 * PI);   // (hg() is not normalised)
       for (int i = 0; i < 36; i++) {
         if (i >= N || T < 0.02) break;
-        float t = tA + (float(i) + jit2) * dt; vec3 p = ro + rd * t; vec2 sg = smokeAt(p);
-        float hz = 0.00004 * exp(-max(p.y - 120.0, 0.0) / 600.0);                                  // the air's own haze, smoky with it
-        if (sg.x < 0.004) { float tr = 1.0; S += T * (sc * tr * 0.09 + amb * 0.5) * hz * dt * (1.0 - 0.6 * (1.0 - tr)); T *= exp(-hz * dt * 2.0); continue; }
-        float rho = sg.x * billow(p) * uWind.w, ext = rho * 0.013 + hz;
-        vec3 p1 = p + uSun * 35.0;   // the billow's own shadow close by, so its sunlit tops and shaded sides show; the plume's further on
+        float t = tA + (float(i) + jw) * dt; vec3 p = ro + rd * t; vec2 sg = smokeAt(p);
+        if (sg.x < 0.004) continue;
+        float rho = sg.x * billow(p) * uWind.w; rho *= mix(0.4, 1.0, smoothstep(0.1, 0.9, rho)); float ext = rho * 0.013;   // the broad thin sheets far downwind drawn thinner: what is thick stays thick
+        vec3 p1 = p + uSun * 35.0;
         float Ts = exp(-(smokeAt(p1).x * billowLo(p1) * 35.0 + smokeAt(p + uSun * 200.0).x * 260.0) * 0.013 * uWind.w);
-        vec3 Ls = sc * Ts * ph * 2.5 + amb * 0.6 * (0.45 + 0.55 * Ts) + vec3(1.0, 0.36, 0.08) * SUN * 0.12 * sg.y * uWind.w;
-        vec3 sCol = vec3(0.46, 0.42, 0.37) * Ls;                                                    // wood smoke: grey, browner where it is thick
+        float powder = 1.0 - exp(-rho * dt * 0.05);                                                // dark edges on the sunlit side, as thick smoke has
+        vec3 Ls = sc * Ts * ph * 4.0 * (0.35 + 0.65 * powder) + amb * 0.35 * (0.45 + 0.55 * Ts) + vec3(1.0, 0.30, 0.05) * SUN * 0.05 * sg.y * uWind.w;
+        vec3 sCol = mix(vec3(0.74, 0.72, 0.70), vec3(0.26, 0.20, 0.15), smoothstep(0.2, 1.5, rho)) * Ls;   // grey-white where thin, brown where thick
         float a = 1.0 - exp(-ext * dt); S += T * a * sCol; T *= 1.0 - a;
       }
       col = col * T + S;
@@ -303,8 +421,13 @@ void main(){
   { float tEnd = tHit > 1e8 ? 60.0 : tKm; vec3 L, Tr; scatter(vec3(0.0), rd, tEnd, jit2, uAtmN, L, Tr);
     if (!(L.r + L.g + L.b < 1e6 && Tr.r + Tr.g + Tr.b < 4.0)) { L = vec3(0.0); Tr = vec3(1.0); }
     vec3 hc = skyAt(vec3(0.0, 1.0, 0.0), normalize(vec3(rd.x, max(rd.y, 0.0) * 0.15 + 0.012, rd.z))) * vec3(1.05, 0.98, 0.88);
-    float hz = 1.0 - exp(-min(tKm, 40.0) / 14.0);
+    float hz = 1.0 - exp(-min(tKm, 60.0) / (hill ? 28.0 : 90.0));
+    if (!hill) L *= 0.5;
     col = mix(col * Tr + L, hc, hz * (tHit > 1e8 ? 0.0 : 1.0)); }
+  // ---- landing: grass over the lens
+  if (uEyesK.z > 0.0) { float x = pc.x * 14.0, b = floor(x), f = fract(x) - 0.5, top = -0.15 + 0.55 * hash12(vec2(b, 3.0)) - (1.0 - uEyesK.z) * 1.2;
+    float blade = smoothstep(0.02, -0.02, abs(f + 0.15 * (pc.y - top)) - 0.28 * clamp((top - pc.y) * 2.0, 0.0, 1.0));
+    col = mix(col, vec3(0.04, 0.07, 0.02) * SUN * 0.1, blade * step(pc.y, top)); }
   o = vec4(min(col, vec3(30000.0)), depth);
 }`;
 

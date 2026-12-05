@@ -26,7 +26,7 @@ Note on sources: several "sources" for Instant Eyes are copies of one press rele
 | I8 | Size and weight. Under one pound in every source. The L2 brochure gives 11.73 in long, 1.89 in across (about 30 cm by 48 mm), 0.84 lb (about 380 g); Popular Science says eight inches and one pound; Air & Space and Florida Today say nine inches; the Auckland display said 0.5 kg. | L2-PDF, POPSCI, ASM11, FT11, KJN11 | A (under 1 lb); lengths disagree |
 | I9 | Florida Today called it flashlight-sized and said launch sounds like the crack of a .22 rifle with a puff of smoke; L2's own material calls it smokeless and quiet. | FT11, L2-PDF, ASM11 | B (sound); smoke disputed |
 | I10 | It was made to destroy itself on landing (so nothing is left behind); L2 listed a 12-month storage life and day-or-night use. | POPSCI, ASM11, L2-PDF | A |
-| I11 | Rocket Lab told The Spinoff in 2018 that it was meant for first responders needing real-time awareness, giving forest fires and search and rescue as examples; Florida Today's opening example was a firefighter caught by a brush fire looking for a way out. L2 also marketed it to troops and for covert use. | SPIN18, FT11, L2-PDF | B (RL's stated purpose); A (firefighter example) |
+| I11 | Rocket Lab told The Spinoff in 2018 that it was meant for first responders needing real-time awareness, giving forest fires and search and rescue as examples; The Spinoff's next sentence says the marketing at the time spoke of tactical and covert use. At the time Rocket Lab pitched it to "front line troops, first responders and others" (2011), and its page compared it with Pointer, Raven and Predator for troops in contact. Florida Today's report opens with US soldiers under attack in Afghanistan; its second example is a Brevard County firefighter caught by a brush fire looking for a way out. Popular Science's "Swiftest escape planner" is a soldier planning an urgent escape, pictures going to "the soldier's phone". L2 also marketed it to troops and for covert use. (Corrected after the fan review, 5 Dec 2026: the firefighter is Florida Today's second example, not its first.) | SPIN18, FT11, POPSCI, RL-SDS, L2-PDF | B (RL's stated purpose); A (the examples' order) |
 | I12 | Beck has said the idea came to him in the shower, after a TV report about problems US troops were having in Iraq and Afghanistan. | NZH13 | B |
 | I13 | Rocket Lab built it in about nine months (Beck); L2 said eight months from concept to prototypes flown. | RL-NEWS14 (18 Nov 2011), SCOOP11, FT11, SATN11 | A |
 | I14 | January 2011: the solid motor was qualified after more than 40 static firings; avionics, recovery and launch systems were done, and a low-altitude test flight went well. | RL-NEWS11 | B |
@@ -35,7 +35,7 @@ Note on sources: several "sources" for Instant Eyes are copies of one press rele
 | I17 | October 2011: an Instant Eyes cutaway and its launch tube were on show in Auckland at The Cloud on Queens Wharf, the Rugby World Cup 2011 showcase of New Zealand innovation. | KJN11 (photo), CLOUD11 (the venue) | B |
 | I18 | Popular Science gave it a Best of What's New 2011 award in the Security category, heading it "Swiftest escape planner". | POPSCI, SCOOP11, RL-NEWS14 | A |
 | I19 | Space Florida gave L2 US$500,000 in 2011 to finish prototypes; L2 planned to build it in Florida and start large-scale production in spring 2012. L2 was to make and sell it exclusively. | FT11, ASM11 | A |
-| I20 | Engineering test flights were flown in New Zealand in 2011; the first end-to-end flights in the US were in early February 2012 (the release is datelined Cape Canaveral). | L2-FL12 (= RL-NEWS14, AMSP12) | B (one release) |
+| I20 | Engineering test flights were flown in New Zealand in 2011; flights in Florida in early February 2012 "validated" it (the release, "Florida Flights Validate Instant Eyes Functionality", is datelined Cape Canaveral; Rocket Lab published it on 9 February 2012); neither says they were the first; they followed "extensive engineering test flights in New Zealand". | L2-FL12 (= RL-NEWS14, AMSP12) | B (one release) |
 | I21 | Demonstrations for NATO and US military users were planned for March and April 2012, and L2 had begun work with the US Air Force for exercises in February 2012. NZH13 (2013) says it was trialled by NATO and the US military. | L2-FL12, ASM11, NZH13 | B |
 | I22 | What became of it: Rocket Lab told The Spinoff in 2018 it was never brought to market or used in the field. Rocket Lab's own history still lists "2011: commercial release of Instant Eyes UAV". | SPIN18, RL-ABOUT | B (conflict noted) |
 | I23 | Beck said it taught the team guidance, control and avionics, which went into the real goal. | NZH13 | B |
@@ -130,6 +130,21 @@ Captures are kept out of the repository, in the session scratchpad (`refs/`); on
 
 **Keep out of the drawings.** Soldiers, weapons, missiles named as such (no Patriot, no Sidewinder shape labelled), military insignia, L2's marketing collage of troops. The chapter can tell the defence context in text.
 
+**Landscape references for the 3D level (5 Dec 2026).** Found by web search for the art review's list: scrub fires from the air at 300 to 800 m, smoke columns from the ground at 1 to 2 km (towards and away from the sun), North Island hill country straight down at about 150, 400 and 800 m and from a hilltop at eye height on a summer afternoon. The images were **not downloaded**: downloading files needs the owner's own approval, and the request came from another agent. So the 3D art was tuned from these descriptions and the art review's numbers, not checked against pictures. The addresses, for whoever looks next:
+
+| What | Address | Licence (not checked: what the publisher usually allows) |
+| --- | --- | --- |
+| A scrub fire near Kaitaia, from the air and the ground (gallery) | https://www.nzherald.co.nz/northern-advocate/photos/kaitaia-scrub-fire/DJGAQ4ZBZG54TSFH6SD7PEOQTM | NZME, all rights reserved: look, do not copy |
+| A scrub fire's smoke near Wellington airport, from the ground | https://www.rnz.co.nz/news/national/581551/fire-sends-smoke-billowing-near-wellington-airport | RNZ, all rights reserved |
+| A convective smoke plume over a managed wildfire | https://www.usgs.gov/media/images/a-convective-smoke-plume-a-managed-wildfire | USGS, public domain |
+| A smoke plume from the air (US National Park Service) | https://npgallery.nps.gov/AssetDetail/8fb6bb2d-1dd8-b71c-07a7-a5b6c9b591b8 | NPS, public domain |
+| Fires in parched New Zealand, from orbit (scale of burnt areas) | https://science.nasa.gov/earth/earth-observatory/fires-burn-in-parched-new-zealand-144523/ | NASA, public domain |
+| Whanganui hill country (paddocks, scrub in gullies) | https://teara.govt.nz/en/photograph/17100/whanganui-hill-country | Te Ara: per photograph, check before use |
+| Hill country being topdressed, from the air | https://teara.govt.nz/en/photograph/17098/topdressing-hill-country | Te Ara: per photograph |
+| Hills covered with browntop (summer pasture colour) | https://teara.govt.nz/en/photograph/16348/hills-covered-with-browntop | Te Ara: per photograph |
+| Aerial photographs of wildfires (Wikimedia Commons category, mirror) | https://download.osmand.net/wiki/Category:Aerial_photographs_of_wildfires | per file, mostly free |
+| How a wildfire's head, flanks and back differ (for the edge's depth and flames) | https://www.gov.scot/publications/fire-rescue-service-wildfire-operational-guidance/pages/18/ and https://www-nwcg.fs2c.usda.gov/course/ffm/fire-behavior/86-head-flank-and-rear-fire-terms | text |
+
 ## Still open
 
 1. The VLM rocket's name: "Atea 2" (NZH13 only) or unnamed.
@@ -142,7 +157,7 @@ Captures are kept out of the repository, in the session scratchpad (`refs/`); on
 8. The amount of the ORS study contract; ONR's amounts.
 9. Mark Rocket's buy-out: the date it closed and the terms.
 10. Blue Bolt: anything beyond one line on Rocket Lab's 2013 site.
-11. Photographs for the reference sheet: an image search per line (Chrome) was not run.
+11. Photographs for the reference sheet: an image search per line (Chrome) was not run; the landscape references above are addresses only, not downloaded.
 
 ## Pages that failed to load
 

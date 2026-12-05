@@ -40,7 +40,12 @@ export interface Frame {
     tube: [number, number, number, number]; tubeD: [number, number, number, number]; // the tube's base and whether it is held; its axis and the muzzle flash
     rocket: [number, number, number, number]; trail: [number, number, number, number]; // the rocket and its exhaust; the trail's start and its age (negative: none)
     crew: [number, number, number, number];   // the appliance: x, z, heading; 1 while the crew stand by it
-    k: [number, number, number, number];      // 0 on the hill, 1 under the parachute; quality
+    k: [number, number, number, number];      // 0 on the hill, 1 under the parachute; quality (set here); grass over the lens on landing; the camera's height over the ground
+    plume: [number[], number[]];              // the box the drawn smoke can be in: min (x, y, z, 0), max (x, y, z, 0)
+    chute: [number, number, number, number];  // the canopy, for its shadow; 1 under it
+    spent: [number, number, number, number];  // the spent rocket falling away; 1 while in sight
+    fence: [number, number, number, number];  // a fence on the hill: a point on it and its direction (x, z); zero for none
+    fireB: [number, number, number, number];  // the box round the burning ground: half-width round the fire's centre, lowest and highest y of its wisps
   };
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };
@@ -385,7 +390,7 @@ export class Engine {
       uCloudN: Math.round(24 + 24 * this.quality), uAtmN: Math.round(8 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uWxK: [0.14, 1, 0.05, 0], uWxH: [0, 0, 0, 0], uAir: [0, 0, 0, 0],
       uLandT: [E.land, 4], uCoverT: [E.cover, 5], uRoadT: [E.road, 6], uFireT: [E.fire, 7], uLandB: [eu.box[0], eu.box[1], 1 / eu.box[2], eu.box[2]], uLandK: [eu.hmax, eu.top, 0, 0],
-      uFireC: ey.fire, uSmoke: ey.smoke, uWind: ey.wind, uTube: ey.tube, uTubeD: ey.tubeD, uRocket: ey.rocket, uSmokeTrail: ey.trail, uCrew: ey.crew, uEyesK: [ey.k[0], this.quality, 0, 0],
+      uFireC: ey.fire, uSmoke: ey.smoke, uWind: ey.wind, uTube: ey.tube, uTubeD: ey.tubeD, uRocket: ey.rocket, uSmokeTrail: ey.trail, uCrew: ey.crew, uEyesK: [ey.k[0], this.quality, ey.k[2], ey.k[3]], uPlumeA: ey.plume[0], uPlumeB: ey.plume[1], uChute: ey.chute, uSpent: ey.spent, uFence: ey.fence, uFireB: ey.fireB,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,

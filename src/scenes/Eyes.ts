@@ -17,8 +17,10 @@ const clamp = Phaser.Math.Clamp;
 const FX0 = 62, FX1 = 258, FY0 = 16.5, FY1 = 163.5;       // the picture's brackets on the screen (the rules' FRAME_X, FRAME_Y about the middle)
 const AMBER = '#ffcf6b', DIM = '#b9c4dc', GREEN = '#7fe08a', RED = '#ff7a5c';
 type Img = Phaser.GameObjects.Image; type Gfx = Phaser.GameObjects.Graphics; type Txt = Phaser.GameObjects.Text;
-/** The phone's layout: the whole of it, and its map. Large while the tube is aimed, narrow beside the picture after. */
-const PHONE = { aim: { x: 206, y: 10, w: 110, h: 160, map: [210, 26, 102, 102] as const }, fly: { x: 262, y: 10, w: 55, h: 160, map: [264, 24, 51, 51] as const } };
+/** The phone's layout: the whole of it, its map and (on the hill) its red button. A third of the screen while the tube is
+ *  aimed; small and see-through beside the picture after, so the picture keeps nearly all of the screen. */
+const PHONE = { aim: { x: 220, y: 8, w: 96, h: 150, map: [224, 20, 88, 88] as const, btn: [268, 147] as const }, fly: { x: 270, y: 8, w: 47, h: 59, map: [271.5, 17, 44, 44] as const } };
+const DIAL_R = 9, WIND_C = [FX0 + 13, FY1 - 13] as const, SWING_C = [FX0 + 37, FY1 - 13] as const;   // the two dials, in the bottom-left corner of the brackets
 
 /**
  * Eyes over the hill (mechanic `eyes`, spec §10.26): Instant Eyes, a camera on a rocket fired from a hand-held tube. The
@@ -49,7 +51,7 @@ export class EyesScene extends Phaser.Scene {
         ['Enter', 'Fire the rocket; then point the camera straight down again'],
         ['Mouse or finger', 'On the hill: click or tap the phone’s map where the parachute should open, and the red button to fire. Under it: the camera turns towards the pointer (drag a finger); a click or a tap takes a picture'],
       ],
-      note: 'Take pictures of the fire’s edge all round: each stretch you get lights up on the phone. Smoke hides the edge under it, and a picture taken in the middle of a swing blurs: wait for the dot in the middle to turn green. Below 600 m a picture can tell whether a track is clear; below 450 m you can make out people. Find the crew, then a way out for them that is clear of fire and smoke. The wind will turn.',
+      note: 'Take pictures of the fire’s edge all round: each stretch you get lights up on the phone. Smoke hides the edge under it, and a picture taken in the middle of a swing blurs: wait for the dot in the middle to turn green. Lower down, a picture can tell whether a track is clear (below 600 m) and make out people (below 520 m). Find the crew, then a way out for them that is clear of fire and smoke. The wind will turn.',
     };
   }
   init(d: { def: LevelDef }) {
@@ -101,7 +103,7 @@ export class EyesScene extends Phaser.Scene {
     if (!this.textures.exists('eyes_puff')) texAt(this, 'eyes_puff', 16, 16, 4, (c) => { c.fillStyle = rg(c, 8, 8, 0, 8, [0, 'rgba(255,255,255,1)'], [0.45, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']); c.fillRect(0, 0, 16, 16); });
     const bg = this.add.image(0, -H, key).setOrigin(0).setScale(1 / res);
     const puff = (add = false) => { const o = this.add.image(0, 0, 'eyes_puff').setScale(0.25).setVisible(false); if (add) o.setBlendMode(Phaser.BlendModes.ADD); return o; };
-    this.plume = Array.from({ length: 44 }, () => puff()); this.glowP = Array.from({ length: 16 }, () => puff(true)); this.trailP = Array.from({ length: 36 }, () => puff());
+    this.plume = Array.from({ length: 44 }, () => puff()); this.glowP = Array.from({ length: 16 }, () => puff(true)); this.trailP = Array.from({ length: 7 }, () => puff());
     this.fx = this.add.graphics(); this.peter = this.add.image(104, 171, 'eyes_peter').setOrigin(0.5, 1).setScale(54 / 34 / D);
     this.tube = this.add.graphics();
     this.side = this.add.container(0, 0, [bg, ...this.glowP, ...this.plume, this.fx, this.peter, this.tube, ...this.trailP]);
@@ -142,12 +144,12 @@ export class EyesScene extends Phaser.Scene {
       tg.fillPoints([{ x: ex + nx * 1.1, y: ey + ny * 1.1 }, { x: ex + nx * 1.1 - dx * 1.6, y: ey + ny * 1.1 - dy * 1.6 }, { x: ex - nx * 1.1 - dx * 1.6, y: ey - ny * 1.1 - dy * 1.6 }, { x: ex - nx * 1.1, y: ey - ny * 1.1 }], true);
       tg.fillStyle(0xe0241b, 1).fillCircle(bx + dx * 3.6 + nx * 0.9, by + dy * 3.6 + ny * 0.9, 0.7);   // the red button
     }
-    // the rocket and its trail, drifting off with the wind
+    // the rocket, and a brief puff at the muzzle that the wind takes (no trail: the sources call it smokeless, or a puff)
     const k = clamp(ct / 0.9, 0, 1), d = 1400 * k * k;
     this.trailP.forEach((o, i) => {
-      if (ct < 0 || ct > 98) return void o.setVisible(false);
-      const u = i / this.trailP.length, age = Math.max(0, ct - u * 0.9), px = ex + dx * d * u + w[0] * age * 7, py = ey + dy * d * u - age * 1.5;
-      o.setVisible(u * 0.9 < ct).setPosition(px, py).setScale((1.4 + age * 3.2) / 32).setTint(0xe9e5de).setAlpha(0.75 * Math.exp(-age * 0.35));
+      if (ct < 0 || ct > 2.5) return void o.setVisible(false);
+      const age = Math.max(0, ct - i * 0.02), out = 1.5 + i * 1.6 * (1 - Math.exp(-age * 5)), px = ex + dx * out + w[0] * age * 6, py = ey + dy * out - age * 2;
+      o.setVisible(true).setPosition(px, py).setScale((1.6 + age * 4) / 32).setTint(0xe9e5de).setAlpha(0.7 * Math.exp(-age * 1.6) * (1 - i * 0.1));
     });
     if (ct >= 0 && ct < 99) {
       if (k < 1) { const rx = ex + dx * d, ry = ey + dy * d; tg.fillStyle(0xfff1c0, 1).fillCircle(rx - dx * 1.2, ry - dy * 1.2, 1.4); tg.fillStyle(0x15161a, 1).fillCircle(rx + dx * 0.4, ry + dy * 0.4, 1); }
@@ -187,13 +189,13 @@ export class EyesScene extends Phaser.Scene {
     this.cover = this.add.rectangle(0, 0, W, H, 0xffffff, 0).setOrigin(0).setDepth(49);
     const t = this.tx;
     t.call = f(160, 4.5, '', AMBER, 5, '600').setOrigin(0.5, 0).setStroke('#000000', 1.4).setWordWrapWidth(300);
-    t.alt = f(6, 30, '', '#ffffff', 8.5, '700'); t.altL = f(6, 25, 'HEIGHT', DIM, 3.6, '700');
-    t.k600 = f(16, 0, 'TRACKS', DIM, 3.2, '700'); t.k450 = f(16, 0, 'PEOPLE', DIM, 3.2, '700');
-    t.wind = f(41, 79, '', '#ffffff', 3.8, '700').setOrigin(0.5, 0); t.windL = f(41, 52, 'WIND', DIM, 3.4, '700').setOrigin(0.5, 0);
-    t.swing = f(41, 124, '', '#ffffff', 3.6, '700').setOrigin(0.5, 0); t.swingL = f(41, 97, 'SWING', DIM, 3.4, '700').setOrigin(0.5, 0);
-    t.clock = f(31, 140, '', '#ffffff', 3.2, '700').setOrigin(0.5, 0);
-    t.ph = f(0, 0, 'INSTANT EYES', '#ffffff', 3.6, '700'); t.st = f(0, 0, '', '#ffffff', 3.4, '600').setLineSpacing(1.2);
-    t.news = f(160, 167, '', '#ffffff', 4.2, '700').setOrigin(0.5, 0).setBackgroundColor('rgba(6,9,16,0.78)').setPadding(3, 1, 3, 1);
+    t.alt = f(0, 0, '', '#ffffff', 5.6, '700').setOrigin(1, 0.5).setStroke('#000000', 1.2);
+    t.k600 = f(0, 0, 'TRACKS', DIM, 3.2, '700').setOrigin(1, 0.5).setStroke('#000000', 1); t.k450 = f(0, 0, 'PEOPLE', DIM, 3.2, '700').setOrigin(1, 0.5).setStroke('#000000', 1);
+    t.wind = f(WIND_C[0], WIND_C[1] + DIAL_R + 1.2, '', '#ffffff', 3.2, '700').setOrigin(0.5, 0).setStroke('#000000', 1);
+    t.swing = f(SWING_C[0], SWING_C[1] + DIAL_R + 1.2, '', '#ffffff', 3.2, '700').setOrigin(0.5, 0).setStroke('#000000', 1);
+    t.stats = f(160, FY1 + 3, '', '#ffffff', 3.6, '700').setOrigin(0.5, 0).setStroke('#000000', 1.2);
+    t.ph = f(0, 0, 'INSTANT EYES', '#ffffff', 3.6, '700'); t.st = f(0, 0, '', '#ffffff', 3.4, '600').setLineSpacing(1.2).setWordWrapWidth(PHONE.aim.map[2]);
+    t.news = f(160, FY0 + 4, '', '#ffffff', 4.2, '700').setOrigin(0.5, 0).setBackgroundColor('rgba(6,9,16,0.6)').setPadding(3, 1, 3, 1);
     t.big = f(160, 84, '', '#ffffff', 9, '700').setOrigin(0.5).setStroke('#000000', 2);
     t.fire = f(0, 0, 'FIRE', '#ffffff', 4.4, '700').setOrigin(0.5);
   }
@@ -222,7 +224,7 @@ export class EyesScene extends Phaser.Scene {
           const [x, z] = this.pm(ptr.x, ptr.y, r), w = m.windDir(0), L = this.p.launch, c = this.p.climb;
           m.setLean([(x - L[0] + 30 * w[0]) / c, (z - L[1] + 30 * w[1]) / c]);
         }
-        if ((tap && Math.hypot(ptr.x - 261, ptr.y - 158) < 11) || just('a') || just('b')) this.fire();
+        if ((tap && Math.abs(ptr.x - PHONE.aim.btn[0]) < 30 && Math.abs(ptr.y - PHONE.aim.btn[1]) < 10) || just('a') || just('b')) this.fire();
       }
     } else if (m.phase === 'chute') this.fly(dt, ix, iy, tap);
     m.step(dt);
@@ -261,8 +263,8 @@ export class EyesScene extends Phaser.Scene {
     const agl = m.agl();
     if (m.tl > m.sc.climbTime + 0.2) this.once('open', 'Parachute open · camera on. Map the fire’s edge: shoot it all round', 5, () => snd.select());
     if (m.turning()) this.once('turn', 'The wind is turning: the smoke will swing round', 5, () => snd.alarm());
-    if (agl < this.p.seeRoute) this.once('600', 'Below 600 m: a picture of a track can tell whether it is clear', 4.5);
-    if (agl < this.p.people && !m.crewFound) this.once('450', 'Below 450 m: find the crew, beyond the fire’s north-east side', 5, () => snd.tick());
+    if (agl < this.p.seeRoute) this.once('600', `Below ${this.p.seeRoute} m: a picture of a track can tell whether it is clear`, 4.5);
+    if (agl < this.p.people && !m.crewFound) this.once('450', `Below ${this.p.people} m: find the crew, beyond the fire’s north-east side`, 5, () => snd.tick());
     if (m.crewFound && !m.wayOut) this.once('crew', 'Crew found. Now a way out: photograph a track with no fire or smoke on it', 5);
     if (agl < 70) this.once('low', 'Nearly down…', 3);
   }
@@ -287,7 +289,7 @@ export class EyesScene extends Phaser.Scene {
     const r = this.m.result(), pct = Math.round(r.edge * 100), way = this.m.wayOut ? this.p.routes.find((q) => q.id === this.m.wayOut!.id)!.name.toLowerCase() : '';
     const used = this.p.shots - r.spare;
     const told = `${pct}% of the fire’s edge on the phone, from ${used} picture${used === 1 ? '' : 's'}`;
-    if (r.stars === 0) return void finish(this, this.def, { success: false, title: 'Down without a map', text: `${told}, and no way out for the crew. Lean the tube so the dotted drift crosses the fire while it is high, shoot the edge at the end of each swing, and once below 450 m look north-east of the fire for the crew.` });
+    if (r.stars === 0) return void finish(this, this.def, { success: false, title: 'Down without a map', text: `${told}, and no way out for the crew. Lean the tube so the dotted drift crosses the fire while it is high, shoot the edge at the end of each swing, and once below ${this.p.people} m look north-east of the fire for the crew.` });
     const title = r.stars === 3 ? 'Eyes over the hill' : r.stars === 2 ? 'Most of the picture' : 'Part of the picture';
     const text = `${told}${way ? `, and a way out for the crew: ${way}` : ', but no way out found for the crew'}.${r.stars < 3 ? ` Three stars take ${Math.round(this.p.stars.edge3 * 100)}% of the edge and a way out.` : ''}`;
     finish(this, this.def, { success: true, stars: r.stars, egg: r.egg, title, text });
@@ -324,13 +326,14 @@ export class EyesScene extends Phaser.Scene {
       const agl = m.agl();
       this.call = ph === 'aim' ? 'Lean the tube: the dotted line is the drift. Space fires' : ph === 'climb' ? '' : ph === 'down' ? '' :
         !m.crewFound && agl < this.p.people ? 'Find the crew: north-east of the fire, by the track' : m.crewFound && !m.wayOut ? 'Photograph a way out for the crew, clear of fire and smoke' :
-        m.mappedShare() < this.p.stars.edge3 ? 'Map the fire’s edge all round: every stretch counts' : m.wayOut ? 'Edge mapped and a way out sent. Pictures to spare count too' : 'Edge mapped. Below 450 m, find the crew';
+        m.mappedShare() < this.p.stars.edge3 ? 'Map the fire’s edge all round: every stretch counts' : m.wayOut ? 'Edge mapped and a way out sent. Pictures to spare count too' : `Edge mapped. Below ${this.p.people} m, find the crew`;
     }
     tx.call.setText(this.call);
     // the phone
     const L = aiming ? PHONE.aim : PHONE.fly, r = L.map;
-    g.fillStyle(0x07090f, 0.86).fillRoundedRect(L.x, L.y, L.w, L.h, 4); g.lineStyle(0.7, 0xd8e0f0, 0.35).strokeRoundedRect(L.x, L.y, L.w, L.h, 4);
-    tx.ph.setPosition(L.x + 3, L.y + 3).setText(aiming ? 'INSTANT EYES · LAUNCH' : 'FIRE MAP');
+    const thumbOn = !aiming && !!this.photo && this.t - this.photoT < 3.2, ph2 = aiming ? L.h : L.h + (thumbOn ? 35 : 0);
+    g.fillStyle(0x07090f, aiming ? 0.8 : 0.45).fillRoundedRect(L.x, L.y, L.w, ph2, 3); g.lineStyle(0.6, 0xd8e0f0, 0.3).strokeRoundedRect(L.x, L.y, L.w, ph2, 3);
+    tx.ph.setPosition(L.x + 2.5, L.y + 2.5).setText(aiming ? 'INSTANT EYES · LAUNCH' : 'FIRE MAP').setFontSize(aiming ? 3.6 : 3.2);
     this.mini.setPosition(r[0], r[1]).setDisplaySize(r[2], r[3]);
     if (this.mapR !== String(r)) { this.mapR = String(r); this.mapM.clear().fillStyle(0xffffff, 1).fillRect(r[0], r[1], r[2], r[3]); } // what is drawn on the map stays on it
     g.lineStyle(0.4, 0xffffff, 0.25).strokeRect(r[0], r[1], r[2], r[3]);
@@ -361,66 +364,66 @@ export class EyesScene extends Phaser.Scene {
     // how far the tube can lean: where the parachute can open
     mg.lineStyle(0.5, 0xffffff, 0.35).strokeCircle(lx, ly, Math.tan(this.p.maxLean) * this.p.climb * k);
     mg.lineStyle(0.9, 0xffffff, 1).lineBetween(lx - 2, ly - 2, lx + 2, ly + 2).lineBetween(lx - 2, ly + 2, lx + 2, ly - 2);
-    // the drift that follows: dots every 2 s, white while high, amber below 600 m, yellow below 450 m
+    // the drift that follows: dots every 2 s, white while high, amber once low enough to judge a track, yellow once low enough to see people
     if (this.t - this.driftT > 0.1) { this.drift = m.drift(m.apexFor(m.lean), 2); this.driftT = this.t; }
     const ap = m.apexFor(m.lean), [ax, ay] = P(ap[0], ap[2]);
     mg.lineStyle(0.6, 0xffffff, 0.6).lineBetween(lx, ly, ax, ay);
     for (const [x, z, agl] of this.drift) { const [px, py] = P(x, z); if (px < r[0] || py < r[1] || px > r[0] + r[2] || py > r[1] + r[3]) continue; mg.fillStyle(agl > this.p.seeRoute ? 0xffffff : agl > this.p.people ? 0xffcf6b : 0xffd21a, 0.95).fillCircle(px, py, 0.65); }
     mg.lineStyle(0.8, 0x9fe6ff, 1).strokeCircle(ax, ay, 2.2);
-    const y0 = r[1] + r[3] + 4;
-    tx.st.setPosition(PHONE.aim.x + 4, y0).setText(['THE DOTS: THE DRIFT, EVERY 2 S', 'Lean ← → ↑ ↓, or tap the map', 'Cross the fire while high: dots', 'go amber at 600 m, yellow at 450'].join('\n')).setVisible(true);
-    // the red button
-    const pulse = 0.6 + 0.4 * Math.sin(this.t * 5);
-    g.fillStyle(0x1a1c22, 1).fillRoundedRect(240, 151, 42, 14, 3); g.fillStyle(0xe0241b, 0.75 + 0.25 * pulse).fillCircle(250, 158, 4.4); g.lineStyle(0.6, 0xffffff, 0.5).strokeCircle(250, 158, 4.4);
-    this.tx.fire.setPosition(266, 158).setText('FIRE').setVisible(m.phase === 'aim');
-    for (const key of ['alt', 'altL', 'k600', 'k450', 'wind', 'windL', 'swing', 'swingL', 'clock', 'news']) tx[key].setVisible(false);
+    const y0 = r[1] + r[3] + 2.5;
+    tx.st.setPosition(r[0], y0).setText(`Dots: the drift, 2 s apart. Lean ← → ↑ ↓ or tap the map. Cross the fire high. Amber: below ${this.p.seeRoute} m; yellow: ${this.p.people} m`).setVisible(true);
+    // the red button: wide, for a thumb
+    const pulse = 0.6 + 0.4 * Math.sin(this.t * 5), [bx, by] = PHONE.aim.btn;
+    g.fillStyle(0x1a1c22, 1).fillRoundedRect(bx - 30, by - 7, 60, 14, 3); g.fillStyle(0xe0241b, 0.75 + 0.25 * pulse).fillCircle(bx - 17, by, 4.4); g.lineStyle(0.6, 0xffffff, 0.5).strokeCircle(bx - 17, by, 4.4);
+    this.tx.fire.setPosition(bx + 4, by).setText('FIRE').setVisible(m.phase === 'aim');
+    for (const key of ['alt', 'k600', 'k450', 'wind', 'swing', 'stats', 'news']) tx[key].setVisible(false);
     this.thumbImg.setVisible(false);
   }
   flyHud(g: Gfx, mg: Gfx, P: (x: number, z: number) => [number, number]) {
     const m = this.m, tx = this.tx, ph = m.phase, agl = Math.max(0, m.agl()), c = m.cam(), r = PHONE.fly.map;
-    tx.fire.setVisible(false);
+    tx.fire.setVisible(false); this.thumbImg.setAlpha(1);
     // where the camera is, where it has been, and what the picture takes in
     if (m.trail.length > 1) { mg.lineStyle(0.5, 0xffffff, 0.55); mg.beginPath(); m.trail.forEach((p, i) => { const [x, y] = P(p[0], p[1]); if (i) mg.lineTo(x, y); else mg.moveTo(x, y); }); mg.strokePath(); }
     if (ph === 'chute') { const q = m.footprint(c).map(([x, z]) => P(x, z)); mg.lineStyle(0.6, 0x9fe6ff, 0.9); mg.beginPath(); q.forEach(([x, y], i) => (i ? mg.lineTo(x, y) : mg.moveTo(x, y))); mg.closePath(); mg.strokePath(); }
     { const [x, y] = P(m.pos[0], m.pos[2]); mg.fillStyle(0xffffff, 1).fillCircle(x, y, 1.2); }
-    // the phone's numbers
+    // the phone: the share of the edge mapped, as a bar under the map; the last picture, for a few seconds after it
     const pct = Math.round(m.mappedShare() * 100), way = m.wayOut ? this.p.routes.find((q) => q.id === m.wayOut!.id)!.name : '';
-    const y0 = r[1] + r[3] + 3, x0 = PHONE.fly.x + 3;
-    g.fillStyle(0x2a3040, 1).fillRect(x0, y0 + 6, 49, 2.6); g.fillStyle(pct >= this.p.stars.edge3 * 100 ? 0x7fe08a : 0xff8a2a, 1).fillRect(x0, y0 + 6, 49 * pct / 100, 2.6);
-    g.fillStyle(0xffffff, 0.9).fillRect(x0 + 49 * this.p.stars.edge3 - 0.3, y0 + 5, 0.6, 4.6);
-    tx.st.setPosition(x0, y0).setVisible(true).setText([`EDGE ${pct}%`, '', `PICTURES ${m.shotsLeft}`, m.crewFound ? 'CREW: FOUND' : 'CREW: ?', way ? 'WAY OUT SENT' : 'WAY OUT: —'].join('\n'));
-    // the last picture, and what it showed
-    const ty = 122;
-    this.thumbImg.setVisible(!!this.photo).setPosition(x0, ty).setDisplaySize(49, 36.75);
-    if (this.photo) { const p = this.photo, col = p.blur ? 0xff7a5c : p.edge || p.crew === 2 || p.route ? 0x7fe08a : 0xb9c4dc; g.lineStyle(0.8, col, 1).strokeRect(x0, ty, 49, 36.75); }
-    const age = this.t - this.photoT;
-    tx.news.setVisible(!!this.photo && age < 3.2 && ph === 'chute').setAlpha(clamp((3.2 - age) * 2, 0, 1)).setText(this.photo ? this.photo.news.join('  ·  ') : '')
+    const x0 = r[0], y0 = r[1] + r[3] + 1.5;
+    g.fillStyle(0x2a3040, 1).fillRect(x0, y0, r[2], 1.8); g.fillStyle(pct >= this.p.stars.edge3 * 100 ? 0x7fe08a : 0xff8a2a, 1).fillRect(x0, y0, r[2] * pct / 100, 1.8);
+    g.fillStyle(0xffffff, 0.9).fillRect(x0 + r[2] * this.p.stars.edge3 - 0.3, y0 - 0.8, 0.6, 3.4);
+    tx.st.setVisible(false);
+    const age = this.t - this.photoT, ty = y0 + 4.5, thumbOn = !!this.photo && age < 3.2;
+    this.thumbImg.setVisible(thumbOn).setPosition(x0, ty).setDisplaySize(r[2], r[2] * 0.75).setAlpha(clamp((3.2 - age) * 3, 0, 1));
+    if (thumbOn) { const p = this.photo!, col = p.blur ? 0xff7a5c : p.edge || p.crew === 2 || p.route ? 0x7fe08a : 0xb9c4dc; g.lineStyle(0.8, col, 1).strokeRect(x0, ty, r[2], r[2] * 0.75); }
+    tx.news.setVisible(thumbOn && ph === 'chute').setAlpha(clamp((3.2 - age) * 2, 0, 1)).setText(this.photo ? this.photo.news.join('  ·  ') : '')
       .setColor(this.photo?.blur ? RED : this.photo && (this.photo.edge || this.photo.crew === 2 || this.photo.route?.ok) ? GREEN : '#ffffff');
-    if (ph !== 'chute') { for (const key of ['alt', 'altL', 'k600', 'k450', 'wind', 'windL', 'swing', 'swingL', 'clock']) tx[key].setVisible(false); return; }
+    if (ph !== 'chute') { for (const key of ['alt', 'k600', 'k450', 'wind', 'swing', 'stats']) tx[key].setVisible(false); return; }
+    // one line under the picture: the edge, the pictures left, the crew, the way out, the time
+    const left = Math.max(0, m.tl - this.p.climbTime);
+    tx.stats.setVisible(true).setText(`EDGE ${pct}%  ·  PICTURES ${m.shotsLeft}  ·  CREW ${m.crewFound ? 'FOUND' : '?'}  ·  WAY OUT ${way ? 'SENT' : '—'}  ·  ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
     // the brackets: green in the middle when it is steady enough for a sharp picture
     const sharp = m.sharp(), ready = sharp && m.canShoot(), bc = 0xffffff, ba = 0.85, a = 9;
     g.lineStyle(1, bc, ba);
     for (const [x, y, sx, sy] of [[FX0, FY0, 1, 1], [FX1, FY0, -1, 1], [FX1, FY1, -1, -1], [FX0, FY1, 1, -1]]) { g.lineBetween(x, y, x + sx * a, y); g.lineBetween(x, y, x, y + sy * a); }
     g.lineStyle(0.6, ready ? 0x7fe08a : 0xff7a5c, 0.95).strokeCircle(160, 90, 3.2); g.fillStyle(ready ? 0x7fe08a : 0xff7a5c, 0.95).fillCircle(160, 90, 0.9);
     g.lineStyle(0.5, 0xffffff, 0.5).lineBetween(150, 90, 155, 90).lineBetween(165, 90, 170, 90).lineBetween(160, 80, 160, 85).lineBetween(160, 95, 160, 100);
-    // the left panel: height on a tape, the wind, the swing, the time
-    g.fillStyle(0x07090f, 0.72).fillRoundedRect(3, 22, 56, 132, 4);
-    const top = 800, ty0 = 44, ty1 = 146, yAt = (h: number) => ty1 - (clamp(h, 0, top) / top) * (ty1 - ty0);
-    g.fillStyle(0x2a3040, 1).fillRect(8, ty0, 2.4, ty1 - ty0);
-    for (const [h, key] of [[this.p.seeRoute, 'k600'], [this.p.people, 'k450']] as [number, string][]) { const y = yAt(h); g.lineStyle(0.6, agl < h ? 0x7fe08a : 0xffffff, 0.8).lineBetween(7, y, 14, y); tx[key].setPosition(15, y - 2).setVisible(true).setColor(agl < h ? GREEN : DIM); }
-    { const y = yAt(agl); g.fillStyle(0xffffff, 1).fillTriangle(10.6, y, 14.4, y - 2, 14.4, y + 2); g.fillStyle(0xff8a2a, 1).fillRect(8, y, 2.4, ty1 - y); }
-    tx.alt.setText(`${agl.toFixed(0)} M`).setVisible(true); tx.altL.setVisible(true);
-    tx.alt.setPosition(6, 30);
-    const w = m.windDir(m.tl), ws = m.windSpeed(agl, m.tl), cx = 41, cy = 66, turning = m.tl > this.p.wind.turn[0] && m.tl < this.p.wind.turn[1] + 4;
-    g.lineStyle(0.6, 0xffffff, 0.4).strokeCircle(cx, cy, 8); g.lineStyle(1.2, turning ? 0xffcf6b : 0xffffff, 1).lineBetween(cx - w[0] * 6, cy - w[1] * 6, cx + w[0] * 5, cy + w[1] * 5);
-    g.fillStyle(turning ? 0xffcf6b : 0xffffff, 1).fillTriangle(cx + w[0] * 7.5, cy + w[1] * 7.5, cx + w[0] * 4 - w[1] * 2.4, cy + w[1] * 4 + w[0] * 2.4, cx + w[0] * 4 + w[1] * 2.4, cy + w[1] * 4 - w[0] * 2.4);
-    tx.wind.setText(turning ? 'TURNING' : `${ws.toFixed(0)} M/S`).setColor(turning ? AMBER : '#ffffff').setVisible(true); tx.windL.setVisible(true);
-    const sy = 111, sv = m.swingV, sr = m.swingRate();
-    g.lineStyle(0.6, sharp ? 0x7fe08a : 0xff7a5c, 0.8).strokeCircle(cx, sy, 8); g.lineStyle(0.4, 0xffffff, 0.3).strokeCircle(cx, sy, 8 * 0.15 / 0.5);
-    g.fillStyle(sharp ? 0x7fe08a : 0xff7a5c, 1).fillCircle(cx + clamp(sv[0] / 0.5, -1, 1) * 7, sy + clamp(sv[1] / 0.5, -1, 1) * 7, 1.6);
-    tx.swing.setText(sharp ? 'STEADY' : sr > 0.4 ? 'SWINGING' : 'WAIT…').setColor(sharp ? GREEN : RED).setVisible(true); tx.swingL.setVisible(true);
-    const left = Math.max(0, m.tl - this.p.climbTime); tx.clock.setText(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} UNDER CHUTE`).setVisible(true);
-    void sv; void ph;
+    // the height, as a tape down the left bracket: the two heights that matter marked on it, the number riding the marker
+    const top = 800, ty0 = FY0 + a + 4, ty1 = FY1 - 2 * DIAL_R - 10, yAt = (h: number) => ty1 - (clamp(h, 0, top) / top) * (ty1 - ty0), xt = FX0;
+    g.lineStyle(1.6, 0x000000, 0.35).lineBetween(xt, ty0, xt, ty1); g.lineStyle(0.6, 0xffffff, 0.6).lineBetween(xt, ty0, xt, ty1);
+    for (let h = 0; h <= top; h += 100) { const y = yAt(h); g.lineStyle(0.5, 0xffffff, 0.5).lineBetween(xt, y, xt + (h % 200 ? 1.5 : 2.5), y); }
+    for (const [h, key] of [[this.p.seeRoute, 'k600'], [this.p.people, 'k450']] as [number, string][]) { const y = yAt(h); g.lineStyle(0.8, agl < h ? 0x7fe08a : 0xffffff, 0.9).lineBetween(xt - 3, y, xt + 3, y); tx[key].setPosition(xt - 4, y).setVisible(true).setColor(agl < h ? GREEN : DIM); }
+    { const y = yAt(agl); g.lineStyle(1.4, 0xff8a2a, 1).lineBetween(xt, y, xt, ty1); g.fillStyle(0xffffff, 1).fillTriangle(xt + 1, y, xt + 4.5, y - 2, xt + 4.5, y + 2);
+      tx.alt.setText(`${agl.toFixed(0)} M`).setPosition(xt - 4, y - (Math.abs(y - yAt(this.p.seeRoute)) < 5 || Math.abs(y - yAt(this.p.people)) < 5 ? 5.5 : 0)).setVisible(true); }
+    // the wind and the swing: two small dials in the corner
+    const w = m.windDir(m.tl), ws = m.windSpeed(agl, m.tl), turning = m.tl > this.p.wind.turn[0] && m.tl < this.p.wind.turn[1] + 4, [cx, cy] = WIND_C, R = DIAL_R;
+    g.fillStyle(0x07090f, 0.4).fillCircle(cx, cy, R); g.lineStyle(0.6, 0xffffff, 0.5).strokeCircle(cx, cy, R);
+    g.lineStyle(1.2, turning ? 0xffcf6b : 0xffffff, 1).lineBetween(cx - w[0] * R * 0.7, cy - w[1] * R * 0.7, cx + w[0] * R * 0.55, cy + w[1] * R * 0.55);
+    g.fillStyle(turning ? 0xffcf6b : 0xffffff, 1).fillTriangle(cx + w[0] * R * 0.85, cy + w[1] * R * 0.85, cx + w[0] * R * 0.45 - w[1] * 2.4, cy + w[1] * R * 0.45 + w[0] * 2.4, cx + w[0] * R * 0.45 + w[1] * 2.4, cy + w[1] * R * 0.45 - w[0] * 2.4);
+    tx.wind.setText(turning ? 'TURNING' : `WIND ${ws.toFixed(0)} M/S`).setColor(turning ? AMBER : '#ffffff').setVisible(true);
+    const [sx, sy] = SWING_C, sv = m.swingV, sr = m.swingRate();
+    g.fillStyle(0x07090f, 0.4).fillCircle(sx, sy, R); g.lineStyle(0.6, sharp ? 0x7fe08a : 0xff7a5c, 0.9).strokeCircle(sx, sy, R); g.lineStyle(0.4, 0xffffff, 0.35).strokeCircle(sx, sy, R * 0.15 / 0.5);
+    g.fillStyle(sharp ? 0x7fe08a : 0xff7a5c, 1).fillCircle(sx + clamp(sv[0] / 0.5, -1, 1) * (R - 1.5), sy + clamp(sv[1] / 0.5, -1, 1) * (R - 1.5), 1.6);
+    tx.swing.setText(sharp ? 'STEADY' : sr > 0.4 ? 'SWINGING' : 'WAIT…').setColor(sharp ? GREEN : RED).setVisible(true);
   }
   /** For checking by hand: the picture with the HUD over it, as a JPEG data URL. */
   shot(): Promise<string> {
