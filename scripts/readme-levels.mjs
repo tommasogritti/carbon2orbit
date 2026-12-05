@@ -17,7 +17,7 @@ const PLAY = {
   platform: 'Platform', launch: 'Launch control', ride: 'Mini-game: off-road ride', hotfire: 'Mini-game: engine hot-fire',
   'heli-catch': 'Mini-game: helicopter catch', 'orbit-raise': 'Mini-game: orbit raising', sprint: 'Mini-game: street sprint',
   'fault-finder': 'Mini-game: failure investigation', splashdown: 'Mini-game: capsule recovery', cruise: 'Mini-game: cruise to Mars',
-  'countdown-race': 'Mini-game: race the count', 'orbit-ops': 'Mini-game: spacecraft burns', 'dual-count': 'Mini-game: two launch counts',
+  'countdown-race': 'Mini-game: race the count', 'orbit-ops': 'Mini-game: spacecraft burns', pursuit: 'Mini-game: rendezvous in orbit', 'dual-count': 'Mini-game: two launch counts',
   'arc-lab': 'Mini-game: lab experiment', 'edit-bay': 'Mini-game: edit an interview', 'slot-finder': 'Mini-game: find a meeting slot',
   'hat-trick': 'Mini-game: blend and eat a hat', 'fit-out': 'Mini-game: shipyard crane and thruster trial', sandbar: 'Mini-game: a party against the tide',
   'chill-down': 'Mini-game: cryogenic fluids console', descent: 'Mini-game: booster re-entry in 3D', catch: 'Mini-game: helicopter catch in 3D', drive: 'Mini-game: a drive along the real road in 3D',

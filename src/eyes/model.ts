@@ -20,7 +20,7 @@ const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** A way out for the crew: a name for the phone, its path from the crew, and the point a picture must show to judge it. */
 export interface Route { id: string; name: string; path: V2[]; check: V2 }
-/** Everything about one telling (spec §10.26): the land, where things are, the wind and its turn, the rules' numbers. */
+/** Everything about one telling (spec §10.27): the land, where things are, the wind and its turn, the rules' numbers. */
 export interface Scenario {
   land: LandSpec; theme?: string;
   launch: V2; climb: number; climbTime: number; maxLean: number;        // the hill top; how high the rocket goes (m) and how long it takes (s); the tube's greatest lean (rad)

@@ -10,7 +10,7 @@ From a rocket bike in a Dunedin workshop to the hundredth Electron, and on to Ne
 An unofficial, open-source browser game. Fan project, not affiliated with Rocket Lab.
 
 <!-- counts:start: written by `npm run readme` -->
-`35 playable levels` · `24 kinds of play` · `every fact sourced` · `art and sound made in code`
+`36 playable levels` · `25 kinds of play` · `every fact sourced` · `art and sound made in code`
 <!-- counts:end -->
 
 </div>
@@ -66,7 +66,7 @@ A touch pad appears on phones.
 ## The levels
 
 <!-- levels:start: written by `npm run readme` from src/content.ts; do not edit by hand -->
-All 41 stops on the map, in story order. Graphics are the tiers G switches between: every level plays in SD, the plain look; HD adds light, depth and reflections; XG draws the level, or part of it, in 3D.
+All 42 stops on the map, in story order. Graphics are the tiers G switches between: every level plays in SD, the plain look; HD adds light, depth and reflections; XG draws the level, or part of it, in 3D.
 
 | # | Level | Year | Where | Play | Graphics |
 | --- | --- | --- | --- | --- | --- |
@@ -106,11 +106,12 @@ All 41 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 34 | Seven diaries, one slot (played as Mrs. Iglesias) | 2026 | YouTube | Mini-game: find a meeting slot | SD · HD |
 | 35 | Five channels, one Q&A | 2026 | YouTube | Story card |  |
 | 36 | VICTUS HAZE | 2026 | LC-1, Māhia | Mini-game: race the count | SD · HD |
-| 37 | The space application equation | 2026 | A Rocket Lab factory | Mini-game: a walk across the bay, then a lesson on the whiteboard | SD · HD · XG |
-| 38 | The Mountain God Rises | 2026 | LC-1, Māhia | Launch control | SD · HD · XG |
-| 39 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD · XG |
-| 40 | Chill Down | 2026 | LC-3, Wallops Island, Virginia | Mini-game: cryogenic fluids console | SD |
-| 41 | Neutron: first flight (locked until it flies) | no earlier than 2027 | LC-3, Wallops Island, Virginia | Launch control |  |
+| 37 | Catch The Stranger | 2026 | Low Earth orbit | Mini-game: rendezvous in orbit | SD · XG |
+| 38 | The space application equation | 2026 | A Rocket Lab factory | Mini-game: a walk across the bay, then a lesson on the whiteboard | SD · HD · XG |
+| 39 | The Mountain God Rises | 2026 | LC-1, Māhia | Launch control | SD · HD · XG |
+| 40 | Archimedes and the tank | 2024–2026 | Stennis → Middle River → Wallops | Platform | SD · HD · XG |
+| 41 | Chill Down | 2026 | LC-3, Wallops Island, Virginia | Mini-game: cryogenic fluids console | SD |
+| 42 | Neutron: first flight (locked until it flies) | no earlier than 2027 | LC-3, Wallops Island, Virginia | Launch control |  |
 
 Secrets, unlocked by finding a hidden blueprint:
 

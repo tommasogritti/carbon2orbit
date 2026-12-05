@@ -23,7 +23,7 @@ const PHONE = { aim: { x: 220, y: 8, w: 96, h: 150, map: [224, 20, 88, 88] as co
 const DIAL_R = 9, WIND_C = [FX0 + 13, FY1 - 13] as const, SWING_C = [FX0 + 37, FY1 - 13] as const;   // the two dials, in the bottom-left corner of the brackets
 
 /**
- * Eyes over the hill (mechanic `eyes`, spec §10.26): Instant Eyes, a camera on a rocket fired from a hand-held tube. The
+ * Eyes over the hill (mechanic `eyes`, spec §10.27): Instant Eyes, a camera on a rocket fired from a hand-held tube. The
  * player leans the tube on a hilltop and fires it; the camera comes down under its parachute for about two minutes,
  * drifting with the wind and swinging, and the player points it and takes pictures: the fire's edge all round for the
  * phone's map, then the crew on the far side and a way out for them that is clear of fire and smoke. The wind turns.

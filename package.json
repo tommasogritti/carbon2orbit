@@ -1,7 +1,7 @@
 {
   "name": "carbon2orbit",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.17.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "sim": "node scripts/launch-sim.mjs",
     "chill": "node scripts/chill-sim.mjs",
+    "pursuit": "node scripts/pursuit-sim.mjs",
     "readme": "node scripts/readme-levels.mjs"
   },
   "dependencies": {
