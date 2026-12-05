@@ -95,11 +95,11 @@ export class Eyes3D {
     if (this.grabFn) { const c = document.createElement('canvas'); c.width = this.eng.canvas.width; c.height = this.eng.canvas.height; c.getContext('2d')!.drawImage(this.eng.canvas, 0, 0); const g = this.grabFn; this.grabFn = undefined; g(c); }
   }
   /** The box the drawn smoke can be in: each source's plume from 60 m upwind to 1800 m downwind, as wide and high as it spreads. */
-  plume(src: number[]): [number[], number[]] {
+  plume(src: number[], hill = false): [number[], number[]] {
     const w = this.m.smokeDir, v = [-w[1], w[0]], lo = [1e9, 1e9, 1e9, 0], hi = [-1e9, -1e9, -1e9, 0];
     for (let k = 0; k < 8; k++) {
       const x = src[k * 4], y = src[k * 4 + 1], z = src[k * 4 + 2]; if (src[k * 4 + 3] < 0.01) continue;
-      for (const [d, s] of [[-60, 40], [-60, -40], [1800, 544], [1800, -544]]) {
+      for (const [d, s] of hill ? [[-60, 60], [-60, -60], [700, 260], [700, -260]] : [[-60, 40], [-60, -40], [1800, 544], [1800, -544]]) {   // from the hill: the columns only, so the march is fine enough to draw them
         const px = x + w[0] * d + v[0] * s, pz = z + w[1] * d + v[1] * s;
         lo[0] = Math.min(lo[0], px); hi[0] = Math.max(hi[0], px); lo[2] = Math.min(lo[2], pz); hi[2] = Math.max(hi[2], pz);
       }
@@ -148,7 +148,7 @@ export class Eyes3D {
       if (since < 2 && this.spent0) { const s0 = this.spent0; spent = [s0[0] + 4 + since * 1.5, s0[1] - 4 - 4.9 * since * since - 3 * since, s0[2] + 2, 1]; }   // the spent rocket falling away
       if (ph === 'down') {                                                                                                   // in the grass for a moment
         const k = clamp(m.landedAt / 0.2, 0, 1); grass = k;
-        const B = basis([c.f[0] * 0.3 + 0.5, 0.04, c.f[2] * 0.3 + 0.8], 0.35 * k); camM = B;
+        const B = basis([c.f[0] * 0.3 + 0.5, 0.3, c.f[2] * 0.3 + 0.8], 0.25 * k); camM = B;   // tipped back in the grass: blades against the sky
         cam = [c.p[0], L.h(c.p[0], c.p[2]) + 0.25, c.p[2]];
       }
     }
@@ -162,7 +162,7 @@ export class Eyes3D {
       eyes: {
         fire: [m.fireC[0], m.fireC[1], t, 0], smoke: this.smoke, wind: [m.smokeDir[0], m.smokeDir[1], m.windSpeed(300, Math.max(0, m.tl)), 1],
         tube, tubeD, rocket, trail, crew: [ca[0], ca[1], -hd, !m.wayOut || m.crewGo < 2 ? 1 : 0], k: [mode, 1, grass, mode ? Math.max(0, m.agl()) : 2],
-        plume: this.plume(src), chute, spent, fence: mode ? [0, 0, 0, 0] : this.fence, fireB: this.fireBox(),
+        plume: this.plume(src, !mode), chute, spent, fence: mode ? [0, 0, 0, 0] : this.fence, fireB: this.fireBox(),
       },
     };
   }

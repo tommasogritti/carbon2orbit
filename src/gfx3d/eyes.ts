@@ -98,7 +98,7 @@ float marchLand(vec3 ro, vec3 rd, float tMax, float jit){
 /** The sun's light reaching a point over the land: the hills' and the trees' shadows, marched towards the sun. */
 float sunVis(vec3 p){
   float s = 1.0, t = 2.0;
-  for (int i = 0; i < 10; i++) {
+  for (int i = 0; i < 7; i++) {
     vec3 q = p + uSun * t; if (q.y > uLandK.y + 25.0) break;
     float y = q.y - (i < 5 ? surfH(q.xz) : groundH(q.xz) + 4.0); s = min(s, 6.0 * y / t); if (s < 0.02) break;   // (bilinear heights: enough for shadows, a quarter of the lookups)
     t += max(0.8, t * 0.6);
@@ -122,8 +122,8 @@ vec3 smokeAt(vec3 p){
     float dd = max(d, 0.0), ee; vec2 e = q.xz - uWind.xy * d; ee = dot(e, e);
     float R = 40.0 + 0.28 * dd, yc = 12.0 + 150.0 * (1.0 - exp(-dd / 350.0)), Rv = 30.0 + 0.24 * dd;
     float g = S.w * exp(-ee / (R * R) - sq(q.y - yc) / (Rv * Rv)) * exp(-dd / 1100.0) * smoothstep(-60.0, 10.0, d);
-    g *= mix(1.0, 0.5, smoothstep(250.0, 1300.0, dd));
-    if (hill) g += S.w * S.w * exp(-ee / sq(35.0 + 0.22 * dd) - sq(q.y - (12.0 + 420.0 * (1.0 - exp(-dd / 500.0)))) / sq(30.0 + 0.3 * dd)) * smoothstep(-60.0, 10.0, d);
+    g *= mix(1.0, 0.5, smoothstep(250.0, 1300.0, dd)) * (hill ? 0.3 : 1.0);   // from the hill the low sheet is a thin veil...
+    if (hill) g += 3.0 * S.w * S.w * exp(-ee / sq(35.0 + 0.18 * dd) - sq(q.y - (12.0 + 650.0 * (1.0 - exp(-dd / 350.0)))) / sq(30.0 + 0.25 * dd)) * smoothstep(-40.0, 10.0, d);   // ...and the heads' smoke a column, rising steeply, bent over downwind
     s += g; gl += g * S.w * S.w * exp(-max(q.y, 0.0) / 40.0 - dd / 60.0); fr += g * exp(-dd / 200.0);
   }
   return vec3(s, gl, fr / max(s, 1e-4));
@@ -137,7 +137,7 @@ float billowLo(vec3 p){ return clamp((texture(uN3, billowQ(p) / 190.0).r - 0.42)
 float billow(vec3 p, float rho0){
   vec3 q = billowQ(p);
   float a = texture(uN3, q / 190.0).r, b = texture(uN3, q / 52.0 + 0.37).g;
-  if (uEyesK.x < 0.5) return clamp((a * 0.9 + b * 0.35 - 0.52) * 10.0, 0.0, 4.0);
+  if (uEyesK.x < 0.5) return clamp((a * 0.6 + b * 0.7 - mix(0.8, 0.3, smoothstep(0.05, 0.8, rho0))) * 10.0, 0.0, 4.0);   // the column's billows: thick inside, a hard eroded edge
   float c = texture(uN3, q / (uEyesK.w < 250.0 ? 7.0 : 18.0) + 0.71).b;
   return clamp((a * 0.7 + b * 0.45 + c * 0.12 - mix(0.62, 0.42, smoothstep(0.0, 0.6, rho0))) * 10.0, 0.0, 3.5);
 }
@@ -173,6 +173,15 @@ vec2 crewSD(vec3 q, float people){
   return vec2(d, m);
 }
 /** The nearest of a jittered grid's points: distance (in cells), the vector to it, its id, and the gap to the second nearest. */
+/** The paddock a point is in: rows of mostly four-sided fields along the fences' bearing, the rows bending with the land
+ *  (they follow its height a little); its id, and how far the point is from its fence, in metres. */
+void paddock(vec2 xz, float g, out float id, out float gapM){
+  vec2 q = mat2(0.94, -0.34, 0.34, 0.94) * xz + (vec2(n2(xz / 9000.0), n2(xz / 9000.0 + 0.5)) - 0.5) * 300.0 + vec2(0.0, g * 1.2);
+  float row = floor(q.y / 190.0), h = hash12(vec2(row, 4.1)), w = 170.0 + 150.0 * h, x = q.x + h * 400.0, col = floor(x / w);
+  float fy = q.y - row * 190.0, fx = x - col * w;
+  id = hash12(vec2(row, col) + 0.37);
+  gapM = min(min(fy, 190.0 - fy), min(fx, w - fx));
+}
 float cells(vec2 x, float jit, out vec2 r, out float id, out float gap){
   vec2 i = floor(x), f = x - i; float d1 = 9.0, d2 = 9.0;
   for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++) {
@@ -204,9 +213,9 @@ vec3 lit(vec3 alb, vec3 N, vec3 V, float rough, float spec, float sh, float ao){
   return col;
 }
 /** The smoke's shadow on a point: its optical depth a little way towards the sun, the nearest part shaped by the billows. */
-float smokeTau(vec3 p){ vec3 p1 = p + uSun * 70.0; float t = smokeAt(p1).x * billowLo(p1) * 70.0 + smokeAt(p + uSun * 220.0).x * 150.0 + smokeAt(p + uSun * 420.0).x * 200.0; return t * 0.013 * uWind.w * 0.8; }
+float smokeTau(vec3 p){ vec3 p1 = p + uSun * 110.0; float t = smokeAt(p1).x * billowLo(p1) * 200.0 + smokeAt(p + uSun * 380.0).x * 230.0; return t * 0.013 * uWind.w * 0.8; }   // (two taps: it is worked out for every pixel of land)
 /** Sunlight through that much smoke: dimmer, and redder (the blue goes first). */
-vec3 smokeTint(float tau){ return exp(-tau * vec3(0.6, 1.0, 1.6)); }
+vec3 smokeTint(float tau){ return exp(-tau * vec3(0.75, 1.0, 1.3)); }
 `;
 
 const EYES_MAIN = /* glsl */ `
@@ -311,9 +320,9 @@ void main(){
     float burnt = step(fdv, 0.0) * (1.0 - island);
     // the pasture: summer-dry on the tops, greener in the gullies and by the water, a tint to each paddock and a fence round it
     float wet = clamp(1.0 - L4.z / 120.0, 0.0, 1.0) * 0.6 + clamp(0.6 - g / 220.0, 0.0, 1.0) * 0.5;
-    vec2 pr; float pid, pgap; cells(xz / 220.0, 0.55, pr, pid, pgap);
-    vec3 alb = mix(vec3(0.17, 0.165, 0.075), vec3(0.075, 0.15, 0.04), clamp(wet + 0.35 + (pid - 0.5) * 0.7 + (nb - 0.5) * 0.5, 0.0, 1.0)) * (0.80 + 0.40 * pid) * (0.84 + 0.22 * nb + 0.1 * n);
-    if (pid > 0.85) alb = vec3(0.30, 0.27, 0.13) * (0.9 + 0.2 * nb);                                    // a paddock cut for hay
+    float pid, pgap; paddock(xz, g, pid, pgap); pgap /= 110.0;
+    vec3 alb = mix(vec3(0.17, 0.165, 0.075), vec3(0.075, 0.15, 0.04), clamp(wet + 0.35 + (pid - 0.5) * 0.45 + (nb - 0.5) * 0.5, 0.0, 1.0)) * (0.88 + 0.24 * pid) * (0.84 + 0.22 * nb + 0.1 * n);
+    if (pid > 0.85) alb = mix(alb, vec3(0.30, 0.27, 0.13) * (0.9 + 0.2 * nb), 0.7);                                   // a paddock cut for hay
     float slope = 1.0 - N.y;
     alb *= mix(1.0, 0.9 + 0.1 * sin(g * 2.4), smoothstep(0.22, 0.35, slope) * smoothstep(1.3, 0.6, px));     // terracettes: the stock's paths along the slope
     if (uEyesK.w < 150.0) alb *= mix(1.0, 0.86 + 0.28 * n2(xz / 0.5 + 0.2), smoothstep(0.3, 0.12, px));        // tussock, close up
@@ -346,7 +355,7 @@ void main(){
         alb = mix(alb, alb * 0.25, cSh * (1.0 - cTree)); alb = mix(alb, vec3(0.03, 0.06, 0.025) * (0.8 + 0.4 * n2(xz / 1.3)), cTree); } }
     // shelterbelts along some paddock edges, and their shadows
     if (k > 0.0 && pgap * 110.0 < 16.0) { float belt = step(pgap * 110.0, 4.0) * step(0.6, n2(xz / 130.0 + 1.7));   // along stretches of the edges, not round whole paddocks
-      vec2 so = -uSun.xz / max(uSun.y, 0.2) * 9.0, sr; float sid, sgap; cells((xz - so) / 220.0, 0.55, sr, sid, sgap);
+      vec2 so = -uSun.xz / max(uSun.y, 0.2) * 9.0; float sid, sgap; paddock(xz - so, g, sid, sgap); sgap /= 110.0;
       float bsh = step(sgap * 110.0, 4.0) * step(0.6, n2((xz - so) / 130.0 + 1.7)) * (1.0 - belt);
       alb = mix(alb, alb * 0.3, bsh * (1.0 - burnt)); alb = mix(alb, vec3(0.025, 0.05, 0.03) * (0.8 + 0.4 * nf), belt * (1.0 - burnt)); }
     // the fences between paddocks
@@ -368,7 +377,7 @@ void main(){
       // behind the edge; burnt scrub standing as dark stumps; embers just behind the edge
       alb = mix(vec3(0.03, 0.025, 0.02), vec3(0.012), fc);
       alb = mix(alb, vec3(0.09, 0.05, 0.03), smoothstep(-25.0, 0.0, fdv));
-      alb = mix(alb, vec3(0.45, 0.44, 0.42), 0.6 * smoothstep(0.6, 0.8, n2(xz / 112.0)) * fc * smoothstep(-8.0, -30.0, fdv)) * (0.85 + 0.3 * nf);
+      alb = mix(alb, vec3(0.17, 0.165, 0.16), 0.6 * smoothstep(0.62, 0.8, n2(xz / 112.0)) * smoothstep(0.5, 0.65, n2(xz / 900.0 + 0.3)) * fc * smoothstep(-8.0, -30.0, fdv)) * (0.85 + 0.3 * nf);
       alb *= 1.0 - 0.6 * fc * step(0.55, n2(xz / 1.5 + 0.2)) * smoothstep(0.6, 0.2, px);   // (only where a stump is a pixel or more: no grain far off)
       float emb = exp(fdv / 10.0) * smoothstep(0.62, 0.86, n2(xz / 2.3 + vec2(uFireC.z * 0.03, 0.0)));
       E += vec3(1.0, 0.3, 0.05) * SUN * 0.15 * emb * h * (0.7 + 0.3 * sin(uFireC.z * 6.0 + nf * 20.0));
@@ -436,12 +445,12 @@ void main(){
   if (uTubeD.w > 0.0 && uTube.w > 0.5) { vec3 mz = uTube.xyz + uTubeD.xyz * 0.32; float ot = max(dot(mz - ro, rd), 0.0), d = length(mz - ro - rd * ot);
     col += vec3(1.0, 0.8, 0.5) * SUN * 6.0 * uTubeD.w * exp(-d * d / 0.003); }
   // ---- the wisps off the edge and the smouldering stumps: a short march through the burning ground's box
-  if (uFireB.x > 0.0) {
+  if (uFireB.x > 0.0 && uEyesK.z <= 0.0) {   // (not once landed: a glimpse of grass and sky before the cut)
     vec3 inv = 1.0 / (rd + vec3(1e-6)), a = vec3(uFireC.x - uFireB.x, uFireB.y, uFireC.y - uFireB.x), b = vec3(uFireC.x + uFireB.x, uFireB.z, uFireC.y + uFireB.x);
     vec3 t0 = (a - ro) * inv, t1 = (b - ro) * inv, tl = min(t0, t1), th = max(t0, t1);
     float tA = max(max(max(tl.x, tl.y), tl.z), 0.0), tB = min(min(min(th.x, th.y), th.z), tHit);
     if (tB > tA) {
-      int N = hill ? 10 : int(clamp((tB - tA) / 10.0, 6.0, 10.0)); float dt = (tB - tA) / float(N), T = 1.0; vec3 S = vec3(0.0);
+      int N = hill ? 10 : int(clamp((tB - tA) / 12.0, 5.0, 8.0)); float dt = (tB - tA) / float(N), T = 1.0; vec3 S = vec3(0.0);
       vec3 Lw = sunCol() * 0.55 * smokeTint(smokeTau(ro + rd * (0.5 * (tA + tB)))) + skyAmb(vec3(0.0, 1.0, 0.0)) * 0.4;
       for (int i = 0; i < 14; i++) {
         if (i >= N) break;
@@ -456,19 +465,18 @@ void main(){
   {
     vec3 inv = 1.0 / (rd + vec3(1e-6)), t0 = (uPlumeA.xyz - ro) * inv, t1 = (uPlumeB.xyz - ro) * inv, tl = min(t0, t1), th = max(t0, t1);
     float tA = max(max(max(tl.x, tl.y), tl.z), 0.0), tB = min(min(min(th.x, th.y), th.z), min(tHit, hill ? 6000.0 : 5000.0));
-    if (tB > tA) {
+    if (tB > tA && uEyesK.z <= 0.0) {
       if (hill) tB = min(tB, tA + 3500.0);
-      int N = hill ? 20 : int(clamp((tB - tA) / 14.0, 10.0, 20.0)); float L = tB - tA, dt = L / float(N), T = 1.0; vec3 S = vec3(0.0), sc = sunCol(), amb = skyAmb(vec3(0.0, 1.0, 0.0));
+      int N = hill ? 20 : int(clamp((tB - tA) / 14.0, 10.0, 18.0)); float L = tB - tA, dt = L / float(N), T = 1.0; vec3 S = vec3(0.0), sc = sunCol(), amb = skyAmb(vec3(0.0, 1.0, 0.0));
       float ph = (0.6 * hg(dot(rd, uSun), 0.45) + 0.4 * hg(dot(rd, uSun), -0.15)) / (4.0 * PI);   // (hg() is not normalised)
       for (int i = 0; i < 36; i++) {
         if (i >= N || T < 0.02) break;
         float t = tA + (float(i) + jw) * dt;
-        if (hill) { float u = (float(i) + jw) / float(N); t = tA + L * u * u; dt = 2.0 * L * (float(i) + 0.5) / float(N * N); }   // close steps near, long ones far
         vec3 p = ro + rd * t; vec3 sg = smokeAt(p);
         if (sg.x < 0.004) continue;
         float rho = sg.x * billow(p, sg.x) * uWind.w; rho *= mix(0.4, 1.0, smoothstep(0.1, 0.9, rho)); float ext = rho * 0.013;   // the broad thin sheets far downwind drawn thinner: what is thick stays thick
-        vec3 p1 = p + uSun * 35.0;
-        float tauS = (smokeAt(p1).x * billowLo(p1) * 35.0 + smokeAt(p + uSun * 200.0).x * 260.0) * 0.013 * uWind.w, Ts = exp(-tauS);
+        vec3 p1 = p + uSun * (hill ? 50.0 : 90.0);
+        float tauS = smokeAt(p1).x * billowLo(p1) * (hill ? 160.0 : 290.0) * 0.013 * uWind.w, Ts = exp(-tauS);   // the sun through the smoke above it: one tap, shaped by the billows
         float powder = 1.0 - exp(-rho * dt * 0.05);                                                // dark edges on the sunlit side, as thick smoke has
         vec3 Ls = sc * smokeTint(tauS) * ph * 4.0 * (0.35 + 0.65 * powder) + amb * 0.22 * (0.45 + 0.55 * Ts) + vec3(1.0, 0.30, 0.05) * SUN * 0.10 * sg.y * uWind.w;
         vec3 sCol = mix(vec3(0.82, 0.78, 0.71), vec3(0.28, 0.21, 0.15), sg.z) * Ls;                // brown only fresh off the fire; the shadow does the rest
@@ -488,8 +496,8 @@ void main(){
     col = mix(col * Tr + L, hc, hz * (tHit > 1e8 ? 0.0 : 1.0)); }
   // ---- landing: grass over the lens
   if (uEyesK.z > 0.0) for (int l = 0; l < 3; l++) {   // far, sharp, thin blades first; the near ones wide and out of focus
-    float k = l == 0 ? 31.0 : l == 1 ? 17.0 : 9.0, bl = l == 0 ? 0.02 : l == 1 ? 0.045 : 0.08, x = pc.x * k + 0.37 * float(l), b = floor(x);
-    float f = fract(x) - 0.5 + (hash12(vec2(b, 7.0 + float(l))) - 0.5) * 0.4, top = -0.15 + 0.55 * hash12(vec2(b, 3.0 + float(l))) - 0.1 * float(2 - l) - (1.0 - uEyesK.z) * 1.2;
+    float k = l == 0 ? 52.0 : l == 1 ? 30.0 : 17.0, bl = l == 0 ? 0.02 : l == 1 ? 0.045 : 0.08, x = pc.x * k + 0.37 * float(l), b = floor(x);
+    float f = fract(x) - 0.5 + (hash12(vec2(b, 7.0 + float(l))) - 0.5) * 0.4, top = -0.45 + 0.5 * hash12(vec2(b, 3.0 + float(l))) - 0.08 * float(2 - l) - (1.0 - uEyesK.z) * 1.2;
     float blade = smoothstep(bl, -bl, abs(f + 0.3 * sq(pc.y - top)) - 0.28 * clamp((top - pc.y) * 2.0, 0.0, 1.0)) * smoothstep(top + bl, top - bl, pc.y);
     col = mix(col, mix(vec3(0.03, 0.05, 0.015), vec3(0.25, 0.32, 0.08), clamp((pc.y + 1.0) / max(top + 1.0, 0.1), 0.0, 1.0)) * SUN * 0.1, blade); }
   o = vec4(min(col, vec3(30000.0)), depth);

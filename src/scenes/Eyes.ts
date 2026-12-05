@@ -368,7 +368,7 @@ export class EyesScene extends Phaser.Scene {
       mg.lineStyle(way ? 1.6 : 0.9, s.ok ? 0x7fe08a : 0xff5c4a, way ? 1 : 0.85); mg.beginPath(); rt.path.forEach((p, i) => { const [x, y] = P(p[0], p[1]); if (i) mg.lineTo(x, y); else mg.moveTo(x, y); }); mg.strokePath(); }
     if (aiming) this.aimHud(g, mg, P, k); else this.flyHud(g, mg, P);
     // the shutter
-    this.cover.setFillStyle(ph === 'down' ? 0x000000 : 0xffffff, ph === 'down' ? clamp(this.landT * 2.5, 0, 1) * 0.92 : this.flash * 0.35);
+    this.cover.setFillStyle(ph === 'down' ? 0x000000 : 0xffffff, ph === 'down' ? clamp(0.25 + this.landT * 3, 0, 1) * 0.95 : this.flash * 0.35);
     tx.big.setText(ph === 'down' && this.landT > 0.3 ? 'NO SIGNAL' : ph === 'climb' && m.tl > 3.6 ? 'CAMERA ON' : '').setAlpha(ph === 'down' ? 1 : clamp((m.tl - 3.6) * 3, 0, 1));
   }
   aimHud(g: Gfx, mg: Gfx, P: (x: number, z: number) => [number, number], k: number) {
