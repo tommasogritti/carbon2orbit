@@ -109,6 +109,13 @@
       "page": "https://rocketlabcorp.com/missions/launches/victus-haze/"
     }
   ],
+  "pursuit": [
+    {
+      "file": "victus-haze.png",
+      "mission": "VICTUS HAZE",
+      "page": "https://rocketlabcorp.com/missions/launches/victus-haze/"
+    }
+  ],
   "the-mountain-god-rises": [
     {
       "file": "the-mountain-god-rises.png",

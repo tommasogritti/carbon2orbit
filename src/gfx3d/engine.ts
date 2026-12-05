@@ -7,6 +7,7 @@ import { DRIVE } from './drive';
 import { MAP } from './map';
 import { PLAT } from './platform';
 import { platIndoor } from './platformIndoor';
+import { PURSUIT } from './pursuit';
 
 export type V3 = [number, number, number];
 /** What the scene hands the renderer for one frame. Lengths in metres from the vehicle unless said otherwise. */
@@ -56,6 +57,8 @@ export interface Frame {
     paint: [number, number, number, number]; // how brightly what is painted on the chart glows of itself
     wx: [number, number, number, number];    // the weather, as the drive has it: cloud cover, how far that overrides the weather map, towering cloud, rain
   };
+  /** The pursuit (scenes/pursuit3d.ts): Pioneer at the origin (its axes are `body`), the target, metres from it, and its axes; the target's kind, thruster and wings' angle; Pioneer's gas (the way it goes, and how hard: above 1 the main burn). */
+  pursuit?: { tgt: V3; tm: number[]; tk: [number, number, number, number]; jet: [number, number, number, number] };
   /** A platform level's set (scenes/platform3d.ts): the world is the level's, in metres; `cam` is where the camera stands in it. */
   plat?: {
     ground: Float32Array; plats: Float32Array; fire: Float32Array;   // 8, 12 and 2 vec4s: the ground, the platforms, the test positions
@@ -255,6 +258,8 @@ export class Engine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.reset = true;
   }
+  /** Build the pursuit's program (once). */
+  pursuit() { if (!this.progs.pursuit) this.progs.pursuit = this.program(PURSUIT, 'pursuit'); }
   private mt: Record<string, WebGLTexture> = {};
   /** Build the map's program (once), and hand it the chart's textures. */
   setMap(m: MapTex) {
@@ -335,6 +340,12 @@ export class Engine {
       uCloudN: Math.round(40 + 32 * this.quality), uAtmN: Math.round(12 + 12 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uMAlbT: [MT.alb, 4], uMHgtT: [MT.hgt, 5], uMCoastT: [MT.coast, 6], uMPaintT: [MT.paint, 7], uGlobe: mp.globe, uChart: mp.chart, uChartS: mp.size, uPaint: mp.paint, uWxK: mp.wx,
     }, ['uCloudN', 'uAtmN', 'uMode']);
+    else if (f.pursuit && this.progs.pursuit) { const q = f.pursuit; this.use('pursuit', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
+      uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: f.alt * 1000, uBody: f.body,
+      uCloudN: Math.round(36 + 28 * this.quality), uAtmN: Math.round(12 + 10 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
+      uTgt: q.tgt, uTgtM: q.tm, uTgtK: q.tk, uJet: q.jet,
+    }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (f.plat && this.progs['plat' + f.plat.k[1]] && this.signT) { const pl = f.plat; this.use('plat' + pl.k[1], {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: 0,

@@ -532,7 +532,7 @@ export function stennisMid(real: C2, scene: Phaser.Scene, part = 3) {
     sign(x - 2, 78, 40, 'HYDROSTATIC TEST', 'January 2026', '#c8102e', '#fff'); }
   { const x = 548; c.beginPath(); c.moveTo(x, 132); c.quadraticCurveTo(x + 22, 96, x + 44, 132); c.closePath(); c.fillStyle = lg(c, 0, 100, 0, 132, [0, '#3a3c48'], [1, '#101116']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.4; c.stroke(); rr(c, x - 2, 132, 48, 3, 0.4, '#8b93a7', OUT, 0.3); for (const dx of [4, 38]) rr(c, x + dx, 135, 2.4, 6, 0.2, '#5b6275');
     line(c, x + 52, 138, x + 52, 100, '#f2d14a', 1.2); line(c, x + 52, 100, x + 30, 106, '#f2d14a', 1); rr(c, x + 26, 105, 6, 4, 0.6, '#f4f6fa', OUT, 0.25); c.fillStyle = 'rgba(124,240,138,.35)'; c.beginPath(); c.moveTo(x + 29, 109); c.lineTo(x + 22, 122); c.lineTo(x + 34, 122); c.closePath(); c.fill();
-    sign(x + 2, 80, 44, 'REPLACEMENT DOME', 'in manufacture', '#1f5a34', '#fff'); }
+    sign(x + 2, 80, 44, 'REPLACEMENT DOME', 'passed inspection', '#1f5a34', '#fff'); }
   // ---- D. Wallops Island: dunes, the assembly building, and a fairing that never lets go
   c = pick(1); for (let i = 0; i < 26; i++) el(c, 606 + r() * 150, 126 + r() * 14, 2 + r() * 4, 0.8 + r(), i % 3 ? 'rgba(95,130,70,.5)' : 'rgba(150,160,90,.45)');
   c = pick(2);

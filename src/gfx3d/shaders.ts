@@ -1118,7 +1118,8 @@ void main(){
   vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5;
   float w = 0.1;
   if (uReset > 0.5 || pl.z <= 0.0 || any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0)))) w = 1.0;
-  vec3 h = tm(texture(uHist, puv).rgb);
+  vec4 h4 = texture(uHist, puv); if ((h4.a < 0.0) != (dn < 0.0)) w = 1.0;   // a vehicle's history over the ground, or the ground's over a vehicle: start afresh
+  vec3 h = tm(h4.rgb);
   h = clamp(h, m1 - sg * 1.35 - 0.002, m1 + sg * 1.35 + 0.002);
   o = vec4(itm(mix(h, c, w)), texture(uCur, (floor(uv * uCurRes) + 0.5) * px).a);   // the depth rides along in alpha: the drive's reflections read it next frame
 }`;

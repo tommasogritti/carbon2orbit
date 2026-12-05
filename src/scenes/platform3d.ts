@@ -21,7 +21,7 @@ const SIGNS: Record<number, Sign[]> = {
     { at: [27.6, 1.5, -14], hw: 1.5, hh: 0.3, board: true, a: 'CANAL · 7.5 MILES', bg: '#f4f2ea', fg: '#15171f' },
     { at: [41.5, 3.1, -12], hw: 3, hh: 0.62, board: true, a: 'MIDDLE RIVER · MARYLAND', b: 'Space Structures Complex', bg: '#f4f2ea', fg: '#15171f', sub: '#15171f' },
     { at: [66, 3.0, -16], hw: 2.4, hh: 0.62, board: true, a: 'HYDROSTATIC TEST', b: 'January 2026', bg: '#c8102e', fg: '#ffffff', sub: '#ffffff' },
-    { at: [76.5, 3.0, -16], hw: 2.6, hh: 0.62, board: true, a: 'REPLACEMENT DOME', b: 'in manufacture', bg: '#1f5a34', fg: '#ffffff', sub: '#ffffff' },
+    { at: [76.5, 3.0, -16], hw: 2.6, hh: 0.62, board: true, a: 'REPLACEMENT DOME', b: 'passed inspection', bg: '#1f5a34', fg: '#ffffff', sub: '#ffffff' },
     { at: [90, 3.0, -16], hw: 2.5, hh: 0.62, board: true, a: 'HUNGRY HIPPO', b: 'arrived January 2026', bg: '#f4f2ea', fg: '#15171f', sub: '#15171f' },
     { at: [12, 6.4, -56.6], hw: 1.2, hh: 0.5, tol: 1.6, a: 'LOX', fg: '#4a5066' },
     { at: [33, 4.0, -59.7], hw: 2.0, hh: 0.45, tol: 1.0, a: 'METHANE', fg: '#2f7a47' },
