@@ -4,7 +4,7 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip';
+  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'eyes';
   parent?: string; // bonus nodes only: the map node they branch from
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
   status: 'flown' | 'in-progress' | 'announced';
@@ -170,6 +170,57 @@ export const LEVELS: LevelDef[] = [
     diagram: { key: 'atea', caption: 'Ātea-1 as Peter Beck walks through it on a wind-tunnel model in a 2011 Science Learning Hub video (drawn for the game; not to scale). The booster is a hybrid: a solid fuel grain at the back, and the rest of it liquid oxidiser under high pressure. The slimmer upper section carries the payload, flight computers, recovery and separation systems, and separates to shed drag and dead mass. Climbing at about five times the speed of sound, the nose tip reached roughly 900 °C.' },
     watch: { url: 'https://www.sciencelearn.org.nz/videos/175-new-zealand-s-first-space-rocket', label: 'Peter Beck explains Ātea-1 on a model of the rocket (Science Learning Hub, 2011)' },
     params: { vehicle: 'atea-1', site: 'island', goal: { apogee_km: 100, zone_km: [35, 65] }, payload: 'Instrument dart' },
+  },
+  {
+    id: 'instant-eyes', kind: 'minigame', mechanic: 'eyes', status: 'flown', role: 'Founder · Rocket Lab, 2011',
+    title: 'Instant Eyes', date: '2010–2012', place: 'Auckland (where it was test-flown is not public)', map: { x: 178, y: 195 },
+    intro: 'The defence years, 2010 to 2012. On 30 November 2010, a year to the day after Ātea-1, Rocket Lab announces a venture with L2 Aerospace, a US company, to take some of its rocket technology to the US market. The product is Instant Eyes: a rocket fired from a hand-held tube the size of a torch with the push of a button. It climbs about 760 m (2,500 ft) in seconds; then a camera comes down under a parachute for about two minutes, sending five-megapixel pictures over Wi-Fi to a phone. It weighs under a pound, and Rocket Lab built it in about nine months. Rocket Lab later said it was meant for people like fire crews. So: a scrub fire is burning in the next valley, a crew is working on its far side, and nobody can see past the smoke.',
+    how: 'THE LAUNCH: the phone shows the fire, the wind, and where the parachute will open. ← → ↑ ↓ (or a click on the phone’s map) lean the tube, so that the camera’s drift, the dotted line, carries it over the fire while it is still high; Space (or the red button) fires it. UNDER THE PARACHUTE: ← → ↑ ↓ or the mouse point the camera, Space or a click takes a picture (120 in all). Map the fire’s whole edge: each stretch you photograph lights up on the phone, but smoke hides what lies under it, and a picture taken in the middle of a swing blurs, so shoot at the end of one. Below 450 m you can make out people: find the crew, then a way out for them that is clear of fire and smoke, and the phone sends it to them. Watch the smoke: the wind will not stay where it is. Three stars: 85% of the edge and a way out, before the camera lands.',
+    fact: 'Popular Science gave Instant Eyes one of its Best of What’s New awards for 2011, in the Security category, headed “Swiftest escape planner”. Florida Today’s report on it opened with a firefighter caught by a brush fire, looking for a way out. In 2018 Rocket Lab told The Spinoff it had been meant for first responders, giving forest fires and search and rescue as examples.',
+    after: 'Instant Eyes was finished in October 2011, and several were shipped to L2 Aerospace to show to US forces; L2 said the first complete flights in the United States were flown in February 2012. That October one cut in half, with its tube, was on show at The Cloud on Auckland’s Queens Wharf, the Rugby World Cup’s showcase of New Zealand ideas. In 2018 Rocket Lab told The Spinoff that it was never brought to market or used in the field. The rest of those years was defence work too, and it paid for a very small company: in December 2010 a study for the US Operationally Responsive Space Office (a study of a booster, a small avionics system and a small-satellite launcher, not a launch; the amount is not public); research with DARPA and the US Office of Naval Research on a new propellant, a thixotrope that sits almost solid in the tank and flows when it is pushed (DARPA’s records show US$102,299 in 2010 and US$400,000 in 2011, as The Spinoff reported them), which flew on 13 November 2012 in a three-metre rocket from Great Mercury Island, where Ātea-1 had gone up; and in June 2012 Rocket Lab’s Hi-Noz, a pourable heat-shield compound first made for rocket nozzles, chosen to repair the heat insulation of Patriot missiles. Mark Rocket stood down as a director on 2 June 2011; the NZ Herald later wrote that he had been uneasy about the military work. (The fire, the crew, the farm, its tracks, the wind and its turn are the game’s own. So are the camera you point and the pictures you take: the real one took its pictures by itself on the way down. The climb is cut to a few seconds; the two minutes under the parachute are as the sources give them. The real camera destroyed itself on landing so that nothing was left behind; here it just goes dark.)',
+    egg: 'Pictures to spare. In October 2011 an Instant Eyes cut in half, with its launch tube, stood on a white plinth at The Cloud on Queens Wharf in Auckland, the Rugby World Cup’s showcase of New Zealand ideas, under a plaque that said it climbs a kilometre in 13 seconds.',
+    sources: [
+      'https://web.archive.org/web/20110723113333/http://www.rocketlab.co.nz/downloads/MediaRelease30November2010.pdf',
+      'https://web.archive.org/web/20110723113333/http://www.rocketlab.co.nz/rocket-lab-news.html',
+      'https://web.archive.org/web/20140127010226/http://www.rocketlab.co.nz/news/',
+      'https://web.archive.org/web/20140127010320/http://www.rocketlab.co.nz/space-and-defense/rocket-deployed-surveillance-systems/',
+      'https://web.archive.org/web/20121104064150/http://www.popsci.com/bown/2011/product/rocket-lab-instant-eyes',
+      'https://web.archive.org/web/20130630092014/http://l2aerospace.com:80/florida-today-feature/',
+      'https://web.archive.org/web/20121223072851/http://l2aerospace.com/florida-flights-validate-instant-eyes-functionality/',
+      'https://web.archive.org/web/20160127044258/http://l2aerospace.com/wp-content/uploads/2011/02/L2-Instant-Eyes-for-Special-Forces.pdf',
+      'https://thespinoff.co.nz/business/20-11-2018/what-lies-inside-rocket-labs-secret-us-military-contracts/',
+      NZH_2013,
+      'https://www.scoop.co.nz/stories/BU1211/S00497/keen-us-interest-in-revolutionary-nz-rocket-test.htm',
+      'https://www.theregister.com/2012/11/19/kiwi_rocketry/',
+      'https://kevinjamesng.com/2011/10/19/instant-eyes-rocket-lab/',
+      'https://www.scoop.co.nz/stories/PA1109/S00041/kiwi-innovation-on-show-at-the-cloud-during-rugby-world-cup.htm',
+    ],
+    // The scenario is the game's own (see `after`). Metres, x east and z south, on a 3 km square of land (src/eyes/land.ts).
+    params: {
+      theme: 'scrub',
+      land: {
+        seed: 11, half: 1500, hill: { at: [-300, 560], h: 140, r: 210 }, ridge: { z: -980, h: 85 },
+        stream: [[-1520, 900], [-1100, 840], [-700, 860], [-350, 800], [0, 760], [320, 700], [650, 740], [1000, 650], [1520, 690]],
+        track: [[800, 1260], [660, 960], [560, 700], [470, 420], [400, 120], [350, -150], [320, -400], [290, -620], [180, -900]],
+        firebreak: [[-800, -900], [-300, -950], [120, -900], [600, -860], [1000, -800]],
+        road: [[-1520, 1250], [-800, 1200], [0, 1290], [700, 1240], [1520, 1300]],
+        airstrip: [[780, -330], [1160, -450]],
+        pine: [[-1450, -1450], [-700, -1450], [-640, -1120], [-1450, -1080]],
+        scrub: { c: [-120, -100], r: [700, 480] },
+      },
+      launch: [-300, 560], climb: 760, climbTime: 4.5, maxLean: 0.35,
+      sink: 7.2, maxTilt: 0.7, fov: 40, shots: 120, interval: 0.6,
+      fire: { c: [-160, 0], a: 360, b: 230, head: 0.22, rate: 0.9, seed: 7 },
+      wind: { d0: [0.62, -0.78], d1: [0.8, 0.6], turn: [50, 64], top: 8, low: 3.5 },
+      crew: [320, -400],
+      routes: [
+        { id: 'road', name: 'TRACK TO THE ROAD', path: [[320, -400], [350, -150], [400, 120], [470, 420], [560, 700], [660, 960], [800, 1260]], check: [395, 90] },
+        { id: 'ridge', name: 'TRACK TO THE RIDGE', path: [[320, -400], [290, -620], [180, -900]], check: [280, -650] },
+        { id: 'strip', name: 'THE AIRSTRIP', path: [[320, -400], [560, -360], [800, -340]], check: [560, -360] },
+      ],
+      people: 450, seeRoute: 600,
+      stars: { edge3: 0.85, edge2: 0.6, edge1: 0.3, spare: 100 },
+    },
   },
   {
     id: 'rutherford', kind: 'minigame', mechanic: 'hotfire', status: 'flown', role: 'Founder and chief engineer',
