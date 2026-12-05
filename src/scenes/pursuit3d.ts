@@ -3,7 +3,7 @@ import { getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
 import { RE } from '../launchSim';
 import { ALT, range, speed, R_COAST, HOUR } from '../pursuitSim';
 import type { PursuitScene } from './Pursuit';
-import { drawPlot, drawReadouts, drawHeader, plotView, txt, plate, DIM, WH, AM, GR } from './pursuitHud';
+import { drawPlot, drawReadouts, drawHeader, drawGuide, plotView, txt, plate, DIM, WH, AM, GR } from './pursuitHud';
 
 const clamp = Phaser.Math.Clamp, R0 = RE + ALT;
 const sstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -172,6 +172,7 @@ export class Pursuit3D {
     }
     drawHeader(c, h);
     drawReadouts(c, g, 28, 136, 300);
+    drawGuide(c, sc.guide, 452, 556, 376, this.t); // bottom centre, over the Earth: clear of the target, the plot and the images
     plate(c, 836, 402, 420, 262); txt(c, 'RELATIVE MOTION · THE TARGET’S FRAME', 850, 424, 10, DIM, 'left', 700, 1.5);
     drawPlot(c, g, this.pv, 838, 430, 416, 232, this.t, false);
     // the images, as Argus took them

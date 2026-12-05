@@ -310,9 +310,12 @@ export class Map3D {
       const c = up ? { x: p.x, y: q.y + (p.y - q.y) * 0.3 } : { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - Math.hypot(q.x - p.x, q.y - p.y) * 0.12 };
       const at = (t: number) => { const u = 1 - t; return { x: u * u * p.x + 2 * u * t * c.x + t * t * q.x, y: u * u * p.y + 2 * u * t * c.y + t * t * q.y }; };
       let len = 0; for (let k = 1, o: Pt = p; k <= 16; k++) { const n = at(k / 16); len += Math.hypot(n.x - o.x, n.y - o.y); o = n; }
-      const n = Math.max(3, Math.round(len / 4.5)); // about as far apart as the dots painted on the ground
+      // about as far apart as the dots painted on the ground. Looking up at a node in the sky, the ground end of a trail is seen far off
+      // the screen and the curve runs to tens of thousands of units: draw only the dots on the screen, or the map stalls on them
+      const n = clamp(Math.round(len / 4.5), 3, 20000), X1 = PX / ZOOM + 8, Y1 = PY / ZOOM + 8;
       for (let k = 1; k < n; k++) {
         const t = k / n, d = at(t), sz = p.k + (q.k - p.k) * t;
+        if (d.x < -8 || d.y < -8 || d.x > X1 || d.y > Y1) continue;
         g.fillStyle(col, alpha * 0.22).fillCircle(d.x, d.y, 2.1 * r * sz); g.fillStyle(col, alpha).fillCircle(d.x, d.y, 0.9 * r * sz);
       }
     }

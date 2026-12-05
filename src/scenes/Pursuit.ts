@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import { W, H, held, just, finish, cam, xgOn, hero } from '../core';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
-import { Pursuit, Bot, Input, range, plan, transfer, HOUR, ORBIT, REAL_H, DEADLINE, HOLD, PUFF } from '../pursuitSim';
-import { drawPlot, drawReadouts, drawHeader, plotView, PlotView, HudState, txt, plate, DIM, WH, AM, GR } from './pursuitHud';
+import { Pursuit, Bot, Guide, Input, range, transfer, HOUR, ORBIT, REAL_H, DEADLINE, HOLD, PUFF } from '../pursuitSim';
+import { drawPlot, drawReadouts, drawHeader, drawGuide, plotView, PlotView, HudState, txt, plate, DIM, WH, AM, GR } from './pursuitHud';
 import { Pursuit3D } from './pursuit3d';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
@@ -18,7 +18,7 @@ const REPEAT = 0.16;
  * pursuit3d.ts draws the two craft over the Earth and the same instruments over them) and hands the result to finish().
  */
 export class PursuitScene extends Phaser.Scene {
-  def!: LevelDef; g!: Pursuit; bot?: Bot; ended = false; t = 0; call = ''; callT = 0; flash = 0; between = 0; alarmT = 0; rep = 0; hintAt = 0;
+  def!: LevelDef; g!: Pursuit; bot?: Bot; guide!: Guide; ended = false; t = 0; call = ''; callT = 0; flash = 0; between = 0; alarmT = 0; rep = 0; hintAt = 0;
   sd?: Phaser.Textures.CanvasTexture; sdImg?: Phaser.GameObjects.Image; view: PlotView = plotView(); stars: [number, number, number][] = [];
   x3?: Pursuit3D; rumble!: Loop;
   /** The keys (or the bot's) this frame: the 3D picture points the thruster gas from them. */
@@ -29,9 +29,9 @@ export class PursuitScene extends Phaser.Scene {
     if (g.act === 1) return { title: 'Pursuit · chasing an evasive target', rows: [
       ['→ ←', 'Burn prograde (→, the way you are flying) or retrograde (←). A prograde burn lifts you into a higher, slower orbit, so you fall behind; to catch up, burn retrograde and drop below.'],
       ['↑ ↓', 'Burn up, away from the Earth, or down.'],
-      ['Enter (hold)', 'Speed time up while coasting (not inside 5 km, or with a report waiting).'],
+      ['Enter (hold)', 'Speed time up while coasting (not with a report waiting). While the burn guide says to coast, time runs fast on its own.'],
       ['Space', 'Take the image when the target is inside 2 km and you are moving with it (under 1.2 m/s); report the target’s move when it is flagged.'],
-    ], note: 'The dotted line is where you will coast if you fire nothing more: watch it bend while you burn (time slows while a burn is on). Close in, burns are finer.' };
+    ], note: 'The burn guide lights the arrows to hold and counts the burn down; I says why. The dotted line is where you will coast if you fire nothing more: watch it bend while you burn (time slows while a burn is on). Close in, burns are finer.' };
     return { title: 'Pursuit · holding close', rows: [
       ['← → ↑ ↓', `One puff of the cold-gas thrusters that way (${(PUFF * 1000).toFixed(1)} mm/s); hold to keep puffing.`],
       ['Space', 'Report the target’s move when it is flagged.'],
@@ -47,13 +47,13 @@ export class PursuitScene extends Phaser.Scene {
       const n = (v: number) => Math.round(Math.abs(v) / PUFF);
       return { title: 'To the hold point', text: `About ${n(p.dv1.a)} puffs ${p.dv1.a >= 0 ? '→' : '←'} and ${n(p.dv1.r)} ${p.dv1.r >= 0 ? '↑' : '↓'} now, then let it coast for half an orbit (about ${(ORBIT * 0.6 / HOUR).toFixed(1)} h) and puff the other way to stop.` };
     }
-    const aim = d > 30e3 ? { r: 0, a: -8000 } : { r: 0, a: -900 }, p = d > 30e3 ? plan(s, aim, ORBIT * 3, Math.max(ORBIT * 5, Math.min(ORBIT * 38, d / 5))) : plan(s, aim, ORBIT * 0.9, ORBIT * 1.9);
-    if (!p) return undefined;
-    g.t += HOUR; // the hint's price: an hour on the clock
-    const dir = (v: number, a: string, b: string) => `${Math.abs(v).toFixed(2)} m/s ${v >= 0 ? a : b}`;
-    return { title: d > 30e3 ? 'The long chase' : 'The last kilometres', text: `Burn ${dir(p.dv1.a, 'prograde (→)', 'retrograde (←)')} and ${dir(p.dv1.r, 'up (↑)', 'down (↓)')} now. You arrive ${d > 30e3 ? '8 km' : '900 m'} behind the target in about ${(p.tof / HOUR).toFixed(0)} h; there, burn about ${dir(p.dv2.a, 'prograde', 'retrograde')} and ${dir(p.dv2.r, 'up', 'down')} to stop. `, cost: 'This hint cost one hour on the clock.' };
+    // act one: why the burn guide asks for what it asks for
+    const gd = this.guide;
+    if (gd.leg === 'drift') return { title: 'The long chase', text: `The target is ${Math.round(d / 1000)} km ahead on the same orbit. Pushing towards it would lift you into a higher, slower orbit and you would fall behind; so the guide has you burn retrograde (←): you drop a few kilometres and, lower, you go round faster and close on it. Any closing rate in the guide’s band will do; it asks for a trim only if you are too slow to make the deadline or too fast to stop.` };
+    if (gd.leg === 'brake') return { title: 'Slowing down', text: 'Two burns to a point 8 km behind the target: one now, one on arrival that matches its motion. In between, coast: the path bends up and down as it goes, which is how relative orbits move.' };
+    return { title: 'The last kilometres', text: 'Two more burns, to a point 900 m behind: the first now, and on arrival one that matches the target’s motion. Inside 2 km and under 1.2 m/s, Space takes the picture; burns close in are finer.' };
   }
-  init(d: { def: LevelDef }) { this.def = d.def; this.g = new Pursuit(); this.bot = AUTO ? new Bot(this.g) : undefined; this.ended = false; this.t = 0; this.call = ''; this.flash = 0; this.between = 0; this.alarmT = 0; this.rep = 0; this.view = plotView(); this.x3 = undefined; }
+  init(d: { def: LevelDef }) { this.def = d.def; this.g = new Pursuit(); this.guide = new Guide(this.g); this.bot = AUTO ? new Bot(this.g) : undefined; this.ended = false; this.t = 0; this.call = ''; this.flash = 0; this.between = 0; this.alarmT = 0; this.rep = 0; this.view = plotView(); this.x3 = undefined; }
   create() {
     cam(this); stopLoops(); music.play('space'); this.rumble = loop('rumble');
     this.cameras.main.setBackgroundColor('#04060c');
@@ -73,7 +73,8 @@ export class PursuitScene extends Phaser.Scene {
     const dt = Math.min(0.05, dms / 1000), g = this.g; this.t += dt; this.flash = Math.max(0, this.flash - dt * 2.5);
     if (g.phase === 'between') { this.between += dt; if (this.between > 4.2) { g.startAct2(); if (this.bot) this.bot.stage = 'idle'; this.x3?.act2(); this.say('A second spacecraft, 900 m ahead. Close to the hold point and stay there.'); } this.draw(); return; }
     // the keys, or the bot
-    let inp: Input = { ur: 0, ua: 0, warp: held('b'), act: just('a') };
+    this.guide.update(); // the burn guide: what to hold now, and whether time may run fast (act one)
+    let inp: Input = { ur: 0, ua: 0, warp: held('b') || this.guide.warp, act: just('a') };
     if (g.act === 1) { inp.ua = (held('right') ? 1 : 0) - (held('left') ? 1 : 0); inp.ur = (held('up') ? 1 : 0) - (held('down') ? 1 : 0); }
     else {
       const dr = (held('up') ? 1 : 0) - (held('down') ? 1 : 0), da = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), first = just('up') || just('down') || just('left') || just('right');
@@ -114,8 +115,9 @@ export class PursuitScene extends Phaser.Scene {
     plate(c, 360, 130, 890, 520, 0.5); txt(c, 'RELATIVE MOTION · THE TARGET’S FRAME', 376, 152, 11, DIM, 'left', 700, 1.5);
     drawPlot(c, g, this.view, 362, 160, 886, 488, this.t, true);
     drawReadouts(c, g, 30, 130, 310);
+    drawGuide(c, this.guide, 30, 468, 310, this.t);
     drawHeader(c, this.hud());
-    g.imgs.forEach((im, i) => { plate(c, 30, 560 + i * 44, 310, 38); txt(c, `◉ ARGUS IMAGE ${im.n}`, 44, 584 + i * 44, 12, GR, 'left', 700, 1); txt(c, `T+${(im.t / HOUR).toFixed(1)} h · ${(im.range / 1000).toFixed(2)} km`, 326, 584 + i * 44, 12, WH, 'right', 600); });
+    g.imgs.forEach((im, i) => { plate(c, 30, 580 + i * 44, 310, 38); txt(c, `◉ ARGUS IMAGE ${im.n}`, 44, 604 + i * 44, 12, GR, 'left', 700, 1); txt(c, `T+${(im.t / HOUR).toFixed(1)} h · ${(im.range / 1000).toFixed(2)} km`, 326, 604 + i * 44, 12, WH, 'right', 600); });
     if (g.phase === 'between') { c.fillStyle = `rgba(2,4,10,${Math.min(0.85, this.between)})`; c.fillRect(0, 0, 1280, 720); txt(c, 'SCENARIO 3 · HOLDING CLOSE', 640, 330, 30, AM, 'center', 700, 3); txt(c, 'Approach another spacecraft and hold position near it for two days,\nuntil it manoeuvres away.', 640, 380, 17, WH, 'center', 600); }
     if (this.flash > 0) { c.fillStyle = `rgba(255,255,255,${(this.flash * 0.6).toFixed(2)})`; c.fillRect(0, 0, 1280, 720); }
     this.sd.refresh();
