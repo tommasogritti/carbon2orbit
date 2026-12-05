@@ -123,8 +123,8 @@ export class Eyes3D {
     let cam: V3 = eye, camM: number[], fov = 50, exposure = 0.3, flash = this.flash * 0.6, grass = 0;
     let tube: [number, number, number, number] = [0, -1e4, 0, 0], tubeD: [number, number, number, number] = [...lean, 0] as any, rocket: [number, number, number, number] = [0, -1e4, 0, 0], trail: [number, number, number, number] = [0, 0, 0, -1];
     let chute: [number, number, number, number] = [0, 0, 0, 0], spent: [number, number, number, number] = [0, 0, 0, 0];
-    const mode = ph === 'aim' || ph === 'climb' ? 0 : 1, key = mode ? 'fly' : 'hill';
-    if (key !== this.was) { this.eng.cut(); this.was = key; if (mode) this.spent0 = m.cam().p.slice() as V3; }
+    const mode = ph === 'aim' || ph === 'climb' ? 0 : 1, key = ph === 'down' ? 'down' : mode ? 'fly' : 'hill';   // a cut into the grass too
+    if (key !== this.was) { this.eng.cut(); this.was = key; if (key === 'fly') this.spent0 = m.cam().p.slice() as V3; }
     if (mode === 0) {
       // Peter's eyes, the tube held in his left hand, clear of the phone
       const ct = ph === 'climb' ? m.tl : -1, B = basis(this.look), r: V3 = [B[0], B[1], B[2]], u: V3 = [B[3], B[4], B[5]];
@@ -135,7 +135,7 @@ export class Eyes3D {
         const tip = add(base, lean, 0.32), rp = m.pos as V3; rocket = [rp[0], rp[1], rp[2], ct < 1.6 ? 1 : clamp(1 - (ct - 1.6) * 2, 0, 1)]; trail = [...tip, ct] as any;
         const want = norm([rp[0] - eye[0], rp[1] - eye[1], rp[2] - eye[2]]), k = clamp((ct - 0.15) / 0.7, 0, 1), e = k * k * (3 - 2 * k);
         f = norm([this.look[0] * (1 - e) + want[0] * e, this.look[1] * (1 - e) + want[1] * e, this.look[2] * (1 - e) + want[2] * e]);
-        if (f[1] > 0.42) { const k2 = Math.sqrt(1 - 0.42 * 0.42) / Math.hypot(f[0], f[2]); f = [f[0] * k2, 0.42, f[2] * k2]; }   // tilted up after it, but the horizon and the smoke stay in the frame
+        if (f[1] > 0.30) { const k2 = Math.sqrt(1 - 0.30 * 0.30) / Math.hypot(f[0], f[2]); f = [f[0] * k2, 0.30, f[2] * k2]; }   // tilted up after it, but the horizon and the smoke stay in the frame
         fov = 50 + 14 * e;
         if (ct < 0.3) { const s = 0.004 * (1 - ct / 0.3); roll += s * Math.sin(t * 90); f = norm([f[0] + s * Math.sin(t * 71), f[1] + s * Math.sin(t * 83), f[2]]); }   // the kick of the launch
         flash = Math.max(flash, ct > sc.climbTime - 0.25 ? 0.6 * clamp((ct - sc.climbTime + 0.25) / 0.1, 0, 1) : 0);              // the parachute opens: a short flash

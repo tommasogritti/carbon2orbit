@@ -145,6 +145,29 @@ Captures are kept out of the repository, in the session scratchpad (`refs/`); on
 | Aerial photographs of wildfires (Wikimedia Commons category, mirror) | https://download.osmand.net/wiki/Category:Aerial_photographs_of_wildfires | per file, mostly free |
 | How a wildfire's head, flanks and back differ (for the edge's depth and flames) | https://www.gov.scot/publications/fire-rescue-service-wildfire-operational-guidance/pages/18/ and https://www-nwcg.fs2c.usda.gov/course/ffm/fire-behavior/86-head-flank-and-rear-fire-terms | text |
 
+**Photographs looked at for the second art review (5 Dec 2026).** The coordinator fetched these from Wikimedia Commons on the owner's own approval and kept them out of the repository (look only, never commit). The second art review's numbers were checked against them. Source pages, authors and licences as Commons gives them:
+
+| What it shows | Source page | Author · licence |
+| --- | --- | --- |
+| A wildfire front from the air (lava-lit, Hawaiʻi) | https://commons.wikimedia.org/wiki/File:Lava_wildfire_at_hawaii.jpg | Brocken Inaglory · CC BY-SA 3.0 |
+| Dark smoke over a scrub fire's front, from the air (Whitney Fire, Cumberland Island) | https://commons.wikimedia.org/wiki/File:Aerial_reconnaissance_flight_over_Whitney_Fire_on_Cumberland_Island_2_(b0547c06-9e5b-40a0-9403-2a79eb7c8230).JPG | not recorded in the fetch: see the file page |
+| A grass fire from the air, 1965 | https://commons.wikimedia.org/wiki/File:(1965)_Grass_Fire_(8449294594).jpg | USFWS Alaska · public domain |
+| A scrub fire in New Zealand (Titahi Bay) | https://commons.wikimedia.org/wiki/File:Titahi_Bay_Scrub_Fire.jpg | 111 Emergency · CC BY 2.0 |
+| A smoke column from the ground (High Park fire) | https://commons.wikimedia.org/wiki/File:Smoke_column_-_High_Park_Wildfire.jpg | US Department of Agriculture · public domain |
+| A smoke column from the ground (Borel fire) | https://commons.wikimedia.org/wiki/File:Smoke_column_from_the_Borel_Fire_on_August_8,_2024.jpg | InciWeb · public domain |
+| Pyrocumulus over a fire (Yellowstone) | https://commons.wikimedia.org/wiki/File:Wildfire_in_Yellowstone_National_Park_produces_Pyrocumulus_clouds1.jpg | Brocken Inaglory · CC BY-SA 3.0 |
+| Farmland from the air (Margate, Tasmania) | https://commons.wikimedia.org/wiki/File:Aerial_view_of_Margate,_Tasmania,_c.2006.jpg | Daryl Jones · public domain |
+| Paddocks on North Island hill country (Battle Hill Farm) | https://commons.wikimedia.org/wiki/File:Paddocks_in_Battle_Hill_Farm.jpg | Pseudopanax · public domain |
+| Hill country in pasture, bush and scrub (Waitākere Ranges, early 1900s) | https://commons.wikimedia.org/wiki/File:Anderson%27s_farm,_48703-a.jpg | Henry Winkelmann · public domain |
+| Scrub and wetland (Ōkārito Lagoon) | https://commons.wikimedia.org/wiki/File:%C5%8Ck%C4%81rito_Lagoon_2_MRD_06.jpg | Mike Dickison · CC BY 4.0 |
+| A prescribed burn from the air | https://commons.wikimedia.org/wiki/File:Prescribed_burn_-_DPLA_-_ea71479afaba0d7601e084a83d66c35c.jpg | US Fish and Wildlife Service · public domain |
+| Burnt ground from a helicopter, twelve days after (Everglades) | https://commons.wikimedia.org/wiki/File:Roadside_Prescribed_Fire_Aerial_Image_1_(6353752111).jpg | Everglades NPS · public domain |
+| A creeping fire line in pine (Grand Canyon) | https://commons.wikimedia.org/wiki/File:Creeping_Fire_Line_Ignitions_(54210271382).jpg | Grand Canyon NPS · public domain |
+| A burnt area from the air | Wikimedia Commons, "Burned area aerial view.jpg" (no address recorded; taken from public-domain-image.com) | public domain, as given |
+| North Island coast and farmland from the air (Koitiata, Rangitīkei) | https://commons.wikimedia.org/wiki/File:Koitiata.jpg | Anthony Woodside · CC BY 2.0 |
+| Gorse in flower among native bush (Hinewai, Banks Peninsula) | https://commons.wikimedia.org/wiki/File:Hinewai_Reserve_-_gorse,_Banks_Peninsula,_New_Zealand.jpg | Michal Klajban · CC BY-SA 4.0 |
+| A farm track on hill country (Craigieburn) | https://commons.wikimedia.org/wiki/File:Farm_track_with_Baldy_Hill,_Craigieburn_Forest_Park,_New_Zealand.jpg | Michal Klajban · CC BY-SA 4.0 |
+
 ## Still open
 
 1. The VLM rocket's name: "Atea 2" (NZH13 only) or unnamed.
@@ -157,7 +180,7 @@ Captures are kept out of the repository, in the session scratchpad (`refs/`); on
 8. The amount of the ORS study contract; ONR's amounts.
 9. Mark Rocket's buy-out: the date it closed and the terms.
 10. Blue Bolt: anything beyond one line on Rocket Lab's 2013 site.
-11. Photographs for the reference sheet: an image search per line (Chrome) was not run; the landscape references above are addresses only, not downloaded.
+11. Photographs for the reference sheet: the landscape references are now looked at (the Commons list above); the story's own lines (L2, the 2012 press) still have none.
 
 ## Pages that failed to load
 
