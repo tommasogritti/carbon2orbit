@@ -109,21 +109,21 @@ export function buildLand(s: LandSpec): Land {
   return L;
 }
 
-/** The colours of the land for the 2D tiers: one pixel every `mpp` metres, lit by a sun from the north-west in the afternoon. */
-export function paintLand(L: Land, px: number): HTMLCanvasElement {
+/** The colours of the land for the 2D tiers, `px` pixels a side over a square of it (`box`: x0, z0, size; the whole land unless given), lit by a sun from the north-west in the afternoon. */
+export function paintLand(L: Land, px: number, box: [number, number, number] = [-L.half, -L.half, 2 * L.half]): HTMLCanvasElement {
   const cv = document.createElement('canvas'); cv.width = cv.height = px; const c = cv.getContext('2d')!, img = c.createImageData(px, px), d = img.data;
-  const half = L.half, mpp = (2 * half) / px, N1 = vnoise(L.spec.seed + 21), N2 = vnoise(L.spec.seed + 22);
+  const mpp = box[2] / px, N1 = vnoise(L.spec.seed + 21), N2 = vnoise(L.spec.seed + 22);
   const sun = [-0.55, 0.62, -0.56]; // towards the sun: north-west, in the afternoon
   for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
-    const x = -half + (i + 0.5) * mpp, z = -half + (j + 0.5) * mpp, o = (j * px + i) * 4;
+    const x = box[0] + (i + 0.5) * mpp, z = box[1] + (j + 0.5) * mpp, o = (j * px + i) * 4;
     const e = Math.max(mpp, 3), hx = (L.h(x + e, z) - L.h(x - e, z)) / (2 * e), hz = (L.h(x, z + e) - L.h(x, z - e)) / (2 * e);
     const nl = Math.hypot(hx, 1, hz), lit = Math.max(0, (-hx * sun[0] + sun[1] - hz * sun[2]) / nl), sh = 0.42 + 0.75 * lit;
-    const n1 = N1(x / 9, z / 9), n2 = N2(x / 37, z / 37), h = L.h(x, z);
+    const n1 = N1(x / 9, z / 9), n2 = N2(x / 37, z / 37), n3 = N1(x / 2.3 + 40, z / 2.3), h = L.h(x, z);
     // pasture: summer gold on the tops, greener down the slopes and by water
     const wet = Math.max(0, 1 - L.d(x, z, 1) / 120) * 0.6 + Math.max(0, 0.6 - h / 220) * 0.5;
     let r = 176 - 50 * wet + 18 * n2, g = 152 - 4 * wet + 10 * n2, b = 82 - 10 * wet + 8 * n1;
     const sc = L.c(x, z, 0), bu = L.c(x, z, 1), pi = L.c(x, z, 2), st = L.c(x, z, 3);
-    const clump = n1 > 0.5 ? 1 : 0.75; // the scrub in clumps, with gaps
+    const q = Math.max(0, Math.min(1, (n1 * 0.7 + n3 * 0.3 - 0.38) / 0.24)), clump = 0.72 + 0.28 * q * q * (3 - 2 * q); // the scrub in clumps, with gaps
     if (sc > 0) { const k = Math.min(1, sc * 1.3); r += (88 * clump - r) * k; g += (96 * clump - g) * k; b += (64 * clump - b) * k; }
     if (bu > 0) { const k = Math.min(1, bu * 1.2); r += (38 + 14 * n1 - r) * k; g += (64 + 16 * n1 - g) * k; b += (36 - r * 0) * k * 0.0 + (36 - b) * k; }
     if (pi > 0) { const row = 0.8 + 0.2 * Math.sin((x * 0.6 + z * 0.1) * 1.3); r += (30 * row - r) * pi; g += (52 * row - g) * pi; b += (34 * row - b) * pi; }

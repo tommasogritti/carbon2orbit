@@ -18,6 +18,7 @@ import { twopadsLook } from './looks/twopads';
 import { hazeLook } from './looks/haze';
 import { editLook } from './looks/edit';
 import { diaryLook } from './looks/diary';
+import { eyesLook } from './looks/eyes';
 import { reentryLook } from './looks/reentry';
 import { catchLook } from './looks/catch';
 import { cislunarLook } from './looks/cislunar';
@@ -269,6 +270,7 @@ export const LOOKS: Record<string, Look> = { listing: listingLook, workshop: wor
   haze: hazeLook,
   edit: editLook,
   diary: diaryLook,
+  eyes: eyesLook,
   reentry: reentryLook,
   catch: catchLook,
   cislunar: cislunarLook,
