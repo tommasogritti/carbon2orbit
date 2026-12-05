@@ -49,7 +49,7 @@ export class ResonanceScene extends Phaser.Scene {
   act: 'hull' | 'turn' | 'bench' = 'hull'; t = 0; ended = false; coach = 0; said = new Set<string>(); call = ''; callT = -9;
   bg: Img[] = []; world!: Gfx; hud!: Gfx; tx: Record<string, Txt> = {}; peter!: Img; labels: Txt[] = []; toolTx: Txt[] = []; rowTx: Txt[] = [];
   // act one
-  sensor = 0; sxNow = 0; measured: number[] = []; dwell = 0; tool = 0; rpm = 700; sweep = -1; trace: number[] = []; last: number[] = []; runs = 0; result?: { db: number; rpm: number }; s1 = 0; held2 = 0;
+  sensor = 0; sxNow = 0; sensAt: [number, number] = [0, 0]; measured: number[] = []; dwell = 0; tool = 0; rpm = 700; sweep = -1; trace: number[] = []; last: number[] = []; runs = 0; result?: { db: number; rpm: number }; s1 = 0; held2 = 0;
   // the turn
   turnT = 0;
   // act two
@@ -422,17 +422,17 @@ export class ResonanceScene extends Phaser.Scene {
         const n = 6, ph = this.t * 7; w.lineStyle(0.5, 0xffe0b0, 0.15 + 0.6 * k);
         for (let j = 1; j < n; j++) { if (ww > hh) { const xx = x + (ww * j) / n, a = Math.sin(ph + j) * hh * 0.35 * k; w.lineBetween(xx, y + hh / 2 - a, xx, y + hh / 2 + a); } else { const yy = y + (hh * j) / n, a = Math.sin(ph + j) * ww * 0.4 * k; w.lineBetween(x + ww / 2 - a, yy, x + ww / 2 + a, yy); } } }
       w.lineStyle(sel ? 0.9 : 0.5, col, sel ? 1 : 0.7); w.strokeRect(x, y, ww, hh);
-      // the fixes on it: stiffeners as bars across, tiles as dark patches
-      for (let s = 0; s < fx.stiff[i]; s++) { if (ww > hh) { const xx = x + (ww * (s + 1)) / (fx.stiff[i] + 1); w.fillStyle(0xdfe6ea, 1).fillRect(xx - 0.7, y - 0.5, 1.4, hh + 1); } else { const yy = y + (hh * (s + 1)) / (fx.stiff[i] + 1); w.fillStyle(0xdfe6ea, 1).fillRect(x - 0.5, yy - 0.7, ww + 1, 1.4); } }
-      for (let s = 0; s < fx.tile[i]; s++) { const tw2 = Math.min(ww * 0.28, 9), th2 = Math.min(hh * 0.6, 6); const xx = x + ww * (0.12 + 0.3 * s), yy = y + hh * 0.2; w.fillStyle(0x1b1d21, 0.95).fillRect(xx, yy, ww > hh ? tw2 : ww * 0.7, ww > hh ? th2 : Math.min(hh * 0.2, 8)); }
+      // the fixes on it: stiffeners as bars across, tiles as dark patches (in XG the 3D set draws them on the panel itself)
+      if (!this.x3) for (let s = 0; s < fx.stiff[i]; s++) { if (ww > hh) { const xx = x + (ww * (s + 1)) / (fx.stiff[i] + 1); w.fillStyle(0xdfe6ea, 1).fillRect(xx - 0.7, y - 0.5, 1.4, hh + 1); } else { const yy = y + (hh * (s + 1)) / (fx.stiff[i] + 1); w.fillStyle(0xdfe6ea, 1).fillRect(x - 0.5, yy - 0.7, ww + 1, 1.4); } }
+      if (!this.x3) for (let s = 0; s < fx.tile[i]; s++) { const tw2 = Math.min(ww * 0.28, 9), th2 = Math.min(hh * 0.6, 6); const xx = x + ww * (0.12 + 0.3 * s), yy = y + hh * 0.2; w.fillStyle(0x1b1d21, 0.95).fillRect(xx, yy, ww > hh ? tw2 : ww * 0.7, ww > hh ? th2 : Math.min(hh * 0.2, 8)); }
       const L = this.labels[i]; L.setText(String(i + 1)).setPosition(x + 3, y + 2.5).setColor(hex(col)).setVisible(true);
     });
     // the mounts under the engine, and the generator's speed on its box
-    if (fx.mount > 0) for (const X of [6.2, 8.6]) { const x = sx(X), y = sy(FLOOR); w.fillStyle(0x222428, 1).fillRect(x - 1.6, y - 1.6, 3.2, 1.6); w.fillStyle(0x6a3c2c, 1).fillRect(x - 1.2, y - 1.0, 2.4, 0.8); }
+    if (fx.mount > 0 && !this.x3) for (const X of [6.2, 8.6]) { const x = sx(X), y = sy(FLOOR); w.fillStyle(0x222428, 1).fillRect(x - 1.6, y - 1.6, 3.2, 1.6); w.fillStyle(0x6a3c2c, 1).fillRect(x - 1.2, y - 1.0, 2.4, 0.8); }
     // the accelerometer on its panel, its cable, and Peter with the analyser beside it
     const i0 = Math.floor(this.sxNow), i1 = Math.min(i0 + 1, sp.panels.length - 1), f = this.sxNow - i0, [ax, ay, aw, ah] = this.prect(i0), [bx, by, bw, bh] = this.prect(i1);
     const cx = (ax + aw / 2) * (1 - f) + (bx + bw / 2) * f, cy = (ay + ah / 2) * (1 - f) + (by + bh / 2) * f;
-    const px = clamp(cx + 9, sx(0.6), sx(17.4)), py = sy(FLOOR) - 0.4;
+    const px = clamp(cx + 9, sx(0.6), sx(17.4)), py = sy(FLOOR) - 0.4; this.sensAt = [cx, cy];
     w.lineStyle(0.5, 0x101010, 1).beginPath(); w.moveTo(cx, cy); w.lineTo((cx + px) / 2, Math.max(cy, py - 4) + 3); w.lineTo(px - 2, py - 9); w.strokePath();
     w.fillStyle(0x0b0b0b, 1).fillCircle(cx, cy, 1.7); w.fillStyle(0xc9cdd1, 1).fillCircle(cx, cy, 1.15); w.fillStyle(0x7fd4ff, 0.6 + 0.4 * Math.sin(this.t * 6)).fillCircle(cx, cy, 0.45);
     this.peter.setPosition(px, py).setFlipX(px > cx);

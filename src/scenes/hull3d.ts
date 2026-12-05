@@ -1,11 +1,111 @@
 import Phaser from 'phaser';
+import { overlayOpen } from '../core';
+import { getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
+import { CUT } from '../hull/view2d';
 import type { ResonanceScene } from './Resonance';
 
-/** Placeholder while the 3D set is built: throws, so XG plays as HD. */
+const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+/** Act one's view: parallel rays, a little from the right and above, so the frames show their sides and the sole its top. */
+const RD: V3 = norm([0.1, -0.16, -1]);
+/** The depth in the hull (m, the far side negative) that lines up exactly with the 2D cut-away and so with the HUD: about the middle of the half-hull. */
+const ZM = -1.3;
+/** Act two's camera: square on to the plate, which stands where the 2D bench draws it (view2d `PLATE`). */
+const BENCH_CAM: V3 = [-0.0125, 1.125, 2.1];
+
+/**
+ * Quiet the hull drawn by the 3D renderer, for XG graphics (gfx3d/hull.ts), under Phaser's clear canvas, which keeps the HUD,
+ * the panels' outlines, the accelerometer's marker and cable, and Peter.
+ *
+ * Act one is the cut-away of src/hull/view2d.ts in three dimensions: the same metres (`CUT`) on the screen, by an oblique
+ * parallel view whose plane z = ZM lands exactly where the 2D picture does, so every box of the HUD sits on its panel.
+ * The rules hand over how hard each panel rings now, what is fitted to it, the mounts and the engine's speed. The turn
+ * is a drawing laid over the canvas (the scene's), so nothing is drawn meanwhile. Act two is the bench, in perspective.
+ */
 export class Hull3D {
-  constructor(public sc: Phaser.Scene) { throw new Error('hull3d: not yet'); }
-  ready() {}
-  dim(_k: number) {}
-  set(_s: ResonanceScene) {}
-  shot(): Promise<string> { return Promise.resolve(''); }
+  eng: Engine; box!: HTMLDivElement; off = false; frames = 0; bg0: any; dimmed = 0; mode = -1; t = 0;
+  private sc: ResonanceScene; private rect = new Float32Array(24); private ring = new Float32Array(24); private grabFn?: (c: HTMLCanvasElement) => void;
+  private s: Partial<Pick<NonNullable<Frame['hull']>, 'k' | 'sens' | 'fix' | 'plate' | 'patch'>> = {};
+  /** Builds the program: throws when the browser cannot, so the scene can fall back to HD before it draws anything. */
+  constructor(sc: Phaser.Scene) { this.sc = sc as ResonanceScene; this.eng = getEngine(); this.eng.hull(); }
+  /** The scene has made everything: lay the canvas under Phaser's. */
+  ready() {
+    const sc = this.sc;
+    const box = (this.box = document.createElement('div')); box.id = 'gfx3d';
+    box.style.cssText = 'position:absolute;z-index:-1;pointer-events:none;overflow:hidden;background:#000';
+    this.eng.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; box.appendChild(this.eng.canvas);
+    document.getElementById('stage')!.appendChild(box); this.fit(); this.eng.cut(); this.eng.setPatch(null);
+    const r = sc.game.renderer as any; this.bg0 = r.config?.backgroundColor; if (r.config) r.config.backgroundColor = new Phaser.Display.Color(0, 0, 0, 0);
+    sc.cameras.main.setBackgroundColor('rgba(0,0,0,0)'); sc.game.canvas.style.background = 'transparent';
+    const draw = () => this.present();
+    sc.game.events.on('postrender', draw);
+    sc.events.once('shutdown', () => {
+      sc.game.events.off('postrender', draw); box.remove(); this.off = true;
+      if (r.config && this.bg0) r.config.backgroundColor = this.bg0; sc.game.canvas.style.background = '';
+    });
+  }
+  fit() {
+    const box = this.box, r = this.sc.game.canvas.getBoundingClientRect(), s = document.getElementById('stage')!.getBoundingClientRect();
+    const key = `${r.left - s.left}|${r.top - s.top}|${r.width}|${r.height}`;
+    if (box.dataset.k === key) return;
+    box.dataset.k = key; Object.assign(box.style, { left: r.left - s.left + 'px', top: r.top - s.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), k = Math.min(1, 2560 / Math.max(1, r.width * dpr));
+    this.eng.resize(Math.max(320, r.width * dpr * k), Math.max(180, r.height * dpr * k));
+  }
+  /** 1 while the turn's drawing covers the picture: nothing is drawn under it. */
+  dim(k: number) { this.dimmed = k; }
+  /** The rules' state this step, as the shader wants it. */
+  set(sc: ResonanceScene) {
+    this.t = sc.t;
+    const sp = sc.p.hull, fx = sc.hm.fix;
+    sp.panels.forEach((pn, i) => {
+      if (i >= 6) return; const [X, Y, w, h] = pn.at;
+      this.rect.set([X, Y, w, h], i * 4);
+      this.ring.set([sc.act === 'hull' ? sc.ring(i) : 0, fx.stiff[i], fx.tile[i], i === sc.sensor ? 1 : 0], i * 4);
+    });
+    const [cx, cy] = sc.sensAt, run = sc.act === 'hull' ? clamp(sc.rpm / sp.rpm[1], 0, 1) : 0;
+    const shake = run * (fx.mount ? 0.25 : 0.7);
+    const pm = sc.pm, B = sc.p.bench, loop = sc.stage === 'loop', L = loop ? pm.level() : 0;
+    this.s = {
+      k: [sc.act === 'bench' ? 1 : 0, 0, run, shake],
+      sens: [(cx - CUT.x0) / CUT.k, (CUT.y0 - cy) / CUT.k, 0, sc.act === 'hull' ? 1 : 0],
+      fix: [fx.mount, fx.gen, 0, 0],
+      plate: [-((pm.plies[0] ?? 0) * Math.PI) / 180, loop ? clamp(((L === Infinity ? 90 : L) - (B.target - 12)) / 24, 0, 1) : 0.15, sc.squealT >= 0 ? clamp(sc.squealT / 1.2, 0, 1) : 0, pm.plies.length],
+      patch: [B.patch[0], B.patch[1], pm.loop.on && loop ? 1 : 0, pm.loop.gain / B.gainMax],
+    };
+  }
+  present() {
+    if (this.off) return;
+    this.fit();
+    if (overlayOpen() && this.frames > 40) return; // a card is over the level: the picture stands still under it
+    if (this.dimmed && this.frames > 0) return;
+    const f = this.frame(); if (!f) return;
+    this.eng.render(f); this.frames++;
+    if (this.grabFn) { const c = document.createElement('canvas'); c.width = this.eng.canvas.width; c.height = this.eng.canvas.height; c.getContext('2d')!.drawImage(this.eng.canvas, 0, 0); const g = this.grabFn; this.grabFn = undefined; g(c); }
+  }
+  frame(): Frame | undefined {
+    const s = this.s; if (!s.k) return undefined;
+    const mode = s.k[0]; if (mode !== this.mode) { this.eng.cut(); this.mode = mode; }
+    let cam: V3, camM: number[], fov: number;
+    if (mode === 0) {
+      const f = RD, r = norm([-f[2], 0, f[0]]), u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+      cam = [0, 0, 0]; camM = [...r, ...u, ...f]; fov = 40;
+    } else { cam = BENCH_CAM; camM = [1, 0, 0, 0, 1, 0, 0, 0, -1]; fov = 30; }
+    const half = 90 / CUT.k;
+    return {
+      time: this.t, cam, look: [cam[0] + camM[6], cam[1] + camM[7], cam[2] + camM[8]], fov, roll: 0, shake: 0, alt: 0, travel: [0, 0], drop: 0, speed: [0, 0],
+      sun: [0, 1, 0], body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
+      exposure: mode ? 0.9 : 0.85, flash: 0, camM,
+      grade: [0.36, 1.04, 1.0, 0.3], tone: [[0.94, 0.97, 1.06, 0.01], [1.05, 1.0, 0.92, 0.3]], lens: [0, 0, 0, 1],
+      hull: {
+        k: s.k, c: [(160 - CUT.x0) / CUT.k, (CUT.y0 - 90) / CUT.k, half, ZM], rect: this.rect, ring: this.ring,
+        sens: s.sens!, fix: s.fix!, plate: s.plate!, patch: s.patch!,
+      },
+    };
+  }
+  /** For checking by hand: the 3D picture with the scene's own drawn over it, as a JPEG data URL. */
+  shot(): Promise<string> {
+    return new Promise((done) => {
+      this.grabFn = (c) => (this.sc.game.renderer as any).snapshot((img: HTMLImageElement) => { const g = c.getContext('2d')!; g.drawImage(img, 0, 0, c.width, c.height); done(c.toDataURL('image/jpeg', 0.9)); });
+    });
+  }
 }
