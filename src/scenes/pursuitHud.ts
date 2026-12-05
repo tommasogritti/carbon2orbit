@@ -2,7 +2,7 @@
 // target's frame: along its track across, up away from the Earth), the clock, the propellant and the numbers. In SD
 // graphics the plot is the whole picture (Pursuit.ts draws this into a texture); in XG it is an instrument over the 3D
 // picture (pursuit3d.ts).
-import { Pursuit, range, rate, speed, CAM, KOS, ZONE, HOLD, BOX, HOLD_H, DEADLINE, REAL_H, BUDGET, ORBIT, HOUR } from '../pursuitSim';
+import { Pursuit, Guide, range, rate, speed, CAM, KOS, ZONE, HOLD, BOX, HOLD_H, DEADLINE, REAL_H, BUDGET, ORBIT, HOUR } from '../pursuitSim';
 
 export const DIM = 'rgba(205,216,240,.75)', WH = 'rgba(255,255,255,.96)', GR = '#7fe08a', AM = '#ffcf6b', OR = '#ff9b4a', RD = '#ff5d5d', BL = '#7fb4ff', GOLD = '#f2c063';
 type C = CanvasRenderingContext2D;
@@ -124,4 +124,47 @@ export function drawHeader(c: C, h: HudState) {
   else if (g.chasing && range(g.rel) < CAM * 1.5) txt(c, speed(g.rel) >= 1.2 ? 'TOO FAST FOR A SHARP IMAGE · MATCH THE TARGET’S MOTION' : range(g.rel) <= KOS ? 'INSIDE THE KEEP-OUT SPHERE · BACK OFF' : '', 640, 112, 14, OR, 'center', 700, 1);
   if (h.t < 7) { const a = Math.min(1, h.t * 3) * Math.min(1, (7 - h.t) * 1.5); c.globalAlpha = a; txt(c, h.name.toUpperCase(), 40, 74, 14, WH, 'left', 700, 1.5); txt(c, h.role, 40, 92, 12, AM, 'left', 600, 0.5); c.globalAlpha = 1; }
   const ca = Math.min(1, Math.max(0, (7 - (h.t - h.callT)) * 1.2)); if (ca > 0) { c.globalAlpha = ca; txt(c, h.call, 640, 690, 16, AM, 'center', 600, 0.4); c.globalAlpha = 1; }
+}
+
+/** A key cap with an arrow, lit when the guide wants it held. */
+function cap(c: C, x: number, y: number, s: number, glyph: string, on: number) {
+  c.fillStyle = on ? `rgba(255,190,80,${(0.55 + 0.4 * on).toFixed(2)})` : 'rgba(20,28,46,.85)'; c.beginPath(); (c as any).roundRect(x, y, s, s, 6); c.fill();
+  c.strokeStyle = on ? 'rgba(255,230,170,.9)' : 'rgba(160,178,214,.3)'; c.lineWidth = 1.2; c.stroke();
+  txt(c, glyph, x + s / 2, y + s * 0.7, s * 0.55, on ? '#1a1206' : 'rgba(205,216,240,.45)', 'center', 700, 0, false);
+}
+const LEG: Record<string, [string, string]> = {
+  drift: ['THE LONG CHASE', 'Lower is faster: drop below the target to catch it up'],
+  brake: ['SLOWING DOWN', 'Two burns that stop you 8 km behind it'],
+  close: ['THE LAST KILOMETRES', 'Two burns that stop you 900 m behind it'],
+  exit: ['LEAVING THE ZONE', 'Higher is slower: climb, and it pulls away ahead'],
+  track: ['KEEPING TRACK', 'Stay with it: it may move at any moment'],
+};
+/**
+ * The burn guide (act one): the arrows to hold now, lit on a little keypad, and what is left of the burn; or coast, with
+ * how long until the next one; or Space, when there is a picture to take or a move to report.
+ */
+export function drawGuide(c: C, gd: Guide, x: number, y: number, w: number, t: number) {
+  const g = gd.g; if (g.act !== 1 || gd.stage === 'none' || g.over) return;
+  const h = 104, [leg, why] = LEG[g.phase === 'exit' ? 'exit' : g.phase === 'track' ? 'track' : gd.leg]; plate(c, x, y, w, h);
+  txt(c, `BURN GUIDE · ${leg}`, x + 14, y + 20, 11, DIM, 'left', 700, 1.2);
+  const k = gd.keys(), pulse = 0.6 + 0.4 * Math.sin(t * 8), S = 26, kx = x + 14, ky = y + 30;
+  cap(c, kx + S + 4, ky, S, '↑', k.ur > 0 ? pulse : 0);
+  cap(c, kx, ky + S + 4, S, '←', k.ua < 0 ? pulse : 0); cap(c, kx + S + 4, ky + S + 4, S, '↓', k.ur < 0 ? pulse : 0); cap(c, kx + 2 * (S + 4), ky + S + 4, S, '→', k.ua > 0 ? pulse : 0);
+  const tx = kx + 3 * (S + 4) + 12, tw = x + w - 14 - tx, big = Math.hypot(gd.dv.r, gd.dv.a);
+  const hrs = (s: number) => (s >= 2 * HOUR ? `${(s / HOUR).toFixed(0)} h` : `${Math.max(1, Math.round(s / 60))} min`);
+  if (gd.stage === 'image' || gd.stage === 'report') {
+    const rep = gd.stage === 'report'; c.globalAlpha = 0.6 + 0.4 * Math.sin(t * 9);
+    txt(c, 'PRESS SPACE', tx, ky + 18, 18, rep ? RD : GR, 'left', 700, 1.5); c.globalAlpha = 1;
+    txt(c, rep ? 'to report the target’s move' : 'to take the image', tx, ky + 40, 14, WH, 'left', 600);
+  } else if (gd.stage === 'burn' || gd.stage === 'stop') {
+    txt(c, gd.stage === 'stop' ? 'HOLD: MATCH ITS MOTION' : 'HOLD TO BURN', tx, ky + 14, 14, AM, 'left', 700, 1);
+    txt(c, `${big.toFixed(2)} m/s to go`, tx, ky + 34, 14, WH, 'left', 700);
+    const f = gd.total > 0 ? Math.max(0, Math.min(1, 1 - big / gd.total)) : 0;
+    c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(tx, ky + 43, tw, 7); c.fillStyle = AM; c.fillRect(tx, ky + 43, tw * f, 7);
+  } else {
+    txt(c, g.burning ? 'LET GO: COAST' : 'COAST', tx, ky + 14, 14, g.burning ? OR : GR, 'left', 700, 1);
+    txt(c, g.phase === 'exit' ? 'until the range passes 10 km' : g.phase === 'track' ? 'and keep it in sight' : gd.left > 0 ? `next burn in about ${hrs(Math.max(0, gd.leg === 'drift' ? gd.left - ORBIT * 1.5 : gd.left))}` : 'nearly there', tx, ky + 34, 13, WH, 'left', 600);
+    if (gd.warp) txt(c, '» time runs fast', tx, ky + 52, 12, DIM, 'left', 700, 0.5);
+  }
+  txt(c, why, x + 14, y + h - 9, 11, 'rgba(205,216,240,.62)', 'left', 600, 0.2);
 }

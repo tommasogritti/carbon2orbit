@@ -33,7 +33,7 @@ index.html ─ src/main.ts ─ Boot ─┬─ Title ── Map ──(Enter on a
 | `src/roadtrip.ts` | The road trip's plain art (`makeRoadTrip`, drawn when asked like `art.ts`): the US map (`rtus` places a longitude and latitude on it), the drives' backdrops (`prairieFar`, `mojaveFar`, `highFar` in two kinds, `lakesFar`, …), what is on the road (gas station, flagger, truck, town, patrol car, crossing and train, postcard, tumbleweed, signs: all generic), the base gate (`gateYard`, drawn in parts so the things seen sit between the yard and the fence), the street (`kyStreet`), the cabin and napkin (`cabin`, `NAPKIN_FIGS`), the rental car, the generic guard, the deer and the wild burro, and `outcrop` (a ragged rock outcrop for a middle layer, no straight edge). |
 | `src/scenes/roadLeg.ts` | What happens on a road trip's drive beyond the ride's hazards (`RoadEvents`, made by `Ride.ts` for a leg): fuel and gas stations, road works and a flagger, a slow truck and passing lanes, towns with a limit, a level crossing, tumbleweeds, gusts, postcards; it trims the throttle each step, keeps the truck in front and seated on its axles (`seat`), counts faults (tickets, tows) and postcards, and tells the bot what to do. |
 | `src/launchSim.ts` | The launch physics, pure TypeScript with no Phaser, shared by `Launch.ts` and `scripts/launch-sim.mjs`. |
-| `src/pursuitSim.ts` | Relative motion in orbit for `pursuit` (Clohessy–Wiltshire, two-impulse transfers), the level's rules and its bot; pure TypeScript with no Phaser, shared by `Pursuit.ts` and `scripts/pursuit-sim.mjs`. |
+| `src/pursuitSim.ts` | Relative motion in orbit for `pursuit` (Clohessy–Wiltshire, two-impulse transfers), the level's rules, its burn guide (act one's always-on flight computer) and its bot; pure TypeScript with no Phaser, shared by `Pursuit.ts` and `scripts/pursuit-sim.mjs`. |
 | `src/chillSim.ts` | The loading console's model and its bot (valves, chill-down, relief valves, pressure steps, leaks), pure TypeScript with no Phaser, used by `ChillDown.ts`. |
 | `scripts/readme-levels.mjs` | `npm run readme`: writes the README's level table and the level counts from `src/content.ts`, and each level's graphics from `src/gfxTiers.ts`; `-- --check` fails when they are out of date. |
 | `src/gfxTiers.ts` | Which graphics each level has (SD, HD, XG), one rule per mechanic, shown in the free-play list and the README; launch control's looks and 3D sites, and the platform, whiteboard and hat-trick themes drawn in 3D (`PLATFORM_3D`, `WHITEBOARD_3D`, `HAT_3D`). No Phaser in it. In development `hifi()` warns when a scene's look and its rule disagree. |
@@ -203,7 +203,7 @@ Story, intro, result, leaderboard and controls are DOM cards over the canvas (`s
 | `npm run dev` | Dev server |
 | `npm run build` | Type-check and build; must pass before a commit |
 | `npm run sim` | Fly the launch physics headless with the autopilot and print timelines and margins |
-| `npm run pursuit` | Play `pursuit` headless with its bot; fails below three stars |
+| `npm run pursuit` | Play `pursuit` headless with its bot, then with act one flown only by its burn guide; fails if either is below three stars |
 | `npm run chill` | Play every `chill-down` level headless with the bot and with models of slow players; fails when the bot misses three stars or a slow player cannot finish |
 | `?level=<id>` | Jump straight into a level |
 | `?level=<id>&auto=1` | Let the bot play it; `window.__g2o.last` holds the result |

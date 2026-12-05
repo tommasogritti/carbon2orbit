@@ -64,8 +64,8 @@ export const DEADLINE = 104, REAL_H = 94;
 export const ZONE = 10e3;
 /** Act two: where Pioneer holds (behind the target on its track), the box it holds in (± along, ± up), m; how long, hours (“two days”); the drag that pulls Pioneer down and forward, m/s²; one puff of the thrusters, m/s; the cold gas each puff and each hour of pointing uses, of the tank. */
 export const HOLD = { a: -250, r: 0 }, BOX = { a: 80, r: 40 }, HOLD_H = 48, DRAG = -1.6e-7, PUFF = 0.0025, PUFF_GAS = 0.0016, HOUR_GAS = 0.004;
-/** Game seconds per real second: coasting, holding Enter to speed up, burning, and the hold. */
-export const R_COAST = ORBIT / 6, R_WARP = ORBIT / 1.1, R_BURN = ORBIT / 60, R_HOLD = ORBIT / 3.2;
+/** Game seconds per real second: coasting, speeding up (Enter, or the guide while it says to coast) far out and inside 5 km, burning, and the hold. */
+export const R_COAST = ORBIT / 6, R_WARP = ORBIT / 0.8, R_WARP_NEAR = ORBIT / 2.5, R_BURN = ORBIT / 60, R_HOLD = ORBIT / 3.2;
 /** How much velocity a held burn adds in a real second, far off and inside 5 km, m/s. */
 export const DV_FAR = 1.0, DV_NEAR = 0.12;
 
@@ -78,7 +78,7 @@ export class Pursuit {
   act = 1; phase: Phase = 'chase1'; t = 0; t2 = 0; P: St; T: St; used = 0; gas = 1;
   imgs: Img[] = []; moveT = -1; moved = false; reportT = -1; kos = 0; inKos = false; why = '';
   exitH = 0; holdStart = -1; inBox = 0; boxT = 0; away = -1; report2 = -1; firstBox = false;
-  burning = false; puffs = 0; ev: string[] = []; trail: [number, number][] = []; trailT = 0;
+  burning = false; puffs = 0; /** The velocity the burns have added so far, up and along, m/s (the guide counts a burn down with it). */ applied = { r: 0, a: 0 }; ev: string[] = []; trail: [number, number][] = []; trailT = 0;
   constructor() { this.P = { r: 0, a: -GAP, vr: 0, va: 0 }; this.T = { r: 0, a: 0, vr: 0, va: 0 }; }
   get rel() { return sub(this.P, this.T); }
   get hours() { return this.t / HOUR; }
@@ -95,7 +95,7 @@ export class Pursuit {
   rate(inp: Input) {
     if (this.act === 2) return this.phase === 'hold' ? R_HOLD : this.phase === 'away' ? R_COAST * 0.7 : R_COAST;
     if (this.burning) return R_BURN;
-    return inp.warp && !this.alert && !this.near ? R_WARP : R_COAST;
+    return inp.warp && !this.alert ? (this.near ? R_WARP_NEAR : R_WARP) : R_COAST;
   }
   /** One puff of the cold-gas thrusters (act two): a small step in velocity, up (r) or along (a). */
   puff(dr: number, da: number) {
@@ -115,7 +115,7 @@ export class Pursuit {
     const drag = this.act === 2 && this.phase !== 'approach' ? DRAG : this.act === 2 ? DRAG * 0.5 : 0;
     const nSub = Math.max(1, Math.ceil(dt / 30)), h = dt / nSub;
     for (let i = 0; i < nSub; i++) {
-      this.P.vr += ar * h; this.P.va += (aa + drag) * h; this.used += Math.hypot(ar, aa) * h;
+      this.P.vr += ar * h; this.P.va += (aa + drag) * h; this.used += Math.hypot(ar, aa) * h; this.applied.r += ar * h; this.applied.a += aa * h;
       this.P = prop(this.P, h); this.T = prop(this.T, h); this.t += h; if (this.act === 2) this.t2 += h;
       this.rules(h);
       if (this.over) break;
@@ -174,6 +174,98 @@ export class Pursuit {
   }
   /** The closest the craft comes to the target in the next span of seconds, coasting: distance, m, and when, s. */
   closest(span: number) { let best = Infinity, at = 0; let P = { ...this.P }, T = { ...this.T }; const h = span / 240; for (let i = 0; i <= 240; i++) { const d = range(sub(P, T)); if (d < best) { best = d; at = i * h; } P = prop(P, h); T = prop(T, h); } return { d: best, at }; }
+}
+
+// ------------------------------------------------------------------ the burn guide
+/**
+ * Act one's flight computer, always on: it works out a two-burn approach as the bot does, and then, each frame, what is
+ * still to fly of it from where Pioneer really is: the burn to hold now (which arrows, and how much), or a coast to the
+ * arrival time, or the burn that matches the target's motion on arrival. It replans when there is no plan, the aim
+ * changes, or the player has flown far off it. While it says to coast far out, the scene lets time run fast.
+ */
+export type GuideLeg = 'drift' | 'brake' | 'close';
+export type GuideStage = 'burn' | 'coast' | 'stop' | 'image' | 'report' | 'none';
+export class Guide {
+  stage: GuideStage = 'none'; dv = { r: 0, a: 0 }; left = 0; arrive = -1; aim = { r: 0, a: 0 };
+  constructor(public g: Pursuit) {}
+  /** The arrows that fly the burn now: ua and ur in −1, 0, 1, the small part of a burn left out until the big part is done. */
+  keys() {
+    if (this.stage !== 'burn' && this.stage !== 'stop') return { ua: 0, ur: 0 };
+    const { r, a } = this.dv, m = Math.max(Math.abs(r), Math.abs(a)), tol = this.tol();
+    return { ua: Math.abs(a) > Math.max(tol, m * 0.25) ? Math.sign(a) : 0, ur: Math.abs(r) > Math.max(tol, m * 0.25) ? Math.sign(r) : 0 };
+  }
+  /** How small a burn is not worth asking for, m/s. */
+  tol() { return this.g.fine ? 0.01 : this.g.near ? 0.03 : 0.06; }
+  update() {
+    const g = this.g, s = g.rel, d = range(s), now = g.t;
+    if (g.act !== 1 || g.over) { this.stage = 'none'; this.arrive = -1; return; }
+    if (g.alert) { this.stage = 'report'; this.arrive = -1; this.want = undefined; return; }
+    if (g.canImage) { this.stage = 'image'; this.arrive = -1; this.want = undefined; return; }
+    const tol = this.tol();
+    // a planned burn: fixed when it starts, then counted down by what the thrusters have really added
+    const fixed = (st: 'burn' | 'stop', want: { r: number; a: number }) => { this.want = { ...want }; this.at = { ...g.applied }; this.dv = { ...want }; this.begin(st); };
+    const counting = () => {
+      if ((this.stage !== 'burn' && this.stage !== 'stop') || !this.want) return false;
+      this.dv = { r: this.want.r - (g.applied.r - this.at.r), a: this.want.a - (g.applied.a - this.at.a) };
+      if (Math.hypot(this.dv.r, this.dv.a) > tol && !this.turned()) return true;
+      this.want = undefined; if (this.stage === 'stop') { this.arrive = -1; if (this.leg === 'brake') this.leg = 'close'; } this.stage = 'coast'; return true;
+    };
+    if (g.phase === 'exit') {
+      // leave the zone: a prograde burn of about a metre a second lifts Pioneer above the target, and it falls behind
+      this.left = 0; if (counting()) return;
+      const drift = -6 * N * s.r - 3 * s.va; if (drift > -2.2) fixed('burn', { r: 0, a: (drift + 3) / 3 }); else this.stage = 'coast';
+      return;
+    }
+    // the legs: a long drift to close the gap, two burns that stop 8 km behind, two more that stop 900 m behind
+    const drift = -6 * N * s.r - 3 * s.va, gapT = drift > 0 ? (-8000 - s.a) / drift : Infinity; // the secular along-track rate, m/s, and how long it takes to close to 8 km
+    const leg: GuideLeg = this.leg === 'brake' && this.arrive >= 0 ? 'brake' : d <= 30e3 ? 'close' : gapT < ORBIT * 2.2 ? 'brake' : 'drift'; // a braking leg is flown to its end
+    if (leg !== this.leg) { this.arrive = -1; if (this.stage === 'stop' || this.stage === 'burn') this.stage = 'coast'; }
+    this.leg = leg;
+    const aim = leg === 'close' ? { r: 0, a: -900 } : { r: 0, a: -8000 };
+    // a burn: start it when it is worth it, and end it when it is done or what is left points back the other way
+    const steer = (dv: { r: number; a: number }, start: number) => {
+      this.dv = dv; const big = Math.hypot(dv.r, dv.a);
+      if (this.stage === 'burn') { if (big <= tol || this.turned()) this.stage = 'coast'; }
+      else if (big > start) this.begin('burn'); else this.stage = 'coast';
+    };
+    if (counting()) return;
+    if (leg === 'drift') {
+      // far out, only the drift matters: the along-track rate that closes the gap in good time, set with → and ←
+      // (an exact two-point transfer over days asks for big up and down corrections for the smallest slip). Any rate
+      // from a little under the plan's to a third over it will do, since only the arrival moves; outside that, burn back to it
+      if (this.arrive < 0 || now > this.arrive - ORBIT * 2) { const p = plan(s, aim, ORBIT * 3, Math.max(ORBIT * 5, Math.min(ORBIT * 38, d / 5))); if (!p) { this.stage = 'none'; return; } this.arrive = now + p.tof; }
+      const want = (aim.a - s.a) / (this.arrive - now), inBand = drift > want * 0.85 && drift < want * 1.35;
+      this.left = Math.min(gapT, this.arrive - now) + ORBIT * 1.5;
+      steer({ r: 0, a: this.stage === 'burn' || !inBand ? (drift - want) / 3 : 0 }, 0);
+      if (this.stage === 'burn' && Math.abs(drift - want) < want * 0.05) this.stage = 'coast';
+      return;
+    }
+    // two burns to a point behind the target, as the bot flies them: the first, one correction on the way, and on arrival the
+    // burn that matches the target's motion
+    if (this.arrive >= 0 && now >= this.arrive) { this.left = 0; if (speed(s) > tol) fixed('stop', { r: -s.vr, a: -s.va }); else { this.arrive = -1; if (leg === 'brake') this.leg = 'close'; } return; }
+    if (this.arrive < 0) {
+      const p = leg === 'brake' ? plan(s, aim, ORBIT * 0.6, ORBIT * 2.2) : plan(s, aim, ORBIT * 0.9, ORBIT * 1.9); if (!p) { this.stage = 'none'; return; }
+      this.arrive = now + p.tof; this.left = p.tof; this.fixedOnce = false;
+      if (Math.hypot(p.dv1.r, p.dv1.a) > tol) fixed('burn', p.dv1); else this.stage = 'coast';
+      return;
+    }
+    this.left = this.arrive - now; this.stage = 'coast'; this.dv = { r: 0, a: 0 };
+    if (!this.fixedOnce && this.left < ORBIT * 1.2 && this.left > ORBIT * 0.4) {
+      this.fixedOnce = true; const p = transfer(s, aim, this.left); if (p && Math.hypot(p.dv1.r, p.dv1.a) > tol * 2) fixed('burn', p.dv1);
+    }
+  }
+  /** The burn being flown: as planned, and the thrusters' total when it started. */
+  want?: { r: number; a: number }; at = { r: 0, a: 0 }; fixedOnce = false;
+  /** Which part of the chase the guide is flying. */
+  leg: GuideLeg = 'drift';
+  /** The arrows a burn started with: it ends when what is left of it points the other way (the player let go late). */
+  dir = { ua: 0, ur: 0 };
+  /** How big the burn being flown was when it started, m/s (for the guide's bar). */
+  total = 0;
+  private begin(st: 'burn' | 'stop') { this.stage = st; this.dir = this.keys(); this.total = Math.hypot(this.dv.r, this.dv.a); }
+  private turned() { const k = this.keys(); return (!k.ua && !k.ur) || (k.ua !== 0 && this.dir.ua !== 0 && k.ua !== this.dir.ua) || (k.ur !== 0 && this.dir.ur !== 0 && k.ur !== this.dir.ur); }
+  /** Whether time may run fast now: coasting, and not about to arrive. */
+  get warp() { return this.stage === 'coast' && (this.leg === 'drift' || this.left > ORBIT * 0.3 || this.g.phase === 'exit' || this.g.phase === 'track'); }
 }
 
 // ------------------------------------------------------------------ the bot
