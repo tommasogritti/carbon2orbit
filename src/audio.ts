@@ -52,6 +52,8 @@ export function recStream(sfxOnly = false) {
 }
 /** For a level that brings its own score (gfx3d/score.ts): the context and the music bus, so mute and the mix still apply. */
 export function musicOut() { const c = ac(); return { ctx: c, bus: musicBus as AudioNode }; }
+/** For a level that synthesises its own effects (src/hull/sound.ts): the context and the effects bus, so mute and the mix still apply. */
+export function sfxOut() { const c = ac(); return { ctx: c, bus: sfxBus as AudioNode }; }
 /** For tests: the context state and how many loops are running. */
 export const audioState = () => ({ state: ctx?.state, muted: isMuted, song: playing?.name, loops: loops.size });
 

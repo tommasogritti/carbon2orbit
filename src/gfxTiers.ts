@@ -61,6 +61,8 @@ const RULES: Record<Mechanic, Rule> = {
   pursuit: { hd: false, xg: true },
   // a look in 2D, and in XG the whole level drawn in 3D under the HUD
   eyes: { hd: true, xg: true },
+  // a look in 2D (the shed, the corridor and the bench), and in XG the hull and the bench in 3D under the HUD
+  resonance: { hd: true, xg: true },
 };
 
 /** The graphics of one act. */

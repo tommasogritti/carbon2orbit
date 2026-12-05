@@ -4,7 +4,7 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes';
+  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance';
   parent?: string; // bonus nodes only: the map node they branch from
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
   status: 'flown' | 'in-progress' | 'announced';
@@ -63,6 +63,62 @@ export const LEVELS: LevelDef[] = [
       enemies: [['drawerbot', 17, 21], ['sparks', 25, 25], ['sparks', 30, 30], ['scooter', 46, 54]],
       powerups: [['J', 11, 8], ['S', 31, 8]], secret: [15, 2],
       signs: [[2, 'mini'], [40, 'jetpack'], [54, 'missile']],
+    },
+  },
+  {
+    id: 'quiet-the-hull', kind: 'minigame', mechanic: 'resonance', status: 'flown', role: 'Project engineer, then Industrial Research · 2001',
+    title: 'Quiet the Hull', date: '2001–2006', place: 'New Plymouth, then Industrial Research, Parnell, Auckland', map: { x: 162, y: 251 },
+    intro: 'After his apprenticeship Peter Beck moved into Fisher & Paykel’s design office, then went to New Plymouth as a project engineer on a 124-foot yacht. By his own account, told to Metro in 2008, the job drove him mad, and the marine crews were too rough for him. The yacht had a vibration problem, and he called in scientists from Industrial Research Ltd, the government’s research institute, about it. Here she is a bare aluminium hull in a build shed, cut away so you can see inside: an engine and a generator shake her, every panel of plating rings at its own frequency, and the owner wants the cabin quiet without much added weight. Then, at Industrial Research, a carbon panel on a bench.',
+    how: 'THE HULL: Enter runs the engine up through its speeds while the trace records the cabin’s level. ← → (or a click on a panel) move the accelerometer from panel to panel; held there a moment, it measures the panel’s mode, which goes on the Campbell plot as a flat line. The engine’s and the propeller’s orders are rays from the corner; where a mode crosses one inside the shaded speeds, that panel rings. ↑ ↓ choose a fix, Space fits it on the panel under the accelerometer: a STIFFENER moves the mode up, a DAMPING TILE lowers its peak, TAKE OFF removes one, MOUNTS cycles the engine’s mounts (soft mounts cut the engine’s shaking, but ring at their own frequency where the engine’s first order crosses it), GENERATOR runs it at 50 or 60 Hz. Every fix adds weight, up to the owner’s budget. Click the plot or the trace to hold the engine at a speed and hear it. Get the whole run-up under the target. THE BENCH: ↑ ↓ choose a ply, ← → turn it, Space takes it off (or adds one, on ADD A PLY), Enter cures and tap-tests the panel. Then the piezo patch: LOOP on with Space, GAIN and PHASE with ← →; too much gain or the wrong phase and the panel squeals and the amplifier trips. Enter signs it off. Mouse or finger: click a row to choose it, again to use it. Three stars: the cabin quiet with 165 kg or less, and the panel quiet with no more than eight plies and a gain margin of 6 dB.',
+    fact: 'Industrial Research Ltd was a Crown research institute formed from the DSIR in 1992; in 2013 it became part of Callaghan Innovation. Its Auckland site was on Balfour Road in Parnell, and in 2006 Rocket Lab’s first rooms were rented there, with chemists down the hallway (Metro, 2008).',
+    after: 'What the sources give: that after Fisher & Paykel’s design office he was a project engineer on a 124-foot yacht in New Plymouth, and could not stand the job (Metro, 2008, from Beck himself); that he was consulting scientists from Industrial Research over acoustic vibration on the yacht when he spotted a job vacancy there (Metro); that he joined Industrial Research in Auckland in 2001 (NZ Herald, 2013), and worked on smart materials, composites and superconductors (his own website, as Metro reported it), heavily involved in making high-temperature superconductors (Science Learning Hub); and that he kept building rockets in his own time throughout (NZ Herald, 2016; NZ Business, 2018). Sources disagree on how long he stayed: three years by his website in 2008, five by the Otago Daily Times in 2009, 2001 to 2006 by the NZ Herald; the game says 2001–2006. He had come to think that experimenting privately with very unstable fuels had become too dangerous (Metro), and in 2006 Rocket Lab’s first rooms were rented from Industrial Research in Parnell (Metro; BusinessDesk, 2025), where Sir Stephen Tindall later met him and was shown round (NZ Herald, 2016). The game’s own: no source names the yacht, her owner or her yard, or says what vibrated or what was done about it, so the hull, its layout, its panels, its engine, generator and propeller, every frequency and level, the weight budget and the noise target are invented, and so is running the engine in the shed (a real survey would be done afloat, on trials). The vacancy pinned on a noticeboard is the game’s (Metro says only that he spotted one). Act two is the game’s invention: the carbon panel, its plies, the piezo patch and its controller are not a project any source describes, though smart materials and composites were his field there. The physics is real and kept simple: one mode a panel, a stiffener that adds stiffness, a tile that adds damping, mounts that isolate above their own frequency, and a laminated plate’s modes from its plies.',
+    egg: 'Rockets in his own time. Through his years at Industrial Research he kept building rockets after hours (NZ Herald, 2016; NZ Business, 2018).',
+    sources: [
+      METRO_2008, NZH_2013,
+      'https://www.nzherald.co.nz/business/companies/airlines/peter-beck-the-man-with-the-one-million-horsepower-rocket/ZCZTPRVDPNDVQK37AADFCNVP5U/',
+      'https://nzbusiness.co.nz/business/rocket-man',
+      'https://www.odt.co.nz/news/dunedin/fisher-and-paykel-fuelled-flames-novice-rocket-maker',
+      'https://www.sciencelearn.org.nz/resources/398-sir-peter-beck',
+      'https://www.nzherald.co.nz/business/business-reports/deloitte-top-200-visionary-leader-peter-beck-rocket-lab/PN5EGZGQWMLGBZRSZLFKEKQF7Q/',
+      'https://businessdesk.co.nz/article/business-of-tech/rocket-lab-at-20-from-pipe-dream-to-50-billion-space-empire',
+      'https://patents.google.com/patent/NZ511735A/en',
+      WP + 'Industrial_Research_Limited', WP + 'Peter_Beck',
+    ],
+    // Everything in here is the game's own (see `after`); the physics is spec §10.28 and src/hull/model.ts. Act one: Hz, rpm, kg;
+    // a panel's `at` is where it is drawn in the cut-away (metres from the transom, up from the keel; src/hull/view2d.ts).
+    params: {
+      theme: 'yacht',
+      hull: {
+        rpm: [600, 1900], range: [700, 1800], gen: [1500, 1800],
+        sources: [
+          { id: 'E1', name: 'ENGINE ×1', kind: 'engine', order: 1, amp: 1.2 },
+          { id: 'E3', name: 'FIRING ×3', kind: 'engine', order: 3, amp: 2.2 },
+          { id: 'P', name: 'BLADES', kind: 'prop', order: 4 / 2.4, amp: 1.0 },
+          { id: 'G1', name: 'GEN ×1', kind: 'gen', order: 1, amp: 0.25 },
+          { id: 'G2', name: 'GEN ×2', kind: 'gen', order: 2, amp: 0.55 },
+        ],
+        panels: [
+          { id: 'bottom', name: 'Bottom over the propeller', f: 55, zeta: 0.015, kg: [26, 22], c: { engine: 0.2, prop: 1.0, gen: 0.05 }, cab: 0.35, at: [2.6, 1.0, 2.0, 0.65], max: 3 },
+          { id: 'floors', name: 'Floors under the engine', f: 34, zeta: 0.015, kg: [30, 24], c: { engine: 1.0, prop: 0.4, gen: 0.3 }, cab: 0.35, at: [4.8, 0.15, 5.6, 0.7], max: 3 },
+          { id: 'bulkhead', name: 'Engine-room bulkhead', f: 48, zeta: 0.015, kg: [18, 16], c: { engine: 0.8, prop: 0.15, gen: 0.9 }, cab: 0.9, at: [10.6, 0.6, 0.35, 3.6], max: 3 },
+          { id: 'sole', name: 'Cabin sole', f: 41, zeta: 0.02, kg: [14, 18], c: { engine: 0.5, prop: 0.55, gen: 0.3 }, cab: 1.0, at: [11.1, 0.85, 6.4, 0.3], max: 3 },
+          { id: 'side', name: 'Cabin side shell', f: 62, zeta: 0.012, kg: [20, 20], c: { engine: 0.45, prop: 0.35, gen: 0.55 }, cab: 0.8, at: [11.4, 1.5, 5.6, 2.2], max: 3 },
+          { id: 'deckhead', name: 'Deckhead over the cabin', f: 27, zeta: 0.02, kg: [16, 14], c: { engine: 0.35, prop: 0.2, gen: 0.5 }, cab: 0.7, at: [11.1, 3.95, 6.4, 0.3], max: 3 },
+        ],
+        mounts: [
+          { id: 'rigid', name: 'Bolted down', f: 0, zeta: 0, kg: 0 },
+          { id: 'firm', name: 'Firm mounts (15 Hz)', f: 15, zeta: 0.04, kg: 60 },
+          { id: 'soft', name: 'Soft mounts (10 Hz)', f: 10, zeta: 0.04, kg: 95 },
+          { id: 'vsoft', name: 'Very soft (7 Hz)', f: 7, zeta: 0.04, kg: 150 },
+        ],
+        air: 0.4, bed: 1.65, ref: 50, target: 58, budget: 280, stars: { kg3: 165, kg2: 220, egg: 145 },
+      },
+      // Act two: metres, pascals, kg/m³; a 500 × 350 mm plate of unidirectional carbon/epoxy plies, simply supported
+      bench: {
+        a: 0.5, b: 0.35, ply: { E1: 135e9, E2: 9e9, G12: 5e9, nu12: 0.3, t: 0.25e-3, rho: 1550, kg: 0.068 }, zeta: 0.012,
+        patch: [0.3, 0.38], shaker: [0.62, 0.3], mic: [0.45, 0.55], hum: 150, humAmp: 6, delay: 2e-3, gainMax: 60000,
+        plies: [4, 12], start: [0, 90, 90, 0], ref: 90, target: 58, stars: { gm3: 6, gm2: 3, plies3: 8 },
+      },
     },
   },
   {
