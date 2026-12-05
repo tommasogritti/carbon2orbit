@@ -34,7 +34,7 @@ export interface Scenario {
 /** The phases of the level. */
 export type Phase = 'aim' | 'climb' | 'chute' | 'down';
 /** One picture, as the phone shows it. */
-export interface Photo { t: number; h: number; at: V2; quad: V2[]; edge: number; hidden: number; blur: boolean; crew: 0 | 1 | 2; route?: { id: string; ok: boolean; why: string }; news: string[]; fire: number; smoke: number }
+export interface Photo { t: number; h: number; at: V2; quad: V2[]; edge: number; hidden: number; blur: boolean; crew: 0 | 1 | 2; route?: { id: string; ok: boolean; why: string }; news: string[]; fire: number; smoke: number; newly: number[] }
 
 export const EDGE_N = 72;          // the fire's edge in stretches of 5° round its centre: the phone's map fills in by these
 const FIRE_N = 180;                // the edge's shape, 2° a step
@@ -229,12 +229,12 @@ export class EyesModel {
     if (!this.canShoot()) return null;
     this.lastShot = this.t; this.shotsLeft--;
     const c = this.cam(), src = this.smokeSources(), agl = this.agl(), blur = !this.sharp(), news: string[] = [];
-    let edge = 0, hidden = 0, fireIn = 0, smokeIn = 0;
+    let edge = 0, hidden = 0, fireIn = 0, smokeIn = 0; const newly: number[] = [];
     for (let i = 0; i < EDGE_N; i++) {
       const [x, z] = this.edgePoint(i), p: V3 = [x, this.land.h(x, z) + 1, z]; if (!this.inFrame(c, p, 3)) continue;
       fireIn++;
       if (this.smokeBetween(c.p, p, src) > 0.85) { hidden++; continue; }
-      if (!blur && !this.mapped[i]) { this.mapped[i] = 1; edge++; }
+      if (!blur && !this.mapped[i]) { this.mapped[i] = 1; edge++; newly.push(i); }
     }
     // how smoky the picture is overall, for the thumbnail
     for (const [sx, sy] of [[160, 90], [110, 60], [210, 60], [110, 120], [210, 120]]) { const g = this.ground(c, sx, sy); smokeIn += Math.min(1, this.smokeBetween(c.p, g, src) / 1.2) / 5; }
@@ -249,11 +249,12 @@ export class EyesModel {
     }
     if (!this.wayOut && this.crewFound) { const ok = this.sc.routes.find((r) => { const q = this.routeSeen[r.id]; return q?.ok && this.tl - q.t < 30; }); if (ok) { this.wayOut = { id: ok.id, t: this.tl }; news.push('WAY OUT SENT TO THE CREW'); } }
     if (edge) news.unshift(`EDGE +${edge}`);
-    if (blur) news.unshift('BLURRED: IT WAS SWINGING');
-    else if (!edge && hidden && fireIn) news.push('THE EDGE IS UNDER SMOKE');
-    else if (!edge && !route && !crew && fireIn) news.push('NOTHING NEW');
-    else if (!fireIn && !route && !crew) news.push('NO FIRE IN THE PICTURE');
-    const g = this.ground(c, 160, 90), ph: Photo = { t: this.tl, h: agl, at: [g[0], g[2]], quad: this.footprint(c), edge, hidden, blur, crew, route, news, fire: fireIn, smoke: smokeIn };
+    // why a picture did or did not add to the map, in plain words (said after the picture, never before it)
+    if (blur) news.unshift('BLURRED: SHOOT AT THE END OF A SWING');
+    else if (!edge && hidden && fireIn) news.push('UNDER SMOKE: TRY FROM UPWIND');
+    else if (!edge && !route && !crew && fireIn) news.push('ALREADY MAPPED');
+    else if (!fireIn && !route && !crew) news.push('NO EDGE IN THE PICTURE');
+    const g = this.ground(c, 160, 90), ph: Photo = { t: this.tl, h: agl, at: [g[0], g[2]], quad: this.footprint(c), edge, hidden, blur, crew, route, news, fire: fireIn, smoke: smokeIn, newly };
     this.photos.push(ph);
     return ph;
   }

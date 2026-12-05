@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who } from '../core';
+import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save } from '../core';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
 import { D, C2, line, poly, lg, rg, el, rng, drawPeter } from '../art';
@@ -38,7 +38,7 @@ export class EyesScene extends Phaser.Scene {
   side!: Phaser.GameObjects.Container; tube!: Gfx; fx!: Gfx; peter!: Img; plume: Img[] = []; glowP: Img[] = []; trailP: Img[] = []; paintMs = 0;
   hud!: Gfx; mapG!: Gfx; mapM!: Gfx; mapR = ''; mini!: Img; thumbC!: HTMLCanvasElement; thumbTex!: Phaser.Textures.CanvasTexture; thumbImg!: Img; cover!: Phaser.GameObjects.Rectangle;
   tx: Record<string, Txt> = {};
-  t = 0; flash = 0; ended = false; landT = 0; photo?: Photo; photoT = -9; call = ''; callT = -9; said = new Set<string>(); outT = -1;
+  coach = 0; t = 0; flash = 0; ended = false; landT = 0; photo?: Photo; photoT = -9; call = ''; callT = -9; said = new Set<string>(); outT = -1;
   botLean: V2 = [0, 0]; plan?: { aim: V2; shoot: boolean }; planT = -9; pressT = -1; pressX = 0; pressY = 0;
   wind?: Loop; mapC: V2 = [0, 0]; mapS = 1000; drift: [number, number, number][] = []; driftT = -1;
   constructor() { super('Eyes'); }
@@ -51,12 +51,12 @@ export class EyesScene extends Phaser.Scene {
         ['Enter', 'Fire the rocket; then point the camera straight down again'],
         ['Mouse or finger', 'On the hill: click or tap the phone’s map where the parachute should open, and the red button to fire. Under it: the camera turns towards the pointer (drag a finger); a click or a tap takes a picture'],
       ],
-      note: 'Take pictures of the fire’s edge all round: each stretch you get lights up on the phone. Smoke hides the edge under it, and a picture taken in the middle of a swing blurs: wait for the dot in the middle to turn green. Lower down, a picture can tell whether a track is clear (below 600 m) and make out people (below 520 m). Find the crew, then a way out for them that is clear of fire and smoke. The wind will turn.',
+      note: 'A picture maps the stretches of the fire’s edge inside the brackets, if they are not under smoke and the camera is not mid-swing (the swing dial green); each picture says what it mapped, or why not, and they flash on the phone. Lower down, a picture can tell whether a track is clear (below 600 m) and make out people (below 520 m). Find the crew, then a way out for them that is clear of fire and smoke. The wind will turn.',
     };
   }
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as unknown as Scenario;
-    Object.assign(this, { t: 0, flash: 0, ended: false, landT: 0, photo: undefined, photoT: -9, call: '', callT: -9, said: new Set(), outT: -1, plan: undefined, planT: -9, pressT: -1, driftT: -1, x3: undefined, hf: undefined, feed: undefined, tx: {} });
+    Object.assign(this, { coach: AUTO || save.done[d.def.id] ? 0 : 1, t: 0, flash: 0, ended: false, landT: 0, photo: undefined, photoT: -9, call: '', callT: -9, said: new Set(), outT: -1, plan: undefined, planT: -9, pressT: -1, driftT: -1, x3: undefined, hf: undefined, feed: undefined, tx: {} });
   }
   create() {
     cam(this); stopLoops(); this.cameras.main.setBackgroundColor('#0b0d12');
@@ -267,6 +267,14 @@ export class EyesScene extends Phaser.Scene {
     if (agl < this.p.people && !m.crewFound) this.once('450', `Below ${this.p.people} m: find the crew, beyond the fire’s north-east side`, 5, () => snd.tick());
     if (m.crewFound && !m.wayOut) this.once('crew', 'Crew found. Now a way out: photograph a track with no fire or smoke on it', 5);
     if (agl < 70) this.once('low', 'Nearly down…', 3);
+    // the first picture, coached (until a picture maps something; not on later runs of a level already won): each step waits
+    // for the player to do it. The rule only, never whether this picture will count: smoke is left for the picture to tell.
+    if (this.coach >= 1 && this.coach <= 3 && m.tl > m.sc.climbTime + 3 && this.t > this.callT - 0.31) {
+      const c = m.cam(); let inFr = false;
+      for (let i = 0; i < EDGE_N && !inFr; i += 2) { const [x, z] = m.edgePoint(i); inFr = m.inFrame(c, [x, m.land.h(x, z) + 1, z], 3); }
+      this.coach = !inFr ? 1 : !m.sharp() ? 2 : 3;
+      this.say(this.coach === 1 ? 'First picture: put a stretch of the fire’s glowing edge inside the brackets' : this.coach === 2 ? 'Keep it there, and wait for the swing dial to settle (green)' : 'Now Space, or a click, takes the picture', 0.3);
+    }
   }
   shoot() {
     const m = this.m;
@@ -274,6 +282,7 @@ export class EyesScene extends Phaser.Scene {
     const ph = m.shoot(); if (!ph) return;
     this.photo = ph; this.photoT = this.t; this.flash = 1; snd.shutter(); this.hf?.flash(0.25);
     if (ph.news.includes('CREW FOUND')) snd.pickup(); else if (ph.news.includes('WAY OUT SENT TO THE CREW')) snd.power(); else if (ph.edge > 0) snd.tick(); else if (ph.blur) snd.dud();
+    if (this.coach >= 1 && this.coach <= 3 && ph.edge > 0) { this.coach = 4; this.say('Those stretches are on the map now. Go round the rest of the edge', 5); }
     if (ph.news.includes('WAY OUT SENT TO THE CREW')) { const r = this.p.routes.find((q) => q.id === m.wayOut!.id)!; this.say(`Way out sent: ${r.name.toLowerCase()}. Keep mapping the edge`, 5); }
     // the picture for the phone: what the camera saw
     const take = (src: HTMLCanvasElement) => { thumb(this.thumbC, src); this.thumbTex.refresh(); };
@@ -341,9 +350,12 @@ export class EyesScene extends Phaser.Scene {
     // the fire: stretches in the pictures bright, the rest a guess
     for (let i = 0; i < EDGE_N; i++) {
       const a = P(...m.edgePoint(i - 0.5)), b = P(...m.edgePoint(i + 0.5));
-      if (m.mapped[i]) mg.lineStyle(aiming ? 1.6 : 1.2, 0xff8a2a, 1); else mg.lineStyle(0.6, 0xff6a50, (i + Math.floor(this.t * 2)) % 2 ? 0.5 : 0.25);
+      if (m.mapped[i]) mg.lineStyle(aiming ? 1.6 : 1.4, 0xff8a2a, 1); else if (i % 2) continue; else mg.lineStyle(0.6, 0xff6a50, 0.45);
       mg.lineBetween(a[0], a[1], b[0], b[1]);
     }
+    // what the last picture added, flashing for a moment
+    const fl = this.photo ? this.photo.newly : [], fa = this.photo ? clamp(1 - (this.t - this.photoT) / 1.8, 0, 1) * (0.55 + 0.45 * Math.sin(this.t * 18)) : 0;
+    if (fa > 0) for (const i of fl) { const a = P(...m.edgePoint(i - 0.5)), b = P(...m.edgePoint(i + 0.5)); mg.lineStyle(2.4, 0xfff4c0, fa).lineBetween(a[0], a[1], b[0], b[1]); }
     // the wind
     { const w = m.windDir(Math.max(0, m.tl)), cx = r[0] + r[2] - 7, cy = r[1] + 7; mg.fillStyle(0x000000, 0.45).fillCircle(cx, cy, 5.5); mg.lineStyle(0.9, 0xffffff, 0.95).lineBetween(cx - w[0] * 4, cy - w[1] * 4, cx + w[0] * 4, cy + w[1] * 4);
       mg.fillStyle(0xffffff, 1).fillTriangle(cx + w[0] * 4.6, cy + w[1] * 4.6, cx + w[0] * 2.4 - w[1] * 1.6, cy + w[1] * 2.4 + w[0] * 1.6, cx + w[0] * 2.4 + w[1] * 1.6, cy + w[1] * 2.4 - w[0] * 1.6); }
@@ -401,6 +413,11 @@ export class EyesScene extends Phaser.Scene {
     // one line under the picture: the edge, the pictures left, the crew, the way out, the time
     const left = Math.max(0, m.tl - this.p.climbTime);
     tx.stats.setVisible(true).setText(`EDGE ${pct}%  ·  PICTURES ${m.shotsLeft}  ·  CREW ${m.crewFound ? 'FOUND' : '?'}  ·  WAY OUT ${way ? 'SENT' : '—'}  ·  ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
+    // the stretches the last picture mapped, flashing on the ground where they are (after the picture, never before it)
+    { const age = this.t - this.photoT, fa = clamp(1 - age / 1.8, 0, 1) * (0.55 + 0.45 * Math.sin(this.t * 18));
+      if (this.photo && fa > 0) { const pt = (u: number): V2 | null => { const [x, z] = m.edgePoint(u); return m.project(c, [x, m.land.h(x, z) + 1, z]); };
+        for (const i of this.photo.newly) { const a = pt(i - 0.5), b = pt(i + 0.5); if (!a || !b || Math.max(a[0], b[0]) < FX0 || Math.min(a[0], b[0]) > FX1 || Math.max(a[1], b[1]) < FY0 || Math.min(a[1], b[1]) > FY1) continue;
+          g.lineStyle(3, 0x000000, 0.35 * fa).lineBetween(a[0], a[1], b[0], b[1]); g.lineStyle(1.4, 0xfff4c0, fa).lineBetween(a[0], a[1], b[0], b[1]); } } }
     // the brackets: green in the middle when it is steady enough for a sharp picture
     const sharp = m.sharp(), ready = sharp && m.canShoot(), bc = 0xffffff, ba = 0.85, a = 9;
     g.lineStyle(1, bc, ba);

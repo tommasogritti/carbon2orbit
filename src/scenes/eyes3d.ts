@@ -158,7 +158,7 @@ export class Eyes3D {
       time: t, cam, look: add(cam, fwd), fov, roll: 0, shake: 0, alt: 0, travel: [0, 0], drop: 0, speed: [0, 0],
       sun: SUN, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
       exposure, flash, camM,
-      grade: [0.4, 1.06, 1.04, 0.15], tone: [[0.92, 0.95, 1.06, 0.01], [1.06, 1.0, 0.9, 0.35]], lens: [0.12, mode ? 800 : 600, 0, 0],
+      grade: [0.4, 1.06, 1.04, 0.15], tone: [[0.92, 0.95, 1.06, 0.01], [1.06, 1.0, 0.9, 0.35]], lens: [0.12, mode ? 800 : 600, 0, mode],
       eyes: {
         fire: [m.fireC[0], m.fireC[1], t, 0], smoke: this.smoke, wind: [m.smokeDir[0], m.smokeDir[1], m.windSpeed(300, Math.max(0, m.tl)), 1],
         tube, tubeD, rocket, trail, crew: [ca[0], ca[1], -hd, !m.wayOut || m.crewGo < 2 ? 1 : 0], k: [mode, 1, grass, mode ? Math.max(0, m.agl()) : 2],
