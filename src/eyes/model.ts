@@ -294,7 +294,7 @@ export class EyesModel {
     const src = this.smokeSources(), agl = this.agl(), m = Math.tan(this.sc.maxTilt) * 0.97, L = this.land, cands: { p: V3; w: number; kind: number }[] = [];
     const reach = (p: V3) => { const a = this.aimAt(p[0], p[1], p[2]); return Math.hypot(a[0], a[1]) <= m; };
     if (!this.crewFound && agl < this.sc.people - 15) { const k = this.crewPos; cands.push({ p: [k[0], L.h(k[0], k[1]) + 1.5, k[1]], w: 30, kind: 1 }); }
-    if (!this.wayOut && agl < this.sc.seeRoute - 15) for (const r of this.sc.routes) { const s = this.routeSeen[r.id]; if (s && !s.ok && this.tl - s.t < 25) continue; if (s?.ok) continue; if (!this.routeState(r, src).ok) continue; cands.push({ p: [r.check[0], L.h(r.check[0], r.check[1]) + 1, r.check[1]], w: this.crewFound ? 28 : 8, kind: 2 }); }
+    if (!this.wayOut && agl < this.sc.seeRoute - 15) for (const r of this.sc.routes) { const s = this.routeSeen[r.id]; if (s && !s.ok && this.tl - s.t < 25) continue; if (s?.ok && this.tl - s.t < 15) continue; if (!this.routeState(r, src).ok) continue; cands.push({ p: [r.check[0], L.h(r.check[0], r.check[1]) + 1, r.check[1]], w: this.crewFound ? 28 : 8, kind: 2 }); }
     const vis: V3[] = [];
     for (let i = 0; i < EDGE_N; i++) { if (this.mapped[i]) continue; const [x, z] = this.edgePoint(i), p: V3 = [x, L.h(x, z) + 1, z]; if (!reach(p) && Math.hypot(...this.aimAt(...p)) > m * 1.6) continue; if (this.smokeBetween(this.pos, p, src) > 0.8) continue; vis.push(p); }
     // a frame aimed at each unmapped visible point: how many of them it would hold
