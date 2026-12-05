@@ -8,6 +8,7 @@ import { MAP } from './map';
 import { PLAT } from './platform';
 import { platIndoor } from './platformIndoor';
 import { PURSUIT } from './pursuit';
+import { EYES } from './eyes';
 
 export type V3 = [number, number, number];
 /** What the scene hands the renderer for one frame. Lengths in metres from the vehicle unless said otherwise. */
@@ -30,6 +31,23 @@ export interface Frame {
   tone?: [number[], number[]];
   /** The drive's lens: motion blur (the share of a frame the shutter is open), focus distance (m), depth-of-field strength; 1 for a flat lens (no barrel or fringing: the whiteboard). */
   lens?: [number, number, number, number];
+  /** The camera's axes (right, up, forward; nine numbers) in place of the look-at, for a camera that may look straight down (the eyes level). */
+  camM?: number[];
+  /** Eyes over the hill (scenes/eyes3d.ts): hill country with a scrub fire, in the land's own metres; `cam` is in them, `alt` is 0. */
+  eyes?: {
+    fire: [number, number, number, number];  // the fire's centre (x, z), the scene's seconds, 0
+    smoke: Float32Array;                      // eight vec4s: where the smoke comes from (x, ground height, z) and how much
+    wind: [number, number, number, number];   // the smoke's direction (x, z), the wind's speed, how thick the smoke is drawn
+    tube: [number, number, number, number]; tubeD: [number, number, number, number]; // the tube's base and whether it is held; its axis and the muzzle flash
+    rocket: [number, number, number, number]; trail: [number, number, number, number]; // the rocket and its exhaust; the trail's start and its age (negative: none)
+    crew: [number, number, number, number];   // the appliance: x, z, heading; 1 while the crew stand by it
+    k: [number, number, number, number];      // 0 on the hill, 1 under the parachute; quality (set here); grass over the lens on landing; the camera's height over the ground
+    plume: [number[], number[]];              // the box the drawn smoke can be in: min (x, y, z, 0), max (x, y, z, 0)
+    chute: [number, number, number, number];  // the canopy, for its shadow; 1 under it
+    spent: [number, number, number, number];  // the spent rocket falling away; 1 while in sight
+    fence: [number, number, number, number];  // a fence on the hill: a point on it and its direction (x, z); zero for none
+    fireB: [number, number, number, number];  // the box round the burning ground: half-width round the fire's centre, lowest and highest y of its wisps
+  };
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };
   /** The drogue still flying above the main chute, 0 to 1. */
@@ -86,6 +104,8 @@ export interface Frame {
     gap: [number, number, number, number]; splash: [number, number, number, number];
   };
 }
+/** The eyes level's land, laid out by src/eyes/land.ts: n x n over its square (`box`: x0, z0, size). */
+export interface EyesTex { n: number; land: Float32Array; cover: Uint8Array; road: Float32Array; box: [number, number, number]; hmax: number; top: number }
 /** The textures of one stretch of road, laid out by src/drive/world.ts. */
 /** The map's textures, laid out by scenes/map3d.ts from the HD look's land (looks/map.ts). */
 export interface MapTex {
@@ -260,6 +280,28 @@ export class Engine {
   }
   /** Build the pursuit's program (once). */
   pursuit() { if (!this.progs.pursuit) this.progs.pursuit = this.program(PURSUIT, 'pursuit'); }
+  private et: Record<string, WebGLTexture> = {}; private eu?: EyesTex;
+  /** Build the eyes level's program (once; it throws if it does not compile). */
+  eyes() { if (!this.progs.eyes) this.progs.eyes = this.program(EYES, 'eyes'); }
+  /** Hand the eyes level its land. */
+  setEyes(d: EyesTex) {
+    const gl = this.gl; this.eyes(); this.eu = d;
+    const tex = (key: string, w: number, h: number, fmt: number, ifmt: number, type: number, data: ArrayBufferView, wrap: number) => {
+      if (this.et[key]) gl.deleteTexture(this.et[key]);
+      const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.et[key] = t;
+    };
+    tex('land', d.n, d.n, gl.RGBA, gl.RGBA32F, gl.FLOAT, d.land, gl.CLAMP_TO_EDGE);
+    tex('cover', d.n, d.n, gl.RGBA, gl.RGBA8, gl.UNSIGNED_BYTE, d.cover, gl.CLAMP_TO_EDGE);
+    tex('road', d.n, d.n, gl.RED, gl.R32F, gl.FLOAT, d.road, gl.CLAMP_TO_EDGE);
+    tex('fire', 180, 1, gl.RED, gl.R32F, gl.FLOAT, new Float32Array(180), gl.REPEAT);
+    this.reset = true;
+  }
+  /** The fire's edge this frame: its radius every 2° round its centre (180 numbers). */
+  setEyesFire(r: Float32Array) { const gl = this.gl, t = this.et.fire; if (!t) return; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 180, 1, gl.RED, gl.FLOAT, r); }
   private mt: Record<string, WebGLTexture> = {};
   /** Build the map's program (once), and hand it the chart's textures. */
   setMap(m: MapTex) {
@@ -325,7 +367,7 @@ export class Engine {
     const fw = norm(sub(look, f.cam)); let rt = norm(cross(fw, [0, 1, 0])); let up = cross(rt, fw);
     const rr = f.roll + sk * 0.012 * Math.sin(t * 23.7), cr = Math.cos(rr), sr = Math.sin(rr);
     [rt, up] = [[rt[0] * cr + up[0] * sr, rt[1] * cr + up[1] * sr, rt[2] * cr + up[2] * sr], [up[0] * cr - rt[0] * sr, up[1] * cr - rt[1] * sr, up[2] * cr - rt[2] * sr]];
-    const m = [...rt, ...up, ...fw], tan = Math.tan((f.fov * Math.PI) / 360);
+    const m = f.camM || [...rt, ...up, ...fw], tan = Math.tan((f.fov * Math.PI) / 360);
     const hal = (i: number, b: number) => { let r = 0, k = 1 / b; for (; i > 0; i = Math.floor(i / b), k /= b) r += k * (i % b); return r; };
     const jit = [hal((this.frame % 16) + 1, 2) - 0.5, hal((this.frame % 16) + 1, 3) - 0.5];
     const camAlt = f.alt + f.cam[1] / 1000, camXZ = [f.travel[0] + f.cam[0] / 1000 + 600, f.travel[1] + f.cam[2] / 1000 + 900];
@@ -352,6 +394,14 @@ export class Engine {
       uCloudN: Math.round(28 + 28 * this.quality), uAtmN: Math.round(10 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uGround: pl.ground, uPlats: pl.plats, uFire: pl.fire, uSignA: pl.signA, uSignB: pl.signB, uSignUV: pl.signUV, uSignBox: pl.signBox, uSignT: [this.signT, 4], uPlatK: pl.k, uWxK: pl.wx, uWxH: pl.sky, uPipe: pl.pipe, uHero: pl.hero, uMoon: pl.moon || [0, 1, 0, 0], uDbg: (window as any).__platDbg || 0,
       uPrevT: [h0.tex, 14], uPrevCM: pv.m, uPrevEye: pv.eye || eye, uPrevTan: pv.tan || tan, uPrevOk: this.reset || !this.prev ? 0 : 1,
+    }, ['uCloudN', 'uAtmN', 'uMode']); }
+    else if (f.eyes && this.progs.eyes && this.eu) { const ey = f.eyes, E = this.et, eu = this.eu; this.use('eyes', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.cam[0], f.cam[2]], uSun: f.sun,
+      uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: 0,
+      uCloudN: Math.round(24 + 24 * this.quality), uAtmN: Math.round(8 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
+      uWxK: [0.14, 1, 0.05, 0], uWxH: [0, 0, 0, 0], uAir: [0, 0, 0, 0],
+      uLandT: [E.land, 4], uCoverT: [E.cover, 5], uRoadT: [E.road, 6], uFireT: [E.fire, 7], uLandB: [eu.box[0], eu.box[1], 1 / eu.box[2], eu.box[2]], uLandK: [eu.hmax, eu.top, 0, 0],
+      uFireC: ey.fire, uSmoke: ey.smoke, uWind: ey.wind, uTube: ey.tube, uTubeD: ey.tubeD, uRocket: ey.rocket, uSmokeTrail: ey.trail, uCrew: ey.crew, uEyesK: [ey.k[0], this.quality, ey.k[2], ey.k[3]], uPlumeA: ey.plume[0], uPlumeB: ey.plume[1], uChute: ey.chute, uSpent: ey.spent, uFence: ey.fence, uFireB: ey.fireB,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
@@ -380,7 +430,7 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
       uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0] });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }
