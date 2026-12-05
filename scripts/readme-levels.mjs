@@ -23,6 +23,7 @@ const PLAY = {
   'chill-down': 'Mini-game: cryogenic fluids console', descent: 'Mini-game: booster re-entry in 3D', catch: 'Mini-game: helicopter catch in 3D', drive: 'Mini-game: a drive along the real road in 3D',
   whiteboard: 'Mini-game: a lesson on the whiteboard',
   'road-trip': 'Mini-game: a road trip across the United States',
+  eyes: 'Mini-game: a camera under a parachute over a scrub fire',
 };
 // a level whose scene opens with a part of its own before the mechanic's play (in the same kind of play): the label it gets instead
 const OPENS = { whiteboard: (p) => (p?.walk ? 'Mini-game: a walk across the bay, then a lesson on the whiteboard' : undefined) };
