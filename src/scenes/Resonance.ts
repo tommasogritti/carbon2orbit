@@ -257,7 +257,7 @@ export class ResonanceScene extends Phaser.Scene {
       let peaks = 0; this.last.forEach((db, k) => { if (db > sp.target && !(k && this.last[k - 1] > sp.target)) peaks++; });   // the headline barely moves per fix: the count of peaks does
       let s = `Loudest ${r.db.toFixed(0)} dB at ${Math.round(r.rpm)} rpm; peaks over the ${sp.target} dB target: ${peaks}. The engine is held there`;
       // the engine's own orders reach the hull through its feet: stiffeners and tiles alone never get there
-      if (this.runs >= 2 && this.hm.fix.mount === 0 && !this.said.has('mounts')) { this.said.add('mounts'); s = `${r.db.toFixed(0)} dB at ${Math.round(r.rpm)} rpm, ${peaks} peak${peaks === 1 ? '' : 's'} over. The engine’s own orders come in through its feet: try MOUNTS`; this.tool = 3; }
+      if (this.runs >= 2 && this.hm.fix.mount === 0 && !this.said.has('mounts')) { this.said.add('mounts'); s = `${r.db.toFixed(0)} dB, ${peaks} peak${peaks === 1 ? '' : 's'} over. The engine’s own orders come in through its feet: try MOUNTS`; this.tool = 3; }
       this.say(s, 7);
     }
   }
