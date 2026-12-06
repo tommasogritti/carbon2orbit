@@ -30,7 +30,7 @@ uniform vec4 uHullC;    // act one's view: the screen's centre (x, y), half its 
 uniform vec4 uPanR[6];  // the panels: x, y, width, height on that plane (m)
 uniform vec4 uPanK[6];  // each panel: how hard it rings 0..1, stiffeners, tiles, 1 under the accelerometer
 uniform vec4 uSens;     // the accelerometer on that plane: x, y, 0, 1 when shown
-uniform vec4 uFix;      // the mounts (0 bolted down), the generator's speed (0 or 1), 0, 0
+uniform vec4 uFix;      // the mounts (0 bolted down), the generator's speed (0 or 1), 1 while the bench lays up, 1 while act one's HUD is up
 uniform vec4 uPlate;    // the bench: the top ply's angle (rad), how hard the panel rings 0..1, the squeal 0..1, the plies
 uniform vec4 uPatch;    // the patch (u, v on the panel), 1 with the loop on, the gain 0..1
 
@@ -152,31 +152,37 @@ vec2 benchMap(vec3 p){
   r = U(r, vec2(sdBox(p - vec3(0.0, 0.43, -0.55), vec3(2.5, 0.43, 0.02)), 34.0));                     // the bench's back panel
   r = U(r, vec2(sdBox(p - vec3(0.0, 0.96, 0.0), vec3(0.36, 0.04, 0.2)), 40.0));                       // the seismic block
   // the test frame and the plate in it; the patch; the shaker under it on its stinger
-  vec3 a = vec3(abs(p.x), p.y, p.z);
+  vec3 a = vec3(abs(p.x), p.y, p.z); bool lay = uFix.z > 0.5;
   float f = sdBox(a - vec3(0.285, 1.25, 0.0), vec3(0.016, 0.25, 0.02));
-  f = min(f, sdBox(p - vec3(0.0, 1.46, 0.0), vec3(0.3, 0.012, 0.02))); f = min(f, sdBox(p - vec3(0.0, 1.04, 0.0), vec3(0.3, 0.012, 0.02)));
+  f = min(f, sdBox(p - vec3(0.0, 1.46, 0.0), vec3(0.3, 0.012, 0.02))); if (!lay) f = min(f, sdBox(p - vec3(0.0, 1.04, 0.0), vec3(0.3, 0.012, 0.02)));
   r = U(r, vec2(f, 35.0));
-  vec2 uv = vec2((p.x + 0.25) / 0.5, (1.425 - p.y) / 0.35);
-  float dz = plateDisp(clamp(uv, 0.0, 1.0));
-  r = U(r, vec2(sdBox(p - vec3(0.0, 1.25, dz), vec3(0.25, 0.175, max(uPlate.w, 1.0) * 0.0006)), 36.0));   // as thick as its plies (1.2 mm a ply, for the eye)
-  vec3 pp = vec3(-0.25 + uPatch.x * 0.5, 1.425 - uPatch.y * 0.35, 0.0);
-  r = U(r, vec2(sdBox(p - pp - vec3(0.0, 0.0, 0.004 + dz), vec3(0.03, 0.022, 0.0014)), 37.0));
-  { vec3 A = pp + vec3(0.03, 0.0, 0.006), C = vec3(0.95, 0.98, 0.02), M = vec3(0.55, 0.96, 0.12);   // the patch's leads, a black and a red, sagging to the amplifier
-    float lb = min(sdCap(p, A, M, 0.0015), sdCap(p, M, C, 0.0015)); vec3 o2 = vec3(0.0, -0.006, 0.004), M2 = M + o2 + vec3(0.0, -0.02, 0.0);
-    float lr = min(sdCap(p, A + o2, M2, 0.0015), sdCap(p, M2, C + o2, 0.0015));
-    r = U(r, vec2(lb, 45.0)); r = U(r, vec2(lr, 44.0)); }
-  // the back bench: a rocket motor casing standing up, his own time's work (the egg)
-  { vec3 c = p - vec3(1.3, 0.92, -0.47); float cs = sdCap(c, vec3(0.0, 0.03, 0.0), vec3(0.0, 0.44, 0.0), 0.05);
-    cs = min(cs, max(length(c.xz) - 0.05 * clamp((0.6 - c.y) / 0.12, 0.0, 1.0), abs(c.y - 0.54) - 0.06));
-    cs = min(cs, sdBox(vec3(abs(c.x), c.y, c.z) - vec3(0.06, 0.06, 0.0), vec3(0.03, 0.05, 0.003)));
-    r = U(r, vec2(cs, 46.0)); }
-  r = U(r, vec2(sdCap(p, vec3(0.06, 1.0, -0.06), vec3(0.06, 1.07, -0.06), 0.045), 38.0));
-  r = U(r, vec2(sdCap(p, vec3(0.06, 1.07, -0.06), vec3(0.06, 1.075, -0.004), 0.003), 35.0));
+  if (lay) r = U(r, vec2(sdBox(p - vec3(0.0, 1.0 + max(uPlate.w, 1.0) * 0.0006, 0.0), vec3(0.25, max(uPlate.w, 1.0) * 0.0006, 0.175)), 36.0));   // laying up: the stack flat on the block
+  else {
+    vec2 uv = vec2((p.x + 0.25) / 0.5, (1.425 - p.y) / 0.35);
+    float dz = plateDisp(clamp(uv, 0.0, 1.0));
+    r = U(r, vec2(sdBox(p - vec3(0.0, 1.25, dz), vec3(0.25, 0.175, max(uPlate.w, 1.0) * 0.0006)), 36.0));   // as thick as its plies (1.2 mm a ply, for the eye)
+    vec3 pp = vec3(-0.25 + uPatch.x * 0.5, 1.425 - uPatch.y * 0.35, 0.0);
+    r = U(r, vec2(sdBox(p - pp - vec3(0.0, 0.0, 0.004 + dz), vec3(0.03, 0.022, 0.0014)), 37.0));
+    { vec3 A = pp + vec3(0.03, 0.0, 0.006), C = vec3(0.95, 0.98, 0.02), M = vec3(0.55, 0.96, 0.12);   // the patch's leads, a black and a red, sagging to the amplifier
+      float lb = min(sdCap(p, A, M, 0.0015), sdCap(p, M, C, 0.0015)); vec3 o2 = vec3(0.0, -0.006, 0.004), M2 = M + o2 + vec3(0.0, -0.02, 0.0);
+      float lr = min(sdCap(p, A + o2, M2, 0.0015), sdCap(p, M2, C + o2, 0.0015));
+      r = U(r, vec2(lb, 45.0)); r = U(r, vec2(lr, 44.0)); }
+    r = U(r, vec2(sdCap(p, vec3(0.06, 1.0, -0.06), vec3(0.06, 1.07, -0.06), 0.045), 38.0));
+    r = U(r, vec2(sdCap(p, vec3(0.06, 1.07, -0.06), vec3(0.06, 1.075, -0.004), 0.003), 35.0));
+  }
+  // the back wall's shelf: a rocket motor casing on its side, a cloth over two-thirds of it, as the 2D bench has it (the egg)
+  { vec3 c = p - vec3(1.0, 1.25, -1.2);
+    float cs = max(length(c.yz) - 0.05, abs(c.x + 0.0275) - 0.1475);                                                   // the case, 0.295 m
+    cs = min(cs, max(length(c.yz) - mix(0.03, 0.048, clamp((c.x - 0.12) / 0.055, 0.0, 1.0)), abs(c.x - 0.1475) - 0.0275));   // the nozzle, flaring
+    r = U(r, vec2(cs, 46.0));
+    r = U(r, vec2(sdRBox(c - vec3(-0.058, 0.003, 0.0), vec3(0.12, 0.054, 0.062), 0.03), 47.0));                       // the cloth, draped
+    r = U(r, vec2(sdBox(p - vec3(1.0, 1.188, -1.38), vec3(0.24, 0.012, 0.22)), 34.0));
+    r = U(r, vec2(sdBox(vec3(abs(p.x - 1.0), p.y, p.z) - vec3(0.18, 1.12, -1.53), vec3(0.006, 0.06, 0.07)), 35.0)); }
   // the analyser and the amplifier, the tubes overhead, the whiteboard on the back wall
   r = U(r, vec2(sdRBox(p - vec3(-1.15, 1.04, -0.2), vec3(0.3, 0.13, 0.2), 0.02), 42.0));
   r = U(r, vec2(sdRBox(p - vec3(1.2, 0.99, -0.2), vec3(0.26, 0.08, 0.2), 0.015), 43.0));
   for (int i = 0; i < 3; i++) { float x = float(i - 1) * 1.3; r = U(r, vec2(sdCap(p, vec3(x - 0.55, 2.92, -0.25), vec3(x + 0.55, 2.92, -0.25), 0.02), 39.0)); }
-  r = U(r, vec2(sdBox(p - vec3(0.0, 1.98, -1.59), vec3(0.5, 0.4, 0.012)), 33.0));
+  r = U(r, vec2(sdBox(p - vec3(0.0, 1.75, -1.59), vec3(0.5, 0.3, 0.012)), 33.0));
   return r;
 }
 
@@ -207,6 +213,7 @@ void main(){
     if (m < 1.5) {        // the plating: brushed aluminium, plate seams, grinder swirls, a little chalk
       alb = vec3(0.56, 0.6, 0.63) * (0.86 + 0.22 * grain); spec = 0.5; gloss = 30.0; F0 = 0.6;
       n = normalize(n + vec3(0.0, (n2(vec2(p.x * 0.4, p.y * 60.0)) - 0.5) * 0.12, 0.0));                  // brushed along x: streaks across y
+      fibre = vec3(1.0, 0.0, 0.0);                                                                      // so a lamp draws a streak up it, across the brushing
       float seam = min(abs(fract((p.y - 0.8) / 1.2 + 0.5) - 0.5) * 1.2, abs(fract((p.x - 1.5) / 3.1 + 0.5) - 0.5) * 3.1);
       alb *= 1.0 - 0.35 * smoothstep(0.03, 0.0, seam);
       alb *= 0.92 + 0.16 * smoothstep(0.55, 0.75, n2(p.xy * 2.3 + 11.0));
@@ -229,31 +236,40 @@ void main(){
     else if (m < 15.5) { alb = vec3(0.62, 0.52, 0.38) * (0.85 + 0.2 * n2(vec2(p.x * 3.0, p.z * 0.4))); spec = 0.08; alb *= 1.0 - 0.3 * smoothstep(0.02, 0.0, abs(fract(p.x / 0.6) - 0.5) * 0.6 - 0.29); } // plywood sole
     else if (m < 16.5) { alb = vec3(0.3, 0.32, 0.33) * (0.8 + 0.3 * step(0.5, fract((p.x + p.z) * 9.0)) * step(0.5, fract((p.x - p.z) * 9.0))); spec = 0.4; gloss = 30.0; } // chequer plate
     else if (m < 17.5) { alb = vec3(0.35, 0.12, 0.08) * (0.85 + 0.2 * fine); spec = 0.08; gloss = 12.0; }   // rubber mounts, red-brown
-    else if (m < 18.5) { float k = clamp((p.y + 2.0) / 12.0, 0.0, 1.0); E = min(mix(vec3(0.9, 0.95, 1.0), vec3(1.5, 1.6, 1.7), k) * (p.y < 1.0 ? 0.55 : 1.0), vec3(0.9)); alb = vec3(0.0); } // the day outside, the sea low (capped: the door is not a lamp)
+    else if (m < 18.5) {   // the day outside: the sea to a horizon, a hazy sky with cloud (no breakwater); capped, and dimmer under the HUD: the door is not a lamp
+      float k = clamp((p.y - 2.0) / 6.0, 0.0, 1.0), cl = smoothstep(0.42, 0.78, n2(vec2(p.x * 0.05, p.y * 0.22) + 0.3));
+      vec3 sky = mix(vec3(0.86, 0.88, 0.9), vec3(0.7, 0.78, 0.88), k); sky = mix(sky, vec3(0.95, 0.95, 0.96), 0.55 * cl); sky = mix(sky, vec3(0.78, 0.8, 0.82), exp(-(p.y - 2.0) * 4.0));
+      E = p.y < 2.0 ? vec3(0.42, 0.48, 0.52) * (0.92 + 0.12 * n2(vec2(p.x * 0.2, p.y * 3.0))) : min(sky, vec3(0.9));
+      E *= uFix.w > 0.5 ? 0.667 : 1.0; alb = vec3(0.0); }
     else { alb = vec3(0.68, 0.72, 0.74); spec = 0.5; gloss = 30.0; }
   } else {
     if (m < 30.5) { alb = vec3(0.24, 0.25, 0.23) * (0.85 + 0.2 * grain); spec = 0.1; }                         // vinyl floor
     else if (m < 31.5) {                                                                                     // the back wall, with its windows onto the evening
-      alb = vec3(0.4, 0.44, 0.4);
+      alb = vec3(0.27, 0.3, 0.28);                                                                           // darker than the whiteboard, so the board and the plate read
       float wx = abs(p.x) - 1.42, wy = p.y - 1.95;
-      if (abs(wx) < 0.68 && abs(wy) < 0.48) { alb = vec3(0.02); vec2 c = floor(p.xy * vec2(90.0, 60.0)); float lights = step(0.985, hash12(c)) * step(p.y, 1.75);
-        E = mix(vec3(0.06, 0.1, 0.22), vec3(0.16, 0.22, 0.36), clamp(wy + 0.48, 0.0, 1.0)) + lights * mix(vec3(2.4, 1.8, 1.0), vec3(1.6, 1.9, 2.6), hash12(c + 3.0));
+      if (abs(wx) < 0.68 && abs(wy) < 0.48) { alb = vec3(0.02); vec2 cc = p.xy / 0.012, c = floor(cc);       // the city's lights: soft discs 12 mm apart, six in ten warm
+        float lights = step(0.985, hash12(c)) * step(p.y, 1.75) * smoothstep(0.45, 0.12, length(fract(cc) - 0.5));
+        E = mix(vec3(0.06, 0.1, 0.22), vec3(0.16, 0.22, 0.36), clamp(wy + 0.48, 0.0, 1.0)) + lights * (hash12(c + 3.0) < 0.6 ? vec3(2.4, 1.8, 1.0) : vec3(1.6, 1.9, 2.6));
         if (abs(fract((p.y - 1.47) / 0.12) - 0.5) < 0.04 || abs(wx) > 0.66 || abs(wy) > 0.46) { E = vec3(0.0); alb = vec3(0.5, 0.52, 0.5); } } // louvres and frames
     }
     else if (m < 33.5) { alb = vec3(0.9, 0.92, 0.88); spec = 0.3; gloss = 60.0;                              // the whiteboard: a plate's first modes sketched
-      vec2 w = vec2((p.x + 0.4) / 0.35, p.y - 2.08); float s1 = abs(w.y - 0.09 * sin(PI * clamp(w.x, 0.0, 1.0))), s2 = abs(w.y + 0.22 - 0.07 * sin(2.0 * PI * clamp(w.x, 0.0, 1.0)));
+      vec2 w = vec2((p.x + 0.4) / 0.35, p.y - 1.85); float s1 = abs(w.y - 0.09 * sin(PI * clamp(w.x, 0.0, 1.0))), s2 = abs(w.y + 0.22 - 0.07 * sin(2.0 * PI * clamp(w.x, 0.0, 1.0)));
       if (w.x > 0.0 && w.x < 1.0 && min(s1, s2) < 0.006) alb = vec3(0.15, 0.3, 0.65); }
     else if (m < 34.5) { alb = vec3(0.5, 0.42, 0.3) * (0.82 + 0.28 * n2(vec2(p.x * 1.2, p.z * 14.0))); spec = 0.15; gloss = 20.0; } // the bench, its grain
     else if (m < 35.5) { alb = vec3(0.55, 0.58, 0.6); spec = 0.5; gloss = 40.0; }
     else if (m < 36.5) {                                                                                     // the carbon panel: its weave runs with the top ply
-      float a = uPlate.x; vec2 d = vec2(cos(a), sin(a)), e = vec2(-d.y, d.x);
-      // unidirectional tows 4 mm apart, running with the top ply; their sheen runs along the fibre
-      float acr = dot(p.xy, e) / 0.004, tow = smoothstep(0.0, 0.25, fract(acr)) * smoothstep(1.0, 0.75, fract(acr)) * (0.8 + 0.2 * hash12(vec2(floor(acr), 3.0)));
-      alb = vec3(mix(0.035, 0.10, tow)); spec = 0.5 + 0.4 * tow; gloss = 70.0;
-      fibre = vec3(d, 0.0);
-      vec2 uv = clamp(vec2((p.x + 0.25) / 0.5, (1.425 - p.y) / 0.35), 0.0, 1.0); float sh = sin(PI * uv.x) * sin(PI * uv.y);
-      E = vec3(1.0, 0.4, 0.12) * 0.5 * sq(uPlate.y) * sh * (0.6 + 0.4 * sin(PI * uv.x * 6.0 - uTime * 7.0)) + vec3(1.6, 0.12, 0.05) * uPlate.z * (0.6 + 0.4 * sin(uTime * 30.0)) * sh;
-      n = normalize(n + vec3(PI * cos(PI * uv.x) * sin(PI * uv.y), -PI * sin(PI * uv.x) * cos(PI * uv.y), 0.0) * 0.5 * uPlate.y * cos(uTime * 7.0));
+      float a = uPlate.x; vec2 d = vec2(cos(a), sin(a)), e = vec2(-d.y, d.x); bool lay = uFix.z > 0.5;   // standing in its frame (x, y), or flat on the block (x, -z)
+      vec2 pl = lay ? vec2(p.x, -p.z) : p.xy; vec3 E3 = lay ? vec3(e.x, 0.0, -e.y) : vec3(e, 0.0);
+      // unidirectional tows 6 mm apart, running with the top ply: each one rounded (its normal tilts across it), its sheen along the fibre
+      float acr = dot(pl, e) / 0.006, fa = fract(acr), tow = smoothstep(0.0, 0.25, fa) * smoothstep(1.0, 0.75, fa) * (0.8 + 0.2 * hash12(vec2(floor(acr), 3.0)));
+      alb = vec3(mix(0.06, 0.22, tow)); spec = 0.5 + 0.4 * tow; gloss = 70.0;
+      n = normalize(n + E3 * 0.25 * (2.0 * fa - 1.0));
+      fibre = lay ? vec3(d.x, 0.0, -d.y) : vec3(d, 0.0);
+      if (!lay) {
+        vec2 uv = clamp(vec2((p.x + 0.25) / 0.5, (1.425 - p.y) / 0.35), 0.0, 1.0); float sh = sin(PI * uv.x) * sin(PI * uv.y);
+        E = vec3(1.0, 0.4, 0.12) * 0.5 * sq(uPlate.y) * sh * (0.6 + 0.4 * sin(PI * uv.x * 6.0 - uTime * 7.0)) + vec3(1.6, 0.12, 0.05) * uPlate.z * (0.6 + 0.4 * sin(uTime * 30.0)) * sh;
+        n = normalize(n + vec3(PI * cos(PI * uv.x) * sin(PI * uv.y), -PI * sin(PI * uv.x) * cos(PI * uv.y), 0.0) * 0.5 * uPlate.y * cos(uTime * 7.0));
+      }
     }
     else if (m < 37.5) { alb = vec3(0.76, 0.64, 0.32); spec = 0.6; gloss = 50.0; if (uPatch.z > 0.5) E = vec3(0.1, 0.4, 1.0) * 0.3 * uPatch.w; }   // the piezo patch, its electrodes
     else if (m < 38.5) { alb = vec3(0.12, 0.3, 0.55); spec = 0.4; gloss = 40.0; }                            // the shaker
@@ -264,7 +280,8 @@ void main(){
     else if (m < 43.5) { alb = vec3(0.12, 0.13, 0.14); spec = 0.3; }
     else if (m < 44.5) { alb = vec3(0.6, 0.08, 0.06); spec = 0.3; gloss = 30.0; }
     else if (m < 45.5) { alb = vec3(0.03); spec = 0.3; gloss = 30.0; }
-    else { alb = vec3(0.26, 0.3, 0.36) * (0.85 + 0.2 * fine); spec = 0.5; gloss = 40.0; }              // the casing
+    else if (m < 46.5) { alb = vec3(0.26, 0.3, 0.36) * (0.85 + 0.2 * fine); spec = 0.5; gloss = 40.0; }   // the casing
+    else { alb = vec3(0.75, 0.72, 0.64) * (0.9 + 0.1 * fine); n = normalize(n + vec3(0.18 * sin(p.x * 140.0 + 6.0 * n2(p.xz * 3.0)), 0.0, 0.0)); }   // the cloth, its folds
   }
   // ---- act one: the panels' marks, the fixes on them, the accelerometer (all on the HUD's plane, so they sit under its boxes)
   if (hull && m < 3.5 || hull && m > 14.5 && m < 15.5) {
@@ -298,7 +315,9 @@ void main(){
     col += alb * vec3(1.3, 1.16, 0.95) * dk * sKey + spec * vec3(1.3, 1.16, 0.95) * pow(max(dot(n, Hk), 0.0), gloss) * sKey * dk;
     vec3 rf = reflect(rd, n);
     for (int i = 0; i < 3; i++) { vec3 Lv = LAMPS[i] - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0);
-      col += (alb * dl + spec * pow(max(dot(rf, L), 0.0), gloss) * 4.0) * vec3(1.0, 0.86, 0.66) * 14.4 / (d2 + 6.0); }   // the work lamps, and their lobes in the metal
+      float sp = pow(max(dot(rf, L), 0.0), gloss) * 4.0;
+      if (dot(fibre, fibre) > 0.5) { float th = dot(normalize(L + V), fibre); sp += pow(max(1.0 - th * th, 0.0), 400.0) * 6.0 * dl; }   // brushed: a streak up the plate, across the grain
+      col += (alb * dl + spec * sp) * vec3(1.0, 0.86, 0.66) * 14.4 / (d2 + 6.0); }   // the work lamps, and their lobes in the metal
     { vec3 Lv = vec3(13.2, 2.9, -0.9) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0), inside = p.x > 10.9 ? 1.0 : 0.15;
       col += inside * (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl) * vec3(0.95, 0.97, 1.0) * 1.4 / (d2 + 0.6); }   // a cool work light: warm light here means a ringing panel
     { vec3 Lv = vec3(7.4, 3.8, -0.2) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0), inside = p.x > 4.4 && p.x < 10.9 ? 1.0 : 0.1;

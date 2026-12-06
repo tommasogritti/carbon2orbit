@@ -14,7 +14,7 @@ const BENCH_CAM: V3 = [-0.0125, 1.125, 2.6];
 /** Act two's field of view (degrees, vertical). */
 const BENCH_FOV = 30;
 /** The rocket casing on the back bench (gfx3d/hull.ts benchMap), the egg: its middle, metres. */
-const CASING: V3 = [1.3, 1.22, -0.47];
+const CASING: V3 = [1.0, 1.25, -1.2];
 
 /**
  * Quiet the hull drawn by the 3D renderer, for XG graphics (gfx3d/hull.ts), under Phaser's clear canvas, which keeps the HUD,
@@ -72,7 +72,7 @@ export class Hull3D {
     this.s = {
       k: [sc.act === 'bench' ? 1 : 0, 0, run, shake],
       sens: [(cx - CUT.x0) / CUT.k, (CUT.y0 - cy) / CUT.k, 0, sc.act === 'hull' ? 1 : 0],
-      fix: [fx.mount, fx.gen, 0, 0],
+      fix: [fx.mount, fx.gen, sc.act === 'bench' && sc.stage === 'layup' ? 1 : 0, sc.act === 'hull' ? 1 : 0],
       plate: [-((pm.plies[0] ?? 0) * Math.PI) / 180, loop ? clamp(((L === Infinity ? 90 : L) - (B.target - 12)) / 24, 0, 1) : 0.15, sc.squealT >= 0 ? clamp(sc.squealT / 1.2, 0, 1) : 0, pm.plies.length],
       patch: [B.patch[0], B.patch[1], pm.loop.on && loop ? 1 : 0, pm.loop.gain / B.gainMax],
     };
@@ -110,7 +110,7 @@ export class Hull3D {
   casing() {
     const tan = Math.tan((BENCH_FOV * Math.PI) / 360), dz = BENCH_CAM[2] - CASING[2];
     const px = (CASING[0] - BENCH_CAM[0]) / dz / tan, py = (CASING[1] - BENCH_CAM[1]) / dz / tan;
-    return { x: 160 + px * 90, y: 90 - py * 90, r: 11 };
+    return { x: 160 + px * 90, y: 90 - py * 90, r: 15 };   // it lies along x, some 30 units long
   }
   /** For checking by hand: the 3D picture with the scene's own drawn over it, as a JPEG data URL. */
   shot(): Promise<string> {
