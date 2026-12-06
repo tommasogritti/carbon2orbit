@@ -120,11 +120,18 @@ vec2 hullMap(vec3 p){
       e = min(e, sdRBox(pe - vec3(1.64, 0.05, 0.0), vec3(0.05, 0.5, 0.36), 0.04));                        // the belt guard at the front
       r = U(r, vec2(e, 4.0));
       r = U(r, vec2(sdRBox(p - vec3(5.5, 1.55, -0.85) - sh, vec3(0.4, 0.52, 0.32), 0.08), 5.0));
-      r = U(r, vec2(sdRBox(p - vec3(9.6, 1.62, -1.7), vec3(0.68, 0.6, 0.42), 0.08), 6.0));
+      r = U(r, vec2(sdRBox(p - vec3(9.45, 1.62, -1.7), vec3(0.53, 0.6, 0.42), 0.08), 6.0));                // the generator's engine
+      r = U(r, vec2(sdCap(p, vec3(9.98, 1.45, -1.7), vec3(10.3, 1.45, -1.7), 0.4), 6.0));                   // its alternator, a drum
+      r = U(r, vec2(sdCap(p, vec3(9.2, 2.22, -1.62), vec3(9.2, 2.34, -1.62), 0.17), 21.0));                 // its round air filter
       r = U(r, vec2(sdCap(p, vec3(8.8, 2.95, -0.85), vec3(8.8, deckY(8.8), -0.85), 0.11), 7.0));
       // what the engine stands on: steel chocks when it is bolted down, rubber mounts when not
       float mx = p.x < 7.45 ? 6.1 : 8.8, mz = p.z < -0.85 ? -1.2 : -0.5;
-      r = U(r, vec2(uFix.x > 0.5 ? sdRBox(p - vec3(mx, 1.05, mz), vec3(0.15, 0.06, 0.15), 0.03) : sdRBox(p - vec3(mx, 1.05, mz), vec3(0.14, 0.035, 0.12), 0.02), uFix.x > 0.5 ? 17.0 : 9.0));   // mounts 0.3 m across
+      if (uFix.x > 0.5) {   // a resilient mount (R5a): a steel flange with slotted ears, black rubber, a painted cap
+        vec3 q = p - vec3(mx, 1.0, mz);
+        r = U(r, vec2(max(sdBox(q - vec3(0.0, 0.012, 0.0), vec3(0.17, 0.012, 0.1)), -sdBox(vec3(abs(q.x) - 0.14, q.y, q.z), vec3(0.012, 0.05, 0.03))), 9.0));
+        r = U(r, vec2(sdBox(q - vec3(0.0, 0.036, 0.0), vec3(0.085, 0.014, 0.085)), 20.0));
+        r = U(r, vec2(sdRBox(q - vec3(0.0, 0.075, 0.0), vec3(0.1, 0.03, 0.095), 0.02), 17.0));
+      } else r = U(r, vec2(sdRBox(p - vec3(mx, 1.05, mz), vec3(0.14, 0.035, 0.12), 0.02), 9.0));   // bolted down: steel chocks
       r = U(r, vec2(sdBox(p - vec3(7.45, 0.55, -0.85), vec3(1.9, 0.45, 0.42)) , 2.0));                // the bearers under it
     }
     // the steering gear in the lazarette
@@ -155,8 +162,13 @@ vec2 benchMap(vec3 p){
   vec3 a = vec3(abs(p.x), p.y, p.z); bool lay = uFix.z > 0.5;
   float f = sdBox(a - vec3(0.285, 1.25, 0.0), vec3(0.016, 0.25, 0.02));
   f = min(f, sdBox(p - vec3(0.0, 1.46, 0.0), vec3(0.3, 0.012, 0.02))); if (!lay) f = min(f, sdBox(p - vec3(0.0, 1.04, 0.0), vec3(0.3, 0.012, 0.02)));
-  r = U(r, vec2(f, 35.0));
-  if (lay) r = U(r, vec2(sdBox(p - vec3(0.0, 1.0 + max(uPlate.w, 1.0) * 0.0006, 0.0), vec3(0.25, max(uPlate.w, 1.0) * 0.0006, 0.175)), 36.0));   // laying up: the stack flat on the block
+  if (!lay) r = U(r, vec2(f, 48.0));   // laying up, the plate is out of its frame and the frame aside
+  if (!lay) r = U(r, vec2(sdBox(vec3(abs(p.x), abs(p.y - 1.25), p.z) - vec3(0.255, 0.175, 0.0), vec3(0.028, 0.02, 0.012)), 35.0));   // steel clamps at the plate's corners
+  if (lay) {   // laying up: the tool plate, a frame of yellow sealant tape round it, and the stack flat on it
+    r = U(r, vec2(sdBox(p - vec3(0.0, 1.004, 0.0), vec3(0.33, 0.004, 0.2)), 35.0));
+    r = U(r, vec2(max(sdBox(p - vec3(0.0, 1.0095, 0.0), vec3(0.31, 0.0015, 0.19)), -sdBox(p - vec3(0.0, 1.0095, 0.0), vec3(0.29, 0.01, 0.17))), 51.0));
+    r = U(r, vec2(sdBox(p - vec3(0.0, 1.008 + max(uPlate.w, 1.0) * 0.0006, 0.0), vec3(0.25, max(uPlate.w, 1.0) * 0.0006, 0.175)), 36.0));
+  }
   else {
     vec2 uv = vec2((p.x + 0.25) / 0.5, (1.425 - p.y) / 0.35);
     float dz = plateDisp(clamp(uv, 0.0, 1.0));
@@ -178,6 +190,14 @@ vec2 benchMap(vec3 p){
     r = U(r, vec2(sdRBox(c - vec3(-0.058, 0.003, 0.0), vec3(0.12, 0.054, 0.062), 0.03), 47.0));                       // the cloth, draped
     r = U(r, vec2(sdBox(p - vec3(1.0, 1.188, -1.38), vec3(0.24, 0.012, 0.22)), 34.0));
     r = U(r, vec2(sdBox(vec3(abs(p.x - 1.0), p.y, p.z) - vec3(0.18, 1.12, -1.53), vec3(0.006, 0.06, 0.07)), 35.0)); }
+  // the superconductor demonstration (a glass dish of liquid nitrogen, a dark disc, a small magnet floating over it) and a modal hammer
+  { vec3 c = p - vec3(0.62, 0.92, 0.26); float rr2 = length(c.xz);
+    r = U(r, vec2(max(max(abs(rr2 - 0.058) - 0.002, abs(c.y - 0.02) - 0.02), -c.y), 49.0));
+    r = U(r, vec2(max(rr2 - 0.06, abs(c.y - 0.001) - 0.001), 49.0));
+    r = U(r, vec2(max(rr2 - 0.034, abs(c.y - 0.01) - 0.005), 50.0));
+    r = U(r, vec2(sdBox(c - vec3(0.0, 0.03 + 0.001 * sin(uTime * 2.0), 0.0), vec3(0.011, 0.003, 0.008)), 35.0)); }
+  r = U(r, vec2(sdCap(p, vec3(0.6, 0.932, 0.46), vec3(0.8, 0.932, 0.43), 0.012), 45.0));
+  r = U(r, vec2(sdCap(p, vec3(0.81, 0.936, 0.39), vec3(0.82, 0.936, 0.47), 0.015), 35.0));
   // the analyser and the amplifier, the tubes overhead, the whiteboard on the back wall
   r = U(r, vec2(sdRBox(p - vec3(-1.15, 1.04, -0.2), vec3(0.3, 0.13, 0.2), 0.02), 42.0));
   r = U(r, vec2(sdRBox(p - vec3(1.2, 0.99, -0.2), vec3(0.26, 0.08, 0.2), 0.015), 43.0));
@@ -189,8 +209,10 @@ vec2 benchMap(vec3 p){
 vec2 map(vec3 p){ return uHullK.x < 0.5 ? hullMap(p) : benchMap(p); }
 vec3 normalAt(vec3 p, float e){ vec2 k = vec2(1.0, -1.0); return normalize(k.xyy * map(p + k.xyy * e).x + k.yyx * map(p + k.yyx * e).x + k.yxy * map(p + k.yxy * e).x + k.xxx * map(p + k.xxx * e).x); }
 float shadow(vec3 p, vec3 L, float tmax, int n){
-  float s = 1.0, t = 0.03;
-  for (int i = 0; i < 40; i++) { if (i >= n || t > tmax) break; float h = map(p + L * t).x; s = min(s, 10.0 * h / t); if (s < 0.02) break; t += clamp(h, 0.03, 0.6); }
+  // the nearest miss estimated between two steps, not at each (no rings of banding where the steps are coarse)
+  float s = 1.0, t = 0.03, ph = 1e3;
+  for (int i = 0; i < 40; i++) { if (i >= n || t > tmax) break; float h = map(p + L * t).x; float y = h * h / (2.0 * ph), d = sqrt(max(h * h - y * y, 0.0));
+    s = min(s, 10.0 * d / max(t - y, 1e-3)); ph = h; if (s < 0.02) break; t += clamp(h, 0.03, 0.6); }
   return clamp(s, 0.0, 1.0);
 }
 float ao(vec3 p, vec3 n){ float a = 0.0, w = 1.0; for (int i = 1; i <= 4; i++) { float h = 0.06 * float(i); a += w * max(h - map(p + n * h).x, 0.0); w *= 0.6; } return clamp(1.0 - 2.2 * a, 0.0, 1.0); }
@@ -214,16 +236,22 @@ void main(){
       alb = vec3(0.56, 0.6, 0.63) * (0.86 + 0.22 * grain); spec = 0.5; gloss = 30.0; F0 = 0.6;
       n = normalize(n + vec3(0.0, (n2(vec2(p.x * 0.4, p.y * 60.0)) - 0.5) * 0.12, 0.0));                  // brushed along x: streaks across y
       fibre = vec3(1.0, 0.0, 0.0);                                                                      // so a lamp draws a streak up it, across the brushing
+      // a patchwork of plates (each its own grey, a touch warmer or bluer), as unpainted hulls in build show (R1a, R1b)
+      vec2 pid = floor(vec2((p.x - 1.5) / 3.1, (p.y - 0.8) / 1.2)); float ph = hash12(pid + 7.0);
+      alb *= (0.88 + 0.2 * ph) * mix(vec3(1.0), vec3(1.03, 1.0, 0.95), step(0.6, hash12(pid + 3.0))) * mix(vec3(1.0), vec3(0.96, 1.0, 1.04), step(0.7, hash12(pid + 5.0)));
+      // the welds between them: a dark bead with a bright ground band either side
       float seam = min(abs(fract((p.y - 0.8) / 1.2 + 0.5) - 0.5) * 1.2, abs(fract((p.x - 1.5) / 3.1 + 0.5) - 0.5) * 3.1);
-      alb *= 1.0 - 0.35 * smoothstep(0.03, 0.0, seam);
+      alb *= 1.0 - 0.4 * smoothstep(0.012, 0.0, seam); alb *= 1.0 + 0.22 * smoothstep(0.012, 0.02, seam) * smoothstep(0.05, 0.025, seam);
+      // the frames show through: the plate dishes a little between them (every 0.5 m), and is darker where it is welded to them
+      n = normalize(n + vec3(0.05 * sin(2.0 * PI * p.x / 0.5), 0.0, 0.0)); alb *= 1.0 - 0.08 * smoothstep(0.05, 0.0, abs(fract(p.x / 0.5 + 0.5) - 0.5) * 0.5);
       alb *= 0.92 + 0.16 * smoothstep(0.55, 0.75, n2(p.xy * 2.3 + 11.0));
     }
     else if (m < 2.5) { alb = vec3(0.64, 0.68, 0.7) * (0.9 + 0.15 * fine); spec = 0.5; gloss = 26.0; F0 = 0.6; }         // frames, stringers, floors
     else if (m < 3.5) { alb = vec3(0.6, 0.64, 0.67) * (0.9 + 0.12 * grain); spec = 0.45; gloss = 24.0; F0 = 0.6; }     // transom, deck, bulkhead
     else if (m < 4.5) { alb = vec3(0.78, 0.74, 0.64); spec = 0.25; gloss = 40.0; }                           // the engine, factory cream
     else if (m < 5.5) { alb = vec3(0.42, 0.44, 0.46); spec = 0.3; gloss = 30.0; }                            // gearbox, steering gear
-    else if (m < 6.5) { alb = vec3(0.2, 0.38, 0.3); spec = 0.3; gloss = 36.0; }                              // the generator set
-    else if (m < 7.5) { alb = vec3(0.82, 0.8, 0.74) * (0.9 + 0.1 * fine); spec = 0.02; }                     // exhaust lagging
+    else if (m < 6.5) { alb = vec3(0.5, 0.68, 0.58) * (0.92 + 0.1 * fine); spec = 0.3; gloss = 36.0; }       // the generator set, an old pale green
+    else if (m < 7.5) { alb = vec3(0.6, 0.62, 0.64) * (0.88 + 0.1 * fine) * (1.0 - 0.3 * smoothstep(0.06, 0.0, abs(fract(p.y / 0.16) - 0.5) - 0.42)); spec = 0.06; }   // exhaust lagging: quilted grey blankets, stitched
     else if (m < 8.5) { alb = vec3(0.72, 0.52, 0.26); spec = 0.7; gloss = 50.0; F0 = 0.7; }                            // the propeller, bronze
     else if (m < 9.5) { alb = vec3(0.5, 0.52, 0.54); spec = 0.5; gloss = 40.0; }                             // shaft, rudder, chocks
     else if (m < 10.5) { alb = vec3(0.36, 0.26, 0.17) * (0.8 + 0.3 * n2(vec2(p.x * 0.5, p.y * 6.0))); }       // timber cradles
@@ -235,13 +263,15 @@ void main(){
     else if (m < 14.5) { alb = vec3(0.12); if (n.y < -0.5) E = vec3(9.0, 7.6, 5.4); }                         // the work lamps
     else if (m < 15.5) { alb = vec3(0.62, 0.52, 0.38) * (0.85 + 0.2 * n2(vec2(p.x * 3.0, p.z * 0.4))); spec = 0.08; alb *= 1.0 - 0.3 * smoothstep(0.02, 0.0, abs(fract(p.x / 0.6) - 0.5) * 0.6 - 0.29); } // plywood sole
     else if (m < 16.5) { alb = vec3(0.3, 0.32, 0.33) * (0.8 + 0.3 * step(0.5, fract((p.x + p.z) * 9.0)) * step(0.5, fract((p.x - p.z) * 9.0))); spec = 0.4; gloss = 30.0; } // chequer plate
-    else if (m < 17.5) { alb = vec3(0.35, 0.12, 0.08) * (0.85 + 0.2 * fine); spec = 0.08; gloss = 12.0; }   // rubber mounts, red-brown
+    else if (m < 17.5) { alb = vec3(0.16, 0.3, 0.5) * (0.9 + 0.15 * fine); spec = 0.3; gloss = 30.0; }      // the mounts' painted steel caps (R5a)
     else if (m < 18.5) {   // the day outside: the sea to a horizon, a hazy sky with cloud (no breakwater); capped, and dimmer under the HUD: the door is not a lamp
       float k = clamp((p.y - 2.0) / 6.0, 0.0, 1.0), cl = smoothstep(0.42, 0.78, n2(vec2(p.x * 0.05, p.y * 0.22) + 0.3));
       vec3 sky = mix(vec3(0.86, 0.88, 0.9), vec3(0.7, 0.78, 0.88), k); sky = mix(sky, vec3(0.95, 0.95, 0.96), 0.55 * cl); sky = mix(sky, vec3(0.78, 0.8, 0.82), exp(-(p.y - 2.0) * 4.0));
       E = p.y < 2.0 ? vec3(0.42, 0.48, 0.52) * (0.92 + 0.12 * n2(vec2(p.x * 0.2, p.y * 3.0))) : min(sky, vec3(0.9));
       E *= uFix.w > 0.5 ? 0.667 : 1.0; alb = vec3(0.0); }
-    else { alb = vec3(0.68, 0.72, 0.74); spec = 0.5; gloss = 30.0; }
+    else if (m < 19.5) { alb = vec3(0.68, 0.72, 0.74); spec = 0.5; gloss = 30.0; }
+    else if (m < 20.5) { alb = vec3(0.05, 0.05, 0.055); spec = 0.05; }                                    // the mounts' rubber
+    else { alb = vec3(0.2, 0.38, 0.66); spec = 0.3; gloss = 30.0; }                                         // the generator's air filter
   } else {
     if (m < 30.5) { alb = vec3(0.24, 0.25, 0.23) * (0.85 + 0.2 * grain); spec = 0.1; }                         // vinyl floor
     else if (m < 31.5) {                                                                                     // the back wall, with its windows onto the evening
@@ -271,17 +301,31 @@ void main(){
         n = normalize(n + vec3(PI * cos(PI * uv.x) * sin(PI * uv.y), -PI * sin(PI * uv.x) * cos(PI * uv.y), 0.0) * 0.5 * uPlate.y * cos(uTime * 7.0));
       }
     }
-    else if (m < 37.5) { alb = vec3(0.76, 0.64, 0.32); spec = 0.6; gloss = 50.0; if (uPatch.z > 0.5) E = vec3(0.1, 0.4, 1.0) * 0.3 * uPatch.w; }   // the piezo patch, its electrodes
+    else if (m < 37.5) {   // the piezo patch: a PZT wafer, its silvered electrode inside a white ceramic margin, two solder dots (R9c)
+      vec3 pp = vec3(-0.25 + uPatch.x * 0.5, 1.425 - uPatch.y * 0.35, 0.0); vec2 w = abs(p.xy - pp.xy) - vec2(0.03, 0.022);
+      alb = vec3(0.74, 0.75, 0.74); spec = 0.6; gloss = 60.0; F0 = 0.6;
+      if (max(w.x, w.y) > -0.0035) { alb = vec3(0.9, 0.88, 0.82); spec = 0.2; F0 = 0.04; }
+      if (length(p.xy - pp.xy - vec2(0.022, 0.006)) < 0.004 || length(p.xy - pp.xy - vec2(0.022, -0.006)) < 0.004) { alb = vec3(0.85); spec = 1.0; gloss = 90.0; }
+      if (uPatch.z > 0.5) E = vec3(0.1, 0.4, 1.0) * 0.3 * uPatch.w; }
     else if (m < 38.5) { alb = vec3(0.12, 0.3, 0.55); spec = 0.4; gloss = 40.0; }                            // the shaker
     else if (m < 39.5) { E = vec3(5.0, 5.4, 5.0); alb = vec3(0.0); }                                          // fluorescent tubes
     else if (m < 40.5) { alb = vec3(0.3, 0.32, 0.33); spec = 0.2; }
     else if (m < 41.5) { alb = vec3(0.7, 0.72, 0.68); }
-    else if (m < 42.5) { alb = vec3(0.74, 0.7, 0.6); spec = 0.2; }
+    else if (m < 42.5) {   // the analyser (R7a-c): a warm grey case, a silver front with a dark screen on the left and rows of cream keys
+      alb = vec3(0.52, 0.5, 0.45) * (0.92 + 0.08 * fine); spec = 0.2;
+      if (n.z > 0.6) { vec2 u = vec2((p.x + 1.45) / 0.6, (p.y - 0.91) / 0.26); alb = vec3(0.7, 0.7, 0.68);
+        if (u.x > 0.05 && u.x < 0.38 && u.y > 0.3 && u.y < 0.88) { alb = vec3(0.02); E = vec3(0.1, 0.5, 0.25) * 0.4 * step(abs(u.y - 0.5 - 0.15 * sin(u.x * 40.0 + uTime)), 0.02); }
+        else if (u.x > 0.42 && u.x < 0.95 && u.y > 0.15 && u.y < 0.9) { vec2 k = fract(u * vec2(22.0, 9.0)), id = floor(u * vec2(22.0, 9.0));
+          if (k.x > 0.2 && k.x < 0.8 && k.y > 0.25 && k.y < 0.8) alb = hash12(id) > 0.85 ? vec3(0.85, 0.5, 0.2) : vec3(0.86, 0.84, 0.76); } } }
     else if (m < 43.5) { alb = vec3(0.12, 0.13, 0.14); spec = 0.3; }
     else if (m < 44.5) { alb = vec3(0.6, 0.08, 0.06); spec = 0.3; gloss = 30.0; }
     else if (m < 45.5) { alb = vec3(0.03); spec = 0.3; gloss = 30.0; }
     else if (m < 46.5) { alb = vec3(0.26, 0.3, 0.36) * (0.85 + 0.2 * fine); spec = 0.5; gloss = 40.0; }   // the casing
-    else { alb = vec3(0.75, 0.72, 0.64) * (0.9 + 0.1 * fine); n = normalize(n + vec3(0.18 * sin(p.x * 140.0 + 6.0 * n2(p.xz * 3.0)), 0.0, 0.0)); }   // the cloth, its folds
+    else if (m < 47.5) { alb = vec3(0.75, 0.72, 0.64) * (0.9 + 0.1 * fine); n = normalize(n + vec3(0.18 * sin(p.x * 140.0 + 6.0 * n2(p.xz * 3.0)), 0.0, 0.0)); }   // the cloth, its folds
+    else if (m < 48.5) { alb = vec3(0.1, 0.1, 0.11); spec = 0.3; gloss = 30.0; }                              // the test frame, black
+    else if (m < 49.5) { alb = vec3(0.5, 0.56, 0.6); spec = 1.0; gloss = 90.0; F0 = 0.1; E = vec3(0.04, 0.05, 0.06); }   // glass, and the nitrogen's mist in it
+    else if (m < 50.5) { alb = vec3(0.12, 0.12, 0.13); spec = 0.2; }                                         // the superconductor disc
+    else { alb = vec3(0.85, 0.7, 0.12); spec = 0.2; }                                                         // sealant tape
   }
   // ---- act one: the panels' marks, the fixes on them, the accelerometer (all on the HUD's plane, so they sit under its boxes)
   if (hull && m < 3.5 || hull && m > 14.5 && m < 15.5) {
@@ -326,9 +370,9 @@ void main(){
   } else {
     // three fluorescent tubes, the middle one casting a soft shadow, and the room's bounce
     for (int i = 0; i < 3; i++) { vec3 Lv = vec3(float(i - 1) * 1.3, 2.85, -0.25) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0);
-      float s = i == 1 && m > 33.5 && m < 39.0 ? shadow(p + n * 0.004, L, sqrt(d2), int(16.0 + 12.0 * uHullK.y)) : 1.0;
+      float s = i == 1 && m > 33.5 && m < 39.0 ? shadow(p + n * 0.004, L, sqrt(d2) - 0.25, int(16.0 + 12.0 * uHullK.y)) : 1.0;
       vec3 Hh = normalize(L + V); float sp = pow(max(dot(n, Hh), 0.0), gloss);
-      if (dot(fibre, fibre) > 0.5) { float th = dot(Hh, fibre); sp = pow(sqrt(max(1.0 - th * th, 0.0)), gloss * 0.5) * 0.6; }   // carbon: a streak of light along the fibre, not a spot
+      if (dot(fibre, fibre) > 0.5) { float th = dot(Hh, fibre); sp = pow(sqrt(max(1.0 - th * th, 0.0)), gloss * 0.5) * (uFix.z > 0.5 ? 0.3 : 0.6); }   // carbon: a streak of light along the fibre, not a spot
       col += (alb * dl + spec * sp * dl) * vec3(0.95, 1.0, 0.95) * 3.2 * s / (d2 + 1.0); }
     amb = mix(vec3(0.07, 0.07, 0.065), vec3(0.16, 0.17, 0.17), 0.5 + 0.5 * n.y);
   }
