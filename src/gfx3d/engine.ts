@@ -9,6 +9,7 @@ import { PLAT } from './platform';
 import { platIndoor } from './platformIndoor';
 import { PURSUIT } from './pursuit';
 import { EYES } from './eyes';
+import { HULL } from './hull';
 
 export type V3 = [number, number, number];
 /** What the scene hands the renderer for one frame. Lengths in metres from the vehicle unless said otherwise. */
@@ -47,6 +48,16 @@ export interface Frame {
     spent: [number, number, number, number];  // the spent rocket falling away; 1 while in sight
     fence: [number, number, number, number];  // a fence on the hill: a point on it and its direction (x, z); zero for none
     fireB: [number, number, number, number];  // the box round the burning ground: half-width round the fire's centre, lowest and highest y of its wisps
+  };
+  /** Quiet the hull (scenes/hull3d.ts): act one's hull in its shed, seen obliquely and without perspective so that it lines up with the HUD, or act two's bench. Its own program (gfx3d/hull.ts). */
+  hull?: {
+    k: [number, number, number, number];     // 0 the hull, 1 the bench; 0 (quality, set here); the engine's speed 0..1; how hard it shakes the hull 0..1
+    c: [number, number, number, number];     // act one's view: the screen's centre (x, y, m), half its height (m), the depth that lines up with the HUD
+    rect: Float32Array; ring: Float32Array;  // six vec4s each: the panels' boxes (x, y, w, h on that plane); how hard each rings, its stiffeners and tiles, 1 under the accelerometer
+    sens: [number, number, number, number];  // the accelerometer on that plane (x, y), 0, 1 when shown
+    fix: [number, number, number, number];   // the mounts (0 bolted down), the generator's speed, 0, 0
+    plate: [number, number, number, number]; // the bench: the top ply's angle (rad), how hard it rings 0..1, the squeal 0..1, the plies
+    patch: [number, number, number, number]; // the patch (u, v), 1 with the loop on, its gain 0..1
   };
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };
@@ -283,6 +294,8 @@ export class Engine {
   private et: Record<string, WebGLTexture> = {}; private eu?: EyesTex;
   /** Build the eyes level's program (once; it throws if it does not compile). */
   eyes() { if (!this.progs.eyes) this.progs.eyes = this.program(EYES, 'eyes'); }
+  /** Build the hull level's program (once; it throws if it does not compile). */
+  hull() { if (!this.progs.hull) this.progs.hull = this.program(HULL, 'hull'); }
   /** Hand the eyes level its land. */
   setEyes(d: EyesTex) {
     const gl = this.gl; this.eyes(); this.eu = d;
@@ -403,6 +416,10 @@ export class Engine {
       uLandT: [E.land, 4], uCoverT: [E.cover, 5], uRoadT: [E.road, 6], uFireT: [E.fire, 7], uLandB: [eu.box[0], eu.box[1], 1 / eu.box[2], eu.box[2]], uLandK: [eu.hmax, eu.top, 0, 0],
       uFireC: ey.fire, uSmoke: ey.smoke, uWind: ey.wind, uTube: ey.tube, uTubeD: ey.tubeD, uRocket: ey.rocket, uSmokeTrail: ey.trail, uCrew: ey.crew, uEyesK: [ey.k[0], this.quality, ey.k[2], ey.k[3]], uPlumeA: ey.plume[0], uPlumeB: ey.plume[1], uChute: ey.chute, uSpent: ey.spent, uFence: ey.fence, uFireB: ey.fireB,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
+    else if (f.hull && this.progs.hull) { const hl = f.hull; this.use('hull', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],
+      uHullK: [hl.k[0], this.quality, hl.k[2], hl.k[3]], uHullC: hl.c, uPanR: hl.rect, uPanK: hl.ring, uSens: hl.sens, uFix: hl.fix, uPlate: hl.plate, uPatch: hl.patch,
+    }); }
     else if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 3, uSite: [0, 0, 0, -1], uTilt: 0, uPlume: [0, 0, 0, 0], uS1: [1e6, 0, 0], uKick: [0, -1], uPad: [0, 0, 0],
@@ -430,7 +447,7 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
       uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0] });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }
