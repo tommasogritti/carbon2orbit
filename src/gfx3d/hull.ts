@@ -292,7 +292,7 @@ void main(){
       vec2 pl = lay ? vec2(p.x, -p.z) : p.xy; vec3 E3 = lay ? vec3(e.x, 0.0, -e.y) : vec3(e, 0.0);
       // unidirectional tows 6 mm apart, running with the top ply: each one rounded (its normal tilts across it), its sheen along the fibre
       float acr = dot(pl, e) / 0.006, fa = fract(acr), tow = smoothstep(0.0, 0.25, fa) * smoothstep(1.0, 0.75, fa) * (0.8 + 0.2 * hash12(vec2(floor(acr), 3.0)));
-      alb = vec3(mix(0.06, 0.22, tow)); spec = 0.5 + 0.4 * tow; gloss = 70.0;
+      alb = vec3(mix(0.06, 0.22, tow)) * (lay ? 0.55 : 1.0); spec = 0.5 + 0.4 * tow; gloss = 70.0;
       n = normalize(n + E3 * 0.25 * (2.0 * fa - 1.0));
       fibre = lay ? vec3(d.x, 0.0, -d.y) : vec3(d, 0.0);
       if (!lay) {
@@ -372,7 +372,7 @@ void main(){
     for (int i = 0; i < 3; i++) { vec3 Lv = vec3(float(i - 1) * 1.3, 2.85, -0.25) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0);
       float s = i == 1 && m > 33.5 && m < 39.0 ? shadow(p + n * 0.004, L, sqrt(d2) - 0.25, int(16.0 + 12.0 * uHullK.y)) : 1.0;
       vec3 Hh = normalize(L + V); float sp = pow(max(dot(n, Hh), 0.0), gloss);
-      if (dot(fibre, fibre) > 0.5) { float th = dot(Hh, fibre); sp = pow(sqrt(max(1.0 - th * th, 0.0)), gloss * 0.5) * (uFix.z > 0.5 ? 0.3 : 0.6); }   // carbon: a streak of light along the fibre, not a spot
+      if (dot(fibre, fibre) > 0.5) { float th = dot(Hh, fibre); sp = pow(sqrt(max(1.0 - th * th, 0.0)), gloss * 0.5) * (uFix.z > 0.5 ? 0.12 : 0.6); }   // carbon: a streak of light along the fibre, not a spot
       col += (alb * dl + spec * sp * dl) * vec3(0.95, 1.0, 0.95) * 3.2 * s / (d2 + 1.0); }
     amb = mix(vec3(0.07, 0.07, 0.065), vec3(0.16, 0.17, 0.17), 0.5 + 0.5 * n.y);
   }
