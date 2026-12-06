@@ -6,7 +6,7 @@ import { D, drawPeter, drawPeterBack } from '../art';
 import { hifi, HiFi, texAt } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
-import { HullModel, HullSpec, PanelModel, PanelBench, Source, ANGLES, GAIN_STEPS, GAIN_DB, gainAt, gainStep, copyFix, clamp } from '../hull/model';
+import { HullModel, HullSpec, HullFix, Loop, PanelModel, PanelBench, Source, ANGLES, transmit, GAIN_STEPS, GAIN_DB, gainAt, gainStep, copyFix, clamp } from '../hull/model';
 import { shedBg, turnBg, benchBg, engineArt, poolsArt, shadeArt, ENGINE_BOX, sx, sy, CUT, FLOOR, PLATE } from '../hull/view2d';
 import { Resonators } from '../hull/sound';
 import { PointerTool } from './pointer';
@@ -64,6 +64,8 @@ export class ResonanceScene extends Phaser.Scene {
   engImg?: Img; pools: Img[] = []; glow?: Gfx;
   // the bot
   queue: (() => boolean | void)[] = []; botT = 0;
+  // the hints: how many asked in each part, and the bot's plans they quote (worked out on the first ask)
+  hints: Record<string, number> = {}; planH?: HullFix; planB?: { plies: number[]; loop: Loop };
   constructor() { super('Resonance'); }
 
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
@@ -90,8 +92,85 @@ export class ResonanceScene extends Phaser.Scene {
       note: 'The Campbell plot: frequency up, engine speed along. Each panel you have measured is a flat line at its mode; the engine’s and propeller’s orders are rays from the corner; the generator’s are flat lines. A mode crossing a ray inside the shaded speeds rings there (a circle; filled red when it is loud in the cabin). A stiffener raises a mode, a tile damps it, soft mounts cut what the engine’s orders put into the hull above about 1.4 times their own frequency, but ring where the first order crosses them; the very soft ones carry the generator too, on a raft; and the generator gives the owner’s choice of 50 or 60 Hz power. Each fix adds weight. Three stars: the cabin under the target all the way through, with ' + this.p.hull.stars.kg3 + ' kg or less.',
     };
   }
+  /**
+   * The hint button (or I): three hints for each part of the level, from a reading of where it stands now to the answer.
+   * Act one: what is loudest and why, then the mounts and generator the lightest fix uses, then the whole fix. The layup:
+   * the open-loop guide and what this stack does, then a stack that works. The loop: the phase, then a phase and gain for
+   * this stack (or word that it cannot get three stars). They cost nothing; the last one of each repeats, from the state now.
+   */
+  hint(): { title: string; text: string; cost?: string } | undefined {
+    if (this.ended || this.signT >= 0) return undefined;
+    if (this.act === 'turn') return { title: 'Between the acts', text: 'Nothing to fix here: this is the story between the two acts. Space, Enter or a click goes on to the bench.' };
+    const key = this.act === 'hull' ? 'hull' : this.stage, steps = key === 'hull' ? this.hullHints() : key === 'layup' ? this.layupHints() : this.loopHints();
+    const k = Math.min(this.hints[key] || 0, steps.length - 1); this.hints[key] = k + 1;
+    return { ...steps[k](), cost: `Hint ${k + 1} of ${steps.length} for ${key === 'hull' ? 'the hull' : key === 'layup' ? 'the layup' : 'the loop'}. Hints are free; I again shows the next.` };
+  }
+  hullHints() {
+    const sp = this.p.hull, m = this.hm, fx = m.fix, r = m.worst(), w = m.weight(), mt = sp.mounts[fx.mount];
+    const srcName = (s: Source) => s.kind === 'gen' ? 'the generator' : s.kind === 'prop' ? 'the propeller’s blades' : s.order === 1 ? 'the engine’s once-a-turn shake' : 'the engine’s firing, three times a turn';
+    // what is loudest at the loudest speed: a panel driven by a source, the engine through its feet, or its airborne noise
+    let best = 0, what = '';
+    const consider = (e: number, s: string) => { if (e > best) { best = e; what = s; } };
+    consider((sp.air * (r.rpm / sp.rpm[1]) ** 1.5) ** 2, 'air');
+    for (const s of sp.sources) {
+      sp.panels.forEach((_, i) => consider((m.part(i, s, r.rpm) * sp.panels[i].cab) ** 2, `${i}|${s.id}`));
+      if (s.kind === 'engine') consider((m.force(s, r.rpm) * transmit(m.freq(s, r.rpm), mt) * m.bedNow()) ** 2, `bed|${s.id}`);
+    }
+    let diag: string;
+    const [a, b] = what.split('|'), src = sp.sources.find((s) => s.id === b);
+    if (what === 'air') diag = 'Most of what is left is the engine’s own noise through the bulkhead, which no fix here touches: you are close to as quiet as it gets.';
+    else if (a === 'bed') diag = fx.mount === 0
+      ? `Most of it is ${srcName(src!)} at ${Math.round(m.freq(src!, r.rpm))} Hz, coming straight through the engine’s feet into the hull. Bolted down, only a stiffer seat (stiffeners on the floors under the engine) and a lot of weight help: try MOUNTS.`
+      : `Most of it is the engine rocking on its ${mt.name.toLowerCase()}, driven by ${srcName(src!)} near their own ${mt.f} Hz: softer mounts move that boom below the band, firmer ones shake less but isolate less.`;
+    else {
+      const i = +a, pn = sp.panels[i], q = m.panel(i), f = m.freq(src!, r.rpm), seen = this.measured.includes(i);
+      diag = `Most of it is the <b>${pn.name.toLowerCase()}</b>${seen ? `, its mode at ${Math.round(q.f)} Hz,` : ' (not measured yet: move the accelerometer onto it)'} ringing with ${srcName(src!)} at ${Math.round(f)} Hz.`;
+      if (src!.kind === 'gen') diag += ` That is the generator, so the engine’s speed does not move it: run the generator at the other speed, or put it on the raft with the engine (the very soft mounts).`;
+      else if (src!.kind === 'engine' && fx.mount === 0) diag += ' It is the engine’s own shake, and bolted down the hull takes all of it: mounts would cut it.';
+      else diag += ` A stiffener raises its mode, so the crossing moves up the speeds (past ${sp.range[1]} rpm it is out of the band); a tile damps the peak where it is.`;
+    }
+    const where = this.runs ? `The last run-up peaked at <b>${r.db.toFixed(1)} dB at ${Math.round(r.rpm)} rpm</b> (target ${sp.target}), with ${Math.round(w)} kg added.` : `Run it up first (Enter) to see the cabin across the speeds. As it stands it would peak at <b>${r.db.toFixed(1)} dB at ${Math.round(r.rpm)} rpm</b> (target ${sp.target}).`;
+    const n = (x: number, one: string) => `${x} ${one}${x > 1 ? 's' : ''}`;
+    const plan = () => (this.planH ||= m.plan());
+    const list = (pl: HullFix) => pl.stiff.map((st, i) => [st ? n(st, 'stiffener') : '', pl.tile[i] ? n(pl.tile[i], 'tile') : ''].filter(Boolean).join(' and ')).map((t, i) => t && `${t} on the ${sp.panels[i].name.toLowerCase()}`).filter(Boolean);
+    const passed = this.canGoOn(), first = passed && this.s1 === 3
+      ? { title: 'Three stars on the hull', text: `It passes with ${Math.round(w)} kg, inside the ${sp.stars.kg3} kg for three stars: GO ON ▸ with Space.` }
+      : passed ? { title: 'Lighter', text: `It passes with ${Math.round(w)} kg; three stars want ${sp.stars.kg3} kg or less. Take off what the cabin can do without (TAKE OFF), a fix at a time, and run it up after each; the next hints give a light fix.` }
+      : { title: 'What is loudest', text: `${where} ${diag}` };
+    return [
+      () => first,
+      () => { const pl = plan(), mo = sp.mounts[pl.mount]; return { title: 'Start under the engine', text: `The lightest fix found starts with <b>${mo.name}</b> and the generator at <b>${sp.gen[pl.gen]} rpm (${pl.gen ? 60 : 50} Hz)</b>. Change those first (MOUNTS and GENERATOR), run it up, and see which peaks are left. ${where}` }; },
+      () => { const pl = plan(), mo = sp.mounts[pl.mount], l = list(pl), st = m.stars(pl); return { title: 'A fix that works', text: `${mo.name}, the generator at ${pl.gen ? 60 : 50} Hz${l.length ? ', and ' + l.join('; ') : ''}: <b>${Math.round(m.weight(pl))} kg</b>, ${st} star${st === 1 ? '' : 's'}. Fit it, then run it up. Lighter ones may exist.` }; },
+    ];
+  }
+  layupHints() {
+    const B = this.p.bench, pm = this.pm, pl = pm.plies, open = pm.level(pm.modes(pl, null)), plan = () => (this.planB ||= pm.plan());
+    const sym = pl.every((a, i) => a === pl[pl.length - 1 - i]), onHum = pm.modes(pl, null).some((md) => Math.abs(md.f / B.hum - 1) < 0.08);
+    const notes = [!sym ? 'It is not symmetric, so a real one would warp as it cures: mirror the top half in the bottom half.' : '', pl.length !== 6 ? `It has ${pl.length} plies: six is the sweet spot (thinner is floppy, thicker the patch moves it less).` : '', onHum ? 'A mode sits on the shaker’s hum (the red tick): turn a ply to move it off.' : ''].filter(Boolean).join(' ');
+    return [
+      () => ({ title: 'The open-loop guide', text: `The spectrum’s title is this stack’s level with the loop off: now <b>${open.toFixed(1)} dB</b>. The patch takes about 14 dB off that, and the target is ${B.target}, so the lower it is the easier: green (66 dB or less) is a safe start, and a little over can still make it. ${notes || 'This stack is symmetric, six plies, and clear of the hum: turn plies and watch the number.'}` }),
+      () => ({ title: 'Which way to turn them', text: 'A ply along the panel (0°) stiffens it lengthways, across (90°) widthways, ±45° against twisting, and the outer plies count most. Turn the outer plies first: they move the number most. Each change shows at once in the spectrum’s title.' }),
+      () => { const pp = plan().plies; return { title: 'A stack that works', text: `<b>${pp.map((a) => (a > 0 ? '+' : '') + a + '°').join(' · ')}</b>, top to bottom (${pm.level(pm.modes(pp, null)).toFixed(1)} dB open loop). Then Enter cures it, and the loop’s hints take over.` }; },
+    ];
+  }
+  loopHints() {
+    const B = this.p.bench, pm = this.pm, lp = pm.loop, L = pm.level(), gm = pm.margin();
+    // the best the cured stack can do on the knob's grid: three stars if it can, then the widest margin
+    let bestK = -1e9, best: { phase: number; j: number; st: number; gm: number; L: number } | undefined;
+    for (let ph = -180; ph < 180; ph += 15) for (let j = 1; j <= GAIN_STEPS; j++) {
+      const l = { gain: gainAt(B.gainMax, j), phase: ph, on: true }, st = pm.stars(pm.plies, l); if (!st) continue;
+      const g = pm.margin(l), k = st * 1000 + Math.min(g, 30) * 10; if (k > bestK) { bestK = k; best = { phase: ph, j, st, gm: g, L: pm.level(pm.modes(pm.plies, l)) }; }
+    }
+    const now = !lp.on ? 'The loop is off: choose LOOP and press Space to turn it on.' : L === Infinity ? 'It is squealing.' : `With the loop on it is at <b>${L.toFixed(1)} dB</b> (target ${B.target}), gain margin ${gm === Infinity ? 'unlimited' : gm.toFixed(1) + ' dB'} (three stars want ${B.stars.gm3}).`;
+    return [
+      () => ({ title: 'Lead the controller', text: `${now} The controller is late, so the patch’s push arrives turned round: set the phase past +90° towards 180° (−180° is the same), and the low modes gain damping. Then raise the gain a step at a time: each step is quieter, until a mode squeals.` }),
+      () => best && best.st === 3
+        ? { title: 'This panel can do it', text: `Try phase <b>${best.phase > 0 ? '+' : ''}${best.phase}°</b> and gain <b>+${(best.j * GAIN_DB).toFixed(1)} dB</b>: ${best.L.toFixed(1)} dB with a margin of ${best.gm === Infinity ? 'any gain' : best.gm.toFixed(1) + ' dB'}. Other settings work too. ${now}` }
+        : { title: 'This stack falls short', text: `No phase and gain give this stack three stars${best ? `: the best is ${best.st} star${best.st === 1 ? '' : 's'}, at ${best.phase}° and +${(best.j * GAIN_DB).toFixed(1)} dB` : ', or even reach the target'}. RE-LAY THE PANEL and try <b>${(this.planB ||= pm.plan()).plies.map((a) => (a > 0 ? '+' : '') + a + '°').join(' · ')}</b>.` },
+    ];
+  }
   init(d: { def: LevelDef }) {
-    this.def = d.def; this.p = d.def.params as ResonanceParams;
+    this.def = d.def; this.p = d.def.params as ResonanceParams; this.hints = {}; this.planH = undefined; this.planB = undefined;
     Object.assign(this, { act: 'hull', t: 0, ended: false, coach: AUTO || save.done[d.def.id] ? 0 : 1, said: new Set(), call: '', callT: -9, bg: [], tx: {}, labels: [], toolTx: [], rowTx: [],
       sensor: 3, measured: [], dwell: 0, tool: 0, rpm: d.def.params.hull.range[0], sweep: -1, trace: [], last: [], runs: 0, result: undefined, s1: 0, held2: 0, turnT: 0,
       stage: 'layup', row: 0, cured: null, squealT: -1, tripped: 0, s2: 0, signT: -1, cureT: -1, queue: [], botT: 0, x3: undefined, hf: undefined,
