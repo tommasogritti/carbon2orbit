@@ -19,7 +19,7 @@ export const hullLook: Look = {
   live(hf) {
     const s = hf.scene, puff = (x: number, y: number, k: number, ky: number, tint: number, a: number) => s.add.image(x, y, 'puff').setScale(S * k, S * ky).setTint(tint).setBlendMode('ADD').setAlpha(a).setDepth(5);
     const shed = [40, 110, 180].map((x) => puff(x, 19, 3.2, 1.6, 0xffe2b0, 0.5));
-    shed.push(puff(sx(13.2), sy(2.95) + 1.3, 2.4, 2.0, 0xfff0c8, 0.55), puff(102, 26, 22, 1.4, 0xdfe8f0, 0.1));   // the portable lamp in the cabin; daylight through the clerestory
+    shed.push(puff(sx(13.2), sy(2.95) + 1.3, 2.4, 2.0, 0xfff0c8, 0.55), puff(102, 18, 22, 1.2, 0xdfe8f0, 0.1));   // the portable lamp in the cabin; daylight through the clerestory
     const bench = [60, 160, 260].map((x) => puff(x, 5, 6, 1.4, 0xeef8e8, 0.35));
     bench.push(puff(162, 70, 8, 6, 0xfff4e0, 0.12));                                                             // the light the tubes put on the plate
     bench.forEach((b) => b.setVisible(false));

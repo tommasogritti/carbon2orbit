@@ -33,10 +33,11 @@ export function shedBg(c: C2, _sp: HullSpec, hd: boolean) {
   for (let i = 0; i < 5; i++) el(c, 226 + i * 20 + r() * 8, 30 + r() * 14, 16 + r() * 10, 4 + r() * 3, 'rgba(240,244,246,0.35)');
   for (let x = 214; x < 314; x += 2.6) line(c, x, 18, x, 22, 'rgba(40,44,48,0.8)', 0.5);                       // the roller door rolled up at the head
   rr(c, 212, 16, 104, 4, 0.5, '#4b5157');
-  // the clerestory: a band of windows high along the wall, the day through it (the door is under the HUD's plot)
-  c.fillStyle = lg(c, 0, 20, 0, 32, [0, '#c4ccd2'], [1, '#aeb9c2']); c.fillRect(0, 20, 205, 12);
-  for (let x = 0; x <= 205; x += 23) rr(c, x - 0.8, 20, 1.6, 12, 0, '#3e444a');
-  line(c, 0, 20, 205, 20, '#3e444a', 0.8); line(c, 0, 32, 205, 32, '#3e444a', 0.8); line(c, 0, 26, 205, 26, 'rgba(62,68,74,0.6)', 0.4);
+  // the clerestory: a band of windows high along the wall, the day through it (the door is under the HUD's plot); well clear
+  // of the superstructure's rail (y ≈ 30), so it reads as the shed's wall, not a deckhouse
+  c.fillStyle = lg(c, 0, 13, 0, 23, [0, '#b4bfc7'], [1, '#9ba7b1']); c.fillRect(0, 13, 205, 10);
+  for (let x = 0; x <= 205; x += 23) rr(c, x - 0.8, 13, 1.6, 10, 0, '#3e444a');
+  line(c, 0, 13, 205, 13, '#3e444a', 0.8); line(c, 0, 23, 205, 23, '#3e444a', 0.8); line(c, 0, 18, 205, 18, 'rgba(62,68,74,0.6)', 0.4);
   // roof trusses and the crane rail
   c.strokeStyle = '#555c63'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, 11); c.lineTo(320, 11); c.stroke();
   for (let x = 0; x < 320; x += 32) { line(c, x, 2, x + 16, 11, '#4a5056', 0.7); line(c, x + 32, 2, x + 16, 11, '#4a5056', 0.7); }
@@ -113,14 +114,19 @@ export function engineArt(c: C2) {
 }
 /** HD: the lamps' pools of light, added over the hull (a layer drawn with ADD). */
 export function poolsArt(c: C2) {
-  for (const x of [40, 110, 180]) { c.fillStyle = rg(c, x, 20, 0, 58, [0, 'rgba(255,226,170,0.26)'], [0.5, 'rgba(255,226,170,0.08)'], [1, 'rgba(255,226,170,0)']); c.beginPath(); c.moveTo(x - 3, 19); c.lineTo(x + 3, 19); c.lineTo(x + 30, 120); c.lineTo(x - 30, 120); c.closePath(); c.fill(); }
+  // each cone a soft wedge: row by row, brightest down its middle (alpha 0.10) and nothing at its sides, fading with the drop
+  for (const x of [40, 110, 180]) for (let y = 19; y < 122; y += 0.5) {
+    const half = 3 + (y - 19) * 0.29, k = 1 - (y - 19) / 103, a = 0.1 * k * (0.6 + 0.4 * Math.min(1, (y - 19) / 6));
+    c.fillStyle = lg(c, x - half, 0, x + half, 0, [0, 'rgba(255,226,170,0)'], [0.5, `rgba(255,226,170,${a.toFixed(3)})`], [1, 'rgba(255,226,170,0)']); c.fillRect(x - half, y, half * 2, 0.5);
+  }
   c.fillStyle = rg(c, sx(13.2), sy(2.8), 0, 30, [0, 'rgba(255,236,190,0.3)'], [1, 'rgba(255,236,190,0)']); c.fillRect(sx(13.2) - 30, sy(2.8) - 30, 60, 60);
 }
 /** HD: the hull's and the cradles' shadow on the shed floor (a layer drawn with MULTIPLY: white leaves the picture as it is). */
 export function shadeArt(c: C2) {
   c.fillStyle = '#ffffff'; c.fillRect(0, 0, 320, 180);
-  c.fillStyle = lg(c, 0, 122, 0, 140, [0, 'rgba(70,70,76,1)'], [1, 'rgba(255,255,255,1)']); c.fillRect(sx(0), 122, sx(18) - sx(0), 18);
-  for (const X of [2.5, 7.5, 12.5, 17]) el(c, sx(X), 127, 12, 2.4, 'rgba(60,60,64,0.9)');
+  // one soft ellipse under the keel (multiplied: 0.35 darker at its middle), and one under each cradle's foot
+  c.save(); c.translate((sx(0) + sx(18)) / 2, 127); c.scale(1, 10 / 185); c.fillStyle = rg(c, 0, 0, 0, 92.5, [0, 'rgb(166,166,170)'], [0.6, 'rgb(205,205,208)'], [1, 'rgb(255,255,255)']); c.fillRect(-92.5, -92.5, 185, 185); c.restore();
+  for (const X of [2.5, 7.5, 12.5, 17]) { c.save(); c.translate(sx(X), 127); c.scale(1, 0.2); c.fillStyle = rg(c, 0, 0, 0, 12, [0, 'rgba(60,60,64,0.8)'], [1, 'rgba(255,255,255,0)']); c.fillRect(-12, -12, 24, 24); c.restore(); }
 }
 
 /** A corridor at Industrial Research, the turn: a noticeboard with a vacancy pinned on it, the visitors' trolley with the analyser. */

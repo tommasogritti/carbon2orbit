@@ -76,7 +76,7 @@ export class ResonanceScene extends Phaser.Scene {
         ['Enter', this.stage === 'layup' ? 'Cure the panel and tap-test it' : 'Sign the panel off'],
         ['Mouse or finger', 'Click a row to choose it; click it again to do it'],
       ],
-      note: 'A ply laid along the panel (0°) stiffens it lengthways, across it (90°) widthways, ±45° against twisting; the outer plies count most. Keep the stack symmetric, or a real panel warps as it cures. While you lay it up, the spectrum shows where its modes will be: keep them off the shaker’s hum. More plies: stiffer and heavier, but three stars want no more than ' + this.p.bench.stars.plies3 + ' plies. The patch pushes back on what it feels, through a controller that is late: lead it, with phases past +90° towards 180°, and it damps the modes. Then find the gain: too little does nothing, too much eats the margin, and with the wrong phase a mode loses its damping and squeals. Three stars: the target, and a gain margin of ' + this.p.bench.stars.gm3 + ' dB or more.',
+      note: 'A ply laid along the panel (0°) stiffens it lengthways, across it (90°) widthways, ±45° against twisting; the outer plies count most. Keep the stack symmetric, or a real panel warps as it cures. While you lay it up, the spectrum shows where its modes will be and its level with the loop off: the patch can take about 13 dB off that, and a mode on the shaker’s hum is loud until the patch damps it. Thicker is stiffer, but the patch moves it less: six plies is the sweet spot. The patch pushes back on what it feels, through a controller that is late: lead it, with phases past +90° towards 180°, and it damps the modes. Then find the gain: too little does nothing, too much eats the margin, and with the wrong phase a mode loses its damping and squeals. Three stars: the target, and a gain margin of ' + this.p.bench.stars.gm3 + ' dB or more.',
     };
     return {
       title: 'Quiet the hull',
@@ -254,9 +254,10 @@ export class ResonanceScene extends Phaser.Scene {
       if (AUTO) this.time.delayedCall(600, () => this.toTurn());
     } else {
       snd.dud(); this.passed = '';
-      let s = `Loudest ${r.db.toFixed(0)} dB at ${Math.round(r.rpm)} rpm: over the ${sp.target} dB target. The engine is held there`;
+      let peaks = 0; this.last.forEach((db, k) => { if (db > sp.target && !(k && this.last[k - 1] > sp.target)) peaks++; });   // the headline barely moves per fix: the count of peaks does
+      let s = `Loudest ${r.db.toFixed(0)} dB at ${Math.round(r.rpm)} rpm; peaks over the ${sp.target} dB target: ${peaks}. The engine is held there`;
       // the engine's own orders reach the hull through its feet: stiffeners and tiles alone never get there
-      if (this.runs >= 2 && this.hm.fix.mount === 0 && !this.said.has('mounts')) { this.said.add('mounts'); s = `${r.db.toFixed(0)} dB at ${Math.round(r.rpm)} rpm. The engine’s own orders come in through its feet: try MOUNTS`; this.tool = 3; }
+      if (this.runs >= 2 && this.hm.fix.mount === 0 && !this.said.has('mounts')) { this.said.add('mounts'); s = `${r.db.toFixed(0)} dB at ${Math.round(r.rpm)} rpm, ${peaks} peak${peaks === 1 ? '' : 's'} over. The engine’s own orders come in through its feet: try MOUNTS`; this.tool = 3; }
       this.say(s, 7);
     }
   }
@@ -400,7 +401,7 @@ export class ResonanceScene extends Phaser.Scene {
     if (this.ended) return; this.ended = true; this.snd?.stop(); this.snd2?.stop(); music.stop(0.5);
     const sp = this.p.hull, B = this.p.bench, w = this.hm.weight(), stars = Math.min(this.s1, this.s2), egg = this.eggFound;
     const title = stars === 3 ? 'Quiet as a library' : stars === 2 ? 'Quiet enough' : 'Signed off';
-    const text = `The cabin under ${sp.target} dB with ${Math.round(w)} kg added (${this.s1} star${this.s1 === 1 ? '' : 's'}); the panel at ${this.pm.level().toFixed(1)} dB with ${this.pm.plies.length} plies and a gain margin of ${this.pm.margin() === Infinity ? 'any gain' : this.pm.margin().toFixed(1) + ' dB'} (${this.s2} star${this.s2 === 1 ? '' : 's'}).${stars < 3 ? ` Three stars want ${sp.stars.kg3} kg or less on the hull, and on the bench no more than ${B.stars.plies3} plies and a margin of ${B.stars.gm3} dB.` : ''}`;
+    const text = `The cabin under ${sp.target} dB with ${Math.round(w)} kg added (${this.s1} star${this.s1 === 1 ? '' : 's'}); the panel at ${this.pm.level().toFixed(1)} dB with ${this.pm.plies.length} plies and a gain margin of ${this.pm.margin() === Infinity ? 'any gain' : this.pm.margin().toFixed(1) + ' dB'} (${this.s2} star${this.s2 === 1 ? '' : 's'}).${stars < 3 ? ` Three stars want ${sp.stars.kg3} kg or less on the hull, and on the bench a margin of ${B.stars.gm3} dB.` : ''}`;
     finish(this, this.def, { success: true, stars, egg, title, text });
   }
 
@@ -446,6 +447,7 @@ export class ResonanceScene extends Phaser.Scene {
     const tx = this.tx; for (const k of Object.keys(tx)) if (k !== 'call') tx[k].setVisible(false);
     if (this.t > this.callT) this.call = this.idleCall();
     tx.call.setText(this.call).setVisible(this.act !== 'turn');
+    if (this.call && this.act !== 'turn') { const b = tx.call.getBounds(); g.fillStyle(INK, 0.6).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }   // a backing, so it reads on the clerestory
     if (this.act === 'hull') { this.drawCut(w); this.drawCamp(g); this.drawSpec(g); this.drawTrace(g); this.drawTools(g); }
     else if (this.act === 'turn') this.drawTurn(g, w);
     else this.drawBench(g, w);
@@ -455,7 +457,7 @@ export class ResonanceScene extends Phaser.Scene {
   }
   idleCall() {
     if (this.act === 'hull') { if (this.sweep >= 0) return `Running up · ${Math.round(this.rpm)} rpm`; if (this.canGoOn()) return 'Passed: GO ON ▸ with Space, or lighten it and run up again'; return this.measured.length < 2 ? 'Move the accelerometer ← → to measure the panels; Enter runs the engine up' : 'Fit fixes where a mode meets a ray inside the shaded speeds; Enter runs up'; }
-    if (this.act === 'bench') return this.stage === 'layup' ? 'Lay it up: ← → turns a ply · keep the modes off the hum · Enter cures and taps it' : 'The patch: GAIN and PHASE with ← →, the loop with Space · Enter signs it off';
+    if (this.act === 'bench') return this.stage === 'layup' ? 'Lay it up: ← → turns a ply · the open-loop level is your guide · Enter cures and taps it' : 'The patch: GAIN and PHASE with ← →, the loop with Space · Enter signs it off';
     return '';
   }
   /** How hard panel i rings now (0..1, for its colour). */
@@ -498,7 +500,7 @@ export class ResonanceScene extends Phaser.Scene {
     const i0 = Math.floor(this.sxNow), i1 = Math.min(i0 + 1, sp.panels.length - 1), f = this.sxNow - i0, [ax, ay, aw, ah] = this.prect(i0), [bx, by, bw, bh] = this.prect(i1);
     const cx = (ax + aw / 2) * (1 - f) + (bx + bw / 2) * f, cy = (ay + ah / 2) * (1 - f) + (by + bh / 2) * f;
     const px = clamp(cx + 9, sx(0.6), sx(17.0)), py = sy(FLOOR) - 0.4, tx = clamp(px + 7, sx(0.9), sx(17.6)); this.sensAt = [cx, cy];
-    w.fillStyle(0x000000, 0.35).fillEllipse(px, py, 6, 1.5); w.fillEllipse(tx, py, 7, 1.2);   // contact shadows
+    w.fillStyle(0x000000, this.x3 ? 0.5 : 0.35).fillEllipse(px, py, this.x3 ? 7 : 6, this.x3 ? 1.8 : 1.5); w.fillEllipse(tx, py, this.x3 ? 8.5 : 7, this.x3 ? 1.6 : 1.2);   // contact shadows
     w.lineStyle(0.4, 0x2a2c2e, 1).lineBetween(tx - 2.6, py - 3, tx - 2.6, py - 0.6).lineBetween(tx + 2.6, py - 3, tx + 2.6, py - 0.6); w.fillStyle(0x161616, 1).fillCircle(tx - 2.6, py - 0.5, 0.6).fillCircle(tx + 2.6, py - 0.5, 0.6);
     w.fillStyle(0x4b5056, 1).fillRect(tx - 3.4, py - 3.4, 6.8, 0.8); w.fillStyle(0xd8d0bc, 1).fillRect(tx - 3, py - 7.4, 6, 4); w.fillStyle(0x0f1d14, 1).fillRect(tx - 2.5, py - 6.9, 3.4, 2.6);
     for (let k = 0; k < 4; k++) w.fillStyle(0x5fe07a, 1).fillRect(tx - 2.2 + k * 0.8, py - 4.6 - (0.4 + Math.abs(Math.sin(this.t * 3 + k * 1.7)) * 1.6), 0.4, 0.4 + Math.abs(Math.sin(this.t * 3 + k * 1.7)) * 1.6);
@@ -532,11 +534,12 @@ export class ResonanceScene extends Phaser.Scene {
       if (s.kind === 'engine') g.lineStyle(0.8, SRC_COL.engine, 0.8).lineBetween(X0, Y0, xe, ye); else this.dash(g, X0, Y0, xe, ye, SRC_COL.prop, 0.8, 0.9, 4.2);
       lab(s.id, xe + (r1 < 2000 ? 0 : -2), ye - 2.4, hex(SRC_COL[s.kind])); }
     // the measured panels' modes (a fix moves the line over 0.4 s; the bare mode stays as a faint dashed ghost), and where they meet a ray in the band
+    const used: number[] = [];   // labels' heights so far: a label within 3 units of another moves 5 units right per clash
     for (const i of this.measured) {
       const q = m.panel(i), yT = this.cY(q.f), col = PANEL_COL[i % PANEL_COL.length], sel = i === this.sensor;
       const y = (this.modeY[i] = this.modeY[i] === undefined ? yT : this.modeY[i] + (yT - this.modeY[i]) * Math.min(1, this.dtNow / 0.12));
       const yb = this.cY(sp.panels[i].f); if (Math.abs(yb - yT) > 0.3) this.dash(g, X0, yb, X1, yb, col, 0.6, 0.35);
-      g.lineStyle(sel ? 1.3 : 0.8, col, 1).lineBetween(X0, y, X1, y); lab(String(i + 1), X0 + 2.4, y - 2.4, hex(col));
+      g.lineStyle(sel ? 1.3 : 0.8, col, 1).lineBetween(X0, y, X1, y); const clash = used.filter((u) => Math.abs(u - y) < 3).length; used.push(y); lab(String(i + 1), X0 + 2.4 + 5 * clash, y - 2.4, hex(col));
       for (const c of m.crossings(i)) { if (!c.inBand) continue; const cx = this.cX(c.rpm), loud = (m.part(i, c.s, c.rpm) * sp.panels[i].cab) > 10 ** ((sp.target - 3 - sp.ref) / 20);
         if (loud) g.fillStyle(0xff4a3a, 0.9).fillCircle(cx, y, 1.7); g.lineStyle(0.6, loud ? 0xffffff : col, 1).strokeCircle(cx, y, 1.9); }
       for (const s of sp.sources.filter((q2) => q2.kind === 'gen')) { const r = m.freq(s, 0) / q.f; if (r > 0.9 && r < 1.1 && !(s.kind === 'gen' && sp.mounts[m.fix.mount].raft)) { g.lineStyle(1.6, 0xff4a3a, 0.35 + 0.3 * Math.sin(this.t * 6)).lineBetween(X0, y, X1, y); } }
@@ -615,7 +618,7 @@ export class ResonanceScene extends Phaser.Scene {
     g.fillStyle(0x000000, 0.55 * a).fillRect(0, 154, 320, 22);
     tx.cap.setText(s).setAlpha(a).setPosition(160, 165).setVisible(true);
     // Peter in the corridor, at the corridor's scale, turned to the noticeboard; before it, still in the shed
-    if (t > 3.4) { this.peter.setTexture('hull_peter_big').setDisplaySize(13.4 * 3.6, 19 * 3.6).setPosition(166, 152).setFlipX(false); w.setDepth(30.5); w.fillStyle(0x000000, 0.3).fillEllipse(166, 152, 26, 4); }
+    if (t > 3.4) { this.peter.setTexture('hull_peter_big').setDisplaySize(13.4 * 3.6, 19 * 3.6).setPosition(150, 152).setFlipX(false); w.setDepth(30.5); w.fillStyle(0x000000, 0.3).fillEllipse(150, 152, 26, 4); }
     else { w.setDepth(10); if (!this.x3) this.drawProp(w, 0); }
     if (t > 4) { const k = 0.5 + 0.5 * Math.sin(t * 5); g.lineStyle(1, 0xffcf6b, 0.5 + 0.5 * k).strokeRect(213, 46, 44, 58); }
     if (t > 1.2) { const L = this.labels[0]; L.setText('Space ▸').setPosition(306, 172).setColor(DIM).setOrigin(1, 0.5).setVisible(true); }
@@ -666,7 +669,7 @@ export class ResonanceScene extends Phaser.Scene {
     if (this.stage === 'layup') {
       for (const [k, name] of [[pm.plies.length, '+ ADD A PLY'], [pm.plies.length + 1, 'CURE AND TEST ▸']] as [number, string][]) { const y = this.rowY(k), sel = this.row === k && !this.eggSel; g.fillStyle(sel ? 0x2a3c5a : 0x1a1e26, 0.95).fillRect(sx0 + 2, y, sw - 4, 7.2); if (sel) g.lineStyle(0.5, 0xffcf6b, 1).strokeRect(sx0 + 2, y, sw - 4, 7.2); rt(name, sx0 + 5, y + 1.6, sel ? AMBER : '#ffffff'); }
     } else rt(`CURED · TOP PLY IS 1`, sx0 + 5, this.rowY(pm.plies.length) + 1.6, DIM);
-    // the spectrum: laying up, the modes it will have (keep them off the hum); cured, open-loop dashed and as it is now solid
+    // the spectrum: laying up, the modes it will have and its level with the loop off (the guide to three stars); cured, open-loop dashed and as it is now solid
     const [bx0, by0, bw0, bh0] = BOX.bspec;
     g.fillStyle(INK, this.x3 ? 0.92 : 0.86).fillRoundedRect(bx0, by0, bw0, bh0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(bx0, by0, bw0, bh0, 2);
     const fx = (f: number) => bx0 + 4 + (Math.log(f / 20) / Math.log(30)) * (bw0 - 8), base = by0 + bh0 - 6.5, fy = (db: number) => base - clamp((db - (B.ref - 70)) / 80, 0, 1) * (bh0 - 15);
@@ -674,7 +677,8 @@ export class ResonanceScene extends Phaser.Scene {
     for (const f of [50, 100, 200, 400]) rt(String(f), fx(f) - 2, base + 1.0, DIM, 3.0);
     this.dash(g, fx(B.hum), by0 + 8, fx(B.hum), base, 0xc79bff, 0.6, 0.9); rt(`HUM ${B.hum}`, fx(B.hum) + 1, by0 + 7.5, '#c79bff', 3.0);
     if (!loop || cure >= 0) {
-      rt('PREDICTED MODES · KEEP OFF THE HUM', bx0 + 2.5, by0 + 2, '#ffffff');
+      const open = pm.level(pm.modes(pm.plies, null));   // a mode on the hum is loud until the patch damps it: the red tick is information, not a rule
+      rt(`OPEN LOOP ${open.toFixed(1)} DB · PATCH TAKES ~13`, bx0 + 2.5, by0 + 2, open <= 66 ? GREEN : '#ffffff');
       for (const md of pm.modes(pm.plies, null)) { if (md.f < 20 || md.f > 600) continue; const near = Math.abs(md.f / B.hum - 1) < 0.08, x = fx(md.f), hgt = 6 + 16 * clamp(Math.abs(md.w) / Math.abs(ms[0].w || 1), 0, 1);
         g.lineStyle(near ? 1.4 : 1, near ? 0xff4a3a : 0x7fd4ff, 1).lineBetween(x, base, x, base - hgt); }
     } else {
