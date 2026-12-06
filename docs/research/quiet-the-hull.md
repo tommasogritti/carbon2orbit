@@ -61,21 +61,21 @@ The physics is real and kept simple: each panel one mode (a frequency and a damp
 
 ## Reference sheet
 
-Per `.claude/skills/add-level/REFERENCES.md`. **No image was downloaded**: downloading needs the owner's approval. The candidates below are Wikimedia Commons file pages (licence and description checked through the Commons API by the research agent); the owner can fetch them for the art pass. Until then the drawings follow the notes, generic and plain where noted.
+Per `.claude/skills/add-level/REFERENCES.md`. The candidates below are Wikimedia Commons file pages (licence and description checked through the Commons API by the research agent). For the round-4 art pass the 33 images were downloaded with the owner's own approval into a scratch folder and looked at there; **none is in the repo**, and nothing is copied from them: they set proportions, materials, light and staging, kept generic (no yard, yacht or owner is identifiable in the game). What each one informed is under "What each reference informed" below.
 
 | What | In the level | Candidates | Status |
 | --- | --- | --- | --- |
-| R1 A large aluminium yacht hull in a build shed, about 2001 | act one, the wide view; XG set | R1a–R1e | candidates listed, not looked at |
-| R2 New Plymouth's port and a yard shed | the turn (outside the shed door) | R2a–R2d | candidates listed |
-| R3 Bare hull interior: frames, stringers, plating, welds | act one, the cut-away; XG set | R3a, R3b | candidates listed |
-| R4 An engine room: twin diesels on bearers, a generator set | act one | R4a, R4b | candidates listed |
-| R5 Resilient engine mounts; damping material | the fixes | R5a–R5c | partly: no marine mount or damping tile found |
-| R6 An accelerometer with its cable | the sensor | R6a, R6b | candidates listed |
-| R7 A spectrum (dynamic signal) analyser of the period | the spectrum display's housing | R7a–R7c | candidates listed |
-| R8 Carbon-fibre fabric and a vacuum-bagged layup | act two | R8a–R8d | candidates listed |
-| R9 A piezo patch on a composite part | act two | R9a–R9c | candidates listed; no MFC photo |
+| R1 A large aluminium yacht hull in a build shed, about 2001 | act one, the wide view; XG set | R1a–R1e | looked at (round 4) |
+| R2 New Plymouth's port and a yard shed | the turn (outside the shed door) | R2a–R2d | looked at (round 4) |
+| R3 Bare hull interior: frames, stringers, plating, welds | act one, the cut-away; XG set | R3a, R3b | looked at (round 4) |
+| R4 An engine room: twin diesels on bearers, a generator set | act one | R4a, R4b | looked at (round 4) |
+| R5 Resilient engine mounts; damping material | the fixes | R5a–R5c | looked at (round 4); no marine mount or damping tile found |
+| R6 An accelerometer with its cable | the sensor | R6a, R6b | looked at (round 4) |
+| R7 A spectrum (dynamic signal) analyser of the period | the spectrum display's housing | R7a–R7e | looked at (round 4) |
+| R8 Carbon-fibre fabric and a vacuum-bagged layup | act two | R8a–R8d | looked at (round 4) |
+| R9 A piezo patch on a composite part | act two | R9a, R9c | looked at (round 4); no MFC photo |
 | R10 Industrial Research, Balfour Road, Parnell | act two, the turn | none found | generic lab of the period |
-| R11 A lab of the period: test machines, superconductor demo | act two's room | R11a–R11c | candidates listed |
+| R11 A lab of the period: test machines, superconductor demo | act two's room | R11a–R11c | looked at (round 4) |
 
 ### Candidates (Wikimedia Commons file pages)
 
@@ -132,6 +132,27 @@ Per `.claude/skills/add-level/REFERENCES.md`. **No image was downloaded**: downl
 **R10/R11 The lab.** Industrial Research's Parnell building was not found in any freely licensed photograph: draw a generic lab of the early 2000s: benches, a shaker on a seismic block, a test frame, beige instruments, a whiteboard, louvred windows, a noticeboard by the door. Nothing branded.
 
 **The light.** The game's choice, since no date is sourced: act one under the shed's work lamps with a grey day through the open roller door (New Plymouth faces the Tasman); the turn in the same shed; act two in the lab in the evening (the night shift on rockets, Q14), under fluorescent tubes.
+
+### What each reference informed (round 4, all three tiers unless noted)
+
+- **R1a, R1b** (an aluminium hull being built in a shed): the plating as a patchwork of plates, each a slightly different grey (some warmer, some bluer), with the welds as a dark bead between bright ground bands; XG and SD/HD.
+- **R1c, R1e** (a finished aluminium hull; a large yacht's form): the hull's proportions and the sheer kept as they were; no change.
+- **R1d** (a yacht in a maintenance yard): the clad shed with cranes behind it, already drawn; no change.
+- **R2a–R2d** (the port and marina): the turquoise-grey of the sea outside the shed door; staging only, nothing identifiable.
+- **R3a** (plating with its frames): the frames showing through the plate (it dishes a little between them, darker where it is welded on); XG and SD/HD.
+- **R3b** (welding aluminium plate): little used; the bead and the ground band of the welds.
+- **R4a** (an engine room): the exhaust in quilted grey lagging; XG and SD/HD.
+- **R4b** (a generator set): the genset pale green, an engine block, a ribbed alternator drum and a round blue air filter; XG and SD/HD.
+- **R5a** (a cut-away resilient mount): the mounts as a steel flange with slotted ears, a black rubber element and a painted cap; steel chocks when bolted down (XG).
+- **R5b, R5c, R7d, R7d2** (acoustic and vibration labs): the lab's staging: stainless, black and light walls; no change beyond the frame's colour.
+- **R6a** (a piezoelectric accelerometer): a steel can on a black hex base with its connector on the side (SD/HD; XG keeps its blue light).
+- **R7a–R7c** (a dynamic signal analyser of the period): a warm grey case, a silver front, a dark screen with a green trace on the left, rows of cream keys with a few orange ones, knobs and input sockets; on a white trolley with a beech top in the shed and the corridor, and on the bench.
+- **R7e** (a modal hammer): a black grip and a steel head with its force sensor, on the bench.
+- **R8a, R8b** (carbon fabric): the tows' sheen along the fibre, already drawn; the stack darker from above while it is laid up (XG).
+- **R8c, R8d** (vacuum-bag moulding): the layup on a tool plate inside a frame of yellow sealant tape; at the cure a green peel ply, then a clear, wrinkled bag with a vacuum port and hose.
+- **R9a, R9c** (piezo actuators on a carbon wing; a piezo disc): the patch as a PZT wafer, a silvered electrode inside a white ceramic margin, two solder dots.
+- **R11a, R11b** (test machines): the test frame black, with steel clamps at the plate's corners; out of the way while the plate is laid up (XG).
+- **R11c** (a magnet levitating over a superconductor): a glass dish of liquid nitrogen with a dark disc and a small magnet floating over it, beside the bench (XG) or under the shelf (SD/HD).
 
 ## Still open
 
