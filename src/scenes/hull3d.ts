@@ -14,7 +14,7 @@ const BENCH_CAM: V3 = [-0.0125, 1.125, 2.6];
 /** Act two's field of view (degrees, vertical). */
 const BENCH_FOV = 30;
 /** The rocket casing on the back bench (gfx3d/hull.ts benchMap), the egg: its middle, metres. */
-const CASING: V3 = [1.3, 1.17, -0.47];
+const CASING: V3 = [1.3, 1.22, -0.47];
 
 /**
  * Quiet the hull drawn by the 3D renderer, for XG graphics (gfx3d/hull.ts), under Phaser's clear canvas, which keeps the HUD,
