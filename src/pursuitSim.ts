@@ -65,7 +65,7 @@ export const ZONE = 10e3;
 /** Act two: where Pioneer holds (behind the target on its track), the box it holds in (± along, ± up), m; how long, hours (“two days”); the drag that pulls Pioneer down and forward, m/s²; one puff of the thrusters, m/s; the cold gas each puff and each hour of pointing uses, of the tank. */
 export const HOLD = { a: -250, r: 0 }, BOX = { a: 80, r: 40 }, HOLD_H = 48, DRAG = -1.6e-7, PUFF = 0.0025, PUFF_GAS = 0.0016, HOUR_GAS = 0.004;
 /** Game seconds per real second: coasting, speeding up (Enter, or the guide while it says to coast) far out and inside 5 km, burning, and the hold. */
-export const R_COAST = ORBIT / 6, R_WARP = ORBIT / 0.8, R_WARP_NEAR = ORBIT / 2.5, R_BURN = ORBIT / 60, R_HOLD = ORBIT / 3.2;
+export const R_COAST = ORBIT / 6, R_WARP = ORBIT / 0.8, R_WARP_NEAR = ORBIT / 2.5, R_BURN = ORBIT / 60, R_HOLD = ORBIT / 2.2;
 /** How much velocity a held burn adds in a real second, far off and inside 5 km, m/s. */
 export const DV_FAR = 1.0, DV_NEAR = 0.12;
 
