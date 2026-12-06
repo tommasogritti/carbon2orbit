@@ -12,6 +12,7 @@
 //   - a damping tile (a constrained viscoelastic layer) adds damping, which lowers the peak, and mass, which lowers the mode;
 //   - resilient engine mounts isolate the engine above √2 times their own frequency and amplify near it, so they bring a
 //     resonance of their own where the first engine order crosses it;
+//   - very soft mounts under a raft carry the generator as well as the engine, and isolate both;
 //   - the generator can be run at 1500 rpm (50 Hz) or 1800 rpm (60 Hz), which moves its lines.
 // Each panel is a single degree of freedom driven by a force: its velocity per unit force is r/|1 − r² + 2iζr| divided by
 // √(km) (r the frequency over the mode's). The cabin hears the sum of every panel's velocity, each through its own share
@@ -23,8 +24,9 @@
 // plies count most), and the plate's modes are ω_mn = π²√((D11(m/a)⁴ + 2(D12 + 2D66)(m/a)²(n/b)² + D22(n/b)⁴) / ρh) (the
 // bend–twist terms D16 and D26 left out). A shaker drives it with a steady hum and broadband noise. A piezo patch senses
 // and pushes back through a controller with a gain and a phase, and a small delay: each mode's damping changes by
-// g·φ²·sin(θ − ωτ)/(2ω²). With the phase near +90° (velocity feedback) every low mode gains damping; with the wrong phase,
-// or too much gain on a high mode the delay has turned round, a mode's damping goes below zero and the panel squeals.
+// g·φ²·sin(θ − ωτ)/(2ω²). The controller is late (τ turns each mode's push round by ωτ), so the phase has to lead it, past
+// +90° towards 180°, for the low modes to gain damping; with the wrong phase, or too much gain on a high mode the delay has
+// turned round, a mode's damping goes below zero and the panel squeals.
 // The gain margin is how far the gain could rise before that happens.
 //
 // Units: Hz, rpm, kg, seconds; act two in metres, pascals, kg/m³.
@@ -42,7 +44,8 @@ export interface PanelSpec {
   id: string; name: string; f: number; zeta: number; kg: [stiff: number, tile: number];
   c: { engine: number; prop: number; gen: number }; cab: number; at: [number, number, number, number]; max: number;
 }
-export interface MountSpec { id: string; name: string; f: number; zeta: number; kg: number }
+/** Engine mounts: their own frequency and damping, and their weight. `raft`: the engine and the generator share one raft on these mounts, so the generator is isolated too. */
+export interface MountSpec { id: string; name: string; f: number; zeta: number; kg: number; raft?: boolean }
 export interface HullSpec {
   rpm: [idle: number, top: number]; range: [lo: number, hi: number];  // the engine's speeds; the speeds it is run at (the shaded band)
   gen: [number, number];                                               // the generator's two speeds (rpm): 50 Hz and 60 Hz
@@ -50,7 +53,7 @@ export interface HullSpec {
   air: number; bed: number; ref: number;                               // the engine's airborne noise through the bulkhead (at full speed); how much of the force the mounts let through reaches the cabin
                                                                        // through the stiff hull itself, below every panel's mode (the boom of a mount's own resonance); dB of a unit response
   target: number; budget: number;                                      // the cabin's target (dB) across the band; the weight the owner allows (kg)
-  stars: { kg3: number; kg2: number; egg: number };                    // three stars at or under kg3, two under kg2; the egg at or under `egg`
+  stars: { kg3: number; kg2: number };                                 // three stars at or under kg3, two under kg2
 }
 /** What has been done to the hull: per panel, stiffeners and tiles; which mounts; which generator speed (0: 50 Hz, 1: 60 Hz). */
 export interface HullFix { stiff: number[]; tile: number[]; mount: number; gen: number }
@@ -85,7 +88,7 @@ export class HullModel {
   /** What one panel does at one source and engine speed: its velocity amplitude (arbitrary units). */
   part(i: number, s: Source, rpm: number, fx = this.fix) {
     const p = this.panel(i, fx), f = this.freq(s, rpm, fx), m = this.sp.mounts[fx.mount];
-    const tr = s.kind === 'engine' ? transmit(f, m) : 1;
+    const tr = s.kind === 'engine' || (s.kind === 'gen' && m?.raft) ? transmit(f, m) : 1;
     return this.force(s, rpm) * tr * this.sp.panels[i].c[s.kind] * p.amp * mobility(f / p.f, p.zeta);
   }
   /** The cabin's level at an engine speed (dB): every panel at every source, added in power, with the engine's airborne noise. */
@@ -248,7 +251,8 @@ export class PanelModel {
     return gm >= this.b.stars.gm3 && plies.length <= this.b.stars.plies3 ? 3 : gm >= this.b.stars.gm2 ? 2 : 1;
   }
   /** The bot's plan: a symmetric layup and a gain and phase that meet the target with three stars if it can. It tries every
-   *  symmetric stack from the fewest plies up, and for each a grid of phases and gains, keeping the loudest margin. */
+   *  symmetric stack from the fewest plies up, and for each the scene's own grid of phases (15° steps) and gains (5% steps),
+   *  keeping the widest margin. */
   plan(): { plies: number[]; loop: Loop } {
     const B = this.b; let best: { plies: number[]; loop: Loop } | undefined, bestK = -1e9;
     for (let n = B.plies[0]; n <= B.plies[1]; n += 2) {
@@ -256,8 +260,8 @@ export class PanelModel {
       for (let c = 0; c < 4 ** half; c++) {
         const top: number[] = []; let x = c; for (let i = 0; i < half; i++) { top.push(ANGLES[x % 4]); x = Math.floor(x / 4); }
         const plies = [...top, ...top.slice().reverse()];
-        for (let ph = 0; ph <= 180; ph += 15) for (let g = B.gainMax / 16; g <= B.gainMax + 1e-9; g += B.gainMax / 16) {
-          const loop = { gain: g, phase: ph, on: true }, st = this.stars(plies, loop); if (!st) continue;
+        for (let ph = -180; ph < 180; ph += 15) for (let j = 1; j <= 20; j++) {
+          const loop = { gain: (j / 20) * B.gainMax, phase: ph, on: true }, st = this.stars(plies, loop); if (!st) continue;
           const k = st * 1000 + Math.min(this.margin(loop, plies), 30) * 10 - n * 5 - (this.level(this.modes(plies, loop)) - B.target);
           if (k > bestK) { bestK = k; best = { plies, loop }; }
         }

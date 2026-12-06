@@ -14,7 +14,7 @@ type Osc = OscillatorNode; type G = GainNode; type F = BiquadFilterNode;
 export class Resonators {
   private c: AudioContext; private out: G; private nodes: AudioScheduledSourceNode[] = []; private dead = false;
   private osc: Osc[] = []; private send: G[][] = []; private filt: F[] = []; private mg: G[] = []; private noise: G[] = [];
-  private squealO: Osc; private squealG: G; private eng: Osc; private engG: G; private engF: F;
+  private squealO: Osc; private squealG: G; private squeal8: Osc; private squeal8G: G; private eng: Osc; private engG: G; private engF: F;
   constructor(tones: number, modes: number, level = 0.5) {
     const { ctx: c, bus } = sfxOut(); this.c = c; const t = c.currentTime;
     this.out = c.createGain(); this.out.gain.value = 0; this.out.gain.setTargetAtTime(level, t, 0.3);
@@ -33,7 +33,10 @@ export class Resonators {
     }
     // a squeal (an unstable mode growing until the amplifier trips), and the engine's own airborne note
     this.squealO = c.createOscillator(); this.squealO.type = 'triangle'; this.squealO.start(t); this.nodes.push(this.squealO);
-    this.squealG = c.createGain(); this.squealG.gain.value = 0; this.squealO.connect(this.squealG).connect(this.out);
+    this.squealG = c.createGain(); this.squealG.gain.value = 0; this.squealO.connect(this.squealG).connect(sum);   // through the clipper, so it buzzes as it grows
+    // and its eighth harmonic, rising as the squeal grows: the whistle a laptop's speaker can play
+    this.squeal8 = c.createOscillator(); this.squeal8.type = 'sine'; this.squeal8.start(t); this.nodes.push(this.squeal8);
+    this.squeal8G = c.createGain(); this.squeal8G.gain.value = 0; this.squeal8.connect(this.squeal8G).connect(this.out);
     this.eng = c.createOscillator(); this.eng.type = 'sawtooth'; this.eng.frequency.value = 40; this.eng.start(t); this.nodes.push(this.eng);
     this.engF = c.createBiquadFilter(); this.engF.type = 'lowpass'; this.engF.frequency.value = 300; this.engF.Q.value = 1.5;
     this.engG = c.createGain(); this.engG.gain.value = 0; this.eng.connect(this.engF).connect(this.engG).connect(this.out);
@@ -50,8 +53,11 @@ export class Resonators {
   noiseTo(m: number, a: number) { this.set(this.noise[m].gain, a, 0.1); }
   /** The engine's own note: firing frequency (Hz) and loudness. */
   engine(f: number, a: number) { this.set(this.eng.frequency, Math.max(5, f), 0.08); this.set(this.engF.frequency, 150 + f * 5, 0.1); this.set(this.engG.gain, a, 0.1); }
-  /** A squeal at f, loudness a (0 for none). */
-  squeal(f: number, a: number) { this.set(this.squealO.frequency, Math.max(20, f), 0.02); this.set(this.squealG.gain, a, a > 0 ? 0.08 : 0.03); }
+  /** A squeal at f, loudness a (0 for none); `k` (0..1, over the 1.4 s before the amplifier trips) brings in its eighth harmonic. */
+  squeal(f: number, a: number, k = 0) {
+    this.set(this.squealO.frequency, Math.max(20, f), 0.02); this.set(this.squealG.gain, a, a > 0 ? 0.08 : 0.03);
+    this.set(this.squeal8.frequency, Math.max(160, 8 * f), 0.02); this.set(this.squeal8G.gain, a > 0 ? 0.12 * k * k : 0, a > 0 ? 0.08 : 0.03);
+  }
   /** Overall level (0 silences it, e.g. for the turn). */
   level(v: number) { this.set(this.out.gain, v, 0.25); }
   stop() {

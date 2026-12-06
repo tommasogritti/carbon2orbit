@@ -62,7 +62,7 @@ Source codes are expanded at the end. Everything is paraphrased; no quotations a
 | C2 | He was consulting scientists from Industrial Research Ltd about acoustic vibration on the yacht when he spotted a job vacancy there. | MET | A | No |
 | C3 | The yacht job lasted about a year, and they had moved for Kerryn's work. | BKY | C | No |
 | C4 | The owner wanted hand-made titanium doorknobs to save weight while filling the hull with sand to deaden noise. | BKY | C | No |
-| C5 | He joined Industrial Research Ltd (formerly the DSIR, now Callaghan Innovation) in Auckland in 2001; it was based at Balfour Street, Parnell. | NZH13, NZH16 | A | Year only |
+| C5 | He joined Industrial Research Ltd (formerly the DSIR, part of Callaghan Innovation from 2013) in Auckland in 2001; it was based at Balfour Street, Parnell (Balfour Road, by IRL's own 2001 patent address: quiet-the-hull.md Q9). Callaghan Innovation is itself being disestablished: announced in February 2025, with a Cabinet deadline of 30 June 2026 (https://www.callaghaninnovation.govt.nz/about-us/disestablishment-updates; https://www.mbie.govt.nz/science-and-technology/science-and-innovation/refocusing-the-science-innovation-and-technology-system). | NZH13, NZH16 | A | Year only |
 | C6 | **Open:** how long he stayed. NZH13 says until 2006; in 2008 his own website said three years. | NZH13, MET | Conflict | Game says 2001–2006 |
 | C7 | He worked on smart materials, composites and high-temperature superconductors. | MET, WP, SLH, NZH22 | A | Yes (one sentence) |
 | C8 | He built a rig that reproduced wave impacts on carbon fibre; he was barred from acting as an expert witness for lack of a degree. | BKY | C | No |

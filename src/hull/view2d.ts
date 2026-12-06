@@ -27,19 +27,22 @@ export function shedBg(c: C2, _sp: HullSpec, hd: boolean) {
   // the shed: a tall steel-framed hall, sheet cladding, the roller door open at the far end onto a grey day over the port
   c.fillStyle = lg(c, 0, 0, 0, 180, [0, '#2a2f36'], [0.55, '#3a4047'], [1, '#30343a']); c.fillRect(0, 0, 320, 180);
   for (let x = -4; x < 320; x += 9) { c.fillStyle = (x / 9) % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.05)'; c.fillRect(x, 0, 4.5, 132); } // cladding ribs
-  // the door: a wide bright opening on the right, the breakwater and the sea beyond, cloud over the Tasman
+  // the door: a wide bright opening on the right, a grey sea beyond, cloud (a port, but none in particular)
   rr(c, 214, 18, 100, 92, 0, lg(c, 0, 18, 0, 110, [0, '#aeb9c2'], [0.55, '#c8d0d4'], [0.62, '#7f8c93'], [1, '#5a6066']));
   poly(c, [214, 72, 250, 69, 282, 71, 314, 68, 314, 78, 214, 78], '#6c7a82');                                  // the sea
-  poly(c, [236, 70, 300, 66, 304, 68, 238, 72], '#5c5a55');                                                    // a breakwater
   for (let i = 0; i < 5; i++) el(c, 226 + i * 20 + r() * 8, 30 + r() * 14, 16 + r() * 10, 4 + r() * 3, 'rgba(240,244,246,0.35)');
   for (let x = 214; x < 314; x += 2.6) line(c, x, 18, x, 22, 'rgba(40,44,48,0.8)', 0.5);                       // the roller door rolled up at the head
   rr(c, 212, 16, 104, 4, 0.5, '#4b5157');
+  // the clerestory: a band of windows high along the wall, the day through it (the door is under the HUD's plot)
+  c.fillStyle = lg(c, 0, 20, 0, 32, [0, '#c4ccd2'], [1, '#aeb9c2']); c.fillRect(0, 20, 205, 12);
+  for (let x = 0; x <= 205; x += 23) rr(c, x - 0.8, 20, 1.6, 12, 0, '#3e444a');
+  line(c, 0, 20, 205, 20, '#3e444a', 0.8); line(c, 0, 32, 205, 32, '#3e444a', 0.8); line(c, 0, 26, 205, 26, 'rgba(62,68,74,0.6)', 0.4);
   // roof trusses and the crane rail
   c.strokeStyle = '#555c63'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, 11); c.lineTo(320, 11); c.stroke();
   for (let x = 0; x < 320; x += 32) { line(c, x, 2, x + 16, 11, '#4a5056', 0.7); line(c, x + 32, 2, x + 16, 11, '#4a5056', 0.7); }
   line(c, 0, 2, 320, 2, '#4a5056', 1);
   // work lamps hung from the trusses
-  for (const x of [40, 110, 180]) { line(c, x, 11, x, 15, '#33373b', 0.5); poly(c, [x - 4, 18, x + 4, 18, x + 2.6, 15, x - 2.6, 15], '#2b2e31'); el(c, x, 18.2, 3.4, 0.9, '#fff1c8'); if (hd) { c.fillStyle = rg(c, x, 18, 0, 46, [0, 'rgba(255,226,170,0.22)'], [1, 'rgba(255,226,170,0)']); c.fillRect(x - 46, 18, 92, 60); } }
+  for (const x of [40, 110, 180]) { line(c, x, 11, x, 15, '#33373b', 0.5); poly(c, [x - 4, 18, x + 4, 18, x + 2.6, 15, x - 2.6, 15], '#2b2e31'); el(c, x, 18.2, 3.4, 0.9, '#fff1c8'); }   // (their pools of light: `poolsArt`, added over the hull in HD)
   // the floor: concrete, stained, with the cradle's shadow
   c.fillStyle = lg(c, 0, 124, 0, 180, [0, '#4a4b4c'], [1, '#323334']); c.fillRect(0, 124, 320, 56);
   for (let i = 0; i < 40; i++) el(c, r() * 320, 128 + r() * 50, 4 + r() * 12, 0.6 + r(), 'rgba(0,0,0,0.12)');
@@ -73,19 +76,14 @@ export function shedBg(c: C2, _sp: HullSpec, hd: boolean) {
   // the superstructure over the cabin, only begun: frames standing up from the deck
   for (let X = 6; X <= 18; X += 1.5) line(c, sx(X), sy(DECK(X)), sx(X - 0.15), sy(DECK(X) + 2.0), alu, 0.8);
   line(c, sx(6), sy(DECK(6) + 2.0), sx(18), sy(DECK(18) + 2.0), alu, 0.8);
-  // the propeller, the shaft and the rudder, under the stern
+  // the shaft and the rudder, under the stern (the propeller turns: the scene draws it)
   line(c, sx(7.2), sy(1.2), sx(3.3), sy(-0.15), steel, 1);
-  for (const a of [0, 1, 2, 3]) { const an = a * 1.5708 + 0.4; el(c, sx(3.3) + Math.cos(an) * 1.8, sy(-0.15) + Math.sin(an) * 3.4, 1.0, 3.2, '#b48a46'); }
-  el(c, sx(3.3), sy(-0.15), 0.9, 0.9, '#8a6a34');
   poly(c, [sx(1.9), sy(1.4), sx(2.4), sy(1.2), sx(2.3), sy(-0.6), sx(1.7), sy(-0.5)], '#99a2a8', '#6d767c');
   // the engine room: floor plates, the main engine on its bearers, the gearbox, the generator set behind it, exhaust
   rr(c, sx(4.6), sy(FLOOR) - 0.8, sx(10.6) - sx(4.6), 1.2, 0, '#5d6469'); for (let X = 4.9; X < 10.6; X += 0.6) line(c, sx(X), sy(FLOOR) - 0.8, sx(X), sy(FLOOR) + 0.4, '#454b50', 0.25);
   rr(c, sx(8.9), sy(2.25), sx(10.3) - sx(8.9), sy(FLOOR) - sy(2.25), 0.6, '#3f6a55', '#2a4538', 0.4);              // the generator set (farther, darker)
   rr(c, sx(9.0), sy(2.1), 5, 4, 0.4, '#d8d2c0'); text(c, 'GEN', sx(9.0) + 2.5, sy(2.1) + 2.2, 2, '#333', 700);
-  rr(c, sx(5.9), sy(2.75), sx(9.0) - sx(5.9), sy(FLOOR) - sy(2.75), 1.2, '#c9c2b0', '#7d776a', 0.5);              // the main engine
-  rr(c, sx(6.2), sy(3.05), sx(8.6) - sx(6.2), 4, 1, '#bdb5a1', '#7d776a', 0.4);                                     // its rocker covers
-  for (let X = 6.4; X < 8.6; X += 0.38) el(c, sx(X), sy(2.2), 0.9, 0.9, '#8f887a');
-  rr(c, sx(5.1), sy(2.1), sx(5.9) - sx(5.1), sy(FLOOR) - sy(2.1), 0.6, '#8a8f93', '#5f6468', 0.4);                // the gearbox
+  // (the main engine and its gearbox: `engineArt`, a layer of its own, so it can shake)
   line(c, sx(8.8), sy(3.0), sx(8.8), sy(DECK(8.8)), '#d9d3c4', 2.2); line(c, sx(8.8), sy(3.0), sx(8.8), sy(DECK(8.8)), '#a8a191', 0.4); // the lagged exhaust
   // the watertight bulkhead with its door, and the owner's cabin, bare, its sole laid
   rr(c, sx(10.6), sy(DECK(10.6)), sx(10.95) - sx(10.6), sy(0.15) - sy(DECK(10.6)), 0, '#a3acb2', '#6d767c', 0.4);
@@ -99,9 +97,30 @@ export function shedBg(c: C2, _sp: HullSpec, hd: boolean) {
   text(c, 'FR 21', sx(10.4), sy(4.0), 1.8, 'rgba(250,250,240,0.6)', 600);
   // a portable lamp on a stand inside, and its pool of light
   line(c, sx(13.2), sy(FLOOR), sx(13.2), sy(2.7), '#2b2e31', 0.5); rr(c, sx(13.2) - 2, sy(2.95), 4, 2.6, 0.4, '#e0b040'); el(c, sx(13.2), sy(2.95) + 1.3, 1.4, 0.9, '#fff4d0');
-  if (hd) { c.fillStyle = rg(c, sx(13.2), sy(2.8), 0, 34, [0, 'rgba(255,236,190,0.28)'], [1, 'rgba(255,236,190,0)']); c.fillRect(sx(13.2) - 34, sy(2.8) - 34, 68, 68); }
-  // the rest of the boat, forward of the cut: a darker suggestion, then the shed
-  c.fillStyle = 'rgba(20,24,28,0.35)'; c.fillRect(sx(17.7), sy(DECK(18)) - 22, 320, 70);
+  void hd;
+  // the rest of the boat, forward of the cut: a darker suggestion, its edge faded, then the shed
+  c.fillStyle = lg(c, sx(17.7), 0, sx(17.7) + 8, 0, [0, 'rgba(20,24,28,0)'], [1, 'rgba(20,24,28,0.35)']); c.fillRect(sx(17.7), sy(DECK(18)) - 22, 320, 70);
+}
+
+/** Where the engine layer sits on the screen (units): the main engine and its gearbox. */
+export const ENGINE_BOX = { x: 60, y: 66, w: 46, h: 26 };
+/** The main engine on its bearers and its gearbox, in screen units (the scene shifts the layer to shake it). */
+export function engineArt(c: C2) {
+  rr(c, sx(5.9), sy(2.75), sx(9.0) - sx(5.9), sy(FLOOR) - sy(2.75), 1.2, '#c9c2b0', '#7d776a', 0.5);              // the main engine
+  rr(c, sx(6.2), sy(3.05), sx(8.6) - sx(6.2), 4, 1, '#bdb5a1', '#7d776a', 0.4);                                     // its rocker covers
+  for (let X = 6.4; X < 8.6; X += 0.38) el(c, sx(X), sy(2.2), 0.9, 0.9, '#8f887a');
+  rr(c, sx(5.1), sy(2.1), sx(5.9) - sx(5.1), sy(FLOOR) - sy(2.1), 0.6, '#8a8f93', '#5f6468', 0.4);                // the gearbox
+}
+/** HD: the lamps' pools of light, added over the hull (a layer drawn with ADD). */
+export function poolsArt(c: C2) {
+  for (const x of [40, 110, 180]) { c.fillStyle = rg(c, x, 20, 0, 58, [0, 'rgba(255,226,170,0.26)'], [0.5, 'rgba(255,226,170,0.08)'], [1, 'rgba(255,226,170,0)']); c.beginPath(); c.moveTo(x - 3, 19); c.lineTo(x + 3, 19); c.lineTo(x + 30, 120); c.lineTo(x - 30, 120); c.closePath(); c.fill(); }
+  c.fillStyle = rg(c, sx(13.2), sy(2.8), 0, 30, [0, 'rgba(255,236,190,0.3)'], [1, 'rgba(255,236,190,0)']); c.fillRect(sx(13.2) - 30, sy(2.8) - 30, 60, 60);
+}
+/** HD: the hull's and the cradles' shadow on the shed floor (a layer drawn with MULTIPLY: white leaves the picture as it is). */
+export function shadeArt(c: C2) {
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, 320, 180);
+  c.fillStyle = lg(c, 0, 122, 0, 140, [0, 'rgba(70,70,76,1)'], [1, 'rgba(255,255,255,1)']); c.fillRect(sx(0), 122, sx(18) - sx(0), 18);
+  for (const X of [2.5, 7.5, 12.5, 17]) el(c, sx(X), 127, 12, 2.4, 'rgba(60,60,64,0.9)');
 }
 
 /** A corridor at Industrial Research, the turn: a noticeboard with a vacancy pinned on it, the visitors' trolley with the analyser. */
@@ -115,7 +134,7 @@ export function turnBg(c: C2) {
   rr(c, 18, 40, 44, 92, 0.5, '#9a7f5c', '#6c573d', 0.6); rr(c, 26, 50, 28, 26, 0.5, '#2c3a44'); for (let i = 0; i < 6; i++) { line(c, 26 + i * 5.6, 50, 26 + i * 5.6, 76, 'rgba(200,210,220,0.3)', 0.25); line(c, 26, 50 + i * 5.2, 54, 50 + i * 5.2, 'rgba(200,210,220,0.3)', 0.25); }
   el(c, 56, 92, 1.6, 1.6, '#c8b070');
   // the sign: plain lettering, no logo
-  rr(c, 78, 26, 92, 12, 1, '#29404f'); text(c, 'INDUSTRIAL RESEARCH', 124, 32.4, 5.2, '#f2f0e6', 700); text(c, 'Balfour Road, Parnell', 124, 43, 3.4, '#4a4c46', 600);
+  rr(c, 78, 26, 92, 12, 1, '#29404f'); text(c, 'INDUSTRIAL RESEARCH', 124, 32.4, 5.2, '#f2f0e6', 700);
   // the noticeboard: cork, papers, one of them a vacancy
   rr(c, 176, 34, 120, 78, 1, '#b4874f', '#6f5230', 1.2);
   for (let i = 0; i < 70; i++) el(c, 178 + r() * 116, 36 + r() * 74, 0.5, 0.4, 'rgba(90,60,30,0.4)');

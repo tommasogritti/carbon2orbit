@@ -10,7 +10,11 @@ const RD: V3 = norm([0.1, -0.16, -1]);
 /** The depth in the hull (m, the far side negative) that lines up exactly with the 2D cut-away and so with the HUD: about the middle of the half-hull. */
 const ZM = -1.3;
 /** Act two's camera: square on to the plate, which stands where the 2D bench draws it (view2d `PLATE`). */
-const BENCH_CAM: V3 = [-0.0125, 1.125, 2.1];
+const BENCH_CAM: V3 = [-0.0125, 1.125, 2.6];
+/** Act two's field of view (degrees, vertical). */
+const BENCH_FOV = 30;
+/** The rocket casing on the back bench (gfx3d/hull.ts benchMap), the egg: its middle, metres. */
+const CASING: V3 = [1.3, 1.17, -0.47];
 
 /**
  * Quiet the hull drawn by the 3D renderer, for XG graphics (gfx3d/hull.ts), under Phaser's clear canvas, which keeps the HUD,
@@ -89,7 +93,7 @@ export class Hull3D {
     if (mode === 0) {
       const f = RD, r = norm([-f[2], 0, f[0]]), u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
       cam = [0, 0, 0]; camM = [...r, ...u, ...f]; fov = 40;
-    } else { cam = BENCH_CAM; camM = [1, 0, 0, 0, 1, 0, 0, 0, -1]; fov = 30; }
+    } else { cam = BENCH_CAM; camM = [1, 0, 0, 0, 1, 0, 0, 0, -1]; fov = BENCH_FOV; }
     const half = 90 / CUT.k;
     return {
       time: this.t, cam, look: [cam[0] + camM[6], cam[1] + camM[7], cam[2] + camM[8]], fov, roll: 0, shake: 0, alt: 0, travel: [0, 0], drop: 0, speed: [0, 0],
@@ -101,6 +105,12 @@ export class Hull3D {
         sens: s.sens!, fix: s.fix!, plate: s.plate!, patch: s.patch!,
       },
     };
+  }
+  /** Where the rocket casing is on the screen in act two (units), for the scene's hit test: the bench camera looks down −z, square on. */
+  casing() {
+    const tan = Math.tan((BENCH_FOV * Math.PI) / 360), dz = BENCH_CAM[2] - CASING[2];
+    const px = (CASING[0] - BENCH_CAM[0]) / dz / tan, py = (CASING[1] - BENCH_CAM[1]) / dz / tan;
+    return { x: 160 + px * 90, y: 90 - py * 90, r: 11 };
   }
   /** For checking by hand: the 3D picture with the scene's own drawn over it, as a JPEG data URL. */
   shot(): Promise<string> {
