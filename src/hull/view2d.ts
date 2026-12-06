@@ -58,9 +58,15 @@ export function shedBg(c: C2, _sp: HullSpec, hd: boolean) {
   const inside = [...bottom, sx(0.15), sy(DECK(0.15)), sx(18), sy(DECK(18))];
   poly(c, inside, lg(c, 0, sy(4.6), 0, sy(0), [0, '#a9b2b8'], [0.5, '#98a1a7'], [1, '#7c858b']));                 // the far side's shell plate, seen from inside
   c.save(); c.beginPath(); for (let i = 0; i < inside.length; i += 2) (i ? c.lineTo : c.moveTo).call(c, inside[i], inside[i + 1]); c.closePath(); c.clip();
-  // plate seams and welds, grinder swirls, chalk
-  for (let Y = 0.8; Y < 4.4; Y += 1.2) line(c, 0, sy(Y), 320, sy(Y), 'rgba(80,88,94,0.55)', 0.35);
-  for (let X = 1.5; X < 18; X += 3.1) line(c, sx(X), sy(0), sx(X), sy(4.6), 'rgba(80,88,94,0.45)', 0.35);
+  // a patchwork of plates, each its own grey (a touch lighter, darker, warmer or bluer), as unpainted hulls in build show (R1a, R1b)
+  { const rp = rng(41); for (let X = -1.6; X < 18; X += 3.1) for (let Y = -0.4; Y < 4.6; Y += 1.2) { const v = rp(), tint = rp();
+    c.fillStyle = v > 0.5 ? `rgba(255,255,255,${((v - 0.5) * 0.16).toFixed(3)})` : `rgba(20,26,30,${((0.5 - v) * 0.16).toFixed(3)})`; c.fillRect(sx(X), sy(Y + 1.2), sx(X + 3.1) - sx(X), sy(Y) - sy(Y + 1.2));
+    if (tint > 0.75) { c.fillStyle = tint > 0.88 ? 'rgba(200,170,120,0.05)' : 'rgba(120,150,200,0.05)'; c.fillRect(sx(X), sy(Y + 1.2), sx(X + 3.1) - sx(X), sy(Y) - sy(Y + 1.2)); } } }
+  // the welds between plates: a dark bead with a bright ground band either side
+  for (let Y = 0.8; Y < 4.4; Y += 1.2) { line(c, 0, sy(Y) - 0.45, 320, sy(Y) - 0.45, 'rgba(235,240,244,0.3)', 0.4); line(c, 0, sy(Y) + 0.45, 320, sy(Y) + 0.45, 'rgba(235,240,244,0.3)', 0.4); line(c, 0, sy(Y), 320, sy(Y), 'rgba(70,78,84,0.7)', 0.35); }
+  for (let X = 1.5; X < 18; X += 3.1) { line(c, sx(X) - 0.45, sy(0), sx(X) - 0.45, sy(4.6), 'rgba(235,240,244,0.28)', 0.4); line(c, sx(X) + 0.45, sy(0), sx(X) + 0.45, sy(4.6), 'rgba(235,240,244,0.28)', 0.4); line(c, sx(X), sy(0), sx(X), sy(4.6), 'rgba(70,78,84,0.6)', 0.35); }
+  // the frames show through: the plate dishes between them, a faint shade either side of each
+  for (let X = 0.25; X < 18; X += 0.5) { c.fillStyle = lg(c, sx(X) - 2.6, 0, sx(X) + 2.6, 0, [0, 'rgba(255,255,255,0)'], [0.5, 'rgba(40,46,50,0.06)'], [1, 'rgba(255,255,255,0)']); c.fillRect(sx(X) - 2.6, sy(4.6), 5.2, sy(0) - sy(4.6)); }
   for (let i = 0; i < (hd ? 260 : 120); i++) { const x = sx(r() * 18), y = sy(r() * 4.4); c.strokeStyle = `rgba(230,236,240,${0.05 + r() * 0.08})`; c.lineWidth = 0.25; c.beginPath(); c.arc(x, y, 0.6 + r() * 1.4, r() * 6, r() * 6 + 2); c.stroke(); }
   // stringers (longitudinal) and frames (transverse, every half metre, with lightening holes)
   for (const Y of [1.6, 2.5, 3.4]) { rr(c, 0, sy(Y) - 0.7, 320, 1.4, 0, aluD); line(c, 0, sy(Y) - 0.7, 320, sy(Y) - 0.7, aluL, 0.25); }
@@ -82,10 +88,12 @@ export function shedBg(c: C2, _sp: HullSpec, hd: boolean) {
   poly(c, [sx(1.9), sy(1.4), sx(2.4), sy(1.2), sx(2.3), sy(-0.6), sx(1.7), sy(-0.5)], '#99a2a8', '#6d767c');
   // the engine room: floor plates, the main engine on its bearers, the gearbox, the generator set behind it, exhaust
   rr(c, sx(4.6), sy(FLOOR) - 0.8, sx(10.6) - sx(4.6), 1.2, 0, '#5d6469'); for (let X = 4.9; X < 10.6; X += 0.6) line(c, sx(X), sy(FLOOR) - 0.8, sx(X), sy(FLOOR) + 0.4, '#454b50', 0.25);
-  rr(c, sx(8.9), sy(2.25), sx(10.3) - sx(8.9), sy(FLOOR) - sy(2.25), 0.6, '#3f6a55', '#2a4538', 0.4);              // the generator set (farther, darker)
+  rr(c, sx(8.9), sy(2.25), sx(9.95) - sx(8.9), sy(FLOOR) - sy(2.25), 0.6, '#86ad97', '#4f6b5c', 0.4);              // the generator set: an old pale-green engine
+  rr(c, sx(9.95), sy(2.05), sx(10.45) - sx(9.95), sy(FLOOR) - sy(2.05) - 0.4, 2.4, '#7aa08b', '#4f6b5c', 0.4); for (let i = 1; i < 4; i++) line(c, sx(9.95) + i * 1.3, sy(2.05) + 1.4, sx(9.95) + i * 1.3, sy(FLOOR) - 1.8, 'rgba(40,60,50,0.5)', 0.3);   // its alternator, ribbed
+  el(c, sx(9.2), sy(2.25) - 0.9, 2.2, 1.1, '#3a6fb0', '#22446e', 0.3);                                               // its round air filter
   rr(c, sx(9.0), sy(2.1), 5, 4, 0.4, '#d8d2c0'); text(c, 'GEN', sx(9.0) + 2.5, sy(2.1) + 2.2, 2, '#333', 700);
   // (the main engine and its gearbox: `engineArt`, a layer of its own, so it can shake)
-  line(c, sx(8.8), sy(3.0), sx(8.8), sy(DECK(8.8)), '#d9d3c4', 2.2); line(c, sx(8.8), sy(3.0), sx(8.8), sy(DECK(8.8)), '#a8a191', 0.4); // the lagged exhaust
+  line(c, sx(8.8), sy(3.0), sx(8.8), sy(DECK(8.8)), '#aeb3b8', 2.4); for (let Y = 3.15; Y < DECK(8.8); Y += 0.17) line(c, sx(8.8) - 1.2, sy(Y), sx(8.8) + 1.2, sy(Y), 'rgba(70,76,82,0.6)', 0.3); // the exhaust in quilted grey lagging
   // the watertight bulkhead with its door, and the owner's cabin, bare, its sole laid
   rr(c, sx(10.6), sy(DECK(10.6)), sx(10.95) - sx(10.6), sy(0.15) - sy(DECK(10.6)), 0, '#a3acb2', '#6d767c', 0.4);
   rr(c, sx(10.62), sy(2.6), sx(10.93) - sx(10.62), sy(FLOOR) - sy(2.6), 0.5, '#7c858b');
@@ -150,9 +158,9 @@ export function turnBg(c: C2) {
   c.save(); c.translate(234, 74); c.rotate(0.02); rr(c, -19, -26, 38, 52, 0, '#fbfaf4', '#b9b6aa', 0.3); text(c, 'VACANCY', 0, -19, 4.6, '#20262c', 800);
   for (let k = -12; k < 22; k += 2.8) line(c, -15, k, 15 - (Math.abs(k * 13) % 9), k, 'rgba(40,40,40,0.5)', 0.45); el(c, 0, -24.5, 1.1, 1.1, '#2a6fd6'); c.restore();
   // the trolley he brought: the analyser on it, the accelerometer's cable coiled
-  rr(c, 96, 96, 50, 4, 0.5, '#5b6066'); line(c, 100, 100, 100, 128, '#43484d', 1); line(c, 142, 100, 142, 128, '#43484d', 1); el(c, 100, 129, 2, 2, '#222'); el(c, 142, 129, 2, 2, '#222');
-  rr(c, 102, 78, 36, 18, 1.5, '#d8d0bc', '#8e8775', 0.5); rr(c, 105, 81, 18, 12, 0.5, '#0f1d14'); for (let i = 0; i < 12; i++) line(c, 106 + i * 1.4, 92, 106 + i * 1.4, 92 - (3 + Math.abs(Math.sin(i * 1.7)) * 7), '#5fe07a', 0.5);
-  for (let i = 0; i < 9; i++) el(c, 127 + (i % 3) * 3.4, 84 + Math.floor(i / 3) * 3.4, 1.1, 1.1, '#8a8472');
+  rr(c, 96, 96, 50, 4, 0.8, '#c99b62', '#8a6638', 0.4); rr(c, 98, 100, 46, 20, 0.5, '#e8e6de', '#a9a79e', 0.4); rr(c, 101, 104, 40, 2.2, 0.4, '#2a2c30'); rr(c, 101, 112, 40, 2.2, 0.4, '#2a2c30');   // beech top, white drawers
+  line(c, 99, 120, 99, 128, '#cfcdc4', 1.2); line(c, 143, 120, 143, 128, '#cfcdc4', 1.2); el(c, 99, 129, 2, 2, '#222'); el(c, 143, 129, 2, 2, '#222');
+  analyserArt(c, 100, 79, 42, 17);
   c.strokeStyle = '#151515'; c.lineWidth = 0.6; c.beginPath(); for (let a = 0; a < 18; a += 0.3) c.lineTo(122 + Math.cos(a) * (4 + a * 0.15), 99 + Math.sin(a) * 1.4); c.stroke();
 }
 
@@ -176,17 +184,37 @@ export function benchBg(c: C2, hd: boolean) {
   // the test frame on its seismic block, and the shaker under the plate
   rr(c, 116, 104, 92, 14, 0.5, '#5a5f62', '#3c4042', 0.5);
   rr(c, 152, 92, 20, 12, 1.5, '#2f5f8a', '#1d3c58', 0.5); line(c, 162, 92, 162, 84, '#b9bfc4', 1.2); text(c, 'SHAKER', 162, 99, 2.2, '#dce6ee', 700);
-  for (const x of [120, 204]) rr(c, x - 2, 40, 4, 64, 0.4, '#9aa1a6', '#666d72', 0.4);
-  rr(c, 118, 38, 88, 4, 0.4, '#9aa1a6', '#666d72', 0.4);
+  for (const x of [120, 204]) rr(c, x - 2, 40, 4, 64, 0.4, '#24262a', '#0e0f11', 0.4);
+  rr(c, 118, 38, 88, 4, 0.4, '#24262a', '#0e0f11', 0.4);
+  for (const [x, y] of [[121, 42], [203, 42], [121, 98], [203, 98]]) { rr(c, x - 3, y - 2.2, 6, 4.4, 0.5, lg(c, x - 3, 0, x + 3, 0, [0, '#e4e8ec'], [0.5, '#b4bac0'], [1, '#7c848c']), '#5a6066', 0.3); el(c, x, y, 0.9, 0.9, '#8a9098', '#4a5056', 0.2); }   // steel clamps at the plate's corners
   // the analyser and the power amplifier on the bench
-  rr(c, 22, 92, 50, 26, 2, '#d8d0bc', '#8e8775', 0.6); rr(c, 26, 96, 26, 18, 0.6, '#0e1a13'); for (let i = 0; i < 9; i++) el(c, 58 + (i % 3) * 4, 100 + Math.floor(i / 3) * 4, 1.3, 1.3, '#8a8472'); text(c, 'ANALYSER', 47, 116, 2.2, '#4a4636', 700);
+  analyserArt(c, 18, 92, 56, 26);
   rr(c, 238, 98, 46, 20, 1.5, '#2c2f33', '#16181a', 0.6); for (let i = 0; i < 2; i++) el(c, 250 + i * 12, 106, 3, 3, '#4a4e53', '#888', 0.4); rr(c, 270, 103, 10, 4, 0.5, '#0c1a10'); text(c, 'AMP', 276, 114, 2.2, '#c8ccd0', 700);
   // leads from the amplifier to the patch, and the accelerometer's cable
   c.strokeStyle = '#141414'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(240, 108); c.bezierCurveTo(222, 120, 214, 96, 196, 80); c.stroke();
   c.strokeStyle = '#a8261e'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(242, 110); c.bezierCurveTo(224, 124, 212, 98, 194, 82); c.stroke();
+  // a modal hammer on the bench: a black grip, a steel head with its force sensor and tip
+  rr(c, 210, 114.6, 18, 2.6, 1.2, '#18191c', '#000000', 0.3); for (let x = 212; x < 222; x += 1.4) line(c, x, 114.8, x, 117, 'rgba(90,94,100,0.5)', 0.3); rr(c, 227, 112.4, 3, 7, 1, lg(c, 227, 0, 230, 0, [0, '#e2e6ea'], [1, '#8a9096']), '#5a6066', 0.3); el(c, 228.5, 119.6, 0.8, 0.5, '#d33');
+  // a demonstration of a superconductor under the shelf: a glass dish of liquid nitrogen, a dark disc, a small magnet floating over it
+  el(c, 302, 117, 12, 2.4, 'rgba(200,225,240,0.18)', 'rgba(220,240,255,0.7)', 0.4); rr(c, 290, 112.6, 24, 4.4, 1.2, 'rgba(200,225,240,0.12)', 'rgba(220,240,255,0.55)', 0.35);
+  el(c, 302, 115.4, 6, 1.2, '#2a2c30', '#111', 0.3); rr(c, 299.6, 110.4, 4.8, 1.4, 0.3, lg(c, 0, 110.4, 0, 111.8, [0, '#f0f2f4'], [1, '#9aa0a6']), '#5a6066', 0.25);
+  for (let i = 0; i < 5; i++) el(c, 293 + i * 4.6, 112.6 - (i % 2), 3, 1.2, 'rgba(235,245,255,0.18)');
   // the back bench at night: a rocket motor casing and a nozzle under a cloth (the night shift, in his own time)
   rr(c, 286, 74, 30, 3, 0.4, '#6a5d48'); rr(c, 290, 64, 22, 10, 3, '#3f4a55', '#28303a', 0.4); poly(c, [312, 66, 318, 63, 318, 75, 312, 72], '#8a9096');
   poly(c, [288, 62, 300, 58, 314, 62, 312, 66, 290, 66], 'rgba(200,190,170,0.85)');
+}
+
+/** An analyser in the manner of the dynamic signal analysers of the time (R7a-c): a warm grey case, a silver front, a dark
+ *  screen with a green trace on the left, rows of cream keys (a few orange), two knobs and input sockets along the bottom. */
+export function analyserArt(c: C2, x: number, y: number, w: number, h: number) {
+  rr(c, x, y, w, h, 1.2, lg(c, 0, y, 0, y + h, [0, '#8e8a80'], [1, '#6f6b62']), '#45433d', 0.5);
+  rr(c, x + 1, y + 1, w - 2, h - 2, 0.8, lg(c, x, 0, x + w, 0, [0, '#c9cbc8'], [0.5, '#e2e3e0'], [1, '#b9bbb8']), '#7d7f7c', 0.3);
+  const sw = w * 0.36; rr(c, x + 2.2, y + 2.2, sw, h * 0.62, 0.6, '#0b120e', '#30332f', 0.4);
+  c.strokeStyle = '#5fe07a'; c.lineWidth = 0.35; c.beginPath(); for (let i = 0; i <= 20; i++) { const u = i / 20; c.lineTo(x + 3 + u * (sw - 1.6), y + 2.2 + h * 0.5 - Math.exp(-((u - 0.35) ** 2) / 0.004) * h * 0.3 - Math.exp(-((u - 0.7) ** 2) / 0.003) * h * 0.18 - 0.4 * Math.sin(u * 40)); } c.stroke();
+  const kx = x + sw + 4, kw = w - sw - 7, rows = Math.max(3, Math.round(h / 3.4)), cols = Math.max(6, Math.round(kw / 2.4));
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { if ((i === 3 || i === 4) && j < 2) continue; rr(c, kx + (i * kw) / cols + 0.2, y + 2.4 + (j * (h - 6)) / rows, kw / cols - 0.6, (h - 6) / rows - 0.8, 0.2, (i * 7 + j * 3) % 11 === 0 ? '#e08a3a' : '#e8e4d6', '#8a877c', 0.15); }
+  for (const u of [0.42, 0.58]) el(c, kx + kw * u, y + 3.6, 1.4, 1.4, '#d8dad6', '#5a5c58', 0.3);
+  for (let i = 0; i < 4; i++) el(c, x + 4 + i * 3.2, y + h - 2.6, 0.8, 0.8, '#9aa0a6', '#3a3c3e', 0.25);
 }
 
 /** The plate in its frame (act two), seen square on: the top ply's weave, coloured by how hard it rings; the patch. `shake` is 0..1, `top` the top ply's angle. */

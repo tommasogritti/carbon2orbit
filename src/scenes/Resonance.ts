@@ -494,7 +494,9 @@ export class ResonanceScene extends Phaser.Scene {
     });
     // the mounts under the engine (6 × 3 units, rubber), and what they are, on the engine
     const mt = sp.mounts[fx.mount];
-    if (fx.mount > 0 && !this.x3) for (const X of [6.2, 8.6]) { const x = sx(X), y = sy(FLOOR); w.fillStyle(0x222428, 1).fillRect(x - 3, y - 3, 6, 1); w.fillStyle(0x6a2c1c, 1).fillRect(x - 2.6, y - 2, 5.2, 2); w.fillStyle(0x8a3c28, 1).fillRect(x - 2.6, y - 2, 5.2, 0.5); }
+    if (fx.mount > 0 && !this.x3) for (const X of [6.2, 8.6]) { const x = sx(X), y = sy(FLOOR);   // a resilient mount (R5a): a steel flange with its ears, black rubber, a painted cap
+      w.fillStyle(0x5a6066, 1).fillRect(x - 3.4, y - 0.8, 6.8, 0.8); w.fillStyle(0x16171a, 1).fillRect(x - 2.2, y - 1.8, 4.4, 1.0);
+      w.fillStyle(0x2d5a86, 1).fillPoints([{ x: x - 2.8, y: y - 1.7 }, { x: x + 2.8, y: y - 1.7 }, { x: x + 2, y: y - 3.2 }, { x: x - 2, y: y - 3.2 }], true); w.fillStyle(0x4a7cae, 1).fillRect(x - 2, y - 3.2, 4, 0.4); }
     if (fx.mount > 0) { const L = this.labels[16]; L.setText(`${mt.raft ? 'RAFT' : mt.id.toUpperCase()} ${mt.f} HZ`).setPosition(sx(7.45), sy(2.4)).setColor('#ffffff').setOrigin(0.5, 0.5).setStroke('#000000', 1).setVisible(true); }
     // the accelerometer (a small cube) on its panel, its slack cable to the analyser on its trolley, and Peter beside it
     const i0 = Math.floor(this.sxNow), i1 = Math.min(i0 + 1, sp.panels.length - 1), f = this.sxNow - i0, [ax, ay, aw, ah] = this.prect(i0), [bx, by, bw, bh] = this.prect(i1);
@@ -502,12 +504,15 @@ export class ResonanceScene extends Phaser.Scene {
     const px = clamp(cx + 9, sx(0.6), sx(17.0)), py = sy(FLOOR) - 0.4, tx = clamp(px + 7, sx(0.9), sx(17.6)); this.sensAt = [cx, cy];
     w.fillStyle(0x000000, this.x3 ? 0.5 : 0.35).fillEllipse(px, py, this.x3 ? 7 : 6, this.x3 ? 1.8 : 1.5); w.fillEllipse(tx, py, this.x3 ? 8.5 : 7, this.x3 ? 1.6 : 1.2);   // contact shadows
     w.lineStyle(0.4, 0x2a2c2e, 1).lineBetween(tx - 2.6, py - 3, tx - 2.6, py - 0.6).lineBetween(tx + 2.6, py - 3, tx + 2.6, py - 0.6); w.fillStyle(0x161616, 1).fillCircle(tx - 2.6, py - 0.5, 0.6).fillCircle(tx + 2.6, py - 0.5, 0.6);
-    w.fillStyle(0x4b5056, 1).fillRect(tx - 3.4, py - 3.4, 6.8, 0.8); w.fillStyle(0xd8d0bc, 1).fillRect(tx - 3, py - 7.4, 6, 4); w.fillStyle(0x0f1d14, 1).fillRect(tx - 2.5, py - 6.9, 3.4, 2.6);
-    for (let k = 0; k < 4; k++) w.fillStyle(0x5fe07a, 1).fillRect(tx - 2.2 + k * 0.8, py - 4.6 - (0.4 + Math.abs(Math.sin(this.t * 3 + k * 1.7)) * 1.6), 0.4, 0.4 + Math.abs(Math.sin(this.t * 3 + k * 1.7)) * 1.6);
+    w.fillStyle(0xc99b62, 1).fillRect(tx - 3.6, py - 3.4, 7.2, 0.8); w.fillStyle(0x7d7a72, 1).fillRect(tx - 3.3, py - 7.2, 6.6, 3.8); w.fillStyle(0xd6d7d4, 1).fillRect(tx - 3.0, py - 6.9, 6.0, 3.2);   // a beech-topped trolley; the analyser's grey case and silver front
+    w.fillStyle(0x0b120e, 1).fillRect(tx - 2.8, py - 6.6, 2.4, 2.0); w.fillStyle(0xe8e4d6, 1); for (let k = 0; k < 6; k++) w.fillRect(tx - 0.1 + (k % 3) * 1.0, py - 6.5 + Math.floor(k / 3) * 1.1, 0.7, 0.7); w.fillStyle(0xe08a3a, 1).fillRect(tx + 1.9, py - 5.4, 0.7, 0.7);
+    for (let k = 0; k < 3; k++) w.fillStyle(0x5fe07a, 1).fillRect(tx - 2.6 + k * 0.7, py - 4.8 - (0.2 + Math.abs(Math.sin(this.t * 3 + k * 1.7)) * 1.2), 0.35, 0.2 + Math.abs(Math.sin(this.t * 3 + k * 1.7)) * 1.2);
     { const ex = tx + 3, ey = py - 5.5, mx = (cx + ex) / 2, my = Math.max(cy, ey) + 5; w.lineStyle(0.45, 0x101010, 1).beginPath();
       for (let k = 0; k <= 14; k++) { const u = k / 14, x = (1 - u) ** 2 * cx + 2 * u * (1 - u) * mx + u * u * ex, y = (1 - u) ** 2 * cy + 2 * u * (1 - u) * my + u * u * ey; if (k) w.lineTo(x, y); else w.moveTo(x, y); } w.strokePath(); }
-    w.fillStyle(0x0b0b0b, 1).fillRect(cx - 1.0, cy - 1.0, 2.0, 2.0); w.fillStyle(0xc9cdd1, 1).fillRect(cx - 0.75, cy - 0.75, 1.5, 1.5); w.fillStyle(0xeef2f4, 1).fillRect(cx - 0.75, cy - 0.75, 1.5, 0.4);
-    w.fillStyle(0x7fd4ff, 0.6 + 0.4 * Math.sin(this.t * 6)).fillCircle(cx + 0.35, cy + 0.3, 0.3);
+    w.fillStyle(0x0b0b0b, 1).fillRect(cx - 1.2, cy + 0.2, 2.4, 0.9); w.fillStyle(0x16171a, 1).fillRect(cx - 1.0, cy + 0.3, 2.0, 0.7);                       // the hex base, black
+    w.fillStyle(0x0b0b0b, 1).fillRect(cx - 0.95, cy - 1.5, 1.9, 1.8); w.fillStyle(0x9aa0a6, 1).fillRect(cx - 0.8, cy - 1.35, 1.6, 1.6); w.fillStyle(0xd4d8dc, 1).fillRect(cx - 0.8, cy - 1.35, 0.5, 1.6);   // the steel can
+    w.fillStyle(0x6a7076, 1).fillRect(cx + 0.8, cy - 0.1, 0.8, 0.6);                                                                                         // the connector on its side
+    w.fillStyle(0x7fd4ff, 0.6 + 0.4 * Math.sin(this.t * 6)).fillCircle(cx, cy - 0.6, 0.3);
     this.peter.setPosition(px, py).setFlipX(px > cx);
     const pn = sp.panels[this.sensor], [nx, ny, nw] = this.prect(this.sensor);
     this.tx.name.setText(pn.name.toUpperCase()).setPosition(clamp(nx + nw / 2, 30, 180), Math.max(36, ny - 1.5)).setVisible(true);
@@ -633,8 +638,13 @@ export class ResonanceScene extends Phaser.Scene {
       if (!loop || cure >= 0) {
         // laid up flat on the tool plate, ply on ply, each edge a little staggered; on cure, bagged, then into the oven
         const n = pm.plies.length, by = 104, col: Record<number, number> = { 0: 0x30343b, 90: 0x24272c, 45: 0x3a3e45, [-45]: 0x1d2025 };
+        w.fillStyle(0xaab0b6, 1).fillRect(x - 4, by, pw + 8, 1.6); w.fillStyle(0xe8b820, 1).fillRect(x - 2.6, by - 0.6, 2, 0.6).fillRect(x + pw + 0.6, by - 0.6, 2, 0.6);   // the tool plate and its sealant tape
         pm.plies.forEach((a, k) => { const st = ((k * 37) % 5) * 0.5 - 1, yy = by - (n - k) * 0.85; w.fillStyle(col[a] ?? 0x30343b, 1).fillRect(x + 2 + st, yy, pw - 4 - st * 0.6, 0.85); w.lineStyle(0.2, 0x5a606a, 0.8).lineBetween(x + 2 + st, yy, x + pw - 2 - st * 0.6, yy); });
-        if (cure >= 0) { const bag = clamp(cure * 2, 0, 1), oven = clamp(cure * 2 - 1, 0, 1); w.fillStyle(0xe8eef4, 0.35 * bag * (1 - oven)).fillRoundedRect(x - 2, by - n * 0.85 - 3, pw + 4, n * 0.85 + 3, 2); w.lineStyle(0.4, 0xffffff, 0.5 * bag * (1 - oven)).strokeRoundedRect(x - 2, by - n * 0.85 - 3, pw + 4, n * 0.85 + 3, 2);
+        if (cure >= 0) { const bag = clamp(cure * 2, 0, 1), oven = clamp(cure * 2 - 1, 0, 1), top = by - n * 0.85, a = bag * (1 - oven);
+          w.fillStyle(0x2f7a4a, 0.85 * a).fillRect(x + 1, top - 0.8, pw - 2, 0.8);   // a green peel ply over the stack
+          w.fillStyle(0xe8eef4, 0.35 * a).fillRoundedRect(x - 2, top - 3, pw + 4, n * 0.85 + 3, 2); w.lineStyle(0.4, 0xffffff, 0.5 * a).strokeRoundedRect(x - 2, top - 3, pw + 4, n * 0.85 + 3, 2);
+          w.lineStyle(0.3, 0xffffff, 0.55 * a); for (let k = 0; k < 7; k++) { const xx = x + 4 + k * 11; w.lineBetween(xx, top - 2.6, xx + 3, top - 0.4); }   // the bag's wrinkles
+          w.fillStyle(0x8a9096, a).fillRect(x + pw - 12, top - 5.5, 3, 2.6); w.lineStyle(0.6, 0x1a1a1a, a).lineBetween(x + pw - 10.5, top - 5.5, x + pw - 6, top - 12);   // its vacuum port and hose
           w.fillStyle(0xff7a2a, 0.35 * Math.sin(Math.PI * oven)).fillRect(x - 10, y - 10, pw + 20, by - y + 12); }
       }
       if (loop && cure < 0) {
@@ -645,7 +655,9 @@ export class ResonanceScene extends Phaser.Scene {
         for (let s = -100; s <= 100; s += 2.2) { const cx = x + pw / 2 + s * -sa, cy = y + ph / 2 + s * ca; const x1 = cx - ca * 120, y1 = cy - sa * 120, x2 = cx + ca * 120, y2 = cy + sa * 120; const c = this.clipSeg(x1, y1, x2, y2, x, y, pw, ph); if (c) w.lineBetween(c[0], c[1], c[2], c[3]); }
         w.fillStyle(0xff5a2a, 0.12 * k + 0.5 * sq); w.fillRect(x, y, pw, ph);
         const ph2 = this.t * 6; w.lineStyle(0.5, sq ? 0xff6a4a : 0xffe0b0, 0.15 + 0.5 * Math.max(k, sq)); for (let j = 1; j < 8; j++) { const xx = x + (pw * j) / 8, a = Math.sin(ph2 + j * 0.8) * ph * 0.25 * Math.max(k, sq); w.lineBetween(xx, y + ph / 2 - a, xx, y + ph / 2 + a); }
-        const [qx, qy] = B.patch; w.fillStyle(0xc9b26a, 1).fillRect(x + qx * pw - 5, y + qy * ph - 3.5, 10, 7); w.lineStyle(0.5, 0x6f5d2a, 1).strokeRect(x + qx * pw - 5, y + qy * ph - 3.5, 10, 7);
+        const [qx, qy] = B.patch, px0 = x + qx * pw, py0 = y + qy * ph;   // the patch: a PZT wafer, its silvered electrode in a white ceramic margin, two solder dots (R9c)
+        w.fillStyle(0xe6e2d6, 1).fillRect(px0 - 5, py0 - 3.5, 10, 7); w.fillStyle(0xb8bcc0, 1).fillRect(px0 - 4.1, py0 - 2.6, 8.2, 5.2); w.fillStyle(0xdfe3e6, 1).fillRect(px0 - 4.1, py0 - 2.6, 8.2, 1.2);
+        w.fillStyle(0xf4f6f8, 1).fillCircle(px0 + 3.2, py0 - 1, 0.7).fillCircle(px0 + 3.2, py0 + 1, 0.7); w.lineStyle(0.4, 0x6f6a5c, 1).strokeRect(px0 - 5, py0 - 3.5, 10, 7);
         w.lineStyle(0.8, 0x9aa1a6, 1).strokeRect(x, y, pw, ph);
       }
     } else if (cure >= 0) g.fillStyle(0xff7a2a, 0.18 * Math.sin(Math.PI * cure)).fillRect(0, 0, 320, 180);   // XG: the oven's glow
