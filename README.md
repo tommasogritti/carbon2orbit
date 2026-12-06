@@ -71,7 +71,7 @@ All 43 stops on the map, in story order. Graphics are the tiers G switches betwe
 | # | Level | Year | Where | Play | Graphics |
 | --- | --- | --- | --- | --- | --- |
 | 1 | The Rocket Bike | 1995–2000 | Dunedin, Aotearoa New Zealand | Platform | SD · HD · XG |
-| 2 | Quiet the Hull | 2001–2006 | New Plymouth, then Industrial Research, Parnell, Auckland | Mini-game: find and quiet a resonance, in a yacht’s hull and a carbon panel | SD · HD · XG |
+| 2 | Quiet the Hull | before 2001, then 2001–2006 | New Plymouth, then Industrial Research, Parnell, Auckland | Mini-game: find and quiet a resonance, in a yacht’s hull and a carbon panel | SD · HD · XG |
 | 3 | The rocket pilgrimage | early 2006 | The Mojave Desert and Minnesota, USA | Mini-game: a road trip across the United States | SD · HD |
 | 4 | Rocket Lab is founded | 2006 | Auckland | Story card |  |
 | 5 | Ātea-1 | 2009 | Great Mercury Island | Launch control | SD · HD |
