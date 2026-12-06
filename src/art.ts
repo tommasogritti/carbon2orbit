@@ -151,6 +151,37 @@ function curls(c: C2, cx: number, cy: number, rIn: number, rOut: number, sx: num
 export type Fit = '' | 'S' | 'J' | 'H' | 'B' | 'T' | 'L' | 'F' | 'M' | 'W' | 'U' | 'K' | 'Q' | 'R' | 'N';
 /** Peter Beck today, in an outfit, for scenes that draw him at their own size: `reach` raises the near hand (1 is at the mouth). */
 export function drawPeter(c: C2, leg: number, fit: Fit = '', reach = 0, tight = 0, pose: Pose = {}) { peter(c, leg, false, false, fit, false, reach, tight, pose); }
+/**
+ * Peter Beck today from three-quarters behind, turned to his left (the viewer's right): for when he faces something on a
+ * wall (Quiet the Hull's noticeboard). Same canvas and proportions as `drawPeter` (24 x 34 units). What carries the likeness
+ * from behind: the big mop of tight dark-brown curls, wider than the head, covering the ears and the nape; the black
+ * long-sleeved top and the jeans; and the edge of the broad jaw and one ear on the turned side.
+ */
+export function drawPeterBack(c: C2) {
+  const skin = '#eebf9f', skinD = '#dba283', [dk] = hairCols(false);
+  const limb = (x0: number, y0: number, ang: number, len: number, w: number, col: string) => { const x1 = x0 + Math.sin(ang) * len, y1 = y0 + Math.cos(ang) * len; line(c, x0, y0, x1, y1, OUT, w + 0.7); line(c, x0, y0, x1, y1, col, w); return [x1, y1]; };
+  // the far arm (his right, on the viewer's left), mostly behind the body; then the legs and the heels of his shoes
+  { const [hx, hy] = limb(8.2, 18, 0.06, 5.6, 2.5, '#0f1014'); el(c, hx, hy + 0.5, 1.15, 1.15, skinD, OUT, 0.3); }
+  for (const [x, col] of [[10.4, '#263f6b'], [13.6, '#30508a']] as [number, string][]) {
+    const [lx, ly] = limb(x, 25, 0, 6.2, 3.0, col);
+    rr(c, lx - 2, ly - 0.2, 4, 2.2, 1, '#23262f', OUT, 0.35); rr(c, lx - 2, ly + 1.2, 4, 0.7, 0.3, '#e8e6df');   // a shoe from behind: the heel and its white sole
+    line(c, lx - 0.9, ly - 5.4, lx - 0.9, ly - 1, 'rgba(160,190,230,.25)', 0.3);   // a seam down the back of the leg
+  }
+  rr(c, 10.8, 24.2, 1.6, 1.1, 0.2, '#30508a'); rr(c, 9.1, 22.6, 2.4, 2.2, 0.4, '#2b4878', 'rgba(0,0,0,.35)', 0.2); rr(c, 13, 22.6, 2.4, 2.2, 0.4, '#2b4878', 'rgba(0,0,0,.35)', 0.2);   // the jeans' back pockets, under the hem
+  // the back of the black top: shoulder blades, a centre seam, the collar
+  rr(c, 7.4, 16.6, 9.2, 8, 2.2, lg(c, 7.4, 0, 16.6, 0, [0, '#0d0e12'], [0.45, '#191a21'], [1, '#24252d']), OUT, 0.4);
+  line(c, 12.2, 17.2, 12.1, 24.2, '#2a2b34', 0.3); el(c, 9.8, 19.4, 1.6, 1.2, 'rgba(60,62,76,.35)'); el(c, 14.4, 19.4, 1.6, 1.2, 'rgba(60,62,76,.45)');
+  // the near arm (his left), at his side, the hand turned in
+  { const [hx, hy] = limb(16, 18, -0.08, 5.6, 2.5, '#1b1c23'); el(c, hx, hy + 0.5, 1.2, 1.2, skin, OUT, 0.3); }
+  // the neck, then the head: the far side all curls; on the near side the line of the jaw and an ear show past them
+  rr(c, 9.6, 12.8, 5.4, 4.2, 1.2, lg(c, 9.6, 0, 15, 0, [0, '#c99274'], [1, skinD]), OUT, 0.3); rr(c, 9.2, 16.1, 6, 1, 0.4, '#24252d');   // the nape
+  c.beginPath(); c.moveTo(14.6, 8.6); c.bezierCurveTo(16.8, 9.6, 17.2, 13, 15.4, 15.2); c.bezierCurveTo(14.6, 15.8, 13.6, 15.6, 13.2, 15); c.lineTo(13.6, 9.4); c.closePath();   // the cheek and the broad jaw on the turned side
+  c.fillStyle = lg(c, 13, 0, 17, 0, [0, '#d39a7b'], [1, '#f0c4a6']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke();
+  el(c, 15.2, 10.8, 1.0, 1.6, '#d39a7b', OUT, 0.3);
+  el(c, 11, 8, 6.8, 6.4, dk);
+  curls(c, 11, 8.2, 0, 7.0, 0.97, 1.0, 180, 0.9, 11, false, 0, 2, (x, y) => y < 13.2 && !(x > 14.2 && y > 9.2));
+  curls(c, 11, 8.2, 6.0, 7.6, 0.97, 1.0, 30, 0.65, 13, false, 0.0, 2.0, (x, y) => y < 13.6 && !(x > 14 && y > 9));
+}
 /** How the arms are held, for scenes that need more than walking: `arms`, both straight out at this angle (0 down, about 1.3 forward: pushing something); `tug`, in the blue blazer, both hands at the lapels, pulling the fronts together (0 to 1, how far down). */
 export interface Pose { arms?: number; tug?: number }
 /** `tight` (0 to 1) shrinks the blazer on him: the sleeves ride up the forearms, the hem rises and the front no longer meets (the Iridium video, 29 June 2026: "this thing shrunk"). */

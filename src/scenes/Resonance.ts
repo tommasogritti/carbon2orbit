@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save } from '../core';
 import { snd, music, stopLoops } from '../audio';
 import type { LevelDef } from '../content';
-import { D, drawPeter } from '../art';
+import { D, drawPeter, drawPeterBack } from '../art';
 import { hifi, HiFi, texAt } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
@@ -124,7 +124,7 @@ export class ResonanceScene extends Phaser.Scene {
       this.bg = [this.add.image(0, 0, k).setOrigin(0).setScale(1 / res).setVisible(false)];
     }
     if (!this.textures.exists('hull_peter')) texAt(this, 'hull_peter', 24, 34, D, (c) => drawPeter(c, 0.1, '', 0.4));
-    if (!this.textures.exists('hull_peter_big')) texAt(this, 'hull_peter_big', 24, 34, D * 3, (c) => drawPeter(c, 0.1, '', 0.4));   // the turn's, at the corridor's scale
+    if (!this.textures.exists('hull_peter_big')) texAt(this, 'hull_peter_big', 24, 34, D * 3, (c) => drawPeterBack(c));   // the turn's, at the corridor's scale: from behind, at the noticeboard
     this.world = this.add.graphics().setDepth(10);
     this.peter = this.add.image(0, 0, 'hull_peter').setOrigin(0.5, 1).setDepth(11).setScale(19 / 34 / D * D / D);
     this.peter.setDisplaySize(13.4, 19);
@@ -618,7 +618,7 @@ export class ResonanceScene extends Phaser.Scene {
     g.fillStyle(0x000000, 0.55 * a).fillRect(0, 154, 320, 22);
     tx.cap.setText(s).setAlpha(a).setPosition(160, 165).setVisible(true);
     // Peter in the corridor, at the corridor's scale, turned to the noticeboard; before it, still in the shed
-    if (t > 3.4) { this.peter.setTexture('hull_peter_big').setDisplaySize(13.4 * 3.6, 19 * 3.6).setPosition(150, 152).setFlipX(false); w.setDepth(30.5); w.fillStyle(0x000000, 0.3).fillEllipse(150, 152, 26, 4); }
+    if (t > 3.4) { this.peter.setTexture('hull_peter_big').setDisplaySize(13.4 * 3.6, 19 * 3.6).setPosition(158, 152).setFlipX(false); w.setDepth(30.5); w.fillStyle(0x000000, 0.3).fillEllipse(158, 152, 26, 4); }   // from behind, turned to the board
     else { w.setDepth(10); if (!this.x3) this.drawProp(w, 0); }
     if (t > 4) { const k = 0.5 + 0.5 * Math.sin(t * 5); g.lineStyle(1, 0xffcf6b, 0.5 + 0.5 * k).strokeRect(213, 46, 44, 58); }
     if (t > 1.2) { const L = this.labels[0]; L.setText('Space ▸').setPosition(306, 172).setColor(DIM).setOrigin(1, 0.5).setVisible(true); }
