@@ -14,6 +14,12 @@ const ZM = -1.3;
 const BENCH_CAM: V3 = [-0.0125, 1.125, 2.6];
 /** Act two's field of view (degrees, vertical). */
 const BENCH_FOV = 30;
+/** Act two while laying up: looking down 55° on the stack flat on the seismic block, so each ply's direction reads; the
+ *  point looked at sits a little left of and in front of the stack, so the stack clears the HUD's layup box and spectrum. */
+const LAY_DOWN = (55 * Math.PI) / 180, LAY_AT: V3 = [-0.14, 1.0, 0.1], LAY_DIST = 1.25;
+const LAY_F: V3 = [0, -Math.sin(LAY_DOWN), -Math.cos(LAY_DOWN)];
+const LAY_CAM: V3 = [LAY_AT[0] - LAY_F[0] * LAY_DIST, LAY_AT[1] - LAY_F[1] * LAY_DIST, LAY_AT[2] - LAY_F[2] * LAY_DIST];
+const LAY_M = [1, 0, 0, 0, Math.cos(LAY_DOWN), -Math.sin(LAY_DOWN), ...LAY_F];
 /** The rocket casing on the back bench (gfx3d/hull.ts benchMap), the egg: its middle, metres. */
 const CASING: V3 = [1.0, 1.25, -1.2];
 
@@ -27,7 +33,7 @@ const CASING: V3 = [1.0, 1.25, -1.2];
  * is a drawing laid over the canvas (the scene's), so nothing is drawn meanwhile. Act two is the bench, in perspective.
  */
 export class Hull3D {
-  eng: Engine; box!: HTMLDivElement; off = false; frames = 0; bg0: any; dimmed = 0; mode = -1; t = 0;
+  eng: Engine; box!: HTMLDivElement; off = false; frames = 0; bg0: any; dimmed = 0; mode = -1; t = 0; lay = false; private view = -1;
   private sc: ResonanceScene; private rect = new Float32Array(24); private ring = new Float32Array(24); private grabFn?: (c: HTMLCanvasElement) => void;
   private s: Partial<Pick<NonNullable<Frame['hull']>, 'k' | 'sens' | 'fix' | 'plate' | 'patch'>> = {};
   /** Builds the program: throws when the browser cannot, so the scene can fall back to HD before it draws anything. */
@@ -60,7 +66,7 @@ export class Hull3D {
   dim(k: number) { this.dimmed = k; }
   /** The rules' state this step, as the shader wants it. */
   set(sc: ResonanceScene) {
-    this.t = sc.t;
+    this.t = sc.t; this.lay = sc.act === 'bench' && sc.stage === 'layup';
     const sp = sc.p.hull, fx = sc.hm.fix;
     sp.panels.forEach((pn, i) => {
       if (i >= 6) return; const [X, Y, w, h] = pn.at;
@@ -89,12 +95,13 @@ export class Hull3D {
   }
   frame(): Frame | undefined {
     const s = this.s; if (!s.k) return undefined;
-    const mode = s.k[0]; if (mode !== this.mode) { this.eng.cut(); this.mode = mode; }
+    const mode = s.k[0], view = mode + (mode && this.lay ? 1 : 0); if (mode !== this.mode || view !== this.view) { this.eng.cut(); this.mode = mode; this.view = view; }   // a cut at the cure, under the oven's glow
     let cam: V3, camM: number[], fov: number;
     if (mode === 0) {
       const f = RD, r = norm([-f[2], 0, f[0]]), u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
       cam = [0, 0, 0]; camM = [...r, ...u, ...f]; fov = 40;
-    } else { cam = BENCH_CAM; camM = [1, 0, 0, 0, 1, 0, 0, 0, -1]; fov = BENCH_FOV; }
+    } else if (this.lay) { cam = LAY_CAM; camM = LAY_M; fov = BENCH_FOV; }
+    else { cam = BENCH_CAM; camM = [1, 0, 0, 0, 1, 0, 0, 0, -1]; fov = BENCH_FOV; }
     const half = 90 / CUT.k;
     return {
       time: this.t, cam, look: [cam[0] + camM[6], cam[1] + camM[7], cam[2] + camM[8]], fov, roll: 0, shake: 0, alt: 0, travel: [0, 0], drop: 0, speed: [0, 0],
@@ -107,10 +114,12 @@ export class Hull3D {
       },
     };
   }
-  /** Where the rocket casing is on the screen in act two (units), for the scene's hit test: the bench camera looks down −z, square on. */
+  /** Where the rocket casing is on the screen in act two (units), for the scene's hit test, through whichever bench camera is in use
+   *  (off the screen while laying up, when the camera looks down on the stack). */
   casing() {
-    const tan = Math.tan((BENCH_FOV * Math.PI) / 360), dz = BENCH_CAM[2] - CASING[2];
-    const px = (CASING[0] - BENCH_CAM[0]) / dz / tan, py = (CASING[1] - BENCH_CAM[1]) / dz / tan;
+    const tan = Math.tan((BENCH_FOV * Math.PI) / 360), cam = this.lay ? LAY_CAM : BENCH_CAM, M = this.lay ? LAY_M : [1, 0, 0, 0, 1, 0, 0, 0, -1];
+    const d = [CASING[0] - cam[0], CASING[1] - cam[1], CASING[2] - cam[2]], z = d[0] * M[6] + d[1] * M[7] + d[2] * M[8];
+    const px = (d[0] * M[0] + d[1] * M[1] + d[2] * M[2]) / z / tan, py = (d[0] * M[3] + d[1] * M[4] + d[2] * M[5]) / z / tan;
     return { x: 160 + px * 90, y: 90 - py * 90, r: 15 };   // it lies along x, some 30 units long
   }
   /** For checking by hand: the 3D picture with the scene's own drawn over it, as a JPEG data URL. */
