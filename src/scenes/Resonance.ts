@@ -6,7 +6,7 @@ import { D, drawPeter } from '../art';
 import { hifi, HiFi, texAt } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
-import { HullModel, HullSpec, PanelModel, PanelBench, Source, ANGLES, copyFix, clamp } from '../hull/model';
+import { HullModel, HullSpec, PanelModel, PanelBench, Source, ANGLES, GAIN_STEPS, GAIN_DB, gainAt, gainStep, copyFix, clamp } from '../hull/model';
 import { shedBg, turnBg, benchBg, engineArt, poolsArt, shadeArt, ENGINE_BOX, sx, sy, CUT, FLOOR, PLATE } from '../hull/view2d';
 import { Resonators } from '../hull/sound';
 import { PointerTool } from './pointer';
@@ -76,7 +76,7 @@ export class ResonanceScene extends Phaser.Scene {
         ['Enter', this.stage === 'layup' ? 'Cure the panel and tap-test it' : 'Sign the panel off'],
         ['Mouse or finger', 'Click a row to choose it; click it again to do it'],
       ],
-      note: 'A ply laid along the panel (0°) stiffens it lengthways, across it (90°) widthways, ±45° against twisting; the outer plies count most. Keep the stack symmetric, or a real panel warps as it cures. While you lay it up, the spectrum shows where its modes will be and its level with the loop off: the patch can take about 13 dB off that, and a mode on the shaker’s hum is loud until the patch damps it. Thicker is stiffer, but the patch moves it less: six plies is the sweet spot. The patch pushes back on what it feels, through a controller that is late: lead it, with phases past +90° towards 180°, and it damps the modes. Then find the gain: too little does nothing, too much eats the margin, and with the wrong phase a mode loses its damping and squeals. Three stars: the target, and a gain margin of ' + this.p.bench.stars.gm3 + ' dB or more.',
+      note: 'A ply laid along the panel (0°) stiffens it lengthways, across it (90°) widthways, ±45° against twisting; the outer plies count most. Keep the stack symmetric, or a real panel warps as it cures. While you lay it up, the spectrum shows where its modes will be and its level with the loop off: the patch can take about 14 dB off that, and a mode on the shaker’s hum is loud until the patch damps it. Thicker is stiffer, but the patch moves it less: six plies is the sweet spot. The patch pushes back on what it feels, through a controller that is late: lead it, with phases past +90° towards 180°, and it damps the modes. Then find the gain, in 1.5 dB steps: more is quieter, until a mode loses its damping and squeals; with the wrong phase that comes sooner. Three stars: the target, and a gain margin of ' + this.p.bench.stars.gm3 + ' dB or more.',
     };
     return {
       title: 'Quiet the hull',
@@ -256,7 +256,7 @@ export class ResonanceScene extends Phaser.Scene {
       snd.dud(); this.passed = '';
       let peaks = 0; this.last.forEach((db, k) => { if (db > sp.target && !(k && this.last[k - 1] > sp.target)) peaks++; });   // the headline barely moves per fix: the count of peaks does
       let s = `Loudest ${r.db.toFixed(0)} dB at ${Math.round(r.rpm)} rpm; peaks over the ${sp.target} dB target: ${peaks}. The engine is held there`;
-      // the engine's own orders reach the hull through its feet: stiffeners and tiles alone never get there
+      // the engine's own orders reach the hull through its feet: bolted down, only a stiffer seat and a lot of weight get there
       if (this.runs >= 2 && this.hm.fix.mount === 0 && !this.said.has('mounts')) { this.said.add('mounts'); s = `${r.db.toFixed(0)} dB, ${peaks} peak${peaks === 1 ? '' : 's'} over. The engine’s own orders come in through its feet: try MOUNTS`; this.tool = 3; }
       this.say(s, 7);
     }
@@ -287,7 +287,7 @@ export class ResonanceScene extends Phaser.Scene {
     });
     // the engine rocking on its mounts: a resonator at the mounts' own frequency, driven by the first order (the bed path)
     const mt = sp.mounts[m.fix.mount], e1 = sp.sources.findIndex((q) => q.kind === 'engine' && q.order === 1);
-    if (mt.f > 0 && e1 >= 0) { s.mode(n, mt.f, mt.zeta, on * 0.5 * 2 * mt.zeta); s.drive(e1, n, K * m.force(sp.sources[e1], this.rpm) * sp.bed / (2 * mt.zeta)); }
+    if (mt.f > 0 && e1 >= 0) { s.mode(n, mt.f, mt.zeta, on * 0.5 * 2 * mt.zeta); s.drive(e1, n, K * m.force(sp.sources[e1], this.rpm) * m.bedNow() / (2 * mt.zeta)); }
     else { s.mode(n, 20, 0.1, 0); if (e1 >= 0) s.drive(e1, n, 0); }
     s.engine((3 * this.rpm) / 60, 0.06 * on * (0.4 + 0.6 * (this.rpm / sp.rpm[1])));
   }
@@ -348,7 +348,7 @@ export class ResonanceScene extends Phaser.Scene {
     if (this.stage === 'layup') {
       if (!r.startsWith('ply')) return;
       const i = +r.slice(3), k = ANGLES.indexOf(pm.plies[i]); pm.plies[i] = ANGLES[(k + d + 4) % 4]; snd.move();
-    } else if (r === 'gain') { pm.loop.gain = clamp(Math.round((pm.loop.gain / B.gainMax) * 20 + d) / 20, 0, 1) * B.gainMax; snd.tick(); }
+    } else if (r === 'gain') { pm.loop.gain = gainAt(B.gainMax, clamp(gainStep(B.gainMax, pm.loop.gain) + d, 0, GAIN_STEPS)); snd.tick(); }   // the knob turns in 1.5 dB steps
     else if (r === 'phase') { pm.loop.phase = ((pm.loop.phase + d * 15 + 540) % 360) - 180; snd.tick(); }
   }
   press() {
@@ -428,7 +428,7 @@ export class ResonanceScene extends Phaser.Scene {
     wait(0.5); q.push(() => { this.cure(); }); wait(1.5);
     q.push(() => { this.row = 1; const d = ((((plan.loop.phase - pm.loop.phase) % 360) + 540) % 360) - 180; if (Math.abs(d) < 1) return true; this.adjust(d > 0 ? 1 : -1); return false; });
     q.push(() => { this.row = 2; if (!pm.loop.on) this.press(); });
-    q.push(() => { this.row = 0; if (Math.abs(pm.loop.gain - plan.loop.gain) < this.p.bench.gainMax / 40) return true; this.adjust(pm.loop.gain < plan.loop.gain ? 1 : -1); return false; });
+    q.push(() => { this.row = 0; const B = this.p.bench, j = gainStep(B.gainMax, pm.loop.gain), k = gainStep(B.gainMax, plan.loop.gain); if (j === k) return true; this.adjust(j < k ? 1 : -1); return false; });
     wait(0.5); q.push(() => { this.row = 4; }); q.push(() => { this.eggSel = true; }); wait(0.6); q.push(() => this.findEgg()); wait(0.6);   // over to the back bench: the casing
     q.push(() => { this.row = 4; this.signOff(); });
   }
@@ -678,7 +678,7 @@ export class ResonanceScene extends Phaser.Scene {
     this.dash(g, fx(B.hum), by0 + 8, fx(B.hum), base, 0xc79bff, 0.6, 0.9); rt(`HUM ${B.hum}`, fx(B.hum) + 1, by0 + 7.5, '#c79bff', 3.0);
     if (!loop || cure >= 0) {
       const open = pm.level(pm.modes(pm.plies, null));   // a mode on the hum is loud until the patch damps it: the red tick is information, not a rule
-      rt(`OPEN LOOP ${open.toFixed(1)} DB · PATCH TAKES ~13`, bx0 + 2.5, by0 + 2, open <= 66 ? GREEN : '#ffffff');
+      rt(`OPEN LOOP ${open.toFixed(1)} DB · PATCH TAKES ~14`, bx0 + 2.5, by0 + 2, open <= 66 ? GREEN : '#ffffff');
       for (const md of pm.modes(pm.plies, null)) { if (md.f < 20 || md.f > 600) continue; const near = Math.abs(md.f / B.hum - 1) < 0.08, x = fx(md.f), hgt = 6 + 16 * clamp(Math.abs(md.w) / Math.abs(ms[0].w || 1), 0, 1);
         g.lineStyle(near ? 1.4 : 1, near ? 0xff4a3a : 0x7fd4ff, 1).lineBetween(x, base, x, base - hgt); }
     } else {
@@ -695,12 +695,12 @@ export class ResonanceScene extends Phaser.Scene {
     g.fillStyle(INK, this.x3 ? 0.92 : 0.86).fillRoundedRect(lx, ly, lw, lh, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(lx, ly, lw, lh, 2);
     const gm = pm.margin();
     rt(`PIEZO LOOP · MARGIN ${!pm.loop.on ? '—' : gm === Infinity ? 'ANY GAIN' : gm.toFixed(1) + ' DB'}`, lx + 2.5, ly + 2, !pm.loop.on ? DIM : gm >= B.stars.gm3 ? GREEN : gm > 0 ? AMBER : RED);
-    const items = [`GAIN  ${Math.round((pm.loop.gain / B.gainMax) * 100)}%`, `PHASE  ${pm.loop.phase > 0 ? '+' : ''}${pm.loop.phase}°`, `LOOP  ${pm.loop.on ? 'ON' : 'OFF'}`, 'RE-LAY THE PANEL', 'SIGN IT OFF ▸'];
+    const gj = gainStep(B.gainMax, pm.loop.gain), items = [`GAIN  ${gj ? '+' + (gj * GAIN_DB).toFixed(1) + ' DB' : 'ZERO'}`, `PHASE  ${pm.loop.phase > 0 ? '+' : ''}${pm.loop.phase}°`, `LOOP  ${pm.loop.on ? 'ON' : 'OFF'}`, 'RE-LAY THE PANEL', 'SIGN IT OFF ▸'];
     items.forEach((s, k) => {
       const y = ly + 9 + k * 8.2, sel = this.row === k && !this.eggSel;
       if (sel) { g.fillStyle(0x2a3c5a, 0.95).fillRoundedRect(lx + 1.5, y, lw - 3, 7.8, 1.5); g.lineStyle(0.5, 0xffcf6b, 1).strokeRoundedRect(lx + 1.5, y, lw - 3, 7.8, 1.5); }
       rt(s, lx + 4, y + 1.9, sel ? AMBER : '#ffffff');
-      if (k === 0) { g.fillStyle(0x2a3040, 1).fillRect(lx + 50, y + 3, lw - 56, 2); g.fillStyle(0x7fd4ff, 1).fillRect(lx + 50, y + 3, ((lw - 56) * pm.loop.gain) / B.gainMax, 2); }
+      if (k === 0) { g.fillStyle(0x2a3040, 1).fillRect(lx + 50, y + 3, lw - 56, 2); g.fillStyle(0x7fd4ff, 1).fillRect(lx + 50, y + 3, ((lw - 56) * gj) / GAIN_STEPS, 2); }
       if (k === 1) { const cx = lx + lw - 10, cy = y + 4, a = (pm.loop.phase * Math.PI) / 180; g.lineStyle(0.4, 0xffffff, 0.4).strokeCircle(cx, cy, 3.4); g.lineStyle(0.9, 0x7fd4ff, 1).lineBetween(cx, cy, cx + Math.cos(a) * 3.4, cy - Math.sin(a) * 3.4); }
     });
   }

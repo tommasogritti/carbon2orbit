@@ -52,6 +52,8 @@ export interface HullSpec {
   sources: Source[]; panels: PanelSpec[]; mounts: MountSpec[];
   air: number; bed: number; ref: number;                               // the engine's airborne noise through the bulkhead (at full speed); how much of the force the mounts let through reaches the cabin
                                                                        // through the stiff hull itself, below every panel's mode (the boom of a mount's own resonance); dB of a unit response
+  seat?: number;                                                       // the panel the engine sits on (its bed): its stiffeners stiffen the seating, and below every mode the
+                                                                       // force that reaches the hull through it falls as 1/k (a stiffness-controlled path)
   target: number; budget: number;                                      // the cabin's target (dB) across the band; the weight the owner allows (kg)
   stars: { kg3: number; kg2: number };                                 // three stars at or under kg3, two under kg2
 }
@@ -96,7 +98,7 @@ export class HullModel {
     let e = (this.sp.air * (rpm / this.sp.rpm[1]) ** 1.5) ** 2;
     for (const s of this.sp.sources) {
       for (let i = 0; i < this.sp.panels.length; i++) e += (this.part(i, s, rpm, fx) * this.sp.panels[i].cab) ** 2;
-      if (s.kind === 'engine') e += (this.force(s, rpm) * transmit(this.freq(s, rpm, fx), this.sp.mounts[fx.mount]) * this.sp.bed) ** 2;
+      if (s.kind === 'engine') e += (this.force(s, rpm) * transmit(this.freq(s, rpm, fx), this.sp.mounts[fx.mount]) * this.bedNow(fx)) ** 2;
     }
     return 10 * Math.log10(Math.max(e, 1e-12)) + this.sp.ref;
   }
@@ -104,6 +106,8 @@ export class HullModel {
   panelTones(i: number, rpm: number, fx = this.fix) { return this.sp.sources.map((s) => ({ s, f: this.freq(s, rpm, fx), db: db(this.part(i, s, rpm, fx)) + this.sp.ref })); }
   /** The panel's response to the broadband sea and flow noise, which shows its mode as a hump (dB at f). */
   panelFloor(i: number, f: number, fx = this.fix) { const p = this.panel(i, fx); return db(0.03 * p.amp * mobility(f / p.f, p.zeta)) + this.sp.ref; }
+  /** How much of the force through the mounts reaches the cabin through the hull itself: less as the engine's seat is stiffened. */
+  bedNow(fx = this.fix) { const i = this.sp.seat; return i === undefined ? this.sp.bed : this.sp.bed / (1 + STIFF_K * fx.stiff[i]); }
   /** The loudest the cabin gets across the band, and at what speed. */
   worst(fx = this.fix): { db: number; rpm: number } {
     const [lo, hi] = this.sp.range; let best = -1e9, at = lo;
@@ -163,14 +167,21 @@ export interface PanelBench {
   patch: [number, number]; shaker: [number, number]; mic: [number, number]; // where the patch, the shaker and the point the level is taken at are, as shares of a and b
   hum: number; humAmp: number;                                            // the shaker's steady hum (Hz) and its strength against the broadband noise
   delay: number; gainMax: number;                                         // the controller's delay (s); its largest gain
+  modes?: number;                                                         // the plate modes kept, (m, n) up to this in each direction (3 if absent)
   plies: [min: number, max: number]; start: number[];                     // how few and how many plies; the layup on the bench at the start (degrees)
   ref: number; target: number;                                            // dB of a unit response; the panel's target level (dB)
   stars: { gm3: number; gm2: number; plies3: number };                    // gain margin (dB) for three and two stars; three stars also want no more than plies3 plies
 }
-/** The controller: gain (0..gainMax), phase (degrees), on or off. */
+/** The controller: gain (0..gainMax, on the knob's steps: `gainAt`), phase (degrees), on or off. */
 export interface Loop { gain: number; phase: number; on: boolean }
 export interface Mode { m: number; n: number; f: number; zeta: number; phi: number; w: number }
 export const ANGLES = [0, 45, 90, -45];
+/** The gain knob: 0 is off, then GAIN_STEPS steps of GAIN_DB dB each up to gainMax, so the knob turns in dB, like the margin, and
+ *  a step is the same share of the way to the squeal for any panel. */
+export const GAIN_STEPS = 20, GAIN_DB = 1.5;
+export function gainAt(gainMax: number, j: number) { return j <= 0 ? 0 : gainMax * 10 ** ((-GAIN_DB * (GAIN_STEPS - Math.min(j, GAIN_STEPS))) / 20); }
+/** The knob's step nearest a gain. */
+export function gainStep(gainMax: number, gain: number) { return gain <= 0 ? 0 : Math.max(1, Math.min(GAIN_STEPS, Math.round(GAIN_STEPS + (20 * Math.log10(gain / gainMax)) / GAIN_DB))); }
 
 export class PanelModel {
   b: PanelBench; plies: number[]; loop: Loop = { gain: 0, phase: 90, on: false };
@@ -191,11 +202,11 @@ export class PanelModel {
     });
     return { D11, D22, D12, D66, rhoH: P.rho * h, h };
   }
-  /** The plate's modes up to (3, 3): frequency, damping (with the loop, if on), the mode shape at the patch, and its weight at the shaker and the microphone. */
+  /** The plate's modes up to (`modes`, `modes`), (3, 3) by default: frequency, damping (with the loop, if on), the mode shape at the patch, and its weight at the shaker and the microphone. */
   modes(plies = this.plies, loop: Loop | null = this.loop): Mode[] {
     const B = this.b, S = this.stiffness(plies), out: Mode[] = [];
     const sh = (m: number, n: number, p: [number, number]) => Math.sin(m * Math.PI * p[0]) * Math.sin(n * Math.PI * p[1]);
-    for (let m = 1; m <= 3; m++) for (let n = 1; n <= 3; n++) {
+    const NM = B.modes ?? 3; for (let m = 1; m <= NM; m++) for (let n = 1; n <= NM; n++) {
       const km = m / B.a, kn = n / B.b;
       const w0 = Math.PI ** 2 * Math.sqrt((S.D11 * km ** 4 + 2 * (S.D12 + 2 * S.D66) * km * km * kn * kn + S.D22 * kn ** 4) / S.rhoH);
       const M = (S.rhoH * B.a * B.b) / 4, phi = sh(m, n, B.patch);
@@ -251,8 +262,8 @@ export class PanelModel {
     return gm >= this.b.stars.gm3 && plies.length <= this.b.stars.plies3 ? 3 : gm >= this.b.stars.gm2 ? 2 : 1;
   }
   /** The bot's plan: a symmetric layup and a gain and phase that meet the target with three stars if it can. It tries every
-   *  symmetric stack from the fewest plies up, and for each the scene's own grid of phases (15° steps) and gains (5% steps),
-   *  keeping the widest margin. */
+   *  symmetric stack from the fewest plies up, and for each the scene's own grid of phases (15° steps) and gains (the knob's steps),
+   *  keeping the widest margin (every ply count: a light stack driven hard to the edge should not win). */
   plan(): { plies: number[]; loop: Loop } {
     const B = this.b; let best: { plies: number[]; loop: Loop } | undefined, bestK = -1e9;
     for (let n = B.plies[0]; n <= B.plies[1]; n += 2) {
@@ -260,13 +271,12 @@ export class PanelModel {
       for (let c = 0; c < 4 ** half; c++) {
         const top: number[] = []; let x = c; for (let i = 0; i < half; i++) { top.push(ANGLES[x % 4]); x = Math.floor(x / 4); }
         const plies = [...top, ...top.slice().reverse()];
-        for (let ph = -180; ph < 180; ph += 15) for (let j = 1; j <= 20; j++) {
-          const loop = { gain: (j / 20) * B.gainMax, phase: ph, on: true }, st = this.stars(plies, loop); if (!st) continue;
+        for (let ph = -180; ph < 180; ph += 15) for (let j = 1; j <= GAIN_STEPS; j++) {
+          const loop = { gain: gainAt(B.gainMax, j), phase: ph, on: true }, st = this.stars(plies, loop); if (!st) continue;
           const k = st * 1000 + Math.min(this.margin(loop, plies), 30) * 10 - n * 5 - (this.level(this.modes(plies, loop)) - B.target);
           if (k > bestK) { bestK = k; best = { plies, loop }; }
         }
       }
-      if (best && bestK >= 3000) break;
     }
     return best || { plies: B.start.slice(), loop: { gain: 0, phase: 90, on: false } };
   }

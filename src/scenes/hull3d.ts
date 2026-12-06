@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { overlayOpen } from '../core';
 import { getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
 import { CUT } from '../hull/view2d';
+import { GAIN_STEPS, gainStep } from '../hull/model';
 import type { ResonanceScene } from './Resonance';
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
@@ -74,7 +75,7 @@ export class Hull3D {
       sens: [(cx - CUT.x0) / CUT.k, (CUT.y0 - cy) / CUT.k, 0, sc.act === 'hull' ? 1 : 0],
       fix: [fx.mount, fx.gen, sc.act === 'bench' && sc.stage === 'layup' ? 1 : 0, sc.act === 'hull' ? 1 : 0],
       plate: [-((pm.plies[0] ?? 0) * Math.PI) / 180, loop ? clamp(((L === Infinity ? 90 : L) - (B.target - 12)) / 24, 0, 1) : 0.15, sc.squealT >= 0 ? clamp(sc.squealT / 1.2, 0, 1) : 0, pm.plies.length],
-      patch: [B.patch[0], B.patch[1], pm.loop.on && loop ? 1 : 0, pm.loop.gain / B.gainMax],
+      patch: [B.patch[0], B.patch[1], pm.loop.on && loop ? 1 : 0, gainStep(B.gainMax, pm.loop.gain) / GAIN_STEPS],
     };
   }
   present() {
