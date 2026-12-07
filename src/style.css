@@ -138,3 +138,10 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
 /* the footer keeps one line, so About and Credits stay reachable: the licence line (also on the About card) goes first, then on a phone the switches (free play is the ☰ corner button) */
 @media (max-width: 1080px) { footer .lic { display: none; } }
 @media (max-width: 720px) { #free, #dev { display: none; } }
+/* A phone on its side (the stage under 420 px high): the column of round buttons closes up, so its last two, ⌂ and the hint, stay on the stage. Nothing here applies at any taller size. */
+@media (max-height: 441px) {
+  #mute, #help, #full, #track, #gfx, #home, #hint, #pick { width: 32px; height: 32px; font-size: 15px; }
+  #gfx { font-size: 11px; }
+  #speed { width: 32px; } #speed button { height: 21px; font-size: 15px; } #speed span { padding: 1px 0; }
+  #mute { top: 4px; } #help { top: 39px; } #full { top: 74px; } #track { top: 109px; } #gfx { top: 144px; } #speed { top: 179px; } #home, #pick { top: 251px; } #hint { top: 286px; }
+}

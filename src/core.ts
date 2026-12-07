@@ -125,6 +125,7 @@ export function initInput(game: Phaser.Game) {
     if (e.code === 'KeyT' && !e.repeat) track();
     if (e.code === 'KeyG' && !e.repeat && !overlayOpen()) { toggleGfx(game); e.preventDefault(); return; }
     if (e.code === 'KeyH' && !e.repeat && helpOpen) { overlayConfirm(); e.preventDefault(); return; } // H closes the panel it opened
+    if (e.code === 'KeyI' && !e.repeat && hintSc) { showHint(game); e.preventDefault(); return; } // I, with a hint up, shows the next
     if (!e.repeat && !overlayOpen() && hotkeys[e.code]) { hotkeys[e.code]!(); e.preventDefault(); return; }
     const k = MAP[e.code];
     if (!k) return;
@@ -309,6 +310,8 @@ export const CONTROLS: Record<string, Help> = {
   Sprint: { title: 'Rocket bike sprint', rows: [['Space', 'Hold to open the peroxide valve'], ['← →', 'Tap to keep the balance needle centred']], note: 'The faster you go, the more it wobbles. Stay upright to the flag.' },
 };
 let helpOpen = false;
+/** The scene whose hint card is up (it is paused), or undefined. */
+let hintSc: any;
 const kbd = (s: string) => s.replace(/(←|→|↑|↓|Space|Enter|Esc|\b[A-Z]\b)/g, '<kbd>$1</kbd>');
 /** Ask before leaving a level for the map: the run so far is not saved. */
 export function leaveLevel(game: Phaser.Game) {
@@ -324,13 +327,14 @@ export function leaveLevel(game: Phaser.Game) {
  * in the scene's own currency), or undefined when there is none left.
  */
 export function showHint(game: Phaser.Game) {
-  if (overlayOpen()) return;
-  const sc = game.scene.getScenes(true)[0] as any;
+  if (hintSc && !overlayOpen()) hintSc = undefined;
+  if (overlayOpen() && !hintSc) return;
+  const again = !!hintSc, sc = hintSc || (game.scene.getScenes(true)[0] as any);   // the hint card is up: I, or the button, shows the next one in its place
   if (!sc || typeof sc.hint !== 'function') return;
   const h: { title: string; text: string; cost?: string } | undefined = sc.hint();
-  sc.scene.pause(); snd.select();
+  if (!again) sc.scene.pause(); hintSc = sc; snd.select();
   showCard(`<div class="kicker">HINT · GAME PAUSED</div><h1>${h ? h.title : 'No more hints'}</h1><p>${h ? h.text : 'That is everything the hints can tell you here.'}</p>${h?.cost ? `<p class="src">${h.cost}</p>` : ''}`,
-    [{ label: 'Back to the game', fn: () => sc.scene.resume() }]);
+    [{ label: 'Back to the game', fn: () => { hintSc = undefined; sc.scene.resume(); } }]);
 }
 /** Pause whatever is running and show its controls. */
 export function showHelp(game: Phaser.Game) {

@@ -104,6 +104,8 @@ export function drawScene(s: GrainScene) {
   }
   s.x3?.set(s, L.view, burn);
 }
+/** A pressure in MPa beside its limit: to one place, to two when it is within 0.1 of the limit (so 4.07 against 4.0 does not read as 4.0), to three if two would still show the limit itself. */
+export const mpa = (p: number, lim: number) => { if (Math.abs(p - lim) >= 0.1e6) return (p / 1e6).toFixed(1); const s = (p / 1e6).toFixed(2); return p !== lim && s === (lim / 1e6).toFixed(2) ? (p / 1e6).toFixed(3) : s; };
 const same = (a: object, b: object) => Object.keys(a).every((k) => (a as Record<string, number>)[k] === (b as Record<string, number>)[k]);
 /** What the banner at the top says when nothing else has just been said, and whether it is a warning. A pass is only spoken of while the design that passed is still the one on the screen. */
 function idleCall(s: GrainScene): readonly [string, boolean] {
@@ -118,7 +120,8 @@ function idleCall(s: GrainScene): readonly [string, boolean] {
     if (s.coach === 1 && tip) return ['Put the dashed curve in the green box: ↑ ↓ choose a row, ← → change it', false];
     if (s.coach === 2 && tip) return ['The section and the dashed curve follow the core. ↑ ↓ choose another row', false];
     if (s.coach === 3 && tip && v.ok) return ['Enter casts this grain and fires it: the first firing measures the burn rate, a guess so far', false];
-    return [v.ok ? (s.sm.aKnown ? 'The model says it fits: Enter casts and fires it' : 'It fits on a guessed burn rate: Enter casts and fires it, and measures the rate') : `The model says: ${v.why}. ← → change the chosen row`, !v.peakOk];
+    const guess = (s.ends === 2 ? 'It fits on the guess and on both faint lines' : s.ends === 1 ? 'It fits on the guess; one of the two faint lines misses' : 'It fits on the guess, but both faint lines miss: the firing may fail') + '. Enter casts and fires it, and measures the rate';
+    return [v.ok ? (s.sm.aKnown ? 'The model says it fits: Enter casts and fires it' : guess) : `The model says: ${v.why}. ← → change the chosen row`, !v.peakOk];
   }
   if (s.phase === 'fire') return ['', false];
   if (!s.hm.light()) return [`Over the launch mass: ${s.hm.launch().toFixed(1)} of ${s.p.hybrid.mass.launch} kg`, true];
@@ -139,8 +142,9 @@ export function paintDisc(s: GrainScene) {
     paintPorts(img, n, sp.rg, s.hm.centres(sp.ports[d.ports]), shown ? tr!.R[lit ? i : tr!.R.length - 1] : r0, r0, lit, s.t, r0 + s.hm.web() - sp.wMin, shown && !lit);
   } else {
     const m = s.sm, d = m.d, tr = s.fired, burst = firing && tr!.burst >= 0 && s.fireT >= tr!.burst, over = firing && (burst || s.fireT > tr!.tb);
-    key = firing && !over ? '' : `s${n}|${d.core}|${d.bore}|${d.points}|${d.depth}|${over ? 'x' + m.fires : ''}`; if (key && key === s.discKey) return;
-    paintSection(img, m.geo(d, n), m.sp.rc, firing ? tr!.W[over ? tr!.W.length - 1 : i] : -1, firing ? s.voids : [], s.t, over);
+    const vs = fire || s.phase === 'cure' ? s.voids : [];   // what the cast left in it shows as soon as it is cast, not only once it burns
+    key = firing && !over ? '' : `s${n}|${d.core}|${d.bore}|${d.points}|${d.depth}|${over ? 'x' + m.fires : ''}|${vs.length ? 'v' + s.seed : ''}`; if (key && key === s.discKey) return;
+    paintSection(img, m.geo(d, n), m.sp.rc, firing ? tr!.W[over ? tr!.W.length - 1 : i] : -1, vs, s.t, over);
   }
   s.discKey = key; tex.getContext().putImageData(img, 0, 0); tex.refresh(); if (s.discImg.texture !== tex) s.discImg.setTexture(tex.key);
 }
@@ -428,7 +432,7 @@ function calS(s: GrainScene, g: Gfx, box: Box) {
   s.lab(cx(wk.s3) - 1.4, by + 6.5, `THREE STARS BY WEEK ${wk.s3}`, GREEN, 1, 0); s.lab(cx(wk.s2) - 1.4, by + 6.5, `TWO BY ${wk.s2}`, AMBER, 1, 0);
   const row = (i: number, name: string, val: string, ok: boolean) => { s.lab(bx + 3, by + 12.6 + i * 5.3, name, DIM); s.lab(bx + bw - 3, by + 12.6 + i * 5.3, val, ok ? GREEN : RED, 1, 0); };
   s.lab(bx + 3, by + 12.6, fired ? 'THE FIRING' : m.aKnown ? 'THE MODEL' : 'THE MODEL, ON A GUESSED BURN RATE', fired ? WHITE : AMBER);
-  row(1, 'PEAK PRESSURE', `${(tr.peak / 1e6).toFixed(1)} / ${(sp.pLimit / 1e6).toFixed(1)} MPa`, v.peakOk && !v.burst);
+  row(1, 'PEAK PRESSURE', `${mpa(tr.peak, sp.pLimit)} / ${(sp.pLimit / 1e6).toFixed(1)} MPa`, v.peakOk && !v.burst);
   row(2, 'THRUST ACROSS THE BOX', `${Math.round(v.fMin)} to ${Math.round(v.fMax)} N`, v.hiOk && v.loOk);
   row(3, 'BURNT OUT', `${tr.tb.toFixed(1)} / ${sp.band.end} s`, v.endOk);
   row(4, 'IMPULSE', `${Math.round(tr.impulse)} / ${sp.impulse} N·s`, v.impOk);
@@ -446,16 +450,18 @@ function traceH(s: GrainScene, g: Gfx, box: Box) {
   for (let f = 2000; f < fMax; f += 2000) { g.lineStyle(0.25, 0x5a6a80, 0.5).lineBetween(x0, Y(f), x1, Y(f)); s.lab(x0 - 1, Y(f), '' + f / 1000, DIM, 1, 0.5); }
   s.lab(x0 - 1, (pT + pB) / 2, 'MPa', DIM, 1, 0.5); s.lab(x1 - 1, YP(sp.pLimit) + 0.5, `LIMIT ${(sp.pLimit / 1e6).toFixed(0)}`, RED, 1, 0);
   s.lab(x0 - 1, (oT + oB) / 2, 'MIX', DIM, 1, 0.5); s.lab(x1 - 1, oT + 0.3, 'LEAN', DIM, 1, 0); s.lab(x1 - 1, YO(sp.of), 'BEST', GREEN, 1, 0.5); s.lab(x1 - 1, oB - 0.3, 'RICH', DIM, 1, 1);
+  // the label sits clear above the limit's line, on a dark ground of its own: the line does not strike it through
+  const over = (x: number) => { const lx = Math.min(x, x1 - 27), ly = YP(sp.pLimit) - 3; g.fillStyle(0x10151d, 0.9).fillRect(lx - 0.8, ly - 1.9, 27.4, 3.8); s.lab(lx, ly, 'OVER THE LIMIT', RED, 0, 0.5); };
   const step = 5;
   s.hpred.forEach((q, j) => { const mid = s.hpred.length === 1 || j === 1; g.lineStyle(mid ? 0.5 : 0.3, 0xffcf6b, mid ? 0.95 : 0.5); const n = Math.ceil(q.F.length / step), at = (k: number) => Math.min(q.F.length - 1, k * step);
     curve(g, n, (k) => [X(at(k) * q.dt), Y(q.F[at(k)])], mid ? 3 : 0); curve(g, n, (k) => [X(at(k) * q.dt), YP(q.P[at(k)])], mid ? 3 : 0); curve(g, n - 1, (k) => [X(k * step * q.dt), YO(q.OF[k * step])], mid ? 3 : 0);
     if (mid && q.end === 'through' && !tr) { const e = q.F.length - 2; cross(g, X(q.tb), Y(q.F[e]), 1.5, 0xff7a5c, 0.6); s.lab(X(q.tb) - 2.5, Y(q.F[e]) + 3.4, 'THE FLAME AT THE CASE', RED, 1, 0.5); }
-    if (mid && q.peak > sp.pLimit && !tr) { const ko = q.P.findIndex((p) => p > sp.pLimit); cross(g, X(ko * q.dt) + 1.5, YP(q.peak), 1.4, 0xff7a5c, 0.6); s.lab(X(ko * q.dt) + 5, YP(q.peak) + 0.4, 'OVER THE LIMIT', RED, 0, 0.5); } });
+    if (mid && q.peak > sp.pLimit && !tr) { const ko = q.P.findIndex((p) => p > sp.pLimit); cross(g, X(ko * q.dt) + 1.5, YP(q.peak), 1.4, 0xff7a5c, 0.6); over(X(ko * q.dt) + 5); } });
   if (tr) { const upto = s.phase === 'fire' ? (s.fireT < 0 ? 0 : s.fireT >= tr.tb ? tr.F.length : s.fireIdx() + 1) : tr.F.length, n = Math.ceil(upto / 3), at = (k: number) => Math.min(tr.F.length - 1, k * 3);
     g.lineStyle(0.7, 0xffffff, 1); curve(g, n, (k) => [X(at(k) * tr.dt), Y(tr.F[at(k)])]); g.lineStyle(0.6, 0xffffff, 1); curve(g, n, (k) => [X(at(k) * tr.dt), YP(tr.P[at(k)])]); curve(g, Math.max(0, n - 1), (k) => [X(k * 3 * tr.dt), YO(tr.OF[k * 3])]);
     if (tr.end === 'through' && upto >= tr.F.length - 1) { const e = tr.F.length - 2; cross(g, X(tr.tb), Y(tr.F[e]), 1.8, 0xff7a5c); s.lab(X(tr.tb) - 2.5, Y(tr.F[e]) + 3.4, 'THE FLAME AT THE CASE', RED, 1, 0.5); }
     const ko = tr.peak > sp.pLimit ? tr.P.findIndex((p) => p > sp.pLimit) : -1;
-    if (ko >= 0 && upto > ko) { const fl = s.phase === 'fire' && Math.sin(s.t * 14) > 0; if (fl) g.lineStyle(0.9, 0xff7a5c, 1).lineBetween(x0, YP(sp.pLimit), x1, YP(sp.pLimit)); cross(g, X(ko * tr.dt) + 1.5, YP(tr.peak), 1.6, 0xff7a5c); s.lab(X(ko * tr.dt) + 5, YP(tr.peak) + 0.4, 'OVER THE LIMIT', RED, 0, 0.5); } }
+    if (ko >= 0 && upto > ko) { const fl = s.phase === 'fire' && Math.sin(s.t * 14) > 0; if (fl) g.lineStyle(0.9, 0xff7a5c, 1).lineBetween(x0, YP(sp.pLimit), x1, YP(sp.pLimit)); cross(g, X(ko * tr.dt) + 1.5, YP(tr.peak), 1.6, 0xff7a5c); over(X(ko * tr.dt) + 5); } }
 }
 /** A Mach gauge: a bar to the Mach number, a tick where it must get to. */
 function gauge(s: GrainScene, g: Gfx, x: number, y: number, wd: number, mach: number) {
@@ -479,7 +485,7 @@ function calH(s: GrainScene, g: Gfx, box: Box) {
   const row = (i: number, name: string, val: string, good: boolean, col?: string) => { s.lab(bx + 3, by + 12.6 + i * 5.3, name, DIM); s.lab(bx + bw - 3, by + 12.6 + i * 5.3, val, col || (good ? GREEN : RED), 1, 0); };
   s.lab(bx + 3, by + 12.6, fired ? `FIRING ${m.fires}` : m.aKnown ? 'THE MODEL' : 'THE MODEL, ON A GUESSED RATE', fired ? WHITE : AMBER);
   row(1, 'MACH', `${tr.mach.toFixed(2)} / ${sp.flight.mach}`, v.machOk); gauge(s, g, bx + 16, by + 17.9, 44, tr.mach);
-  row(2, 'PEAK PRESSURE', `${(tr.peak / 1e6).toFixed(1)} / ${(sp.pLimit / 1e6).toFixed(1)} MPa`, v.peakOk);
+  row(2, 'PEAK PRESSURE', `${mpa(tr.peak, sp.pLimit)} / ${(sp.pLimit / 1e6).toFixed(1)} MPa`, v.peakOk);
   row(3, v.through ? 'WEB' : 'FUEL LEFT', v.through ? 'BURNED THROUGH' : `${Math.round(tr.sliver * 100)} %`, !v.through, v.through ? RED : tr.sliver <= sp.stars.sliver3 ? GREEN : AMBER);
   row(4, 'OXIDISER LEFT', `${Math.round(tr.oxLeft * 100)} %`, true, tr.oxLeft <= sp.stars.ox3 ? GREEN : AMBER);
 }

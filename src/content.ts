@@ -239,7 +239,7 @@ export const LEVELS: LevelDef[] = [
         p0: 6e6, blow: 0.45, cstar: 1670, of: 4.0, lean: 0.8, rich: 1.5, cf: 1.45, throat: 0.048,
         pLimit: 4e6, dpMin: 0.15, wMin: 0.003,
         mass: { launch: 60, dart: 7, fixed: 5, tank: 0.14, case: 2.5 }, flight: { cd: 0.3, d: 0.15, mach: 5 },
-        stars: { sliver3: 0.12, ox3: 0.03, light3: 53, fires3: 3, fires2: 5 }, speed: 4, start: { ports: 1, port: 1, length: 2, inj: 3, ox: 4 },
+        stars: { sliver3: 0.12, ox3: 0.03, light3: 53, fires3: 3, fires2: 5 }, speed: 2.5, start: { ports: 1, port: 1, length: 2, inj: 3, ox: 4 },
       },
     },
   },

@@ -11,7 +11,7 @@ import { labBg, cellBg, standBg, castBg, safeBg, stackBg, folderBg, finalBg, fin
 import { BurnSound } from '../grain/sound';
 import { PointerTool } from './pointer';
 import { Grain3D } from './grain3d';
-import { AMBER, DIM, WHITE, N, NS, LEAD, CURE_S, AFTER_S, WRECK_S, TURN, TURN_S, SIGN, drawScene, rowAt } from './grainDraw';
+import { AMBER, DIM, WHITE, N, NS, LEAD, CURE_S, AFTER_S, WRECK_S, TURN, TURN_S, SIGN, drawScene, rowAt, mpa } from './grainDraw';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 type Gfx = Phaser.GameObjects.Graphics; type Txt = Phaser.GameObjects.Text; type Img = Phaser.GameObjects.Image;
@@ -62,6 +62,8 @@ export class GrainScene extends Phaser.Scene {
   /** The bubbles a pour has trapped so far, for the picture: where across the mould, how full it was, how big. */
   bub: { u: number; h: number; r: number }[] = [];
   pred: Trace[] = []; predV?: Verdict; fired?: Trace; firedV?: Verdict; showFired = false; fireT = 0; boomT = -1; postT = 0; s1 = 0;
+  /** While the burn rate is a guess: how many of the two faint lines (the ends of what it may be) the envelope also holds. */
+  ends = 2;
   /** The best pass of act one: its week and its grain. The end card tells of it, whatever is fired afterwards. */
   best1?: { week: number; d: Design };
   // the turn
@@ -70,6 +72,8 @@ export class GrainScene extends Phaser.Scene {
   hpred: HTrace[] = []; hpredV?: HVerdict; hfired?: HTrace; hfiredV?: HVerdict; s2 = 0; signT = -1;
   /** The best pass of act two: the booster, its firing and which firing it was; SIGN OFF signs this one. `called`: the model said the firing now on the stand would pass. `overT`: when its chamber first went over the limit (-1: it has not). */
   best2?: { d: HDesign; tr: HTrace; v: HVerdict; fires: number }; called = true; overT = -1;
+  /** Act two's opening banner is up: the first key or tap on the rows takes it down, so the model's verdict shows. */
+  intro2 = false;
   /** The banner is a warning (red), and when a trapped bubble was last heard. */
   callBad = false; blipT = 0;
   // the bot, and the hints: how many asked in each part
@@ -123,11 +127,11 @@ export class GrainScene extends Phaser.Scene {
     const key = this.act === 'hybrid' ? 'hybrid' : this.phase === 'cast' ? 'cast' : 'solid';
     const steps = key === 'solid' ? this.solidHints() : key === 'cast' ? this.castHints() : this.hybridHints();
     const k = Math.min(this.hints[key] || 0, steps.length - 1); this.hints[key] = k + 1;
-    return { ...steps[k](), cost: `Hint ${k + 1} of ${steps.length} for ${key === 'solid' ? 'the grain' : key === 'cast' ? 'the cast' : 'the booster'}. Hints are free; I again shows the next.` };
+    return { ...steps[k](), cost: `Hint ${k + 1} of ${steps.length} for ${key === 'solid' ? 'the grain' : key === 'cast' ? 'the cast' : 'the booster'}. Hints are free${k + 1 < steps.length ? '; I again shows the next' : ': this is the last, and I shows it again'}.` };
   }
   solidHints() {
     const sp = this.p.solid, m = this.sm, d = m.d, k = m.kind(), sh = m.shape(), v = this.predV!, tr = this.pred[this.pred.length > 1 ? 1 : 0];
-    const guess = m.aKnown ? '' : ` The burn rate is still a guess: the two faint lines show how far off the model may be. A curve that keeps both of them in the box passes whatever the truth is; a firing (${sp.weeks.cycle} weeks) measures it.`;
+    const guess = m.aKnown ? '' : ` The burn rate is still a guess: the two faint lines show how far off the model may be. No grain here keeps both of them in the box; one that keeps one of them in is the better bet (the banner says how many miss), and a firing (${sp.weeks.cycle} weeks) measures the rate.`;
     const says = v.ok ? 'On the model it fits the envelope' : `On the model: <b>${v.why}</b>`;
     const nums = `peak ${(tr.peak / 1e6).toFixed(1)} MPa (limit ${(sp.pLimit / 1e6).toFixed(1)}), thrust ${Math.round(v.fMin)} to ${Math.round(v.fMax)} N across the box (${sp.band.lo} to ${sp.band.hi}), burnt out at ${tr.tb.toFixed(1)} s, ${Math.round(tr.impulse)} N·s (${sp.impulse} wanted)`;
     const word = (p: Design) => { const kk = sp.cores[p.core]; return `${CORE_NAME[kk]}, bore ${mm(2 * m.rb(p), kk === 'rod' ? 1 : 0)}${kk === 'star' || kk === 'slots' ? `, ${sp.points[p.points]} ${kk === 'star' ? 'points' : 'slots'}` : ''}${kk === 'tube' ? '' : kk === 'rod' ? `, rod ${mm(2 * m.ro(p), 1)}` : `, depth ${Math.round(sp.depth[p.depth] * 100)} %`}, length ${mm(sp.length[p.length])}, throat ${mm(sp.throat[p.throat])}`; };
@@ -164,7 +168,7 @@ export class GrainScene extends Phaser.Scene {
     let says: string;
     if (!m.light()) says = `It is over the launch mass: <b>${mass.toFixed(1)} of ${sp.mass.launch} kg</b>. Less OXIDISER, or a shorter grain.`;
     else if (v.through) says = `On the model <b>the flame reaches the case</b> after ${tr.tb.toFixed(0)} s, with ${Math.round(tr.oxLeft * 100)} % of the oxidiser still in the tank. ${n > 1 ? `With ${n} ports there are ${web.toFixed(0)} mm of fuel between a port and the case, against ${web1.toFixed(0)} mm for one port in the middle: a thinner web wants a shorter, harder burn (a bigger INJECTOR, less OXIDISER), or fewer PORTS.` : 'A bigger INJECTOR burns the oxidiser in less time, so the port opens less; so does less OXIDISER; a smaller PORT to start from leaves more web.'}`;
-    else if (!v.peakOk) says = `On the model the chamber goes over its limit: <b>${(tr.peak / 1e6).toFixed(1)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa</b>. A smaller INJECTOR passes less oxidiser: less pressure, for longer.`;
+    else if (!v.peakOk) says = `On the model the chamber goes over its limit: <b>${mpa(tr.peak, sp.pLimit)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa</b>. A smaller INJECTOR passes less oxidiser: less pressure, for longer.`;
     else if (!v.machOk) says = `On the model it reaches <b>Mach ${tr.mach.toFixed(2)}</b> of the ${sp.flight.mach} wanted, with ${Math.round(tr.sliver * 100)} % of the fuel left. More OXIDISER is more impulse, if the mass allows (${mass.toFixed(1)} of ${sp.mass.launch} kg) and the web lasts; a mixture nearer BEST gets more from each kilogram (it is ${mix(tr.OF[Math.floor(tr.OF.length / 2)] || 0)} at mid-burn: a longer grain makes it richer, a bigger injector leaner); and fuel left unburned is dead weight.`;
     else says = `On the model it passes: Mach ${tr.mach.toFixed(2)}, ${Math.round(tr.sliver * 100)} % of the fuel left, ${Math.round(tr.oxLeft * 100)} % of the oxidiser left.`;
     const of0 = tr.OF[Math.min(tr.OF.length - 1, 30)] || 0, of1 = tr.OF[Math.max(0, tr.OF.length - 3)] || 0;
@@ -180,7 +184,7 @@ export class GrainScene extends Phaser.Scene {
     this.def = d.def; this.p = d.def.params as GrainParams; this.hints = {};
     Object.assign(this, { act: 'solid', phase: 'design', t: 0, ended: false, coach: AUTO || save.done[d.def.id] ? 0 : 1, said: new Set(), call: '', callT: -9, bg: [], tx: {}, labels: [], li: 0, peterKey: '', discKey: '', win: undefined, puffs: [], pi: 0, demo: -1, narrow: false, fitT: 0,
       row: 0, eggSel: false, eggFound: false, pan: 0, view: 0, bub: [], cast: undefined, voids: [], seed: 1, cureT: 0, day: 0, armed: false, pouring: false, pred: [], predV: undefined, fired: undefined, firedV: undefined, showFired: false, fireT: 0, boomT: -1, postT: 0, s1: 0, best1: undefined,
-      turnT: 0, hpred: [], hpredV: undefined, hfired: undefined, hfiredV: undefined, s2: 0, signT: -1, best2: undefined, called: true, overT: -1, callBad: false, blipT: 0, queue: [], botT: 0, x3: undefined, hf: undefined, glow: undefined, au: undefined });
+      turnT: 0, hpred: [], hpredV: undefined, hfired: undefined, hfiredV: undefined, s2: 0, signT: -1, best2: undefined, called: true, overT: -1, intro2: false, ends: 2, callBad: false, blipT: 0, queue: [], botT: 0, x3: undefined, hf: undefined, glow: undefined, au: undefined });
   }
   create() {
     cam(this); stopLoops(); this.cameras.main.setBackgroundColor('#0b0d12');
@@ -274,7 +278,7 @@ export class GrainScene extends Phaser.Scene {
     }
     const sp = this.p.solid, d = this.sm.d, k = this.sm.kind();
     const r = [
-      { name: 'CORE', val: CORE_NAME[k] }, { name: 'BORE', val: mm(2 * this.sm.rb(), k === 'rod' ? 1 : 0) },
+      { name: 'CORE', val: CORE_NAME[k] }, { name: k === 'rod' ? 'BORE (AND ROD)' : 'BORE', val: mm(2 * this.sm.rb(), k === 'rod' ? 1 : 0) },
       { name: k === 'slots' ? 'SLOTS' : 'POINTS', val: k === 'tube' || k === 'rod' ? '–' : '' + sp.points[d.points], off: k === 'tube' || k === 'rod' },
       { name: k === 'rod' ? 'ROD' : 'DEPTH', val: k === 'tube' ? '–' : k === 'rod' ? mm(2 * this.sm.ro(), 1) : Math.round(sp.depth[d.depth] * 100) + ' %', off: k === 'tube' },
       { name: 'LENGTH', val: mm(sp.length[d.length]) }, { name: 'THROAT', val: mm(sp.throat[d.throat]) }, { name: 'CAST AND FIRE ▸', val: '', act: true },
@@ -304,7 +308,7 @@ export class GrainScene extends Phaser.Scene {
   /** Space on the chosen row. */
   press(row = this.row) {
     const rows = this.rows(), r = rows[row]; if (!r) return;
-    if (!r.act) return void this.adjust(1, row);
+    if (!r.act) { snd.move(); return void this.say(`Space works on ${rows.filter((q) => q.act).map((q) => q.name).join(' and ')}: ↑ ↓ go there. ← → change ${r.name.replace(' (AND ROD)', '')}`, 3.5); }
     if (this.act === 'solid') { if (row === 6) this.startCast(); else this.goOn(); }
     else if (row === 5) this.fireHybrid(); else this.signOff();
   }
@@ -318,12 +322,14 @@ export class GrainScene extends Phaser.Scene {
       const m = this.sm, sp = this.p.solid, a = m.aEst();
       this.pred = m.aKnown ? [m.predict(m.d, a)] : [m.predict(m.d, a * sp.aBand[0]), m.predict(m.d, a), m.predict(m.d, a * sp.aBand[1])];
       this.predV = m.judge(this.pred[this.pred.length > 1 ? 1 : 0]);
+      this.ends = m.aKnown ? 2 : (m.judge(this.pred[0]).ok ? 1 : 0) + (m.judge(this.pred[2]).ok ? 1 : 0);
     }
     this.discKey = '';
   }
   stepDesign(ix: number, iy: number, a: boolean, b: boolean, tap: boolean) {
     const n = this.rows().length, ptr = this.ptr!, lab = this.act === 'solid';
     if (this.row >= n) this.row = n - 1;
+    if (this.intro2 && (ix || iy || tap)) { this.intro2 = false; this.callT = -9; }
     if (this.eggSel) { if (a) this.findEgg(); if (ix < 0 || iy || b) { this.eggSel = false; snd.move(); } ix = 0; iy = 0; a = false; b = false; }
     else if (ix > 0 && lab && this.row === n - 1 && !this.eggFound) { this.eggSel = true; snd.move(); ix = 0; }
     if (iy) { const rows = this.rows(); do this.row = (this.row + iy + n) % n; while (rows[this.row].off); snd.move(); if (this.coach === 2) { this.coach = 3; this.callT = -9; } }
@@ -376,7 +382,8 @@ export class GrainScene extends Phaser.Scene {
   startFire() {
     const m = this.sm, sp = this.p.solid;
     this.fired = m.fire(m.d, this.voids, sp.a); this.firedV = m.judge(this.fired); m.fires++; this.phase = 'fire'; this.fireT = -LEAD; this.boomT = -1; this.postT = 0; this.showFired = true; this.au?.count(LEAD);
-    this.say(m.aKnown ? 'The game’s own test cell: firing' : 'The game’s own test cell: this firing measures the burn rate', LEAD + 1.2);
+    // a firing that splits its case measures nothing: it is not said to
+    this.say(m.aKnown || this.firedV.burst ? 'The game’s own test cell: firing' : 'The game’s own test cell: this firing measures the burn rate', LEAD + 1.2);
   }
   /** Which sample of the firing is on the screen. */
   fireIdx() { const tr = this.act === 'solid' ? this.fired : this.hfired; return tr ? clamp(Math.floor(this.fireT / tr.dt), 0, tr.F.length - 1) : 0; }
@@ -416,6 +423,7 @@ export class GrainScene extends Phaser.Scene {
   toHybrid() {
     if (this.act !== 'turn') return;
     this.act = 'hybrid'; this.phase = 'design'; this.row = 0; this.showFired = false; this.discKey = ''; this.au?.bed(false); this.refresh();
+    this.intro2 = !AUTO;
     this.say(AUTO ? 'The hybrid booster' : 'Until mid-2009 the team tested at a quarry in Manukau (NZ Herald, October 2009). The stand and its numbers are the game’s own: reach Mach 5 at burnout. Enter fires it', 10);
     if (AUTO) this.planHybrid();
   }
@@ -449,7 +457,7 @@ export class GrainScene extends Phaser.Scene {
       this.say(`Mach ${tr.mach.toFixed(2)} at burnout, ${Math.round(tr.sliver * 100)} % of the fuel left, ${tr.launch.toFixed(1)} kg on the stand: ${st} star${st === 1 ? '' : 's'}. SIGN OFF ▸ with Space.${more}${rate}`, 10);
     } else {
       if (first && !v.through) snd.select(); else if (!v.through) snd.deny(); if (this.row > 5) this.row = 5;
-      const what = v.through ? `The flame reached the case after ${tr.tb.toFixed(0)} s, with ${Math.round(tr.oxLeft * 100)} % of the oxidiser still in the tank` : !v.peakOk ? `The chamber went over its limit: ${(tr.peak / 1e6).toFixed(1)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa` : `Mach ${tr.mach.toFixed(2)} of the ${sp.flight.mach} wanted${tr.end === 'starved' ? ': the tank could no longer push the oxidiser in' : ''}`;
+      const what = v.through ? `The flame reached the case after ${tr.tb.toFixed(0)} s, with ${Math.round(tr.oxLeft * 100)} % of the oxidiser still in the tank` : !v.peakOk ? `The chamber went over its limit: ${mpa(tr.peak, sp.pLimit)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa` : `Mach ${tr.mach.toFixed(2)} of the ${sp.flight.mach} wanted${tr.end === 'starved' ? ': the tank could no longer push the oxidiser in' : ''}`;
       this.say(`${what}.${rate}`, 8, v.through || !v.peakOk);
     }
     this.discKey = ''; this.refresh();
