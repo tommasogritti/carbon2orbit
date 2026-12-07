@@ -54,7 +54,7 @@ Grades as in `early-years-facts.md`: A = a reliable source read in full for this
 
 ## What stays out of the game, by design
 
-No proportions, particle sizes, temperatures, cure times or processing steps for any propellant, and no named chemicals: the bar is "an oxidiser, aluminium powder and a rubbery binder, like the shuttle's boosters" and the hybrid's is "a liquid oxidiser". The play is geometry and test traces: how a fuel grain's shape sets a thrust curve.
+No proportions, particle sizes, temperatures, cure times or processing steps for any propellant, and no named chemicals on the screen: there the bar is "an oxidiser, a metal powder and a rubbery binder, like the shuttle's boosters" and the hybrid's is "a liquid oxidiser". Metro names the metal (aluminium); that is recorded here as the source's wording only, and the game does not repeat it. The play is geometry and test traces: how a fuel grain's shape sets a thrust curve.
 
 ## Reference sheet
 
