@@ -1,20 +1,27 @@
 // The grey bar, for the 3D engine (engine.ts): the XG telling of the `grain` level (scenes/Grain.ts, scenes/grain3d.ts).
-// A program of its own, not built on SCENE: three small sets, each seen by a camera that never moves.
+// A program of its own, not built on SCENE: three small sets, seen by seven cameras that never move.
 //
-// View 0, the laboratory at Parnell (Metro, 2008: a laboratory adjoining Rocket Lab's quarters): a long room under
-// fluorescent tubes, seen from well back through a long lens. Along the back wall a fume hood, a sink, the main bench with
-// the mixer, the bell jar and its pump and the casting stand; the safe with the bar in it and the parcel on it; the door
-// to the corridor; a yellow cabinet. Over the bench an opening into the quarters next door, with his earlier machines on
-// a shelf (first engine, rocket scooter, rocket pack, water rocket, dragster engine), and above it the 5.5 m by 200 mm
-// mock-up on brackets. Nobody is modelled: Peter is the scene's own sprite, and the chemists are a door.
+// Set 0, the laboratory at Parnell (Metro, 2008: a laboratory adjoining Rocket Lab's quarters): a long room under
+// fluorescent tubes. Along the back wall a fume hood, a sink, the main bench with the mixer, a balance, a box of gloves,
+// spare mould parts, the pump and the bell jar; in front of the bench a steel trolley with the casting stand and the
+// mould on it; the safe, its upper door open and the bar on two blocks inside, its lower door shut (a dial, a handle), a
+// plain box on top; a wall calendar over it; the door to the corridor; a yellow cabinet. Over the bench an opening into
+// the quarters next door, with his earlier machines on a shelf (first engine, rocket scooter, rocket pack, water rocket,
+// dragster engine), and above it the 5.5 m by 200 mm mock-up on brackets. Nobody is modelled whole: Peter is the scene's
+// own sprite, the chemists are a door; while he casts, a gloved hand and forearm hold the pot over the mould. Three
+// cameras: the room, the trolley close up (the cast and the cure: the stream is as thick as the pour is fast, and the
+// calendar's days are crossed off), and the safe close up (the turn).
 //
-// View 1, the game's own test cell: the little motor on a rail against a block wall, its case cut away along its length,
+// Set 1, the game's own test cell: the little motor on a rail against a block wall, its case cut away along its length,
 // so the grain's core and its burn-back show (the same core shapes as the rules: `coreD` mirrors model.ts `coreSDF`),
-// with the plume, its smoke and its light.
+// with its white-hot plume and the thick white smoke that hangs after burnout; or its case split, the two halves and
+// seven burning pieces thrown, the cell filling with smoke.
 //
-// View 2, the game's own stand outdoors: the hybrid booster lying on a rail on trestles, seen from its aft quarter, cut
-// away along its length: the carbon case, the liquid lying in the tank and falling as it is used, the injector, the fuel
-// grain and its ports opening as they burn, the nozzle and the plume with its shock diamonds.
+// Set 2, the game's own stand outdoors, a dark shed wall behind it: the hybrid booster lying on a rail on trestles, seen
+// nearly side-on, drawn twice as wide as it is and its tank at two fifths of its length. It is cut away along its length (the
+// carbon case, the liquid lying in the tank and falling as it is used, the injector, the fuel grain), and across the
+// grain's aft end on a plane at 45 degrees, so the whole cross-section faces the camera and every port shows, opening as
+// it burns; the nozzle and a clear orange plume with darker cells down it.
 //
 // The picture is shifted on the lens (uGrS.xy) so that what matters sits in the part of the screen the HUD leaves clear.
 // Units: metres, y up. Depth for the temporal filter rides in alpha, km. No isnan()/isinf(): guard with comparisons.
@@ -26,11 +33,12 @@ in vec2 vUV; out vec4 o;
 uniform vec2 uRes, uJit; uniform float uTime, uFrame;
 uniform vec3 uCam; uniform mat3 uCamM; uniform float uTan;
 uniform sampler2D uN2;
-uniform vec4 uGrK;   // the view (0 the lab, 1 the cell, 2 the stand); quality 0..1; the burn 0..1.5 (the chamber's pressure over its limit); the bang 1..0 after a case splits or a web burns through
+uniform vec4 uGrK;   // the set (0 the lab, 1 the cell, 2 the stand); quality 0..1; the burn 0..1.5 (the chamber's pressure over its limit); the bang 1..0 after a case splits or a web burns through
 uniform vec4 uGrS;   // the lens shift (x, y, in half-heights of the screen); the thrust 0..1.4; 1 while lit
 uniform vec4 uGrA;   // the cell: the core (0 tube, 1 star, 2 slots, 3 rod), its bore's radius, how far its points, slots or rod reach, how many. The stand: ports, a port's radius now, the grain's length, the tank's length
 uniform vec4 uGrB;   // the cell: the web burnt, the grain's length, the throat's radius, a slot's half width. The stand: the oxidiser left 0..1, 1 once it has been fired, 0, 1 when the web has burned through
-uniform vec4 uGrC;   // the cell: 1 while the warning lamp is on, 1 when the case has split, 0, the grain's outer radius. The stand: the grain's outer radius, the throat's radius, 0, 0. The lab: the mould's fill 0..1, the bubbles 0..1, 1 while pouring, 0
+uniform vec4 uGrC;   // the cell: 1 while the warning lamp is on, 1 when the case has split, 0, the grain's outer radius. The stand: the grain's outer radius, the throat's radius, the radius of the ring the ports sit on, 0. The lab: the mould's fill 0..1, the bubbles 0..1, 1 while pouring, the voids 0..1
+uniform vec4 uGrD;   // the lab: the days crossed off the calendar, 1 while the pot is in his hand, the pour's rate 0..1, 1 in the safe's close-up. The cell: seconds since the case split (-1: it has not), the smoke 0..1, 1 once the motor has burnt out, 0
 
 #define PI 3.14159265
 float sq(float x){ return x * x; }
@@ -44,7 +52,7 @@ float sdCylY(vec3 p, float r, float h){ vec2 d = vec2(length(p.xz) - r, abs(p.y)
 float sdCylZ(vec3 p, float r, float h){ vec2 d = vec2(length(p.xy) - r, abs(p.z) - h); return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)); }
 float sdSeg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
 vec2 U(vec2 a, vec2 b){ return a.x < b.x ? a : b; }
-bool gNoGlass = false;   // the second march, through the bell jar
+bool gNoGlass = false; float gSh = 0.02;   // the shadow's least step: finer in the lab's close-ups   // the second march, through the bell jar
 
 // ================================================================ view 0: the laboratory
 const float BT = 0.92;   // the bench's top
@@ -108,39 +116,69 @@ vec2 labMap(vec3 p){
   r = U(r, vec2(sdCap(p, vec3(-3.55, 0.92, -1.85), vec3(-3.55, 1.2, -1.85), 0.014), 14.0)); r = U(r, vec2(sdCap(p, vec3(-3.55, 1.2, -1.85), vec3(-3.55, 1.17, -1.68), 0.014), 14.0));
   r = U(r, vec2(sdBox(p - vec3(-0.65, 0.44, -1.65), vec3(1.95, 0.44, 0.33)), 5.0));
   r = U(r, vec2(sdBox(p - vec3(-0.65, 0.9, -1.63), vec3(2.0, 0.02, 0.36)), 6.0));
-  { float bs = sdBox(p - vec3(-0.75, 1.27, -1.62), vec3(1.75, 0.37, 0.3));
+  { float bs = sdBox(p - vec3(-0.6, 1.3, -1.62), vec3(2.0, 0.42, 0.32));
     if (bs < 0.2) {
       // the mixer: a pale box, a dark panel, a round smoked lid with a handle
       r = U(r, vec2(sdRBox(p - vec3(-2.15, BT + 0.2, -1.65), vec3(0.23, 0.2, 0.2), 0.025), 8.0));
       r = U(r, vec2(sdCylY(p - vec3(-2.07, BT + 0.415, -1.65), 0.13, 0.015), 9.0));
       r = U(r, vec2(sdCap(p, vec3(-2.12, BT + 0.45, -1.65), vec3(-2.02, BT + 0.45, -1.65), 0.012), 9.0));
-      // the bell jar on its base plate, the pot of mix inside; the hose and the pump
-      r = U(r, vec2(sdCylY(p - vec3(-1.2, BT + 0.012, -1.6), 0.27, 0.012), 11.0));
-      { vec3 q = p - vec3(-1.2, BT + 0.11, -1.6); float rr = length(q.xz), lvl = -0.08 + 0.13 * (1.0 - 0.85 * uGrC.x);   // the pot, cut away like the mould: the mix in it, and the bubbles the vacuum draws up through it
-        r = U(r, vec2(min(max(max(abs(rr - 0.099) - 0.003, abs(q.y) - 0.086), q.z), sdCylY(q + vec3(0.0, 0.083, 0.0), 0.1, 0.004)), 12.0));
-        r = U(r, vec2(max(max(rr - 0.096, max(q.y - lvl, -0.08 - q.y)), q.z), 38.0)); }
-      if (!gNoGlass) { float jar = abs(sdCap(p, vec3(-1.2, BT + 0.02, -1.6), vec3(-1.2, BT + 0.33, -1.6), 0.215)) - 0.005; jar = max(jar, BT + 0.024 - p.y); r = U(r, vec2(min(jar, length(p - vec3(-1.2, BT + 0.57, -1.6)) - 0.03), 10.0)); }
-      r = U(r, vec2(sdCap(p, vec3(-0.93, BT + 0.02, -1.55), vec3(-0.62, BT + 0.03, -1.55), 0.012), 9.0));
-      r = U(r, vec2(sdRBox(p - vec3(-0.5, BT + 0.09, -1.6), vec3(0.13, 0.09, 0.1), 0.02), 13.0));
-      r = U(r, vec2(sdCylZ(p - vec3(-0.5, BT + 0.22, -1.6), 0.04, 0.015), 34.0));
-      // the casting stand: a base, a rod and a clamp, the mould with the mandrel's rod out of its top
-      r = U(r, vec2(sdBox(p - vec3(0.35, BT + 0.012, -1.6), vec3(0.14, 0.012, 0.09)), 9.0));
-      r = U(r, vec2(min(sdCap(p, vec3(0.46, BT, -1.63), vec3(0.46, BT + 0.72, -1.63), 0.01), sdCap(p, vec3(0.46, BT + 0.38, -1.63), vec3(0.32, BT + 0.38, -1.6), 0.012)), 14.0));
-      { vec3 q = p - vec3(0.3, BT + 0.245, -1.6); float rr = length(q.xz), lvl = -0.214 + 0.42 * uGrC.x;   // the mould, cut away toward the room: a tube on a foot, the mandrel down its middle, the grey mix rising round it
-        r = U(r, vec2(min(max(max(abs(rr - 0.045) - 0.003, abs(q.y) - 0.22), q.z), sdCylY(q + vec3(0.0, 0.224, 0.0), 0.056, 0.008)), 15.0));
-        r = U(r, vec2(sdCylY(q - vec3(0.0, 0.07, 0.0), 0.011, 0.29), 14.0));
-        if (uGrC.x > 0.004) r = U(r, vec2(max(max(rr - 0.042, max(q.y - lvl, -0.216 - q.y)), q.z), 37.0)); }
+      // the bench's clutter: a balance and its pan, a box of gloves, a spare casting tube and two mandrels lying by it
+      r = U(r, vec2(sdRBox(p - vec3(-1.45, BT + 0.035, -1.6), vec3(0.11, 0.035, 0.13), 0.012), 8.0));
+      r = U(r, vec2(sdCylY(p - vec3(-1.45, BT + 0.085, -1.62), 0.085, 0.006), 14.0));
+      r = U(r, vec2(sdRBox(p - vec3(-0.95, BT + 0.045, -1.66), vec3(0.12, 0.045, 0.065), 0.008), 40.0));
+      { vec3 q = p - vec3(-0.3, BT + 0.05, -1.64); r = U(r, vec2(max(abs(length(q.yz) - 0.045) - 0.004, abs(q.x) - 0.2), 15.0)); }
+      r = U(r, vec2(min(sdCap(p, vec3(-0.5, BT + 0.012, -1.46), vec3(-0.1, BT + 0.012, -1.42), 0.012), sdCap(p, vec3(-0.25, BT + 0.012, -1.38), vec3(0.15, BT + 0.012, -1.43), 0.012)), 14.0));
+      // the pump and its hose; the bell jar on its base plate, and under it, until he takes it up, the pot of mix
+      r = U(r, vec2(sdRBox(p - vec3(0.4, BT + 0.09, -1.6), vec3(0.13, 0.09, 0.1), 0.02), 13.0));
+      r = U(r, vec2(sdCylZ(p - vec3(0.4, BT + 0.22, -1.6), 0.04, 0.015), 34.0));
+      r = U(r, vec2(sdCap(p, vec3(0.53, BT + 0.03, -1.55), vec3(0.8, BT + 0.02, -1.55), 0.012), 9.0));
+      r = U(r, vec2(sdCylY(p - vec3(1.02, BT + 0.012, -1.6), 0.25, 0.012), 11.0));
+      if (uGrD.y < 0.5) { vec3 q = p - vec3(1.02, BT + 0.1, -1.6); float rr = length(q.xz), lvl = -0.07 + 0.11 * (1.0 - 0.85 * uGrC.x);   // the pot, cut away like the mould: the mix in it, and the bubbles the vacuum draws up through it
+        r = U(r, vec2(min(max(max(abs(rr - 0.075) - 0.003, abs(q.y) - 0.076), q.z), sdCylY(q + vec3(0.0, 0.073, 0.0), 0.076, 0.004)), 12.0));
+        r = U(r, vec2(max(max(rr - 0.072, max(q.y - lvl, -0.07 - q.y)), q.z), 38.0)); }
+      if (!gNoGlass) { float jar = abs(sdCap(p, vec3(1.02, BT + 0.02, -1.6), vec3(1.02, BT + 0.33, -1.6), 0.2)) - 0.005; jar = max(jar, BT + 0.024 - p.y); r = U(r, vec2(min(jar, length(p - vec3(1.02, BT + 0.555, -1.6)) - 0.03), 10.0)); }
     } else r = U(r, vec2(bs, 8.0)); }
-  // the safe, its door ajar, the bar on its shelf, the parcel on top
-  { float bs = sdBox(p - vec3(2.75, 0.6, -1.3), vec3(0.8, 0.62, 0.75));
+  // the casting stand on its steel trolley, in front of the bench: a top on four legs, a base, a rod and a clamp; the mould, cut away toward the room, the mandrel down its middle, the grey mix rising round it
+  { vec3 c = p - vec3(1.2, 0.0, -0.7); float bs = sdBox(c - vec3(0.2, 0.85, 0.05), vec3(0.72, 0.9, 0.5));
     if (bs < 0.2) {
-      r = U(r, vec2(max(sdRBox(p - vec3(2.55, 0.45, -1.55), vec3(0.36, 0.45, 0.32), 0.015), -sdBox(p - vec3(2.55, 0.45, -1.3), vec3(0.3, 0.39, 0.5))), 16.0));
-      r = U(r, vec2(sdBox(p - vec3(2.55, 0.42, -1.5), vec3(0.3, 0.008, 0.24)), 17.0));
-      r = U(r, vec2(sdRBox(p - vec3(2.5, 0.458, -1.42), vec3(0.13, 0.018, 0.032), 0.012), 18.0));
-      { vec3 q = p - vec3(2.91, 0.45, -1.23); float c = cos(1.25), s = sin(1.25); q.xz = vec2(c * q.x - s * q.z, s * q.x + c * q.z);
-        r = U(r, vec2(sdRBox(q - vec3(-0.36, 0.0, 0.03), vec3(0.36, 0.45, 0.03), 0.012), 16.0)); r = U(r, vec2(sdCylZ(q - vec3(-0.5, 0.05, 0.07), 0.035, 0.012), 34.0)); }
-      r = U(r, vec2(sdBox(p - vec3(2.45, 0.99, -1.55), vec3(0.17, 0.09, 0.13)), 19.0));
+      r = U(r, vec2(sdRBox(c - vec3(0.02, 0.79, 0.0), vec3(0.3, 0.012, 0.2), 0.006), 14.0));
+      r = U(r, vec2(sdBox(c - vec3(0.02, 0.25, 0.0), vec3(0.28, 0.008, 0.18)), 14.0));
+      { vec3 q = c - vec3(0.02, 0.0, 0.0); q.x = abs(q.x) - 0.27; q.z = abs(q.z) - 0.17; r = U(r, vec2(sdCap(q, vec3(0.0, 0.03, 0.0), vec3(0.0, 0.79, 0.0), 0.012), 14.0)); r = U(r, vec2(length(q - vec3(0.0, 0.03, 0.0)) - 0.03, 9.0)); }
+      r = U(r, vec2(sdBox(c - vec3(0.06, 0.814, -0.02), vec3(0.17, 0.012, 0.1)), 9.0));
+      r = U(r, vec2(min(sdCap(c, vec3(0.19, 0.8, -0.06), vec3(0.19, 1.5, -0.06), 0.01), sdCap(c, vec3(0.19, 1.06, -0.06), vec3(0.07, 1.06, -0.02), 0.012)), 14.0));
+      { vec3 q = c - vec3(0.0, 1.03, 0.0); float rr = length(q.xz), lvl = -0.196 + 0.39 * uGrC.x;
+        r = U(r, vec2(min(max(max(abs(rr - 0.07) - 0.004, abs(q.y) - 0.2), q.z), sdCylY(q + vec3(0.0, 0.204, 0.0), 0.085, 0.008)), 15.0));
+        r = U(r, vec2(sdCylY(q - vec3(0.0, 0.06, 0.0), 0.012, 0.27), 14.0));
+        if (uGrC.x > 0.004) r = U(r, vec2(max(max(rr - 0.066, max(q.y - lvl, -0.198 - q.y)), q.z), 37.0)); }
+      if (uGrD.y > 0.5) {   // his gloved hand tips the pot about its lip, over the mould: the more it tips, the thicker the stream
+        vec3 e1 = vec3(0.945, 0.0, 0.326), e3 = vec3(-0.326, 0.0, 0.945), up = vec3(0.0, 1.0, 0.0), Pl = vec3(0.034, 1.36, 0.012);
+        float rate = uGrD.z, th = 0.25 + 1.05 * clamp(rate / 0.7, 0.0, 1.0), R = 0.075, hh = 0.075;
+        vec3 a = -sin(th) * e1 + cos(th) * up, b = cos(th) * e1 + sin(th) * up, Cb = Pl + R * b - a * hh, d = c - Cb; float u = dot(d, b), v = dot(d, a), w = dot(d, e3), rr = length(vec2(u, w));
+        r = U(r, vec2(min(max(abs(rr - R) - 0.003, abs(v) - hh), max(rr - R, abs(v + hh) - 0.003)), 12.0));
+        r = U(r, vec2(max(max(rr - (R - 0.004), abs(v) - (hh - 0.004)), c.y - (Pl.y - 0.003 - 0.05 * (1.0 - clamp(rate * 4.0, 0.0, 1.0)))), 37.0));
+        if (rate > 0.02 && uGrC.x < 0.999) r = U(r, vec2(sdCap(c, Pl, vec3(Pl.x, 0.834 + 0.39 * uGrC.x, Pl.z), 0.004 + 0.02 * rate), 37.0));
+        { vec3 g = vec3(u - (R + 0.034), (v + 0.01) * 0.62, w * 0.76); r = U(r, vec2((length(g) - 0.036), 41.0)); }                       // the palm
+        { float vv = v + 0.05, vq = vv - 0.031 * clamp(round(vv / 0.031), 0.0, 3.0); vec3 g = vec3(u, vq, w);                              // four fingers round its front
+          r = U(r, vec2(min(sdCap(g, vec3(0.084, 0.0, 0.022), vec3(0.07, 0.0, 0.052), 0.0125), sdCap(g, vec3(0.07, 0.0, 0.052), vec3(0.016, 0.0, 0.086), 0.0115)), 41.0)); }
+        r = U(r, vec2(sdCap(vec3(u, v, w), vec3(0.085, 0.035, -0.02), vec3(0.03, 0.045, -0.08), 0.013), 41.0));                            // the thumb, behind
+        vec3 W = Cb + b * (R + 0.07) - a * 0.01, E = Pl + e1 * 0.66 + up * 0.17 + e3 * 0.1, ax = normalize(E - W);
+        r = U(r, vec2(sdCap(c, W, W + ax * 0.07, 0.043), 41.0)); r = U(r, vec2(sdCap(c, W + ax * 0.06, E, 0.04), 42.0));
+      }
+    } else r = U(r, vec2(bs, 14.0)); }
+  // the safe: thick steel, two compartments. The upper one's door, hinged on the left, stands wide open: on its floor, on two blocks, the bendy bar. The lower door is shut: a dial and a handle. A plain box on top. A wall calendar over it
+  { float bs = sdBox(p - vec3(2.5, 0.6, -1.25), vec3(0.78, 0.62, 0.8));
+    if (bs < 0.2) {
+      r = U(r, vec2(max(sdRBox(p - vec3(2.55, 0.42, -1.55), vec3(0.36, 0.42, 0.32), 0.015), -sdBox(p - vec3(2.55, 0.585, -1.3), vec3(0.285, 0.18, 0.5))), 16.0));
+      r = U(r, vec2(sdCylZ(p - vec3(2.42, 0.2, -1.215), 0.05, 0.016), 34.0));
+      r = U(r, vec2(min(sdCylZ(p - vec3(2.7, 0.2, -1.215), 0.022, 0.02), sdCap(p, vec3(2.63, 0.2, -1.185), vec3(2.77, 0.2, -1.185), 0.011)), 14.0));
+      { vec3 q = p - vec3(2.55, 0.405, -1.36), k = q; k.x = abs(k.x) - 0.13; r = U(r, vec2(sdBox(k - vec3(0.0, 0.012, 0.0), vec3(0.02, 0.012, 0.04)), 27.0));
+        float sag = 0.014 * (1.0 - sq(min(abs(q.x) / 0.13, 1.0))) + 0.006 * sq(max(abs(q.x) - 0.13, 0.0) / 0.05);
+        r = U(r, vec2(sdCap(vec3(q.x, q.y + sag, q.z), vec3(-0.18, 0.046, 0.0), vec3(0.18, 0.046, 0.0), 0.021) * 0.8, 18.0)); }
+      { vec3 q = p - vec3(2.19, 0.585, -1.23); float c = cos(2.0), s = -sin(2.0); q.xz = vec2(c * q.x - s * q.z, s * q.x + c * q.z);
+        r = U(r, vec2(sdRBox(q - vec3(0.3, 0.0, 0.03), vec3(0.3, 0.19, 0.035), 0.012), 16.0)); vec3 k = q - vec3(0.6, 0.0, 0.03); k.y = abs(k.y) - 0.09; r = U(r, vec2(sdCylX(k, 0.016, 0.022), 34.0)); }
+      r = U(r, vec2(sdBox(p - vec3(2.45, 0.93, -1.55), vec3(0.17, 0.09, 0.13)), 19.0));
     } else r = U(r, vec2(bs, 16.0)); }
+  r = U(r, vec2(sdBox(p - vec3(2.55, 1.6, -1.992), vec3(0.26, 0.3, 0.008)), 39.0));
   // the door to the corridor in its frame; a yellow cabinet
   r = U(r, vec2(sdBox(p - vec3(3.95, 1.07, -1.995), vec3(0.52, 1.07, 0.03)), 21.0));
   r = U(r, vec2(sdBox(p - vec3(3.95, 1.02, -1.97), vec3(0.45, 1.02, 0.025)), 20.0));
@@ -172,18 +210,30 @@ vec2 cellMap(vec3 p){
   r = U(r, vec2(min(sdBox(p - vec3(-0.115, 0.92, 0.0), vec3(0.025, 0.11, 0.09)), sdBox(p - vec3(-0.2, 0.85, 0.0), vec3(0.07, 0.04, 0.012))), 64.0));
   r = U(r, vec2(sdCylX(p - vec3(-0.051, AX, 0.0), 0.02, 0.039), 65.0));
   r = U(r, vec2(min(sdBox(p - vec3(L * 0.28, 0.848, 0.0), vec3(0.012, 0.02, 0.036)), sdBox(p - vec3(L * 0.82, 0.848, 0.0), vec3(0.012, 0.02, 0.036))), 66.0));
-  vec3 q = p - vec3(0.0, AX, 0.0); float rr = length(q.yz);
-  float bb = sdCylX(q - vec3(L * 0.5 + 0.03, 0.0, 0.0), rc + 0.012, L * 0.5 + 0.05);
-  if (bb < 0.04) {
-    float tube = max(max(rr - (rc + 0.004), rc - rr), abs(q.x - (L * 0.5 + 0.004)) - (L * 0.5 + 0.016));
-    float head = sdCylX(q - vec3(-0.006, 0.0, 0.0), rc + 0.004, 0.006);
-    float aft = max(sdCylX(q - vec3(L + 0.01, 0.0, 0.0), rc + 0.004, 0.01), rt - rr);
-    float steel = min(min(tube, head), aft);
-    if (uGrC.y > 0.5) steel = max(steel, -sdBox(q - vec3(L * 0.5, rc, -0.01), vec3(L * 0.3 * (0.8 + 0.2 * sin(q.x * 90.0)), 0.03, 0.022)));   // the case, split along its top
-    float cone = sdSeg2(vec2(q.x, rr), vec2(L + 0.02, rt + 0.003), vec2(L + 0.07, 0.024)) - 0.003;
-    float grain = max(max(rr - rc, uGrB.x - coreD(vec2(q.y, q.z))), abs(q.x - L * 0.5) - L * 0.5);
-    r = U(r, vec2(max(steel, p.z), 67.0)); r = U(r, vec2(max(cone, p.z), 68.0)); r = U(r, vec2(max(grain, p.z) * 0.8, 69.0));
-  } else r = U(r, vec2(bb, 67.0));
+  vec3 q = p - vec3(0.0, AX, 0.0); float rr = length(q.yz), bt = uGrD.x;
+  if (bt < 0.0) {
+    float bb = sdCylX(q - vec3(L * 0.5 + 0.03, 0.0, 0.0), rc + 0.012, L * 0.5 + 0.05);
+    if (bb < 0.04) {
+      float tube = max(max(rr - (rc + 0.004), rc - rr), abs(q.x - (L * 0.5 + 0.004)) - (L * 0.5 + 0.016));
+      float head = sdCylX(q - vec3(-0.006, 0.0, 0.0), rc + 0.004, 0.006);
+      float aft = max(sdCylX(q - vec3(L + 0.01, 0.0, 0.0), rc + 0.004, 0.01), rt - rr);
+      float steel = min(min(tube, head), aft);
+      float cone = sdSeg2(vec2(q.x, rr), vec2(L + 0.02, rt + 0.003), vec2(L + 0.07, 0.024)) - 0.003;
+      float grain = max(max(rr - rc, uGrB.x - coreD(vec2(q.y, q.z))), abs(q.x - L * 0.5) - L * 0.5);
+      r = U(r, vec2(max(steel, p.z), 67.0)); r = U(r, vec2(max(cone, p.z), 68.0)); r = U(r, vec2(max(grain, p.z) * 0.8, 69.0));
+    } else r = U(r, vec2(bb, 67.0));
+  } else {   // the case has split along its length: the head closure and a torn stub stay on the load cell; the two halves are thrown, tumbling, and lie where they land; the nozzle's closure has dropped on the plinth
+    r = U(r, vec2(sdCylX(q - vec3(-0.006, 0.0, 0.0), rc + 0.004, 0.006), 67.0));
+    r = U(r, vec2(max(abs(rr - (rc + 0.002)) - 0.002, abs(q.x - 0.012) - 0.012 * (1.0 + 0.7 * sin(atan(q.z, q.y) * 5.0))), 67.0));
+    for (int j = 0; j < 2; j++) {
+      float sg = j == 0 ? 1.0 : -1.0, gy = j == 0 ? 0.845 : 0.03, g = 4.0; vec3 v0 = j == 0 ? vec3(-0.3, 1.1, -0.32) : vec3(0.22, 1.0, 0.9), p0 = vec3(L * 0.5, AX + sg * rc * 0.5, 0.0);
+      float tl = (v0.y + sqrt(v0.y * v0.y + 2.0 * g * (p0.y - gy))) / g, u = min(bt, tl), an = (j == 0 ? -5.5 : 3.6) * u + (bt > tl ? (j == 0 ? 0.25 : 0.1) : 0.0);
+      vec3 d = p - (p0 + v0 * u - vec3(0.0, 0.5 * g * u * u, 0.0)); float c = cos(an), s = sin(an); d.xy = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
+      float bb = length(d) - (L * 0.5 + rc + 0.02);
+      if (bb < 0.03) r = U(r, vec2(max(max(abs(length(d.yz - vec2(-sg * rc * 0.5, 0.0)) - rc) - 0.003, abs(d.x) - L * 0.5), -sg * (d.y + sg * rc * 0.5)) * 0.85, 67.0)); else r = U(r, vec2(bb, 67.0));
+    }
+    r = U(r, vec2(max(sdCylY(p - vec3(L + 0.14, 0.832, 0.16), rc + 0.004, 0.01), rt - length(p.xz - vec2(L + 0.14, 0.16))), 67.0));
+  }
   { vec3 d = p - vec3(1.3, 0.9, -0.25); d.x -= d.y * 0.3; r = U(r, vec2(sdBox(d, vec3(0.015, 0.7, 0.55)) * 0.9, 70.0)); }
   r = U(r, vec2(length(p - vec3(-0.19, 1.065, -0.87)) - 0.022, 71.0));
   return r;
@@ -195,7 +245,7 @@ const float AY = 1.0;   // the booster's axis over the apron
 float portD(vec2 c){
   float n = uGrA.x, rp = uGrA.y, rg = uGrC.x, r = length(c);
   if (n < 1.5) return r - rp;
-  float ring = n > 6.5 ? 6.0 : n, rho = n > 6.5 ? 2.0 * rg / 3.0 : rg / (1.0 + sin(PI / ring));
+  float ring = n > 6.5 ? 6.0 : n, rho = uGrC.z;
   float s = 2.0 * PI / ring, a = atan(c.y, c.x) - 0.5 * PI; a = mod(a + 0.5 * s, s) - 0.5 * s;
   float d = length(r * vec2(cos(a), sin(a)) - vec2(rho, 0.0)) - rp;
   return n > 6.5 ? min(d, r - rp) : d;
@@ -210,6 +260,8 @@ vec2 standMap(vec3 p){
   { vec3 q = p; q.z = abs(q.z); q.x = p.x - 1.9 * clamp(round((p.x + 2.3) / 1.9), -1.0, 1.0) + 2.3;
     r = U(r, vec2(sdCap(q, vec3(0.0, AY - rg - 0.1, 0.03), vec3(0.0, 0.0, 0.42), 0.028), 81.0)); r = U(r, vec2(sdCap(q, vec3(0.0, 0.32, 0.0), vec3(0.0, 0.32, 0.3), 0.02), 81.0)); }
   vec3 q = p - vec3(0.0, AY, 0.0); float rr = length(q.yz);
+  // what is cut away: the near half, and across the grain's aft end a wedge on a plane at 45 degrees to the axis, so its whole cross-section faces the camera
+  float xs = x0 - rg, cutA = max(-q.z, q.x - xs), cutB = max((q.x - q.z - xs) * 0.7071, (xs - rg * 1.04) - q.x), cut = -min(min(cutA, cutB), max(-q.z, x0 - q.x));
   float bb = sdCylX(q - vec3((xt - rg) * 0.5, 0.0, 0.0), rg + 0.012, (rg - xt) * 0.5 + 0.01);
   if (bb < 0.04) {
     float shell = max(max(rr - (rg + 0.006), rg - rr), max(q.x - (x0 + 0.04), xt - q.x));
@@ -221,12 +273,13 @@ vec2 standMap(vec3 p){
     float fuel = max(max(rr - rg, -portD(vec2(q.z, q.y))), max(q.x - x0, xg - q.x));
     float blk = max(sdCylX(q - vec3(x0 + 0.02, 0.0, 0.0), rg, 0.02), rt - rr);
     float bell = sdSeg2(vec2(q.x, rr), vec2(x0 + 0.04, rt + 0.004), vec2(0.0, rg * 0.95)) - 0.004;
-    r = U(r, vec2(max(carbon, p.z), 83.0)); r = U(r, vec2(max(injp, p.z), 84.0)); if (frac > 0.004) r = U(r, vec2(max(liq, p.z), 85.0));
-    r = U(r, vec2(max(fuel, p.z) * 0.85, 86.0)); r = U(r, vec2(max(blk, p.z), 87.0)); r = U(r, vec2(max(bell, p.z), 88.0));
+    r = U(r, vec2(max(carbon, cut), 83.0)); r = U(r, vec2(max(injp, p.z), 84.0)); if (frac > 0.004) r = U(r, vec2(max(liq, p.z), 85.0));
+    r = U(r, vec2(max(fuel, cut) * 0.8, 86.0)); r = U(r, vec2(max(blk, p.z), 87.0)); r = U(r, vec2(max(bell, p.z), 88.0));
   } else r = U(r, vec2(bb, 83.0));
   // sandbags downrange, three courses
   { vec3 c = p - vec3(2.3, 0.0, -2.2);
     for (int j = 0; j < 3; j++) { vec3 s = c - vec3(0.17 * float(j), 0.075 + 0.14 * float(j), 0.0); s.x -= 0.34 * clamp(round(s.x / 0.34), -2.0, 2.0 - float(j)); r = U(r, vec2(sdRBox(s, vec3(0.16, 0.065, 0.11), 0.055), 89.0)); } }
+  r = U(r, vec2(sdBox(p - vec3(0.0, 1.0, -5.7), vec3(70.0, 1.0, 0.2)), 90.0));   // the shed: a long dark wall, so the plume reads against it
   return r;
 }
 
@@ -235,7 +288,7 @@ vec3 normalAt(vec3 p, float e){ vec2 k = vec2(1.0, -1.0); return normalize(k.xyy
 float shadow(vec3 p, vec3 L, float tmax, int n){
   float s = 1.0, t = 0.02, ph = 1e3;
   for (int i = 0; i < 40; i++) { if (i >= n || t > tmax) break; float h = map(p + L * t).x; float y = h * h / (2.0 * ph), d = sqrt(max(h * h - y * y, 0.0));
-    s = min(s, 10.0 * d / max(t - y, 1e-3)); ph = h; if (s < 0.02) break; t += clamp(h, 0.02, 0.5); }
+    s = min(s, 10.0 * d / max(t - y, 1e-3)); ph = h; if (s < 0.02) break; t += clamp(h, gSh, 0.5); }
   return clamp(s, 0.0, 1.0);
 }
 float ao(vec3 p, vec3 n, float k){ float a = 0.0, w = 1.0; for (int i = 1; i <= 4; i++) { float h = k * float(i); a += w * max(h - map(p + n * h).x, 0.0); w *= 0.6; } return clamp(1.0 - (0.13 / k) * a, 0.0, 1.0); }
@@ -256,7 +309,7 @@ vec2 cylX(vec3 ro, vec3 rd, float cy, float cz, float R){
 void main(){
   vec2 pc = (gl_FragCoord.xy + uJit - 0.5 * uRes) / (0.5 * uRes.y) + uGrS.xy;
   vec3 ro = uCam, rd = normalize(uCamM * vec3(pc * uTan, 1.0));
-  int view = int(uGrK.x + 0.5); float Q = uGrK.y;
+  int view = int(uGrK.x + 0.5); float Q = uGrK.y; if (view == 0 && uCam.z < 2.0) gSh = 0.005;
   float t = 0.0, tmax = view == 0 ? 40.0 : view == 1 ? 9.0 : 90.0; vec2 h = vec2(1.0, 0.0); int N = int(84.0 + 36.0 * Q);
   for (int i = 0; i < 120; i++) { if (i >= N) break; h = map(ro + rd * t); if (h.x < 0.0006 * (1.0 + t * 0.6) || t > tmax) break; t += h.x * 0.9; }
   // the bell jar: note the glass, then march on through it
@@ -288,11 +341,13 @@ void main(){
     else if (m < 12.5) { alb = vec3(0.6, 0.63, 0.66); spec = 0.6; gloss = 50.0; F0 = 0.5; if (n.z > 0.6) alb = vec3(0.8, 0.82, 0.85); }                                    // the pot
     else if (m < 13.5) { alb = vec3(0.12, 0.3, 0.62); spec = 0.4; gloss = 40.0; }
     else if (m < 14.5) { alb = vec3(0.62, 0.65, 0.68); spec = 0.7; gloss = 60.0; F0 = 0.5; }
-    else if (m < 15.5) { alb = vec3(0.86, 0.8, 0.62) * (0.95 + 0.05 * fine); spec = 0.2; if (n.z > 0.6) alb = vec3(0.93, 0.9, 0.78); else if (length(p.xz - vec2(0.3, -1.6)) < 0.044) alb *= 0.6; }                                                                              // the mould: a cardboard-coloured casting tube
-    else if (m < 16.5) { alb = vec3(0.3, 0.33, 0.36) * (0.9 + 0.12 * grain); spec = 0.4; gloss = 30.0; F0 = 0.2; }
+    else if (m < 15.5) { alb = vec3(0.86, 0.8, 0.62) * (0.95 + 0.05 * fine); spec = 0.2; if (n.z > 0.6) alb = vec3(0.93, 0.9, 0.78); else if (length(p.xz - vec2(1.2, -0.7)) < 0.068) alb *= 0.6; }                                                                              // the mould: a cardboard-coloured casting tube
+    else if (m < 16.5) { alb = vec3(0.3, 0.33, 0.36) * (0.9 + 0.12 * grain); spec = 0.4; gloss = 30.0; F0 = 0.2;                                                         // the safe: grey steel; its lower door's seam; its inside dark
+      if (p.z > -1.24 && p.y < 0.37) { vec2 u = abs(vec2(p.x - 2.55, p.y - 0.2)) - vec2(0.3, 0.15); alb *= 1.0 - 0.7 * smoothstep(0.007, 0.002, abs(max(u.x, u.y))); }
+      if (p.z < -1.24 && p.y > 0.4 && p.y < 0.77 && abs(p.x - 2.55) < 0.29) alb = vec3(0.11, 0.12, 0.14); }
     else if (m < 17.5) { alb = vec3(0.1, 0.11, 0.12); }
-    else if (m < 18.5) { alb = vec3(0.56, 0.53, 0.54) * (0.92 + 0.14 * fine); spec = 0.15; }                                                                            // the bar: mouse-grey
-    else if (m < 19.5) { alb = vec3(0.66, 0.5, 0.3) * (0.9 + 0.12 * n2(vec2(p.x * 6.0, p.y * 40.0))); if (abs(p.x - 2.45) < 0.025 || (n.y > 0.5 && abs(p.z + 1.55) < 0.025)) alb = vec3(0.8, 0.74, 0.58); }   // the parcel, taped
+    else if (m < 18.5) { float fk = hash12(floor(p.xy * 700.0) + floor(p.z * 700.0)); alb = vec3(0.4, 0.39, 0.42) * (0.9 + 0.16 * fine) + 0.3 * step(0.92, fk) - 0.1 * step(fk, 0.12); spec = 0.2 + 0.5 * step(0.9, fk); gloss = 30.0; }                                                                            // the bar: mouse-grey
+    else if (m < 19.5) { alb = vec3(0.66, 0.5, 0.3) * (0.9 + 0.12 * n2(vec2(p.x * 6.0, p.y * 40.0))); if (abs(p.x - 2.45) < 0.025 || (n.y > 0.5 && abs(p.z + 1.55) < 0.025)) alb = vec3(0.8, 0.74, 0.58); }   // a plain box, taped
     else if (m < 20.5) { alb = vec3(0.5, 0.36, 0.2) * (0.85 + 0.2 * n2(vec2(p.x * 9.0, p.y * 0.7))); spec = 0.25; gloss = 30.0;                                         // the door, its narrow window lit from the corridor
       if (abs(p.x - 3.75) < 0.08 && abs(p.y - 1.5) < 0.3) { alb = vec3(0.0); E = vec3(0.75, 0.72, 0.56); } }
     else if (m < 21.5) { alb = vec3(0.62, 0.65, 0.62); }
@@ -308,20 +363,32 @@ void main(){
     else if (m < 31.5) { alb = vec3(0.16, 0.17, 0.2); spec = 0.4; gloss = 40.0; }
     else if (m < 32.5) { alb = vec3(0.2, 0.2, 0.24) * (0.9 + 0.1 * step(0.5, fract(p.x / 0.5))); }
     else if (m < 33.5) { alb = vec3(0.36, 0.39, 0.42); spec = 0.2; }
-    else if (m < 34.5) { alb = vec3(0.85, 0.86, 0.84); spec = 0.5; gloss = 50.0; }
+    else if (m < 34.5) { alb = vec3(0.85, 0.86, 0.84); spec = 0.5; gloss = 50.0;                                                                                        // pale enamel: the pump's gauge, the door's bolts, the safe's dial with its ticks and its knob
+      vec2 u = p.xy - vec2(2.42, 0.2); float rd2 = length(u); if (p.z > -1.25 && p.z < -1.18 && rd2 < 0.052 && n.z > 0.5) { float a = atan(u.y, u.x); alb = vec3(0.07); if (rd2 > 0.034) alb = mix(alb, vec3(0.9), step(0.72, abs(fract(a * 3.183) - 0.5) * 2.0)); if (rd2 < 0.02) alb = vec3(0.8, 0.82, 0.84); if (u.y > 0.04 && abs(u.x) < 0.005) alb = vec3(0.75, 0.12, 0.1); } }
     else if (m < 35.5) { alb = vec3(0.45, 0.68, 0.8); spec = 0.8; gloss = 70.0; F0 = 0.1; E = vec3(0.02, 0.05, 0.07); }                                                  // the water rocket: clear blue
     else if (m < 36.5) { alb = fract(p.x * 4.55) < 0.33 ? vec3(0.14, 0.32, 0.66) : fract(p.x * 4.55) < 0.66 ? vec3(0.7, 0.14, 0.14) : vec3(0.8, 0.66, 0.1); }                         // the bottles' caps
+    else if (m > 41.5) { alb = vec3(0.84, 0.6, 0.47) * (0.95 + 0.08 * fine); spec = 0.12; }                                                                            // his forearm
+    else if (m > 40.5) { alb = vec3(0.26, 0.55, 0.86); spec = 0.5; gloss = 40.0; }                                                                                      // the glove: pale blue (the colour is the game's)
+    else if (m > 39.5) { alb = vec3(0.9, 0.91, 0.92); spec = 0.2; if (abs(p.y - (BT + 0.05)) < 0.02) alb = vec3(0.3, 0.56, 0.84); if (n.y > 0.6 && length((p.xz - vec2(-0.95, -1.66)) * vec2(1.0, 2.2)) < 0.07) alb = vec3(0.2, 0.42, 0.7); }   // a box of gloves, unmarked
+    else if (m > 38.5) {                                                                                                                                                // the wall calendar: a red strip, two weeks of blank days, crossed off as a grain cures
+      vec2 u = vec2((p.x - 2.29) / 0.52, (1.9 - p.y) / 0.6); alb = vec3(0.93, 0.92, 0.88); spec = 0.05;
+      if (u.y < 0.15) alb = vec3(0.7, 0.12, 0.14);
+      else { vec2 g = vec2((u.x - 0.035) / 0.93 * 7.0, (u.y - 0.2) / 0.77 * 2.0);
+        if (g.x > 0.0 && g.x < 7.0 && g.y > 0.0 && g.y < 2.0) { vec2 f = fract(g), ci = floor(g); float edge = max(abs(f.x - 0.5), abs(f.y - 0.5));
+          alb = edge > 0.45 ? vec3(0.5, 0.52, 0.51) : ci.x > 4.5 ? vec3(0.86, 0.83, 0.8) : vec3(0.9, 0.91, 0.88);
+          if (ci.x + 7.0 * ci.y < uGrD.x - 0.5 && edge < 0.4 && (abs(f.x - f.y) < 0.085 || abs(f.x + f.y - 1.0) < 0.085)) alb = vec3(0.72, 0.1, 0.12); } } }
     else if (m > 37.5) { alb = vec3(0.34, 0.32, 0.33) * (0.9 + 0.16 * fine); spec = 0.35; gloss = 30.0;                                                                  // the mix in the pot: bubbles rising through it while there is gas left in it
       vec2 c = vec2(p.x * 170.0, p.y * 170.0 - uTime * 2.6 - 3.0 * hash12(vec2(floor(p.x * 170.0), 1.0))), f = fract(c) - 0.5; float h1 = hash12(floor(c));
       float b = step(1.0 - 0.5 * uGrC.y, h1) * smoothstep(0.2 + 0.25 * fract(h1 * 7.0), 0.1, length(f)); alb = mix(alb, vec3(0.9, 0.91, 0.94), 0.9 * b * (n.z > 0.6 ? 1.0 : 0.5)); }
     else { alb = vec3(0.34, 0.32, 0.33) * (0.9 + 0.16 * fine); spec = 0.35; gloss = 30.0;                                                                                // the mix in the mould: grey, wet; the voids cast into it show where it is cut
-      vec2 c = p.xy * 260.0, f = fract(c) - 0.5; float v = step(1.0 - 0.3 * uGrC.w, hash12(floor(c))) * smoothstep(0.45, 0.25, length(f)); if (n.z > 0.6) alb = mix(alb, vec3(0.9, 0.9, 0.92), v); }
+      vec2 c = p.xy * 110.0, f = fract(c) - 0.5; float h1 = hash12(floor(c)), v = step(1.0 - 0.5 * uGrC.w, h1) * smoothstep(0.42, 0.3, length(f)), rim = step(1.0 - 0.5 * uGrC.w, h1) * smoothstep(0.3, 0.2, length(f)); if (n.z > 0.6 && p.y < 1.25) alb = mix(mix(alb, vec3(0.9, 0.9, 0.92), v), vec3(0.05), rim); }
   } else if (view == 1) {
     float L = uGrB.y, rc = uGrC.w; vec3 q = p - vec3(0.0, AX, 0.0); float rr = length(q.yz);
     if (m < 60.5) { alb = vec3(0.26, 0.26, 0.25) * (0.8 + 0.3 * grain); }
     else if (m < 61.5) {                                                                                                                                                // the block wall: courses of blocks, their joints, soot downrange
       vec2 b = vec2(p.x / 0.39 + 0.5 * floor(p.y / 0.19), p.y / 0.19), f = abs(fract(b) - 0.5); float joint = smoothstep(0.012, 0.004, min((0.5 - f.x) * 0.39, (0.5 - f.y) * 0.19));
-      alb = vec3(0.33, 0.34, 0.35) * (0.85 + 0.25 * hash12(floor(b)) * 0.5 + 0.12 * fine) * (1.0 - 0.45 * joint); alb *= 1.0 - 0.6 * smoothstep(0.5, 1.6, p.x) * (0.6 + 0.4 * grain); }
+      alb = vec3(0.33, 0.34, 0.35) * (0.85 + 0.25 * hash12(floor(b)) * 0.5 + 0.12 * fine) * (1.0 - 0.45 * joint); alb *= 1.0 - 0.6 * smoothstep(0.5, 1.6, p.x) * (0.6 + 0.4 * grain);
+      if (uGrD.x >= 0.0) alb *= 1.0 - 0.8 * smoothstep(0.75, 0.1, length(p.xy - vec2(L * 0.5, AX + 0.1))) * clamp(uGrD.x * 4.0, 0.0, 1.0) * (0.6 + 0.4 * grain); }   // scorched where the case split
     else if (m < 62.5) { alb = vec3(0.42, 0.42, 0.4) * (0.8 + 0.3 * grain) * (1.0 - 0.25 * smoothstep(0.6, 0.85, n2(p.xz * 1.5))); spec = 0.05; }
     else if (m < 63.5) { alb = vec3(0.5, 0.53, 0.56); spec = 0.6; gloss = 40.0; F0 = 0.5; }
     else if (m < 64.5) { alb = vec3(0.3, 0.33, 0.37) * (0.9 + 0.15 * fine); spec = 0.4; gloss = 30.0; F0 = 0.3; }
@@ -329,7 +396,8 @@ void main(){
     else if (m < 66.5) { alb = vec3(0.14, 0.32, 0.66); spec = 0.3; gloss = 30.0; }
     else if (m < 67.5) { alb = vec3(0.56, 0.6, 0.64) * (0.9 + 0.12 * n2(vec2(p.x * 2.0, atan(q.z, q.y) * 3.0))); spec = 0.7; gloss = 50.0; F0 = 0.55;                   // the case: steel; where it is cut, bright; inside, a tan liner
       if (abs(p.z) < 0.0015) { alb = vec3(0.7, 0.73, 0.76); if (rr < rc + 0.0012 && q.x > 0.0 && q.x < L) alb = vec3(0.7, 0.6, 0.4); }
-      if (uGrC.y > 0.5) alb *= 0.35 + 0.4 * grain; }
+      if (uGrC.y > 0.5) alb = alb * (0.3 + 0.4 * grain) * (rr < rc + 0.001 ? 0.3 : 1.0);
+      if (uGrD.z > 0.5 && rr < rc + 0.0012 && q.x > 0.0 && q.x < L) { alb = vec3(0.05, 0.045, 0.04) * (0.7 + 0.6 * fine); spec = 0.05; E = vec3(1.2, 0.3, 0.05) * step(0.985, hash12(floor(p.xy * 900.0))) * (0.5 + 0.5 * sin(uTime * 5.0 + p.x * 90.0)); } }   // burnt out: the liner charred, an ember or two
     else if (m < 68.5) { alb = vec3(0.09, 0.09, 0.1); spec = 0.3; gloss = 20.0; if (lit > 0.5) E = vec3(1.6, 0.5, 0.1) * burn * smoothstep(0.0, 0.03, L + 0.07 - q.x) * 0.5; }   // the graphite cone, glowing dully
     else {                                                                                                                                                              // the grain: mouse-grey, glinting; its burning surface
       float sp = step(0.93, hash12(floor(p.xy * 2600.0) + floor(p.z * 2600.0))); alb = vec3(0.5, 0.47, 0.48) * (0.9 + 0.14 * fine) + 0.3 * sp; spec = 0.15 + 0.6 * sp; gloss = 40.0;
@@ -340,7 +408,7 @@ void main(){
     if (m > 69.5 && m < 70.5) { alb = vec3(0.36, 0.38, 0.41) * (0.75 + 0.3 * grain) * (1.0 - 0.5 * smoothstep(0.7, 0.3, n2(vec2(p.z * 2.0, p.y * 0.5)))); spec = 0.4; gloss = 20.0; F0 = 0.3; }   // the blast deflector, sooted in streaks
     if (m > 70.5) { alb = vec3(0.2, 0.03, 0.02); E = vec3(6.0, 0.5, 0.25) * step(0.0, sin(uTime * 9.0)) * uGrC.x; }   // the warning lamp: lit from the count to the end
   } else {
-    float Lg = uGrA.z, Lt = uGrA.w, rg = uGrC.x, x0 = -0.16, xg = x0 - Lg, xi = xg - 0.03; vec3 q = p - vec3(0.0, AY, 0.0); float rr = length(q.yz);
+    float Lg = uGrA.z, Lt = uGrA.w, rg = uGrC.x, x0 = -0.16, xg = x0 - Lg, xi = xg - 0.03; vec3 q = p - vec3(0.0, AY, 0.0); float rr = length(q.yz); bool onCut = abs(p.z) < 0.0015 || (abs(q.x - q.z - (x0 - rg)) < 0.004 && q.x > x0 - 2.1 * rg);
     if (m < 80.5) {                                                                                                                                                     // the apron: concrete slabs, their joints, stains, scorched downrange; grass beyond
       vec2 g = abs(fract(p.xz / 3.0) - 0.5) * 3.0; alb = vec3(0.4, 0.4, 0.37) * (0.78 + 0.3 * grain + 0.1 * (hash12(floor(p.xz / 3.0)) - 0.5)) * (1.0 - 0.55 * smoothstep(0.035, 0.012, min(1.5 - g.x, 1.5 - g.y)));
       alb *= 1.0 - 0.25 * smoothstep(0.6, 0.85, n2(p.xz * 0.12)); alb *= 1.0 - 0.6 * smoothstep(2.6, 0.6, length(p.xz - vec2(1.8, 0.0)) * (p.x > 0.0 ? 1.0 : 4.0)) * (0.5 + 0.5 * fine);
@@ -350,20 +418,23 @@ void main(){
     else if (m < 83.5) {                                                                                                                                                // the carbon case: black, wound in a helix that catches the sky; where it is cut, its plies
       float a = atan(q.z, q.y), w1 = abs(fract((p.x * 1.0 + a * rg * 2.2) / 0.014) - 0.5), w2 = abs(fract((p.x * 1.0 - a * rg * 2.2) / 0.014) - 0.5);
       float tow = smoothstep(0.1, 0.4, w1) * 0.5 + smoothstep(0.1, 0.4, w2) * 0.5; alb = vec3(mix(0.02, 0.075, tow)); spec = 0.45 + 0.5 * tow; gloss = 60.0; F0 = 0.08;
-      if (abs(p.z) < 0.0015) { alb = vec3(0.07) + 0.05 * step(0.5, fract(rr / 0.0015)); spec = 0.2; }
-      if (rr < rg - 0.0005 && abs(p.z) > 0.0015) { alb = vec3(0.045, 0.05, 0.06); spec = 0.5; gloss = 30.0; }                                                           // the tank's inside wall
+      if (onCut) { alb = vec3(0.07) + 0.05 * step(0.5, fract(rr / 0.0015)); spec = 0.2; }
+      if (rr < rg - 0.0005 && !onCut) { alb = vec3(0.045, 0.05, 0.06); spec = 0.5; gloss = 30.0; }                                                           // the tank's inside wall
       if (uGrB.w > 0.5) alb = mix(alb, vec3(0.02), smoothstep(0.2, 0.03, length(q - vec3(xg + Lg * 0.55, rg, 0.0)))); }
     else if (m < 84.5) { alb = vec3(0.62, 0.65, 0.68); spec = 0.7; gloss = 50.0; F0 = 0.5; if (abs(p.z) < 0.0015 && abs(fract(q.y / 0.036 + 0.5) - 0.5) < 0.12) alb = vec3(0.05); }   // the injector: a metal plate, drilled
-    else if (m < 85.5) { alb = vec3(0.34, 0.6, 0.8); spec = 0.9; gloss = 80.0; F0 = 0.08; E = vec3(0.05, 0.11, 0.16); if (n.y > 0.7) { alb = vec3(0.6, 0.8, 0.92); n = normalize(n + 0.12 * vec3(sin(p.x * 60.0 + uTime * (2.0 + 9.0 * lit)), 0.0, cos(p.z * 80.0 + uTime * 3.0))); } }   // the liquid, lying in the tank
+    else if (m < 85.5) { alb = vec3(0.34, 0.6, 0.8); spec = 0.9; gloss = 80.0; F0 = 0.08; E = vec3(0.05, 0.11, 0.16); if (n.y > 0.7) { alb = vec3(0.6, 0.8, 0.92); n = normalize(n + 0.12 * vec3(sin(p.x * 60.0 + uTime * 11.0 * lit), 0.0, cos(p.z * 80.0 + uTime * 3.0 * lit))); } }   // the liquid, lying in the tank
     else if (m < 86.5) {                                                                                                                                                // the fuel grain: pale and waxy; its ports' walls burning
       alb = vec3(0.86, 0.8, 0.62) * (0.94 + 0.08 * fine); spec = 0.25; gloss = 30.0; float d = -portD(vec2(q.z, q.y));
       if (rr > rg - 0.002) alb = vec3(0.5, 0.2, 0.14);
-      if (lit > 0.5) { float front = smoothstep(0.012, 0.0, -d), cut = step(abs(p.z), 0.0015), st = n2(vec2(p.x * 2.5 - uTime * 7.0, atan(q.z, q.y) * 0.8 + p.y * 5.0));
+      if (abs(q.x - q.z - (x0 - rg)) < 0.004 && lit < 0.5) E = alb * 0.3;   // the face cut across the grain looks away from the sun: lift it, so the ports read
+      if (lit > 0.5) { float front = smoothstep(0.012, 0.0, -d), cut = onCut ? 1.0 : 0.0, st = n2(vec2(p.x * 2.5 - uTime * 7.0, atan(q.z, q.y) * 0.8 + p.y * 5.0));
         E = (cut > 0.5 ? mix(vec3(1.5, 0.45, 0.07), vec3(4.6, 3.0, 1.3), front * front) * front : vec3(1.6, 0.62, 0.12) * (0.4 + 1.2 * st) * mix(1.25, 0.7, smoothstep(xg, x0, q.x))) * (0.7 + 0.5 * burn) * fl; alb *= 1.0 - 0.5 * front; }
       else if (uGrB.y > 0.5) alb = mix(alb, vec3(0.16, 0.12, 0.09), smoothstep(0.008, 0.0, -d)); }
     else if (m < 87.5) { alb = vec3(0.5, 0.2, 0.14) * (0.9 + 0.15 * fine); spec = 0.1; if (lit > 0.5) E = vec3(1.8, 0.6, 0.12) * burn * smoothstep(rg, uGrC.y, rr); }      // the nozzle's ablative block
     else if (m < 88.5) { alb = vec3(0.09, 0.09, 0.1); spec = 0.3; gloss = 20.0; if (lit > 0.5) E = vec3(1.4, 0.4, 0.08) * burn * 0.5; }
-    else { alb = vec3(0.6, 0.52, 0.36) * (0.85 + 0.25 * n2(p.xy * 5.0 + p.z * 3.0)); n = normalize(n + 0.25 * (vec3(n2(p.yz * 14.0), n2(p.xz * 14.0), n2(p.xy * 14.0)) - 0.5)); }   // sandbags
+    else if (m < 89.5) { alb = vec3(0.6, 0.52, 0.36) * (0.85 + 0.25 * n2(p.xy * 5.0 + p.z * 3.0)); n = normalize(n + 0.25 * (vec3(n2(p.yz * 14.0), n2(p.xz * 14.0), n2(p.xy * 14.0)) - 0.5)); }   // sandbags
+    else { float rib = abs(fract(p.x / 0.22) - 0.5); alb = vec3(0.05, 0.075, 0.068) * (0.75 + 0.5 * smoothstep(0.1, 0.4, rib)) * (0.85 + 0.25 * grain); spec = 0.12; gloss = 12.0;                    // the shed: dark green ribbed sheet, a gutter, a big sliding door shut
+      if (p.y > 1.9) alb = vec3(0.16, 0.19, 0.18); if (abs(p.x + 5.5) < 2.2 && p.y < 1.7) { alb *= 0.7; if (abs(abs(p.x + 5.5) - 2.2) < 0.06 || p.y > 1.63 || abs(p.x + 5.5) < 0.03) alb = vec3(0.1, 0.12, 0.115); } }
   }
   // ---- light
   vec3 V = -rd; float occ = miss ? 1.0 : ao(p, n, view == 0 ? 0.05 : view == 1 ? 0.012 : 0.03);
@@ -376,6 +447,7 @@ void main(){
     { vec3 Lv = vec3(-0.65, 2.4, -2.75) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0), in2 = smoothstep(-2.1, -2.3, p.z);
       col += in2 * (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl * 2.0) * vec3(1.0, 0.84, 0.62) * 1.5 / (d2 + 0.25); }
     col += alb * mix(vec3(0.12, 0.125, 0.12), vec3(0.26, 0.27, 0.26), 0.5 + 0.5 * n.y) * occ * (p.z < -2.2 ? 0.35 : 1.0) + E;
+    if (uGrD.w > 0.5) col += alb * vec3(1.0, 0.98, 0.92) * (0.1 + 0.3 * max(dot(n, V), 0.0)) * occ;   // the safe's close-up: a lamp by the camera, so its inside reads
     if (m < 1.5) { vec3 rf = reflect(rd, n); col += 0.05 * vec3(0.9, 1.0, 0.9) * smoothstep(0.2, 0.6, rf.y) * occ; }   // the floor's sheen
   } else if (view == 1) {
     // one cool lamp overhead; then the motor's own light, from the plume and from inside the case
@@ -400,7 +472,7 @@ void main(){
   col = mix(col, glassC, glassK) + glassC * 0.5;
   // ---- the plume: light added along the ray through it, as far as the first surface; and the solid's white smoke
   if (lit > 0.5 && view > 0) {
-    bool cell = view == 1; float thr = uGrS.z, ex = cell ? uGrB.y + 0.07 : 0.0, ay = cell ? AX : AY, re = cell ? 0.024 : uGrC.x * 0.95, Lp = (cell ? 0.62 : 3.2) * sqrt(max(thr, 0.0)) + 0.02, Rm = cell ? re + 0.2 * Lp : re * 1.3 + 0.07 * Lp;
+    bool cell = view == 1; float thr = uGrS.z, ex = cell ? uGrB.y + 0.07 : 0.0, ay = cell ? AX : AY, re = cell ? 0.024 : uGrC.x * 0.95, Lp = (cell ? 0.62 : 1.35) * sqrt(max(thr, 0.0)) + 0.02, Rm = cell ? re + 0.2 * Lp : re * 1.3 + 0.07 * Lp;
     vec2 tc = cylX(ro, rd, ay, 0.0, Rm);
     if (tc.x < tc.y) {
       float ta = max(tc.x, 0.0), tb = min(tc.y, t), jit = hash12(gl_FragCoord.xy + uFrame * 1.7); int NS = int(14.0 + 14.0 * Q);
@@ -412,19 +484,29 @@ void main(){
         float core = exp(-rr * rr * 14.0) * smoothstep(0.75, 0.0, u);
         // the hybrid's plume (R4d): long, near a cylinder, yellow within and orange at its edge, with a row of darker cells down its middle
         float slab = smoothstep(1.25, 0.5, rr) * smoothstep(1.1, 0.45, u + 0.2 * wob) * smoothstep(0.0, 0.03, x), dk = smoothstep(0.3, 0.95, 0.5 + 0.5 * cos(x * 17.0 - 0.8)) * exp(-rr * rr * 3.2);
-        vec3 c = cell ? mix(vec3(1.0, 0.45, 0.1), vec3(1.0, 0.9, 0.72), core) * (body * 9.0 + core * 26.0)
-                      : mix(vec3(1.0, 0.2, 0.015), vec3(1.0, 0.56, 0.07), smoothstep(1.15, 0.25, rr)) * slab * (1.0 - 0.72 * dk) * (0.8 + 0.4 * wob) * 5.5;
+        vec3 c = cell ? mix(vec3(1.0, 0.74, 0.38), vec3(1.0, 0.97, 0.92), core) * (body * 7.0 + core * 44.0)
+                      : mix(vec3(1.0, 0.2, 0.015), vec3(1.0, 0.56, 0.07), smoothstep(1.15, 0.25, rr)) * slab * (1.0 - 0.85 * dk) * (0.8 + 0.4 * wob) * 5.5;
         acc += c * dt; }
-      col += acc * fl * (cell ? 4.2 : 13.0);
+      col += acc * fl * (cell ? 4.2 : 5.0);
     }
-    if (cell) {   // smoke: it billows up and downrange, lit by the plume
-      vec2 ts = cylX(ro, rd, AX + 0.2, 0.0, 0.55);
-      if (ts.x < ts.y) { float ta = max(ts.x, 0.0), tb = min(ts.y, t), dt = (tb - ta) / 10.0, a = 0.0, jit = hash12(gl_FragCoord.yx + uFrame * 2.3);
-        if (dt > 0.0) for (int i = 0; i < 10; i++) { vec3 s = ro + rd * (ta + (float(i) + jit) * dt); float x = s.x - ex - 0.25; if (x < 0.0) continue;
-          float rise = 0.25 * x * x + 0.08 * x, R = 0.06 + 0.3 * x, rr = length(s.yz - vec2(AX + rise, 0.0)) / R;
-          a += exp(-rr * rr * 1.6) * smoothstep(0.0, 0.25, x) * (0.5 + 0.9 * n2(vec2(x * 1.5 - uTime * 1.3, s.y * 2.0 + s.z))) * dt * 5.0 * min(1.0, thr * 1.5); }
-        a = 1.0 - exp(-a); col = mix(col, vec3(0.62, 0.6, 0.57) * (0.35 + 0.9 * thr), a * 0.8); }
-    }
+  }
+  // the solid's white smoke: thick, rolling up and downrange, lit by the plume while it burns, and hanging in the cell after burnout
+  if (view == 1 && uGrD.y > 0.01) { float ex = uGrB.y + 0.07, thr = uGrS.z * lit; vec2 ts = cylX(ro, rd, AX + 0.25, 0.0, 0.7);
+    if (ts.x < ts.y) { float ta = max(ts.x, 0.0), tb = min(ts.y, t), dt = (tb - ta) / 12.0, a = 0.0, jit = hash12(gl_FragCoord.yx + uFrame * 2.3);
+      if (dt > 0.0) for (int i = 0; i < 12; i++) { vec3 s = ro + rd * (ta + (float(i) + jit) * dt); float x = s.x - ex - 0.16 + 0.22 * uGrD.z; if (x < 0.0) continue;
+        float rise = 0.22 * x * x + 0.1 * x, R = 0.07 + 0.34 * x, rr = length(s.yz - vec2(AX + rise, 0.0)) / R;
+        a += exp(-rr * rr * 1.5) * smoothstep(0.0, 0.2, x) * (0.45 + 1.0 * n2(vec2(x * 1.5 - uTime * (0.25 + 1.0 * lit), s.y * 2.0 + s.z))) * dt * 17.0 * uGrD.y; }
+      a = 1.0 - exp(-a); col = mix(col, vec3(0.88, 0.88, 0.86) * (0.66 + 0.85 * thr), a * 0.96); } }
+  // a case has split: smoke swells from the motor and fills the cell in a second and a half; seven burning pieces fly on arcs, trailing, and burn on where they land
+  if (view == 1 && uGrD.x >= 0.0) { float bt = uGrD.x, grow = clamp(bt / 1.5, 0.0, 1.0), thin = 1.0 - 0.3 * clamp((bt - 1.6) / 1.6, 0.0, 1.0); vec3 c0 = vec3(uGrB.y * 0.5, AX, 0.0);
+    { float Rs = 0.15 + 2.2 * grow; vec3 oc = ro - (c0 + vec3(0.3 * grow, 0.15 * grow, 0.0)); float b = dot(oc, rd), cc = dot(oc, oc) - Rs * Rs, hh = b * b - cc;
+      if (hh > 0.0) { hh = sqrt(hh); float ta = max(-b - hh, 0.0), tb = min(-b + hh, t), a = max(tb - ta, 0.0) * (0.12 + 0.5 * n2(pc * 0.9 + vec2(uTime * 0.05, -uTime * 0.035)) + 0.3 * n2(pc * 2.3 - vec2(uTime * 0.08, uTime * 0.02))) * (0.45 + 0.55 * grow) * thin;
+        col = mix(col, vec3(0.4, 0.39, 0.38) + vec3(0.5, 0.3, 0.12) * (1.0 - grow) * (1.0 - grow), 1.0 - exp(-a)); } }
+    for (int j = 0; j < 7; j++) { float fj = float(j), an = 0.45 + fj * 0.38, sp = 0.55 + 0.16 * mod(fj * 3.0, 4.0), g = 3.0; vec3 v0 = vec3(cos(an) * sp, sin(an) * sp * 0.8 + 0.3, 0.3 * sin(fj * 2.3));
+      float tl = (v0.y + sqrt(v0.y * v0.y + 2.0 * g * (c0.y - 0.84))) / g; vec3 pl = c0 + v0 * tl; if (pl.x > 1.38 || pl.x < -0.48 || pl.z > 0.28 || pl.z < -0.68) tl = (v0.y + sqrt(v0.y * v0.y + 2.0 * g * (c0.y - 0.02))) / g;
+      float glow = bt < tl ? 1.0 : max(0.0, 1.0 - (bt - tl) / 1.8);
+      for (int k = 0; k < 6; k++) { if (k > 0 && bt > tl) break; float u = min(max(bt - float(k) * 0.022, 0.0), tl); vec3 P = c0 + v0 * u - vec3(0.0, 0.5 * g * u * u, 0.0); float al = dot(P - ro, rd); if (al < 0.0 || al > t + 0.02) continue;
+        vec3 dd = P - ro - rd * al; float d2 = dot(dd, dd); col += vec3(1.0, 0.55, 0.16) * (exp(-d2 / 0.00007) * (k == 0 ? 40.0 : 9.0 / float(k)) + (k == 0 ? exp(-d2 / 0.003) : 0.0)) * glow * (0.8 + 0.2 * fl); } }
   }
   // the web burned through: flame out of the case's side, while the bang lasts
   if (view == 2 && uGrB.w > 0.5 && uGrK.w > 0.02) { vec3 c = vec3(-0.16 - uGrA.z * 0.45, AY + uGrC.x, 0.0); vec2 tc = cylX(ro.yxz, rd.yxz, c.x, c.z, 0.2);

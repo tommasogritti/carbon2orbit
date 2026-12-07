@@ -31,14 +31,16 @@ export interface Band { t0: number; t1: number; lo: number; hi: number; end: num
 export interface SolidSpec {
   rc: number;                    // the grain's outer radius, m
   cores: CoreId[]; bore: number[]; points: number[]; depth: number[]; length: number[]; throat: number[];   // what the player may choose: bore and throat diameters and lengths in m, depths as shares of the web
-  slot: number;                  // a slot's half width, m
+  slot: number; rodBore: number; // a slot's half width, m; how many times the BORE row's value a rod and tube's bore is
   rho: number; cstar: number; cf: number; n: number; a: number; aGuess: number; aBand: [number, number];   // kg/m³, m/s, –, –, the burn-rate coefficient (m/s per Paⁿ), what is guessed before a firing, and how wide the guess is
   pAmb: number; pLimit: number; pBurst: number;   // Pa
   band: Band; impulse: number;   // the envelope: thrust (N) between lo and hi from t0 to t1 s, never over hi, over by `end`; and the least total impulse, N·s
-  weeks: { parcel: number; cycle: number; budget: number; s3: number; s2: number };
+  weeks: { first: number; cycle: number; budget: number; s3: number; s2: number };
   start: Design;
 }
 export interface Trace { dt: number; F: number[]; P: number[]; W: number[]; tb: number; impulse: number; peak: number; burst: number; wMax: number }
+/** A design that meets the envelope: its least clearance, and whether it also passes at both ends of the guessed burn rate. */
+export interface SPass { d: Design; margin: number; robust: boolean }
 export interface Verdict { ok: boolean; burst: boolean; peakOk: boolean; hiOk: boolean; loOk: boolean; endOk: boolean; impOk: boolean; fMax: number; fMin: number; margin: number; why: string }
 
 // ------------------------------------------------------------------ the cross-section
@@ -66,19 +68,20 @@ export interface Geo { G: number; cell: number; field: Float32Array; h: number; 
 // ------------------------------------------------------------------ act one
 export class SolidModel {
   sp: SolidSpec; d: Design; aKnown = false; weeks = 0; fires = 0;
-  private cache = new Map<string, Geo>();
-  constructor(sp: SolidSpec) { this.sp = sp; this.d = { ...sp.start }; this.weeks = sp.weeks.parcel; }
+  private cache = new Map<string, Geo>(); private big = new Map<string, Geo>(); private finders = new Map<string, Finder<Design, SPass>>();
+  constructor(sp: SolidSpec) { this.sp = sp; this.d = { ...sp.start }; this.weeks = sp.weeks.first; }
   /** The burn rate the predictions use: the guess until a firing has measured it. */
   aEst() { return this.aKnown ? this.sp.a : this.sp.aGuess; }
   kind(d = this.d) { return this.sp.cores[d.core]; }
-  rb(d = this.d) { return this.sp.bore[d.bore] / 2; }
+  /** The bore's radius (m). A rod and tube's is `rodBore` times the row's value: its port is the ring between the rod and the tube, so it wants a wide one. */
+  rb(d = this.d) { return (this.sp.bore[d.bore] / 2) * (this.kind(d) === 'rod' ? this.sp.rodBore : 1); }
   /** How far the points, slots or rod reach (m): a star's tips and a slot's ends from the centre; a rod's radius. */
   ro(d = this.d) { const sp = this.sp, rb = this.rb(d), k = sp.depth[d.depth]; return this.kind(d) === 'rod' ? (0.3 + 0.5 * k) * rb : rb + k * (sp.rc - rb); }
   at(d = this.d) { const t = this.sp.throat[d.throat]; return (Math.PI * t * t) / 4; }
   /** The cross-section's field and its perimeter table, on a grid G cells across (kept per shape). */
   geo(d = this.d, G = 192): Geo {
     const sp = this.sp, kind = this.kind(d), rb = this.rb(d), ro = this.ro(d), n = sp.points[d.points];
-    const key = `${kind}|${rb}|${kind === 'tube' ? 0 : ro}|${kind === 'tube' || kind === 'rod' ? 0 : n}|${G}`, hit = this.cache.get(key); if (hit) return hit;
+    const key = `${kind}|${rb}|${kind === 'tube' ? 0 : ro}|${kind === 'tube' || kind === 'rod' ? 0 : n}|${G}`, hit = this.cache.get(key) || this.big.get(key); if (hit) return hit;
     const cell = (2 * sp.rc) / G, field = new Float32Array(G * G), h = cell, nb = Math.ceil(sp.rc / h) + 3, cnt = new Float32Array(nb); let area = 0, wMax = 0;
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
       const x = (i + 0.5) * cell - sp.rc, y = (j + 0.5) * cell - sp.rc;
@@ -90,7 +93,8 @@ export class SolidModel {
     const raw = new Float32Array(nb), perim = new Float32Array(nb); for (let b = 0; b < nb; b++) raw[b] = (cnt[b] * cell * cell) / h;
     for (let b = 0; b < nb; b++) perim[b] = b === 0 ? raw[0] : (raw[Math.max(0, b - 1)] + 2 * raw[b] + raw[Math.min(nb - 1, b + 1)]) / 4;
     const g: Geo = { G, cell, field, h, perim, wMax, area, rb, ro, n, kind };
-    if (this.cache.size > 900) this.cache.clear(); this.cache.set(key, g); return g;
+    if (G > 128) { this.big.set(key, g); if (this.big.size > 3) this.big.delete(this.big.keys().next().value!); } else { if (this.cache.size > 900) this.cache.clear(); this.cache.set(key, g); }
+    return g;
   }
   /** The burning perimeter (m) with web w burnt. */
   perim(g: Geo, w: number) { const u = w / g.h - 0.5, b = Math.floor(u), f = u - b, p = g.perim, n = p.length; if (b < 0) return p[0]; if (b >= n - 1) return 0; return p[b] * (1 - f) + p[b + 1] * f; }
@@ -133,28 +137,66 @@ export class SolidModel {
   shape(d = this.d): 'progressive' | 'neutral' | 'regressive' { const g = this.geo(d, 96), k = this.perim(g, g.wMax * 0.6) / Math.max(1e-9, this.perim(g, g.wMax * 0.08)); return k > 1.18 ? 'progressive' : k < 0.85 ? 'regressive' : 'neutral'; }
   /** Stars for a pass in a given week. */
   stars(weeks = this.weeks) { const w = this.sp.weeks; return weeks <= w.s3 ? 3 : weeks <= w.s2 ? 2 : 1; }
-  /** The design that clears the envelope by most at burn rate `a` (the bot's, and the last hint's). */
-  plan(a = this.aEst()): { d: Design; margin: number } {
-    const sp = this.sp; let best: Design = { ...sp.start }, bm = -1e9;
+  /** Whether a design meets the envelope at burn rate `a`: the same sums as `fire` and `judge`, but it stops at the first limit broken. */
+  passes(d: Design, a: number): boolean {
+    const sp = this.sp, bd = sp.band, g = this.geo(d, 96), L = sp.length[d.length], At = this.at(d), dt = 0.005, ex = 1 / (1 - sp.n), late = 0.1 * bd.lo;
+    let w = 0, t = 0, I = 0, k = 0;
+    while (t < 9) {
+      let p = Math.max(sp.pAmb, (sp.rho * a * sp.cstar * ((this.perim(g, w) * L) / At)) ** ex); p = sp.pAmb + (p - sp.pAmb) * Math.min(1, t / 0.06);
+      if (p > sp.pLimit) return false;
+      const f = sp.cf * (p - sp.pAmb) * At, tk = k * dt; if (f > bd.hi || (tk >= bd.t0 && tk <= bd.t1 && f < bd.lo) || (tk >= bd.end && f >= late)) return false;
+      I += f * dt; w += a * p ** sp.n * dt; t += dt; k++;
+      if (w > g.wMax + g.h) break;
+    }
+    return k * dt > bd.t1 && I >= sp.impulse;
+  }
+  /** Every design that can be cast. */
+  all(): Design[] {
+    const sp = this.sp, out: Design[] = [];
     for (let core = 0; core < sp.cores.length; core++) {
       const k = sp.cores[core], np = k === 'tube' || k === 'rod' ? 1 : sp.points.length, nd = k === 'tube' ? 1 : sp.depth.length;
       for (let bore = 0; bore < sp.bore.length; bore++) for (let points = 0; points < np; points++) for (let depth = 0; depth < nd; depth++) {
         const d0: Design = { core, bore, points, depth, length: 0, throat: 0 }; if (!this.fits(d0)) continue;
-        for (let length = 0; length < sp.length.length; length++) for (let throat = 0; throat < sp.throat.length; throat++) {
-          const d = { ...d0, length, throat }, m = this.judge(this.fire(d, [], a, 96)).margin; if (m > bm) { bm = m; best = d; }
-        }
+        for (let length = 0; length < sp.length.length; length++) for (let throat = 0; throat < sp.throat.length; throat++) out.push({ ...d0, length, throat });
       }
     }
-    return { d: best, margin: bm };
+    return out;
+  }
+  /** The designs that meet the envelope at burn rate `a`, with their clearances, found a little at a time (the scene steps it between frames). With `band`, `robust` says the design also passes six tenths of the way to each end of the guess. */
+  finder(a = this.aEst(), band?: [number, number]): Finder<Design, SPass> {
+    const key = a + (band ? '|' + band.join() : ''); let f = this.finders.get(key); if (f) return f;
+    f = new Finder(this.all(), (d) => { if (!this.passes(d, a)) return undefined; const v = this.judge(this.fire(d, [], a, 96)); return v.ok ? { d, margin: v.margin, robust: !band || (this.passes(d, a * (1 - 0.6 * (1 - band[0]))) && this.passes(d, a * (1 + 0.6 * (band[1] - 1)))) } : undefined; });
+    this.finders.set(key, f); return f;
+  }
+  /** The band the guess is drawn with, while the burn rate is a guess. */
+  private band() { return this.aKnown ? undefined : this.sp.aBand; }
+  /** The search the hints and the bot read, for the burn rate as far as it is known: the scene steps it between frames. */
+  search() { return this.finder(this.aEst(), this.band()); }
+  /** The design that clears the envelope by most (the bot's): while the burn rate is a guess, one that passes at both ends of the guess if there is one. */
+  plan(): { d: Design; margin: number } {
+    let best: SPass | undefined; for (const p of this.finder(this.aEst(), this.band()).finish()) if (!best || (p.robust ? 1 : 0) + p.margin > (best.robust ? 1 : 0) + best.margin) best = p;
+    return best ? { d: best.d, margin: best.margin } : { d: { ...this.sp.start }, margin: -1 };
+  }
+  /** How many rows, and how many steps, apart two designs are (the core counts as one step; rows a core does not have do not count). */
+  apart(p: Design, q: Design) {
+    const kq = this.kind(q); let rows = 0, steps = 0;
+    for (const k of ['core', 'bore', 'points', 'depth', 'length', 'throat'] as const) { if (p[k] === q[k] || (k === 'points' && (kq === 'tube' || kq === 'rod')) || (k === 'depth' && kq === 'tube')) continue; rows++; steps += k === 'core' ? 1 : Math.abs(p[k] - q[k]); }
+    return rows * 10 + steps;
+  }
+  /** The passing design the fewest changes from `d` (the last hint's); while the burn rate is a guess, among those that pass at both ends of it if any do. */
+  nearest(d = this.d): SPass | undefined {
+    const list = this.finder(this.aEst(), this.band()).finish(), any = list.some((p) => p.robust);
+    let best: SPass | undefined, bc = 1e9; for (const p of list) { if (any && !p.robust) continue; const c = this.apart(d, p.d) - p.margin; if (c < bc) { bc = c; best = p; } }
+    return best;
   }
   /** A core must leave some web: its points or slots stop short of the case, and a rod is thinner than its tube. */
-  fits(d: Design) { const k = this.kind(d); return k === 'tube' || k === 'rod' || this.ro(d) <= this.sp.rc - 0.002; }
+  fits(d: Design) { const k = this.kind(d); return k === 'tube' ? true : k === 'rod' ? this.rb(d) <= this.sp.rc - 0.004 : this.ro(d) <= this.sp.rc - 0.002; }
 }
 
 // ------------------------------------------------------------------ casting
 /** What the casting step is made of (seconds are the player's, not a process's). */
 export interface CastSpec { degas: number; pot: number; thick: number; pour: number; up: number; down: number; ok: number; kGas: number; kFast: number; kThick: number; clean: number }
-export const CAST: CastSpec = { degas: 1.8, pot: 17, thick: 0.78, pour: 2.2, up: 1.0, down: 1.8, ok: 0.55, kGas: 0.8, kFast: 2.2, kThick: 1.4, clean: 0.03 };
+export const CAST: CastSpec = { degas: 1.8, pot: 17, thick: 0.78, pour: 2.2, up: 0.6, down: 1.8, ok: 0.55, kGas: 0.8, kFast: 3.6, kThick: 1.4, clean: 0.03 };
 /** The mix under vacuum, then poured round the mandrel. `gas` 1..0 the bubbles still in it; `pot` 0..1 its pot life gone; `rate` 0..1 how fast it pours; `poured` 0..1; `trapped`: the voids kept, as a share of the burning surface. */
 export class Cast {
   c: CastSpec; gas = 1; pot = 0; rate = 0; poured = 0; trapped = 0; t = 0; fast = 0; soon = 0; thick = 0;
@@ -189,93 +231,145 @@ export function makeVoids(m: SolidModel, d: Design, trapped: number, seed: numbe
   return out;
 }
 
+// ------------------------------------------------------------------ finding designs
+/** Tries every design of a list, a few milliseconds at a time (`step`), so a frame never stalls on it; `finish` does what is left at once. */
+export class Finder<D, R> {
+  out: R[] = []; done = false; private i = 0; private all: D[]; private test: (d: D) => R | undefined;
+  constructor(all: D[], test: (d: D) => R | undefined) { this.all = all; this.test = test; }
+  step(ms: number) { const t0 = Date.now(); while (this.i < this.all.length) { const r = this.test(this.all[this.i++]); if (r) this.out.push(r); if ((this.i & 7) === 0 && Date.now() - t0 >= ms) return false; } return (this.done = true); }
+  finish() { this.step(1e9); return this.out; }
+}
+
 // ------------------------------------------------------------------ act two
 export interface HDesign { ports: number; port: number; length: number; inj: number; ox: number }
 export interface HybridSpec {
   rg: number;                    // the fuel grain's outer radius, m
-  ports: number[]; port: number[]; length: number[]; inj: number[]; ox: number[];   // ports (1, 3, 4 or 7), their starting diameter (m), the grain's length (m), the injector's flow area Cd·A (m²), the oxidiser loaded (kg)
+  ports: number[]; ring: number[]; port: number[]; length: number[]; inj: number[]; ox: number[];   // ports (1, 3 or 4; 7 is one and six) and how far from the middle each count's ring of ports sits (a share of rg); a port's starting diameter (m), the grain's length (m), the injector's flow area Cd·A (m²), the oxidiser loaded (kg)
   rhoF: number; rhoOx: number; a: number; aGuess: number; aBand: [number, number]; n: number;   // kg/m³; r = a·Gⁿ in m/s with G in kg/m²s
   p0: number; blow: number;      // the tank's pressure full (Pa), and the share of it lost by the time it is empty
   cstar: number; of: number; lean: number; rich: number; cf: number; throat: number;   // c* at the best mixture ratio (m/s), that ratio, how fast c* falls on either side, the thrust coefficient, the throat's diameter (m)
-  pLimit: number; dpMin: number; wMin: number;   // the chamber's limit (Pa); the least injector pressure drop, as a share of the chamber's pressure; the least web (m)
+  pLimit: number; dpMin: number; wMin: number;   // the chamber's limit (Pa); the least injector pressure drop, as a share of the chamber's pressure; the least fuel left between a port and the case (m)
   mass: { launch: number; dart: number; fixed: number; tank: number; case: number };   // kg: the launch mass allowed, the dart, the fittings, tank per kg of oxidiser, case per metre of grain
   flight: { cd: number; d: number; mach: number };   // the drag coefficient and diameter (m) of the rocket flown straight up, and the Mach number wanted when the booster is spent
   stars: { sliver3: number; ox3: number; fires3: number; fires2: number };
   speed: number;                 // how many times faster than life a firing is shown
   start: HDesign;
 }
-export interface HTrace { dt: number; F: number[]; P: number[]; OF: number[]; R: number[]; end: 'dry' | 'starved' | 'through'; tb: number; impulse: number; peak: number; mach: number; sliver: number; oxLeft: number; fuel0: number; launch: number; r1: number }
+export interface HTrace { dt: number; F: number[]; P: number[]; OF: number[]; R: number[]; M: number[]; end: 'dry' | 'starved' | 'through'; tb: number; impulse: number; peak: number; mach: number; sliver: number; oxLeft: number; fuel0: number; launch: number; r1: number }
 export interface HVerdict { ok: boolean; machOk: boolean; peakOk: boolean; through: boolean; q3: boolean; why: string; margin: number }
+/** The fuel grain's cross-section: the burning perimeter (m) and the ports' area (m²) against the web burnt, and the web between a port and the case. */
+export interface HGeo { h: number; perim: Float32Array; port: Float32Array; wCase: number }
+/** A design that passes, with what its firing gave, and whether it also passes at both ends of the guessed regression rate. */
+export interface HPass { d: HDesign; mach: number; sliver: number; oxLeft: number; q3: boolean; score: number; robust: boolean }
 
 export class HybridModel {
   sp: HybridSpec; d: HDesign; aKnown = false; fires = 0;
+  private geos = new Map<string, HGeo>(); private finders = new Map<string, Finder<HDesign, HPass>>();
   constructor(sp: HybridSpec) { this.sp = sp; this.d = { ...sp.start }; }
   aEst() { return this.aKnown ? this.sp.a : this.sp.aGuess; }
   /** Where the ports are in the cross-section (m): one in the middle; three or four on a ring; seven as one and six. */
   centres(n: number): [number, number][] {
-    const rg = this.sp.rg; if (n <= 1) return [[0, 0]];
-    const ring = n === 7 ? 6 : n, rho = n === 7 ? (2 * rg) / 3 : rg / (1 + Math.sin(Math.PI / ring)), out: [number, number][] = n === 7 ? [[0, 0]] : [];
+    const sp = this.sp; if (n <= 1) return [[0, 0]];
+    const ring = n === 7 ? 6 : n, rho = sp.ring[sp.ports.indexOf(n)] * sp.rg, out: [number, number][] = n === 7 ? [[0, 0]] : [];
     for (let k = 0; k < ring; k++) { const a = (k * 2 * Math.PI) / ring + Math.PI / 2; out.push([rho * Math.cos(a), rho * Math.sin(a)]); }
     return out;
   }
-  /** The radius at which a port meets the case or its neighbour (m). */
-  rEnd(n: number) { const rg = this.sp.rg; return n <= 1 ? rg : n === 7 ? rg / 3 : rg - rg / (1 + Math.sin(Math.PI / n)); }
+  /** The fuel between a port's wall and the case when it is cast (m): what there is to burn before the flame is at the case. */
+  web(d = this.d) { const sp = this.sp, n = sp.ports[d.ports]; return sp.rg - (n <= 1 ? 0 : sp.ring[d.ports] * sp.rg) - sp.port[d.port] / 2; }
+  /** How far apart two neighbouring ports' walls are when cast (m); a great deal for one port. */
+  gap(d = this.d) { const sp = this.sp, n = sp.ports[d.ports]; if (n <= 1) return 1; const rho = sp.ring[d.ports] * sp.rg, ring = n === 7 ? 6 : n; return Math.min(2 * rho * Math.sin(Math.PI / ring), n === 7 ? rho : 9) - sp.port[d.port]; }
+  /** The cross-section as a distance field, as act one's is: the ports may burn into one another, and what is left between them when the flame reaches the case is sliver. */
+  geo(d = this.d): HGeo {
+    const sp = this.sp, n = sp.ports[d.ports], r0 = sp.port[d.port] / 2, key = n + '|' + r0, hit = this.geos.get(key); if (hit) return hit;
+    const G = 224, rg = sp.rg, cell = (2 * rg) / G, h = cell, nb = Math.ceil((2 * rg) / h) + 3, cnt = new Float32Array(nb), cs = this.centres(n); let a0 = 0;
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const x = (i + 0.5) * cell - rg, y = (j + 0.5) * cell - rg; if (x * x + y * y > rg * rg) continue;
+      let dm = 1e9; for (const c of cs) { const q = Math.hypot(x - c[0], y - c[1]); if (q < dm) dm = q; }
+      dm -= r0; if (dm < 0) a0 += cell * cell; else cnt[Math.min(nb - 1, Math.floor(dm / h))]++;
+    }
+    const raw = new Float32Array(nb), perim = new Float32Array(nb), port = new Float32Array(nb + 1); port[0] = a0;
+    for (let b = 0; b < nb; b++) { raw[b] = (cnt[b] * cell * cell) / h; port[b + 1] = port[b] + cnt[b] * cell * cell; }
+    for (let b = 0; b < nb; b++) perim[b] = b === 0 ? (3 * raw[0] + raw[1]) / 4 : (raw[b - 1] + 2 * raw[b] + raw[Math.min(nb - 1, b + 1)]) / 4;
+    const g: HGeo = { h, perim, port, wCase: this.web(d) }; this.geos.set(key, g); return g;
+  }
   fuel(d = this.d) { const sp = this.sp, n = sp.ports[d.ports], r0 = sp.port[d.port] / 2; return sp.rhoF * Math.PI * (sp.rg * sp.rg - n * r0 * r0) * sp.length[d.length]; }
   /** The launch mass a design makes, kg. */
   launch(d = this.d) { const m = this.sp.mass; return m.dart + m.fixed + m.tank * this.sp.ox[d.ox] + m.case * this.sp.length[d.length] + this.fuel(d) + this.sp.ox[d.ox]; }
-  /** A design can be built: its ports leave a web, and it is within the launch mass. */
-  fits(d = this.d) { const sp = this.sp; return this.rEnd(sp.ports[d.ports]) - sp.port[d.port] / 2 >= sp.wMin + 0.004; }
+  /** A design can be cast: its ports are apart, and there is fuel between them and the case. */
+  fits(d = this.d) { return this.gap(d) >= 0.002 && this.web(d) >= this.sp.wMin + 0.004; }
   light(d = this.d) { return this.launch(d) <= this.sp.mass.launch + 1e-9; }
   cstarAt(of: number) { const sp = this.sp, x = (of - sp.of) / sp.of; return sp.cstar * Math.max(0.55, 1 - (x < 0 ? sp.rich : sp.lean) * x * x); }
   /** Fire a design on the stand, and fly its impulse on the rocket. */
   fire(d: HDesign, a: number): HTrace {
-    const sp = this.sp, n = sp.ports[d.ports], L = sp.length[d.length], cda = sp.inj[d.inj], m0 = sp.ox[d.ox], At = (Math.PI * sp.throat * sp.throat) / 4, dt = 0.02;
-    const rEnd = this.rEnd(n) - sp.wMin, fuel0 = this.fuel(d), launch = this.launch(d), area = (Math.PI * sp.flight.d * sp.flight.d) / 4;
-    const F: number[] = [], P: number[] = [], OF: number[] = [], R: number[] = [];
-    let r = sp.port[d.port] / 2, mox = m0, pc = 1e5, t = 0, I = 0, peak = 0, burnt = 0, end: HTrace['end'] = 'dry', v = 0, h = 0, m = launch;
+    const sp = this.sp, L = sp.length[d.length], cda = sp.inj[d.inj], m0 = sp.ox[d.ox], At = (Math.PI * sp.throat * sp.throat) / 4, dt = 0.02, g = this.geo(d), r0 = sp.port[d.port] / 2;
+    const wEnd = g.wCase - sp.wMin, fuel0 = this.fuel(d), launch = this.launch(d), area = (Math.PI * sp.flight.d * sp.flight.d) / 4, nb = g.perim.length;
+    const F: number[] = [], P: number[] = [], OF: number[] = [], R: number[] = [], M: number[] = [];
+    let w = 0, mox = m0, pc = 1e5, t = 0, I = 0, peak = 0, burnt = 0, end: HTrace['end'] = 'dry', v = 0, h = 0, m = launch;
     while (t < 90) {
-      const pt = sp.p0 * (1 - sp.blow * (1 - mox / m0)); let mo = 0, mf = 0, of = 0;
+      const pt = sp.p0 * (1 - sp.blow * (1 - mox / m0)); let mo = 0, mf = 0, of = 0, wd = 0;
+      const u = w / g.h, b = Math.min(nb - 2, Math.floor(u)), fr = u - b, Ap = g.port[b] * (1 - fr) + g.port[b + 1] * fr, ub = u - 0.5, bb = Math.max(0, Math.min(nb - 2, Math.floor(ub))), fb = Math.max(0, ub - bb), per = g.perim[bb] * (1 - fb) + g.perim[bb + 1] * fb;
       for (let k = 0; k < 4; k++) {                                // the chamber's pressure and the flow through the injector settle each other
         mo = cda * Math.sqrt(2 * sp.rhoOx * Math.max(pt - pc, 0));
-        const G = mo / (n * Math.PI * r * r); mf = sp.rhoF * n * 2 * Math.PI * r * L * a * G ** sp.n; of = mo / Math.max(mf, 1e-9);
+        wd = a * (mo / Ap) ** sp.n; mf = sp.rhoF * per * L * wd; of = mo / Math.max(mf, 1e-9);
         pc = 0.5 * pc + 0.5 * Math.max(1e5, ((mo + mf) * this.cstarAt(of)) / At);
       }
       if (pt - pc < sp.dpMin * pc) { end = 'starved'; break; }
       const up = Math.min(1, t / 0.25), f = sp.cf * (pc - 1e5) * At * up;
-      F.push(f); P.push(pc); OF.push(of); R.push(r); I += f * dt; if (pc > peak) peak = pc;
       // the rocket this would be, flown straight up: thrust, drag and gravity on what is left of the launch mass
       const rho = 1.225 * Math.exp(-h / 8000), drag = 0.5 * rho * v * v * sp.flight.cd * area; v += ((f - drag) / m - 9.81) * dt; if (v < 0) v = 0; h += v * dt; m -= (mo + mf) * dt;
-      const G = mo / (n * Math.PI * r * r); r += a * G ** sp.n * dt; mox -= mo * dt; burnt += mf * dt; t += dt;
-      if (r >= rEnd) { end = 'through'; break; }
+      F.push(f); P.push(pc); OF.push(of); R.push(r0 + w); M.push(v / (340 - 45 * clamp(h / 11000, 0, 1))); I += f * dt; if (pc > peak) peak = pc;
+      w += wd * dt; mox -= mo * dt; burnt += mf * dt; t += dt;
+      if (w >= wEnd) { end = 'through'; break; }
       if (mox <= 0) { mox = 0; end = 'dry'; break; }
     }
-    F.push(0); P.push(1e5); OF.push(OF[OF.length - 1] || 0); R.push(r);
-    const sound = 340 - 45 * clamp(h / 11000, 0, 1);                // the speed of sound falls with height, to about 295 m/s at 11 km
-    return { dt, F, P, OF, R, end, tb: t, impulse: I, peak, mach: v / sound, sliver: clamp(1 - burnt / fuel0, 0, 1), oxLeft: mox / m0, fuel0, launch, r1: r };
+    const mach = v / (340 - 45 * clamp(h / 11000, 0, 1));          // the speed of sound falls with height, to about 295 m/s at 11 km
+    F.push(0); P.push(1e5); OF.push(OF[OF.length - 1] || 0); R.push(r0 + w); M.push(mach);
+    return { dt, F, P, OF, R, M, end, tb: t, impulse: I, peak, mach, sliver: clamp(1 - burnt / fuel0, 0, 1), oxLeft: mox / m0, fuel0, launch, r1: r0 + w };
   }
   judge(tr: HTrace): HVerdict {
     const sp = this.sp, through = tr.end === 'through', machOk = tr.mach >= sp.flight.mach, peakOk = tr.peak <= sp.pLimit;
     const q3 = tr.sliver <= sp.stars.sliver3 && tr.oxLeft <= sp.stars.ox3;
-    const why = through ? 'the fuel web burned through' : !peakOk ? 'over the chamber’s pressure limit' : !machOk ? 'too little impulse for Mach ' + sp.flight.mach : '';
+    const why = through ? 'the flame reaches the case' : !peakOk ? 'over the chamber’s pressure limit' : !machOk ? 'too little impulse for Mach ' + sp.flight.mach : '';
     const margin = through ? -1 : Math.min((tr.mach - sp.flight.mach) / sp.flight.mach, (sp.pLimit - tr.peak) / sp.pLimit);
     return { ok: !through && machOk && peakOk, machOk, peakOk, through, q3, why, margin };
   }
   predict(d = this.d, a = this.aEst()) { return this.fire(d, a); }
   /** Stars for a passing firing: three want little sliver, little oxidiser left, and few firings. */
   stars(tr: HTrace, fires = this.fires) { const v = this.judge(tr), s = this.sp.stars; return !v.ok ? 0 : v.q3 && fires <= s.fires3 ? 3 : fires <= s.fires2 ? 2 : 1; }
-  /** The design that passes with the least left over at regression coefficient `a` (the bot's, and the last hint's). */
-  plan(a = this.aEst()): { d: HDesign; score: number } {
-    const sp = this.sp; let best: HDesign = { ...sp.start }, bs = -1e9;
+  /** Every design that can be cast and is within the launch mass. */
+  all(): HDesign[] {
+    const sp = this.sp, out: HDesign[] = [];
     for (let ports = 0; ports < sp.ports.length; ports++) for (let port = 0; port < sp.port.length; port++) for (let length = 0; length < sp.length.length; length++) for (let ox = 0; ox < sp.ox.length; ox++) {
       const d0: HDesign = { ports, port, length, inj: 0, ox }; if (!this.fits(d0) || !this.light(d0)) continue;
-      for (let inj = 0; inj < sp.inj.length; inj++) {
-        const d = { ...d0, inj }, tr = this.fire(d, a), v = this.judge(tr);
-        // three stars' quality first, then how far it is from every limit (so a plan made on a guess survives the guess being off)
-        const safe = Math.min(v.margin, (this.rEnd(sp.ports[ports]) - sp.wMin - tr.r1) / sp.rg + (tr.end === 'dry' ? 0 : -0.02));
-        const s = (v.ok ? 10 : 0) + (v.ok && v.q3 ? 10 : 0) + clamp(safe, -1, 0.2) * 20 - tr.sliver - tr.oxLeft;
-        if (s > bs) { bs = s; best = d; }
-      }
+      for (let inj = 0; inj < sp.inj.length; inj++) out.push({ ...d0, inj });
     }
-    return { d: best, score: bs };
+    return out;
+  }
+  /** The designs that pass at regression coefficient `a`, found a little at a time (the scene steps it between frames). With `band`, `robust` says the design also passes six tenths of the way to each end of the guess. */
+  finder(a = this.aEst(), band?: [number, number]): Finder<HDesign, HPass> {
+    const key = a + (band ? '|' + band.join() : ''); let f = this.finders.get(key); if (f) return f;
+    f = new Finder(this.all(), (d) => {
+      const tr = this.fire(d, a), v = this.judge(tr); if (!v.ok) return undefined;
+      // three stars' quality first, then how far it is from every limit
+      const safe = Math.min(v.margin, (this.web(d) - this.sp.wMin - (tr.r1 - this.sp.port[d.port] / 2)) / this.sp.rg + (tr.end === 'dry' ? 0 : -0.02));
+      return { d, mach: tr.mach, sliver: tr.sliver, oxLeft: tr.oxLeft, q3: v.q3, score: (v.q3 ? 10 : 0) + clamp(safe, -1, 0.2) * 20 - tr.sliver - tr.oxLeft, robust: !band || (this.judge(this.fire(d, a * (1 - 0.6 * (1 - band[0])))).ok && this.judge(this.fire(d, a * (1 + 0.6 * (band[1] - 1)))).ok) };
+    });
+    this.finders.set(key, f); return f;
+  }
+  private band() { return this.aKnown ? undefined : this.sp.aBand; }
+  /** The search the hints and the bot read, for the regression rate as far as it is known: the scene steps it between frames. */
+  search() { return this.finder(this.aEst(), this.band()); }
+  /** The design that passes with the least left over (the bot's): while the regression rate is a guess, one that passes at both ends of the guess if there is one. */
+  plan(): { d: HDesign; score: number } {
+    let best: HPass | undefined; for (const p of this.finder(this.aEst(), this.band()).finish()) if (!best || (p.robust ? 100 : 0) + p.score > (best.robust ? 100 : 0) + best.score) best = p;
+    return best ? { d: best.d, score: best.score } : { d: { ...this.sp.start }, score: -1e9 };
+  }
+  /** How many rows, and how many steps, apart two designs are. */
+  apart(p: HDesign, q: HDesign) { let rows = 0, steps = 0; for (const k of ['ports', 'port', 'length', 'inj', 'ox'] as const) if (p[k] !== q[k]) { rows++; steps += Math.abs(p[k] - q[k]); } return rows * 10 + steps; }
+  /** The passing design the fewest changes from `d` (the last hint's): `q3` to want three stars' quality too. While the rate is a guess, among those that pass at both ends of it if any do. */
+  nearest(d = this.d, q3 = false): HPass | undefined {
+    const list = this.finder(this.aEst(), this.band()).finish().filter((p) => !q3 || p.q3), any = list.some((p) => p.robust);
+    let best: HPass | undefined, bc = 1e9; for (const p of list) { if (any && !p.robust) continue; const c = this.apart(d, p.d) - p.score * 0.01; if (c < bc) { bc = c; best = p; } }
+    return best;
   }
 }

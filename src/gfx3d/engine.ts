@@ -61,7 +61,7 @@ export interface Frame {
     patch: [number, number, number, number]; // the patch (u, v), 1 with the loop on, its gain 0..1
   };
   /** The grey bar (scenes/grain3d.ts): the lab, the test cell or the stand, each from a camera that never moves. Its own program (gfx3d/grain.ts), which says what each number is. */
-  grain?: { k: [number, number, number, number]; s: [number, number, number, number]; a: [number, number, number, number]; b: [number, number, number, number]; c: [number, number, number, number] };
+  grain?: { k: [number, number, number, number]; s: [number, number, number, number]; a: [number, number, number, number]; b: [number, number, number, number]; c: [number, number, number, number]; d?: [number, number, number, number] };
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };
   /** The drogue still flying above the main chute, 0 to 1. */
@@ -427,7 +427,7 @@ export class Engine {
     }); }
     else if (f.grain && this.progs.grain) { const gr = f.grain; this.use('grain', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],
-      uGrK: [gr.k[0], this.quality, gr.k[2], gr.k[3]], uGrS: gr.s, uGrA: gr.a, uGrB: gr.b, uGrC: gr.c,
+      uGrK: [gr.k[0], this.quality, gr.k[2], gr.k[3]], uGrS: gr.s, uGrA: gr.a, uGrB: gr.b, uGrC: gr.c, uGrD: gr.d || [0, 0, 0, 0],
     }); }
     else if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,

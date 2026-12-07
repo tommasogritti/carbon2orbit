@@ -7,29 +7,36 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** A view: where the camera is, what it looks at, its field of view (degrees, vertical), and where on the screen (units) the point it looks at is put by the lens shift, clear of the HUD. */
 interface View { cam: V3; at: V3; fov: number; to: [number, number]; exp: number }
 const VIEWS: View[] = [
-  { cam: [1.4, 1.5, 10.3], at: [0.1, 1.25, -2], fov: 40, to: [206, 77], exp: 0.92 },          // the lab, from well back through a long lens
-  { cam: [0.56, 1.1, 0.95], at: [0.25, 0.9, 0], fov: 30, to: [200, 70], exp: 0.95 },          // the cell: close on the motor, a little from its nozzle's side and above
-  { cam: [0.5, 1.16, 2.0], at: [-0.33, 1.0, 0], fov: 38, to: [206, 68], exp: 0.85 },          // the stand: close on the fuel grain and the nozzle, nearly side-on, the horizon in the picture
-  { cam: [-0.3, 1.62, 1.5], at: [-0.45, 1.16, -1.6], fov: 42, to: [186, 76], exp: 0.8 },          // the lab again, close on the bench for the cast: the bell jar, the pump, the mould
+  { cam: [0.35, 1.45, 5.6], at: [0.35, 1.2, -1.8], fov: 40, to: [207, 66], exp: 0.84 },       // 0 the lab: the bench, the shelf over it, the trolley and the safe, filling what the panels leave
+  { cam: [0.58, 1.1, 1.17], at: [0.36, 0.9, 0], fov: 30, to: [160, 66], exp: 0.9 },           // 1 the cell: the motor whole, its plume and its smoke, a little from its nozzle's side and above
+  { cam: [-1.795, 1.323, 3.72], at: [-1.35, 1.0, 0], fov: 30, to: [206, 62], exp: 0.85 },          // 2 the stand: the booster whole, tank to nozzle, nearly side-on; it slides along the rail with the scene's pan
+  { cam: [0.7, 1.3, 0.75], at: [1.2, 1.05, -0.7], fov: 36, to: [190, 115], exp: 0.74 },       // 3 the lab, close on the trolley: the mould, the hand and the pot over it, the bell jar and the calendar behind
+  { cam: [2.35, 0.75, 0.62], at: [2.55, 0.45, -1.36], fov: 30, to: [87, 71], exp: 0.9 },      // 4 the lab, close on the open safe: the bar on its two blocks
 ];
-/** Things in the lab the scene asks about, metres (gfx3d/grain.ts labMap): where Peter stands, the rocket pack on the shelf (the egg), and the foot of the mould on the casting stand. */
-const PETER: V3 = [1.55, 0, -0.95], PETER_SAFE: V3 = [1.7, 0, -0.95], PACK: V3 = [-0.75, 1.77, -2.48], MOULD: V3 = [0.3, 0.945, -1.6];
+/** Things in the lab the scene asks about, metres (gfx3d/grain.ts labMap): where Peter stands, the rocket pack on the shelf (the egg), the middle of the bar in the safe. */
+const PETER: V3 = [0.5, 0, -0.85], PACK: V3 = [-0.75, 1.77, -2.48], BAR: V3 = [2.55, 0.46, -1.36];
+/** The booster is drawn twice as wide as it is, and its tank at two fifths of its length (gfx3d/grain.ts standMap); its nozzle's exit is at x = 0, and the fuel grain ends at X0. */
+const WIDE = 2, TANK = 0.4, X0 = -0.16;
 
 /**
  * The grey bar drawn by the 3D renderer, for XG graphics (gfx3d/grain.ts), under Phaser's clear canvas, which keeps the
- * HUD, the section through the grain, Peter, and his gloved hand and the beaker while he casts.
+ * HUD, the section through the grain, the captions, and Peter in the lab.
  *
- * Three sets and four cameras, none of which moves: the laboratory from well back (the turn's picture too), the same
- * room close on the bench while casting and curing, the test cell with the motor cut away along its length, and the
- * stand with the booster cut away. The rules hand over the design, how far it has burnt and how hard it burns; the
- * picture is shifted on the lens so that what matters sits where the HUD is not. The scene asks where things are on the
- * screen (`peter`, `pack`, `mould`) to put its own drawings on them.
+ * Three sets and five cameras. Four never move: the laboratory, the same room close on the trolley while casting and
+ * curing, the same room close on the open safe (the turn's first two pictures), and the test cell with the motor cut
+ * away along its length. The fifth, on the stand, slides along the rail with the scene's pan, so the booster is whole in
+ * the design and its plume is whole in a firing. The rules hand over the design, how far it has burnt and how hard it
+ * burns; the picture is shifted on the lens so that what matters sits where the HUD is not. The scene asks where things
+ * are on the screen (`peter`, `pack`, `parts`, `bar`) to put its own drawings on them. While nothing in a lab picture
+ * changes, it is drawn forty times (the filter's fill) and then left standing, but for one frame in ninety.
  */
 export class Grain3D {
   eng: Engine; box!: HTMLDivElement; off = false; frames = 0; bg0: any; view = -1; t = 0;
-  /** Which camera is on: 0 the lab, 1 the cell, 2 the stand, 3 the lab's bench close up (while casting and curing). */
+  /** Which camera is on: the scene's view (grainDraw `lay`): 0 the lab, 1 the cell, 2 the stand, 3 the trolley close up, 4 the safe close up. */
   ci = 0;
-  private sc: GrainScene; private grabFn?: (c: HTMLCanvasElement) => void; private f?: NonNullable<Frame['grain']>; private boom = 0;
+  /** How far the stand's camera has slid along the rail, metres. */
+  dx = 0;
+  private sc: GrainScene; private grabFn?: (c: HTMLCanvasElement) => void; private f?: NonNullable<Frame['grain']>; private boom = 0; private key = ''; private still = 0; private skip = 0;
   private m: { r: V3; u: V3; f: V3; tan: number; sx: number; sy: number }[];
   /** Builds the program: throws when the browser cannot, so the scene can fall back to HD before it draws anything. */
   constructor(sc: Phaser.Scene) {
@@ -46,10 +53,10 @@ export class Grain3D {
     document.getElementById('stage')!.appendChild(box); this.fit(); this.eng.cut(); this.eng.setPatch(null);
     const r = sc.game.renderer as any; this.bg0 = r.config?.backgroundColor; if (r.config) r.config.backgroundColor = new Phaser.Display.Color(0, 0, 0, 0);
     sc.cameras.main.setBackgroundColor('rgba(0,0,0,0)'); sc.game.canvas.style.background = 'transparent';
-    const draw = () => this.present();
-    sc.game.events.on('postrender', draw);
+    const draw = () => this.present(), wake = () => { this.still = 0; this.skip = 89; };
+    sc.game.events.on('postrender', draw); document.addEventListener('visibilitychange', wake); window.addEventListener('focus', wake);
     sc.events.once('shutdown', () => {
-      sc.game.events.off('postrender', draw); box.remove(); this.off = true;
+      sc.game.events.off('postrender', draw); document.removeEventListener('visibilitychange', wake); window.removeEventListener('focus', wake); box.remove(); this.off = true;
       if (r.config && this.bg0) r.config.backgroundColor = this.bg0; sc.game.canvas.style.background = '';
     });
   }
@@ -63,47 +70,69 @@ export class Grain3D {
   }
   /** Where a point of a view's set is on the screen (units), and how many units a metre is there. */
   project(view: number, P: V3) {
-    const v = VIEWS[view], m = this.m[view], d = [P[0] - v.cam[0], P[1] - v.cam[1], P[2] - v.cam[2]], z = d[0] * m.f[0] + d[1] * m.f[1] + d[2] * m.f[2];
+    const v = VIEWS[view], m = this.m[view], d = [P[0] - v.cam[0] - (view === 2 ? this.dx : 0), P[1] - v.cam[1], P[2] - v.cam[2]], z = d[0] * m.f[0] + d[1] * m.f[1] + d[2] * m.f[2];
     const px = (d[0] * m.r[0] + d[1] * m.r[1] + d[2] * m.r[2]) / z / m.tan - m.sx, py = (d[0] * m.u[0] + d[1] * m.u[1] + d[2] * m.u[2]) / z / m.tan - m.sy;
     return { x: 160 + px * 90, y: 90 - py * 90, k: 90 / (z * m.tan) };
   }
-  /** The lab's places on the screen: Peter's feet (at the bench, or by the safe in the turn; none in the close-up), the egg, the mould's foot. */
-  peter(safe = false) { return this.ci === 0 ? this.project(0, safe ? PETER_SAFE : PETER) : undefined; }
-  pack() { const p = this.project(this.ci === 3 ? 3 : 0, PACK); return { x: p.x, y: p.y, r: 0.36 * p.k }; }
-  mould() { return this.project(this.ci === 3 ? 3 : 0, MOULD); }
-  /** The rules' state this step, as the shader wants it. */
+  /** The lab's places on the screen: Peter's feet, the egg. */
+  peter() { return this.project(0, PETER); }
+  pack() { const p = this.project(0, PACK); return { x: p.x, y: p.y, r: 0.36 * p.k }; }
+  /** The wall calendar's days are crossed off in the picture itself (uGrD.x): the scene draws none. */
+  days() { return (_k: number) => undefined as [number, number, number, number] | undefined; }
+  /** The stand: where the middle of the tank and of the fuel grain are on the screen, for the turn's labels. */
+  parts() {
+    const sp = this.sc.p.hybrid, d = this.sc.hm.d, Lg = sp.length[d.length], Lt = (sp.ox[d.ox] / (sp.rhoOx * Math.PI * sp.rg * sp.rg)) * TANK, rg = sp.rg * WIDE, xg = X0 - Lg, xi = xg - 0.03;
+    const a = this.project(2, [xi - Lt * 0.5, 1 + rg * 0.35, 0]), b = this.project(2, [xg + Lg * 0.4, 1 + rg * 0.5, 0]);
+    return { ox: [a.x, a.y], fuel: [b.x, b.y] };
+  }
+  /** The middle of the bar in the safe, in the safe's close-up. */
+  bar() { const p = this.project(4, BAR); return [p.x, p.y]; }
+  /** The rules' state this step, as the shader wants it. `view` is the scene's (grainDraw `lay`). */
   set(sc: GrainScene, view: number, burn: number) {
     this.t = sc.t; this.boom = sc.boomT >= 0 ? Math.max(0, 1 - sc.boomT / 1.4) : 0;
-    const firing = sc.phase === 'fire' && sc.fireT >= 0, i = sc.fireIdx();
-    let a: [number, number, number, number] = [0, 0, 0, 0], b: [number, number, number, number] = [0, 0, 0, 0], c: [number, number, number, number] = [0, 0, 0, 0], thrust = 0, lit = 0;
+    const firing = sc.phase === 'fire' && sc.fireT >= 0, i = sc.fireIdx(), set = view === 1 ? 1 : view === 2 ? 2 : 0;
+    type Q = [number, number, number, number];
+    let a: Q = [0, 0, 0, 0], b: Q = [0, 0, 0, 0], c: Q = [0, 0, 0, 0], d: Q = [0, 0, 0, 0], thrust = 0, lit = 0;
     if (view === 1) {
-      const sp = sc.p.solid, m = sc.sm, d = m.d, tr = sc.fired!, burst = sc.boomT >= 0;
+      const sp = sc.p.solid, m = sc.sm, ds = m.d, tr = sc.fired!, burst = sc.boomT >= 0, after = firing && !burst && sc.fireT > tr.tb;
       lit = firing && sc.fireT <= tr.tb && !burst ? 1 : 0; thrust = lit ? clamp(tr.F[i] / sp.band.hi, 0, 1.4) : 0;
-      a = [d.core, m.rb(), m.ro(), sp.points[d.points]]; b = [sc.fireT < 0 ? 0 : tr.W[i], sp.length[d.length], sp.throat[d.throat] / 2, sp.slot]; c = [1, burst ? 1 : 0, 0, sp.rc];
+      const smoke = !firing || burst ? 0 : after ? clamp(1 - 0.22 * (sc.fireT - tr.tb), 0.4, 1) : clamp(sc.fireT / 0.5, 0, 1);
+      a = [ds.core, m.rb(), m.ro(), sp.points[ds.points]]; b = [sc.fireT < 0 ? 0 : tr.W[i], sp.length[ds.length], sp.throat[ds.throat] / 2, sp.slot]; c = [1, burst ? 1 : 0, 0, sp.rc];
+      d = [burst ? sc.boomT : -1, smoke, after ? 1 : 0, 0];
     } else if (view === 2) {
-      const sp = sc.p.hybrid, d = sc.hm.d, tr = sc.hfired, shown = (sc.phase === 'fire' || sc.showFired || sc.phase === 'sign') && !!tr;
-      lit = firing && sc.fireT < tr!.tb ? 1 : 0; thrust = lit ? clamp(tr!.F[i] / (sp.cf * sp.pLimit * Math.PI * sp.throat * sp.throat / 4), 0, 1.3) : 0;
-      const frac = !shown ? 1 : sc.phase === 'fire' ? 1 - (1 - tr!.oxLeft) * clamp(sc.fireT / tr!.tb, 0, 1) : tr!.oxLeft, rNow = !shown ? sp.port[d.port] / 2 : tr!.R[sc.phase === 'fire' ? i : tr!.R.length - 1];
+      const sp = sc.p.hybrid, dh = sc.hm.d, tr = sc.hfired, shown = (sc.phase === 'fire' || sc.showFired || sc.phase === 'sign') && !!tr && sc.act === 'hybrid';
+      lit = shown && firing && sc.fireT < tr!.tb ? 1 : 0; thrust = lit ? clamp(tr!.F[i] / (sp.cf * sp.pLimit * Math.PI * sp.throat * sp.throat / 4), 0, 1.3) : 0;
+      const frac = !shown ? 1 : sc.phase === 'fire' ? 1 - (1 - tr!.oxLeft) * clamp(sc.fireT / tr!.tb, 0, 1) : tr!.oxLeft, rNow = !shown ? sp.port[dh.port] / 2 : tr!.R[sc.phase === 'fire' ? i : tr!.R.length - 1];
       const through = shown && tr!.end === 'through' && (sc.phase !== 'fire' || sc.fireT >= tr!.tb);
-      a = [sp.ports[d.ports], rNow, sp.length[d.length], sp.ox[d.ox] / (sp.rhoOx * Math.PI * sp.rg * sp.rg)]; b = [frac, shown && !lit ? 1 : 0, 0, through ? 1 : 0]; c = [sp.rg, sp.throat / 2, 0, 0];
-    } else { const cs = sc.cast, on = !!cs && sc.act === 'solid' && (sc.phase === 'cast' || sc.phase === 'cure'); c = [on ? cs!.poured : 0, on && sc.phase === 'cast' ? cs!.gas * (1 - cs!.poured) : 0, sc.pouring ? 1 : 0, on ? clamp(cs!.trapped / 1.2, 0, 1) * cs!.poured : 0]; }
-    const ci = view === 0 && sc.act === 'solid' && (sc.phase === 'cast' || sc.phase === 'cure') ? 3 : view, m = this.m[ci];
-    this.f = { k: [view, 0, burn, this.boom], s: [m.sx, m.sy, thrust, lit], a, b, c };
-    if (ci !== this.ci || view !== this.view) { this.eng.cut(); this.view = view; this.ci = ci; }
+      a = [sp.ports[dh.ports], rNow * WIDE, sp.length[dh.length], (sp.ox[dh.ox] / (sp.rhoOx * Math.PI * sp.rg * sp.rg)) * TANK]; b = [frac, shown && !lit && sc.fireT >= 0 ? 1 : 0, 0, through ? 1 : 0];
+      c = [sp.rg * WIDE, (sp.throat / 2) * WIDE, sp.ring[dh.ports] * sp.rg * WIDE, 0];
+    } else {
+      const cs = sc.cast, on = !!cs && view === 3, pour = on && sc.phase === 'cast' && (cs!.poured > 0 || cs!.rate > 0.01);
+      c = [on ? cs!.poured : 0, on && sc.phase === 'cast' ? cs!.gas * (1 - cs!.poured) : 0, sc.pouring ? 1 : 0, on ? clamp(cs!.trapped / 0.5, 0, 1) : 0];
+      d = [on && sc.phase === 'cure' ? sc.day : 0, pour ? 1 : 0, pour ? cs!.rate : 0, view === 4 ? 1 : 0];
+    }
+    const m = this.m[view], k2 = 90 / (Math.hypot(VIEWS[2].at[0] - VIEWS[2].cam[0], VIEWS[2].at[1] - VIEWS[2].cam[1], VIEWS[2].at[2] - VIEWS[2].cam[2]) * this.m[2].tan);
+    this.dx = view === 2 ? -sc.pan / k2 : 0;
+    this.f = { k: [set, 0, burn, this.boom], s: [m.sx, m.sy, thrust, lit], a, b, c, d };
+    if (view !== this.view) { this.eng.cut(); this.view = view; this.ci = view; }
   }
   present() {
     if (this.off) return;
     this.fit();
-    if (overlayOpen() && this.frames > 40) return; // a card is over the level: the picture stands still under it
     const f = this.frame(); if (!f) return;
+    // a lab picture in which nothing moves: once the filter has filled it, it stands (the cell and the stand always move: a lamp, a liquid, a sky)
+    const g = f.grain!, key = g.k[0] === 0 ? `${this.ci}|${g.c}|${g.d}|${this.box.dataset.k}|${this.eng.canvas.width}` : '';
+    if (key && key === this.key) this.still++; else this.still = 0; this.key = key;
+    // a card over the level stops it too. A standing picture is still drawn once in ninety frames, and at once when the tab comes back: a browser may drop a canvas nobody draws to
+    if (((overlayOpen() && this.frames > 40) || this.still > 40) && !this.grabFn && ++this.skip % 90) return;
     this.eng.render(f); this.frames++;
     if (this.grabFn) { const c = document.createElement('canvas'); c.width = this.eng.canvas.width; c.height = this.eng.canvas.height; c.getContext('2d')!.drawImage(this.eng.canvas, 0, 0); const g = this.grabFn; this.grabFn = undefined; g(c); }
   }
   frame(): Frame | undefined {
     const g = this.f; if (!g || this.view < 0) return undefined;
-    const v = VIEWS[this.ci], m = this.m[this.ci], boom = this.boom;
+    const v = VIEWS[this.ci], m = this.m[this.ci], boom = this.boom, dx = this.ci === 2 ? this.dx : 0;
     return {
-      time: this.t, cam: v.cam, look: v.at, fov: v.fov, roll: 0, shake: boom > 0.6 ? (boom - 0.6) * 0.02 : 0, alt: 0, travel: [0, 0], drop: 0, speed: [0, 0],
+      time: this.t, cam: [v.cam[0] + dx, v.cam[1], v.cam[2]], look: [v.at[0] + dx, v.at[1], v.at[2]], fov: v.fov, roll: 0, shake: boom > 0.6 ? (boom - 0.6) * 0.02 : 0, alt: 0, travel: [0, 0], drop: 0, speed: [0, 0],
       sun: [0, 1, 0], body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
       exposure: v.exp, flash: 0, camM: [...m.r, ...m.u, ...m.f],
       grade: [0.36, 1.05, 1.0, 0.3], tone: this.view === 2 ? [[0.96, 0.98, 1.04, 0.01], [1.03, 1.0, 0.95, 0.3]] : [[0.94, 0.97, 1.06, 0.01], [1.05, 1.0, 0.93, 0.3]], lens: [0, 0, 0, 1],
