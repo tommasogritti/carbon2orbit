@@ -320,7 +320,7 @@ export class GrainScene extends Phaser.Scene {
   eggAt() { return this.x3 ? this.x3.pack() : LAB.pack; }
   findEgg() {
     if (this.eggFound) return; this.eggFound = true; this.eggSel = false; snd.pickup();
-    this.say('The rocket pack on the shelf next door: he tried it on roller blades in the Fisher & Paykel car park, and fell over (Metro, 2008)', 7);
+    this.say('The rocket pack on the shelf next door: in his Fisher & Paykel years in Dunedin he tried it on roller blades in the car park, and fell over (Metro, 2008)', 7);
   }
 
   // ------------------------------------------------------------------ act one: cast, cure, fire

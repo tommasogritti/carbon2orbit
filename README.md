@@ -74,7 +74,7 @@ All 44 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 2 | Quiet the Hull | before 2001, then 2001–2006 | New Plymouth, then Industrial Research, Parnell, Auckland | Mini-game: find and quiet a resonance, in a yacht’s hull and a carbon panel | SD · HD · XG |
 | 3 | The rocket pilgrimage | early 2006 | The Mojave Desert and Minnesota, USA | Mini-game: a road trip across the United States | SD · HD |
 | 4 | Rocket Lab is founded | 2006 | Auckland | Story card |  |
-| 5 | The Grey Bar | 2008–2009 | Parnell, Auckland | Mini-game: shape a rocket motor’s thrust curve by its fuel grain, cast it and fire it | SD · HD · XG |
+| 5 | The Grey Bar | 2008–2009 | Auckland | Mini-game: shape a rocket motor’s thrust curve by its fuel grain, cast it and fire it | SD · HD · XG |
 | 6 | Ātea-1 | 2009 | Great Mercury Island | Launch control | SD · HD |
 | 7 | Instant Eyes | 2010–2012 | Auckland; flown in New Zealand, then in Florida (2012) | Mini-game: a camera under a parachute over a scrub fire | SD · HD · XG |
 | 8 | Rutherford hot-fire | 2013–2016 | Auckland test stand | Mini-game: engine hot-fire | SD · HD |

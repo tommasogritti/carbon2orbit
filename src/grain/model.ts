@@ -251,12 +251,12 @@ export interface HybridSpec {
   pLimit: number; dpMin: number; wMin: number;   // the chamber's limit (Pa); the least injector pressure drop, as a share of the chamber's pressure; the least fuel left between a port and the case (m)
   mass: { launch: number; dart: number; fixed: number; tank: number; case: number };   // kg: the launch mass allowed, the dart, the fittings, tank per kg of oxidiser, case per metre of grain
   flight: { cd: number; d: number; mach: number };   // the drag coefficient and diameter (m) of the rocket flown straight up, and the Mach number wanted when the booster is spent
-  stars: { sliver3: number; ox3: number; fires3: number; fires2: number };
+  stars: { sliver3: number; ox3: number; light3: number; fires3: number; fires2: number };   // three stars' quality is clean (that share of the fuel or less left, and of the oxidiser) or light (that launch mass or less, kg); and how many firings after the measuring one for three stars, and for two
   speed: number;                 // how many times faster than life a firing is shown
   start: HDesign;
 }
 export interface HTrace { dt: number; F: number[]; P: number[]; OF: number[]; R: number[]; M: number[]; end: 'dry' | 'starved' | 'through'; tb: number; impulse: number; peak: number; mach: number; sliver: number; oxLeft: number; fuel0: number; launch: number; r1: number }
-export interface HVerdict { ok: boolean; machOk: boolean; peakOk: boolean; through: boolean; q3: boolean; why: string; margin: number }
+export interface HVerdict { ok: boolean; machOk: boolean; peakOk: boolean; through: boolean; q3: boolean; clean: boolean; lightOk: boolean; why: string; margin: number }
 /** The fuel grain's cross-section: the burning perimeter (m) and the ports' area (m²) against the web burnt, and the web between a port and the case. */
 export interface HGeo { h: number; perim: Float32Array; port: Float32Array; wCase: number }
 /** A design that passes, with what its firing gave, and whether it also passes at both ends of the guessed regression rate. */
@@ -264,6 +264,8 @@ export interface HPass { d: HDesign; mach: number; sliver: number; oxLeft: numbe
 
 export class HybridModel {
   sp: HybridSpec; d: HDesign; aKnown = false; fires = 0;
+  /** The firings made since one measured the regression rate: the ones the stars count. */
+  counted = 0;
   private geos = new Map<string, HGeo>(); private finders = new Map<string, Finder<HDesign, HPass>>();
   constructor(sp: HybridSpec) { this.sp = sp; this.d = { ...sp.start }; }
   aEst() { return this.aKnown ? this.sp.a : this.sp.aGuess; }
@@ -328,14 +330,14 @@ export class HybridModel {
   }
   judge(tr: HTrace): HVerdict {
     const sp = this.sp, through = tr.end === 'through', machOk = tr.mach >= sp.flight.mach, peakOk = tr.peak <= sp.pLimit;
-    const q3 = tr.sliver <= sp.stars.sliver3 && tr.oxLeft <= sp.stars.ox3;
+    const clean = tr.sliver <= sp.stars.sliver3 && tr.oxLeft <= sp.stars.ox3, lightOk = tr.launch <= sp.stars.light3 + 1e-9, q3 = clean || lightOk;
     const why = through ? 'the flame reaches the case' : !peakOk ? 'over the chamber’s pressure limit' : !machOk ? 'too little impulse for Mach ' + sp.flight.mach : '';
     const margin = through ? -1 : Math.min((tr.mach - sp.flight.mach) / sp.flight.mach, (sp.pLimit - tr.peak) / sp.pLimit);
-    return { ok: !through && machOk && peakOk, machOk, peakOk, through, q3, why, margin };
+    return { ok: !through && machOk && peakOk, machOk, peakOk, through, q3, clean, lightOk, why, margin };
   }
   predict(d = this.d, a = this.aEst()) { return this.fire(d, a); }
-  /** Stars for a passing firing: three want little sliver, little oxidiser left, and few firings. */
-  stars(tr: HTrace, fires = this.fires) { const v = this.judge(tr), s = this.sp.stars; return !v.ok ? 0 : v.q3 && fires <= s.fires3 ? 3 : fires <= s.fires2 ? 2 : 1; }
+  /** Stars for a passing firing. Three want a clean or a light booster, few firings since the rate was measured (`fires`: the measuring one is not counted), and a firing the model `called`: one it said would pass, so a lucky one on a guessed rate has two. */
+  stars(tr: HTrace, fires = this.counted, called = true) { const v = this.judge(tr), s = this.sp.stars; return !v.ok ? 0 : v.q3 && called && fires <= s.fires3 ? 3 : fires <= s.fires2 ? 2 : 1; }
   /** Every design that can be cast and is within the launch mass. */
   all(): HDesign[] {
     const sp = this.sp, out: HDesign[] = [];
