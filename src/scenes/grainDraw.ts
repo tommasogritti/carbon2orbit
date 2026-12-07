@@ -6,7 +6,7 @@
 import Phaser from 'phaser';
 import { W, H } from '../core';
 import { CORE_NAME, clamp } from '../grain/model';
-import { LAB, POUR, calCell, CELL, STAND, SAFE, paintSection, paintPorts } from '../grain/view2d';
+import { LAB, POUR, calCell, CELL, STAND, STACK, stackBar, FINAL, paintSection, paintPorts } from '../grain/view2d';
 import type { GrainScene } from './Grain';
 
 type Gfx = Phaser.GameObjects.Graphics; type Box = readonly [number, number, number, number];
@@ -24,29 +24,40 @@ export const SIGN = { lit: 2.2, out: 6.8, end: 9.4 };
 export const TURN: [string, string][] = [
   ['Kept in a safe: a bendy, mouse-grey bar of solid rocket fuel. It stood for three months’ work.', 'Metro, April 2008 · the safe as drawn is the game’s own'],
   ['For his next rocket he would need 197 kg of it.', 'Metro, April 2008 · the stack only stands for the figure'],
-  ['That April the company had just acquired a provisional patent for a hybrid fuel.', 'Metro, April 2008'],
+  ['That April the company had just acquired a provisional patent for a hybrid fuel.', 'Metro, April 2008 · the folder is the game’s own picture'],
   ['The Ātea-1 that flew burned a hybrid: solid fuel at the back of the booster, and the rest of the booster full of liquid oxidiser under very high pressure.', 'Peter Beck, Science Learning Hub, 2011'],
 ];
-/** The HUD's boxes, in screen units. While a motor burns: only the small section and the trace, along the bottom. */
+/** The last picture's caption: what the Herald reported of the final ground test, and what is the game's. */
+export const LAST: [string, string] = ['7 October 2009: the final ground test of Ātea-1, in an old jet-engine test cell at Air New Zealand’s engineering base in Auckland. Those watching stood behind six layers of glass.', 'NZ Herald, 8 October 2009 · the cell as drawn is the game’s own'];
+/** Where the captions' band begins (it is the bottom 22 % of the picture), and how far the stand is panned for the turn's last picture. */
+const BAND = 140, TURN_PAN = -84;
+/** The HUD's boxes, in screen units. While a motor burns: only the small section and the trace, along the bottom. `BOXN`: on a phone, where the page's buttons lie down the right edge, the right-hand panels sit further left. */
 const BOX = { disc: [4, 30, 98, 104], cal: [4, 136, 98, 40], trace: [104, 111, 121, 65], rows: [228, 105, 88, 72], discF: [4, 112, 60, 64], traceF: [196, 111, 120, 65], mach: [68, 162, 124, 14] } as const;
-/** What is on the screen now: which picture (0 the lab, 1 the cell, 2 the stand, 3 the cast's close-up, 4 the safe), how far the stand is panned, and the panels. */
+const BOXN = { ...BOX, trace: [104, 111, 98, 65], rows: [204, 105, 88, 72], traceF: [172, 111, 120, 65], mach: [66, 162, 104, 14] } as const;
+/** What is on the screen now: which picture (0 the lab, 1 the cell, 2 the stand, 3 the cast's close-up, 4 the safe, 5 the stack, 6 the folder, 7 the last test's cell through its window), how far the stand is panned, and the panels. While a grain is cast only the small section and the gauges are up, so the pot under its bell jar is clear. */
 export interface Lay { view: number; pan: number; disc?: Box; cal?: Box; trace?: Box; rows?: Box; mach?: Box }
 export function lay(s: GrainScene): Lay {
-  if (s.phase === 'sign') return { view: 2, pan: -48 };
-  if (s.act === 'turn') return s.turnT < 2 * TURN_S ? { view: 4, pan: 0 } : { view: 2, pan: -48 };
-  if (s.phase === 'fire') return { view: s.act === 'solid' ? 1 : 2, pan: s.act === 'solid' ? 0 : -STAND.pan, disc: BOX.discF, trace: BOX.traceF, mach: s.act === 'hybrid' ? BOX.mach : undefined };
-  if (s.act === 'solid' && s.phase !== 'design') return { view: 3, pan: 0, disc: BOX.disc, cal: BOX.cal, rows: BOX.rows };
-  return { view: s.act === 'solid' ? 0 : 2, pan: 0, disc: BOX.disc, cal: BOX.cal, trace: BOX.trace, rows: BOX.rows };
+  const B = s.narrow ? BOXN : BOX;
+  if (s.phase === 'sign') return { view: 7, pan: 0 };
+  if (s.act === 'turn') { const i = Math.min(TURN.length - 1, Math.floor(s.turnT / TURN_S)); return i < 3 ? { view: 4 + i, pan: 0 } : { view: 2, pan: TURN_PAN }; }
+  if (s.phase === 'fire') return { view: s.act === 'solid' ? 1 : 2, pan: s.act === 'solid' ? 0 : -STAND.pan, disc: B.discF, trace: B.traceF, mach: s.act === 'hybrid' ? B.mach : undefined };
+  if (s.act === 'solid' && s.phase !== 'design') return { view: 3, pan: 0, disc: B.discF, rows: B.rows };
+  return { view: s.act === 'solid' ? 0 : 2, pan: 0, disc: B.disc, cal: B.cal, trace: B.trace, rows: B.rows };
 }
 
 const panel = (g: Gfx, [x, y, w, h]: Box) => g.fillStyle(INK, 0.92).fillRoundedRect(x, y, w, h, 3).lineStyle(0.4, 0x3a4658, 1).strokeRoundedRect(x, y, w, h, 3);
 const dashH = (g: Gfx, x0: number, x1: number, y: number, col: number, a = 0.8) => { g.lineStyle(0.35, col, a); for (let x = x0; x < x1 - 1; x += 3) g.lineBetween(x, y, x + 1.5, y); };
-/** A soft blob of light for the additive layer. */
-const soft = (g: Gfx, x: number, y: number, rx: number, ry: number, col: number, a: number) => { for (let i = 0; i < 10; i++) g.fillStyle(col, a / 10).fillEllipse(x, y, 2 * rx * (1 - i / 11), 2 * ry * (1 - i / 11)); };
+/** A soft round puff from the scene's pool (one texture, tinted and stretched): smoke, or with `add` light. `z` its depth: 10.5 is over the picture's moving parts, 8 under them, 10.95 over the last picture's window. XG has no pool: its picture is all in 3D. */
+function blob(s: GrainScene, x: number, y: number, rx: number, ry: number, col: number, a: number, add = false, z = 10.5) {
+  const im = s.puffs[s.pi]; if (!im || a <= 0.004) return; s.pi++;
+  im.setPosition(x, y).setDisplaySize(2 * rx, 2 * ry).setTint(col).setAlpha(Math.min(1, a)).setBlendMode(add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setVisible(true); if (im.depth !== z) im.setDepth(z);
+}
+/** Light thrown on the picture (HD). */
+const soft = (s: GrainScene, x: number, y: number, rx: number, ry: number, col: number, a: number, z = 10.5) => blob(s, x, y, rx * 1.4, ry * 1.4, col, a * 1.5, true, z);
 /** A plume: a run of blobs from (x, y) downrange, their half-height going from r0 to r1, their light falling away with the distance. */
 const jet = (g: Gfx, x: number, y: number, len: number, r0: number, r1: number, col: number, a: number, n = 16) => { for (let i = 0; i < n; i++) { const u = i / (n - 1), r = r0 + (r1 - r0) * u; g.fillStyle(col, a * (1 - u) * (1 - 0.3 * u)).fillEllipse(x + u * len, y, Math.max((len / n) * 2.6, r * 1.5), 2 * r); } };
 /** A puff of smoke with a soft edge. */
-const puff = (g: Gfx, x: number, y: number, r: number, col: number, a: number) => { g.fillStyle(col, a * 0.4).fillCircle(x, y, r).fillCircle(x, y, r * 0.74).fillCircle(x, y, r * 0.46); };
+const puff = (s: GrainScene, x: number, y: number, r: number, col: number, a: number, z = 10.5) => blob(s, x, y, r * 1.5, r * 1.5, col, a * 1.15, false, z);
 /** A curve of n samples through `at`, solid or dashed. */
 const curve = (g: Gfx, n: number, at: (i: number) => [number, number], dash = 0) => { let prev: [number, number] | undefined; for (let i = 0; i < n; i++) { const p = at(i); if (prev && (!dash || Math.floor(i / dash) % 2 === 0)) g.lineBetween(prev[0], prev[1], p[0], p[1]); prev = p; } };
 const cross = (g: Gfx, x: number, y: number, r: number, col: number, wd = 0.6) => g.lineStyle(wd, col, 1).lineBetween(x - r, y - r, x + r, y + r).lineBetween(x + r, y - r, x - r, y + r);
@@ -56,15 +67,16 @@ const quad = (g: Gfx, col: number, a: number, cx: number, cy: number, ang: numbe
 
 // ------------------------------------------------------------------ the frame
 export function drawScene(s: GrainScene) {
-  const g = s.hud, w = s.world, gl = s.glow, tx = s.tx; g.clear(); w.clear(); gl?.clear(); s.back.clear(); s.li = 0;
+  const g = s.hud, w = s.world, gl = s.glow, tx = s.tx; g.clear(); w.clear(); gl?.clear(); s.back.clear(); s.li = 0; s.demo = -1;
+  for (let i = 0; i < s.pi; i++) s.puffs[i].setVisible(false); s.pi = 0;
   for (const l of s.labels) l.setVisible(false);
   for (const k of Object.keys(tx)) tx[k].setVisible(false);
   const story = s.act === 'turn' || s.phase === 'sign', L = lay(s);
   s.pan = L.view !== 2 || story || s.view !== 2 ? L.pan : s.pan + (L.pan - s.pan) * Math.min(1, s.dtNow * (s.phase === 'fire' ? 3.2 : 9)); s.view = L.view;
   if (Math.abs(s.pan - L.pan) < 0.05) s.pan = L.pan;
   if (s.t > s.callT) { const [c, bad] = story ? ['', false] as const : idleCall(s); s.call = c; s.callBad = bad; }
-  if (s.call && !story) { tx.call.setText(s.call).setColor(s.callBad ? RED : AMBER).setVisible(true); const b = tx.call.getBounds(); g.fillStyle(INK, 0.72).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }
-  if (!s.x3) s.bg.forEach((b, i) => b.setVisible(i === L.view).setX(i === 2 ? s.pan : 0));
+  if (s.call && !story) { tx.call.setText(s.call).setColor(s.callBad ? RED : AMBER).setX(s.narrow ? 196 : 208).setVisible(true); const b = tx.call.getBounds(); g.fillStyle(INK, 0.72).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }
+  if (!s.x3) { s.bg.forEach((b, i) => b.setVisible(i === L.view).setX(i === 2 ? s.pan : 0)); s.win!.setVisible(L.view === 7); }
   const firing = s.phase === 'fire' && s.fireT >= 0, trS = s.fired, trH = s.hfired, i = s.fireIdx();
   const burn = !firing ? 0 : s.act === 'solid' ? (s.boomT >= 0 || s.fireT > trS!.tb ? 0 : clamp(trS!.P[i] / s.p.solid.pLimit, 0, 1.5)) : s.fireT < trH!.tb ? clamp(trH!.P[i] / s.p.hybrid.pLimit, 0, 1.5) : 0;
   s.hf?.set({ act: L.view, burn, boom: s.boomT >= 0 ? Math.max(0, 1 - s.boomT / 0.5) : 0, pan: s.pan });
@@ -151,6 +163,8 @@ function drawLab(s: GrainScene, g: Gfx) {
   const e = s.eggAt(), t = s.t;
   if (s.eggSel) g.lineStyle(0.8, 0xffcf6b, 0.6 + 0.4 * Math.sin(t * 6)).strokeCircle(e.x, e.y, e.r);
   else if (!s.eggFound && t % 6 < 0.35) { const k = Math.sin(((t % 6) / 0.35) * Math.PI); g.lineStyle(0.4, 0xffffff, 0.8 * k).lineBetween(e.x - 2 * k, e.y - 5, e.x + 2 * k, e.y - 5).lineBetween(e.x, e.y - 5 - 2 * k, e.x, e.y - 5 + 2 * k); }
+  // HD: dust turning in the tubes' light
+  if (s.glow) for (let j = 0; j < 30; j++) { const ph = (t * (0.012 + (j % 5) * 0.004) + j * 0.137) % 1, r = 0.8 + (j % 3) * 0.35; blob(s, 108 + ((j * 53.7) % 206) + Math.sin(t * 0.3 + j) * 3, 16 + ph * 84, r, r, 0xfff8e0, 0.55 * Math.sin(ph * Math.PI) * (0.55 + 0.45 * Math.sin(t * 1.3 + j * 2)), true); }
 }
 /** The wall calendar's days crossed off as the grain cures. */
 function drawDays(s: GrainScene, cell: (k: number) => [number, number, number, number] | undefined, g: Gfx) {
@@ -198,7 +212,7 @@ function drawMotor(s: GrainScene, w: Gfx, gl?: Gfx) {
   const xg = x0 + 3, xn = xg + L, rt = (sp.throat[d.throat] / 2) * k, re = R * 0.72, xe = xn + 16, xm = xg + L * 0.5;
   // the cradles on the rail, and the warning lamp
   for (const cx of [x0 + L * 0.28, x0 + L * 0.82]) { w.fillStyle(0x2f63b4, 1).fillRect(cx - 2.2, y + R + 2.4, 4.4, CELL.rail - (y + R + 2.4)); w.fillStyle(0x1d2026, 1).fillRect(cx - 4, y + R + 1.4, 8, 1.6); }
-  if (s.fireT > -LEAD && Math.sin(t * 9) > 0) { w.fillStyle(0xff4a34, 1).fillCircle(CELL.lamp[0], CELL.lamp[1], 2.6); if (gl) soft(gl, CELL.lamp[0], CELL.lamp[1], 10, 10, 0xff3020, 0.5); }
+  if (s.fireT > -LEAD && Math.sin(t * 9) > 0) { w.fillStyle(0xff4a34, 1).fillCircle(CELL.lamp[0], CELL.lamp[1], 2.6); if (gl) soft(s, CELL.lamp[0], CELL.lamp[1], 10, 10, 0xff3020, 0.5); }
   if (burst) return drawBurst(s, w, gl, { xg, xn, xm, L, R, xe, re, rt });
   // the case, the liner, the propellant
   w.fillStyle(0x8f98a4, 1).fillRect(x0, y - R - 1.8, L + 7, 2 * R + 3.6); w.fillStyle(0xd4dae2, 1).fillRect(x0, y - R - 1.8, L + 7, 0.7); w.fillStyle(0x596069, 1).fillRect(x0, y + R + 1.1, L + 7, 0.7);
@@ -223,40 +237,61 @@ function drawMotor(s: GrainScene, w: Gfx, gl?: Gfx) {
     jet(p, xe, y, Lp * fl, re + 1.2, re + 7, 0xffd890, al * 0.5); jet(p, xe, y, Lp * 0.85 * fl, re + 0.2, re + 3.4, 0xfff0c8, al * 0.8);
     jet(w, xe, y, Lp * 0.62 * fl, re * 0.85, re * 0.6, 0xffffff, 0.95, 12);
     for (let j = 0; j < 16; j++) { const ph = (t * 2.6 + j / 16 + (j % 5) * 0.21) % 1, px = xe + 8 + ph * Lp * 1.25, py = y + Math.sin(j * 7.7) * (2 + 7 * ph); w.fillStyle(0xfff6d8, 0.9 * (1 - ph)).fillRect(px, py, 1.6 * (1 - ph) + 0.4, 0.5); }   // burning specks thrown down the plume
-    if (gl) { soft(gl, xe + 12, y, 60, 30, 0xfff0d0, 0.34 * f); soft(gl, xe + 40, CELL.rail + 8, 80, 7, 0xffd9a0, 0.3 * f); soft(gl, xm, y - R - 2, L * 0.7, 3, 0xffe0b0, 0.25 * f); soft(gl, x0 - 16, y, 9, 20, 0xffd9a0, 0.18 * f); }
+    if (gl) { soft(s, xe + 12, y, 60, 30, 0xfff0d0, 0.34 * f); soft(s, xe + 40, CELL.rail + 8, 80, 7, 0xffd9a0, 0.3 * f); soft(s, xm, y - R - 2, L * 0.7, 3, 0xffe0b0, 0.25 * f); soft(s, x0 - 16, y, 9, 20, 0xffd9a0, 0.18 * f); }
     s.hf?.heat(xe + 30, y - 4, 44, 0.9 * f);
   }
   if (smoke > 0) for (let j = 0; j < 64; j++) {
     const ph = (t * 0.33 + j / 64 + (j % 7) * 0.13) % 1, far = xe + 30 + ph * 190, up = ph * ph * (20 + (j % 5) * 9), px = far + Math.sin(j * 3.3) * 6, py = y - up + Math.sin(j * 5.1 + t * 0.6) * (4 + 10 * ph) + (j % 4) * 3;
-    const a = (0.16 - 0.1 * ph) * smoke * (done ? 1 : Math.min(1, f * 1.6)); puff(w, px, py, 7 + ph * 17 + (j % 3) * 2, j % 4 ? 0xf2f1ee : 0xd9d7d2, a * 1.5);
-    if (gl && lit && j % 8 === 0) soft(gl, px, py, 14, 10, 0xffd9a8, 0.07 * (1 - ph) * f);
+    const a = (0.16 - 0.1 * ph) * smoke * (done ? 1 : Math.min(1, f * 1.6)); puff(s, px, py, 7 + ph * 17 + (j % 3) * 2, j % 4 ? 0xf2f1ee : 0xd9d7d2, a * 1.5);
+    if (gl && lit && j % 8 === 0) soft(s, px, py, 14, 10, 0xffd9a8, 0.07 * (1 - ph) * f);
   }
 }
-/** A case splits along its length: the flash (under the HUD), the two halves and seven burning pieces thrown, smoke filling the cell, the wreck left on the stand. A failed bench test. */
+/** Half of a split case, tumbling: a curved shell, seen now from its back (steel, a highlight along it, scorched) and now from its hollow side (its two cut edges, the liner inside them, char in the trough, still glowing in places). */
+function shell(w: Gfx, cx: number, cy: number, ang: number, len: number, R: number, roll: number, t: number) {
+  const th = R * (0.95 + 0.55 * Math.abs(Math.cos(roll))), hollow = Math.sin(roll) > 0, e = Math.min(2.6, th * 0.36), x0 = -len / 2, y0 = -th / 2;
+  w.save(); w.translateCanvas(cx, cy); w.rotateCanvas(ang);
+  w.fillStyle(0x0b0c0f, 1).fillRoundedRect(x0 - 0.5, y0 - 0.5, len + 1, th + 1, e + 0.4); w.fillStyle(0x77808b, 1).fillRoundedRect(x0, y0, len, th, e);
+  if (hollow) {
+    w.fillStyle(0xc4aa78, 1).fillRoundedRect(x0 + 0.8, y0 + 0.8, len - 1.6, th - 1.6, e * 0.8); w.fillStyle(0x1c1917, 1).fillRoundedRect(x0 + 1.5, y0 + 1.5, len - 3, th - 3, e * 0.6);
+    w.fillStyle(0x3b312b, 1).fillRoundedRect(x0 + 2.4, -th * 0.1, len - 4.8, th * 0.28, 0.6);
+    for (let j = 0; j < 7; j++) w.fillStyle(0xff8a3c, 0.45 + 0.4 * Math.sin(t * 5 + j * 1.7)).fillCircle(x0 + 3 + ((j * 17.3) % (len - 6)), ((j * 7.7) % Math.max(0.5, th - 3.6)) - (th - 3.6) / 2, 0.5);
+  } else {
+    w.fillStyle(0x4a5059, 1).fillRoundedRect(x0, th * 0.08, len, th * 0.42, e); w.fillStyle(0xaab2bc, 1).fillRect(x0 + e, -th * 0.3, len - 2 * e, Math.max(0.4, th * 0.07));
+    w.fillStyle(0x121317, 0.7).fillEllipse(len * 0.08, 0, len * 0.46, th * 0.9); w.fillStyle(0x121317, 0.55).fillEllipse(-len * 0.3, th * 0.1, len * 0.24, th * 0.7);
+  }
+  // where it tore from its other half: a ragged edge, burnt
+  for (let x = x0 + 2; x < -x0 - 3; x += 3.4) { const dp = 0.7 + ((x * 7.3) % 1.3 + 1.3) % 1.3; w.fillStyle(0x0b0c0f, 1).fillTriangle(x, y0 - 0.6, x + 2.6, y0 - 0.6, x + 1.1, y0 + dp); }
+  w.restore();
+}
+/** A case splits along its length: the flash, the two halves (curved shells) and seven burning pieces thrown, smoke filling the cell, the wreck left on the stand. A failed bench test. The smoke, the flash and the pieces' glow are soft puffs from the scene's pool. */
 function drawBurst(s: GrainScene, w: Gfx, gl: Gfx | undefined, m: { xg: number; xn: number; xm: number; L: number; R: number; xe: number; re: number; rt: number }) {
-  const bt = s.boomT, y = CELL.y, x0 = CELL.x0, t = s.t, { xm, L, R, xn } = m, ground = CELL.floor + 5;
+  const bt = s.boomT, y = CELL.y, x0 = CELL.x0, t = s.t, { xm, L, R, xn } = m, ground = CELL.floor + 5, hd = !!gl;
   // the scorch on the wall behind, what stays on the stand: the head closure on the load cell, a torn stub of case, the nozzle fallen on the plinth
-  for (let j = 0; j < 9; j++) w.fillStyle(0x08080a, 0.07 * clamp(bt / 0.3, 0, 1)).fillEllipse(xm + Math.sin(j * 2.1) * 12, y - 6 + Math.cos(j * 1.7) * 8, 90 - j * 6, 56 - j * 4);
+  const sc = clamp(bt / 0.3, 0, 1); blob(s, xm, y - 5, 80, 50, 0x040405, 0.85 * sc, false, 8); blob(s, xm + 10, y - 9, 46, 30, 0x040405, 0.8 * sc, false, 8);
   w.fillStyle(0x596069, 1).fillRect(x0, y - R - 1.8, 3, 2 * R + 3.6); w.fillStyle(0x8f98a4, 1).fillTriangle(x0 + 3, y - R - 1.8, x0 + 13, y - R - 3.4, x0 + 3, y - R + 4).fillTriangle(x0 + 3, y + R + 1.8, x0 + 9, y + R + 2.6, x0 + 3, y + R - 5); w.fillStyle(0x2a2624, 1).fillRect(x0 + 3, y - R + 2, 2.4, 2 * R - 4);
   const nz = fly(xn + 4, y, 46, -18, bt, CELL.rail + 4.4); quad(w, 0x596069, 1, nz.x, nz.y, 0.5 + nz.u * 5, 2 * R + 3.6, 4); quad(w, 0x24262b, 1, nz.x + 3, nz.y - 1, 0.5 + nz.u * 5, 2 * R * 0.7, 9);
-  // the two halves of the case, thrown
+  // the two halves of the case, thrown and tumbling
   const up = fly(xm, y - R * 0.5, -34, -100, bt, ground), dn = fly(xm, y + R * 0.6, 26, -34, bt, CELL.rail + 5);
-  for (const [h, spin, a0] of [[up, -5.2, 0.1], [dn, 3.4, -0.06]] as const) { const a = a0 + spin * h.u; quad(w, 0x15171c, 1, h.x, h.y, a, L + 5, 4.4); quad(w, 0x8f98a4, 1, h.x, h.y, a, L + 4, 3.4); quad(w, 0xc4aa78, 1, h.x + Math.sin(a) * 1.1, h.y - Math.cos(a) * 1.1, a, L + 2, 1); quad(w, 0x3a3432, 1, h.x - Math.sin(a) * 0.9, h.y + Math.cos(a) * 0.9, a, L * 0.9, 1.2); }
+  shell(w, up.x, up.y, 0.1 - 5.2 * up.u, L + 4, R, 0.5 + 7 * up.u, t); shell(w, dn.x, dn.y, -0.06 + 3.4 * dn.u, L + 4, R, 2.3 + 5 * dn.u, t);
   // seven burning pieces of propellant, on arcs, with their trails; they burn on where they land
+  const hotP: [number, number, number][] = [];
   for (let j = 0; j < 7; j++) {
     const a = 0.35 + j * 0.4, v = 84 + ((j * 37) % 5) * 13, gy = ground + ((j * 3) % 5) * 1.4 - 3;
     for (let q = 5; q >= 0; q--) { const p = fly(xm, y, Math.cos(a) * v, -Math.sin(a) * v * 0.95 - 18, Math.max(0, bt - q * 0.035), gy); if (p.on && q) continue;
       const glow = p.on ? clamp(1 - p.since / 1.8, 0, 1) : 1; if (glow <= 0) { w.fillStyle(0x1a1816, 1).fillCircle(p.x, p.y, 1); continue; }
-      w.fillStyle(q ? 0xff8a2a : 0xfff0c0, (q ? 0.5 * (1 - q / 6) : 1) * glow).fillCircle(p.x, p.y, q ? 1.5 - q * 0.15 : 1.5 + 0.4 * Math.sin(t * 40 + j));
-      if (!q) { w.fillStyle(0xffa040, 0.6 * glow).fillCircle(p.x, p.y, 2.6); if (gl) soft(gl, p.x, p.y, 9, 7, 0xffb060, 0.5 * glow); if (p.on) for (let z = 0; z < 4; z++) { const ph = (t * 0.7 + z / 4) % 1; w.fillStyle(0xd8d4cc, 0.12 * (1 - ph) * glow).fillCircle(p.x + Math.sin(z * 2 + t) * 2 * ph, p.y - ph * 16, 2 + ph * 4); } }
+      if (q) w.fillStyle(0xff8a2a, 0.5 * (1 - q / 6) * glow).fillCircle(p.x, p.y, 1.5 - q * 0.15); else hotP.push([p.x, p.y, glow]);
+      if (!q && p.on) for (let z = 0; z < 3; z++) { const ph = (t * 0.7 + z / 3) % 1; puff(s, p.x + Math.sin(z * 2 + t) * 2 * ph, p.y - 2 - ph * 16, 2 + ph * 4, 0xd8d4cc, 0.16 * (1 - ph) * glow); }
     }
   }
-  // the smoke: out from the motor, filling the cell in a second and a half, then thinning
-  const grow = clamp(bt / 1.5, 0, 1), thin = 1 - 0.35 * clamp((bt - 1.6) / 1.6, 0, 1);
-  for (let j = 0; j < 90; j++) { const a = j * 2.4, q = (0.25 + ((j * 0.37) % 0.75)) * grow, px = xm + 40 * grow + Math.cos(a) * q * 190, py = y - 6 - grow * 10 + Math.sin(a) * q * 62 + Math.sin(t * 0.5 + j) * 2;
-    puff(w, px, py, 11 + grow * 17 + (j % 4) * 2, j % 3 ? 0x56524e : 0x8a857c, (0.07 + 0.15 * grow) * thin); }
-  if (bt < 0.3) { const q = 1 - bt / 0.3; w.fillStyle(0xfff4d8, 0.55 * q).fillRect(0, 0, W, H); for (let j = 0; j < 7; j++) w.fillStyle(0xfffaf0, 0.3 * q).fillCircle(xm, y, (16 + bt * 260) * (1 - j / 8)); }
-  if (gl && bt < 0.6) soft(gl, xm, y, 150, 90, 0xffe0b0, 0.6 * (1 - bt / 0.6));
+  // the smoke: out from the motor, filling the cell in a second and a half, then lifting and thinning
+  const grow = clamp(bt / 1.5, 0, 1), thin = 1 - 0.4 * clamp((bt - 1.6) / 1.6, 0, 1);
+  for (let j = 0; j < 46; j++) { const a = j * 2.4, q = (0.2 + ((j * 0.37) % 0.8)) * grow, px = xm + 40 * grow + Math.cos(a) * q * 190, py = y - 8 - grow * 16 + Math.sin(a) * q * 56 + Math.sin(t * 0.5 + j) * 2;
+    blob(s, px, py, 22 + grow * 32 + (j % 4) * 5, 17 + grow * 24 + (j % 3) * 4, j % 3 ? 0x6f6a63 : 0x9c968b, (0.14 + 0.26 * grow) * thin); }
+  // the pieces' hot cores, through the smoke: white in orange
+  for (const [px, py, glow] of hotP) { blob(s, px, py, 7, 6, 0xff8a2a, 0.8 * glow, true); blob(s, px, py, 2.6 + 0.5 * Math.sin(t * 40 + px), 2.4, 0xfff6dc, glow, true); if (hd) soft(s, px, py, 12, 9, 0xffb060, 0.3 * glow); }
+  // the flash: a white ball that swells and is gone in a third of a second; the screen itself is only tinted
+  if (bt < 0.35) { const q = 1 - bt / 0.35; blob(s, xm, y, 60 + bt * 520, 46 + bt * 400, 0xfff0cc, 0.85 * q, true); blob(s, xm, y, 22 + bt * 170, 18 + bt * 130, 0xffffff, q, true); w.fillStyle(0xfff4d8, 0.22 * q).fillRect(0, 0, W, H); }
+  if (hd && bt < 0.9) soft(s, xm, y, 150, 90, 0xffd9a8, 0.4 * (1 - bt / 0.9), 8);
 }
 
 // ------------------------------------------------------------------ act two's picture
@@ -266,19 +301,21 @@ function boosterAt(s: GrainScene, pan: number) {
   const x1 = STAND.x1 + pan, xg1 = x1 - nz, xg0 = xg1 - Lg, xt1 = xg0 - inj, xt0 = xt1 - Lt;
   return { R, Ro: R + 1.3, Lg, Lt, nz, inj, x1, xg1, xg0, xt1, xt0 };
 }
-/** Act two's booster on its stand, cut along its length: the carbon tank and its oxidiser, the injector, the grain and its ports, the nozzle; its plume, orange and clear with shock diamonds in it, and little smoke. */
+/** Act two's booster on its stand in the quarry, cut along its length: the carbon tank and its oxidiser, the injector, the grain and its ports, the nozzle; its plume, orange and clear with shock diamonds in it, and little smoke; the standing water downrange mirrors the plume. With `s.demo` (the turn's last picture) it burns for show: lit, the tank's level falling, the ports opening. */
 function drawBooster(s: GrainScene, w: Gfx, gl: Gfx | undefined, pan: number) {
-  const sp = s.p.hybrid, d = s.hm.d, tr = s.hfired, kr = STAND.kr, y = STAND.y, t = s.t, { R, Ro, Lg, Lt, inj, x1, xg1, xg0, xt1, xt0 } = boosterAt(s, pan);
-  const firing = s.phase === 'fire', i = s.fireIdx(), lit = firing && s.fireT >= 0 && s.fireT < tr!.tb;
-  const lead = firing && s.fireT < 0, shown = !lead && (firing || s.showFired || s.phase === 'sign') && !!tr, frac = !shown ? 1 : firing ? 1 - (1 - tr!.oxLeft) * clamp(s.fireT / tr!.tb, 0, 1) : tr!.oxLeft, rNow = !shown ? sp.port[d.port] / 2 : tr!.R[firing ? i : tr!.R.length - 1], F = lit ? tr!.F[i] : 0;
-  const through = shown && tr!.end === 'through' && (!firing || s.fireT >= tr!.tb);
+  const sp = s.p.hybrid, d = s.hm.d, tr = s.hfired, kr = STAND.kr, y = STAND.y, t = s.t, hd = !!gl, { R, Ro, Lg, Lt, inj, x1, xg1, xg0, xt1, xt0 } = boosterAt(s, pan);
+  const firing = s.phase === 'fire', i = s.fireIdx(), dm = s.demo, r0 = sp.port[d.port] / 2;
+  let lit: boolean, shown: boolean, frac: number, rNow: number, sFl: number;
+  if (dm >= 0) { const u = clamp((dm - 0.14) / 0.76, 0, 1); lit = dm > 0.14 && dm < 0.9; shown = dm > 0.14; frac = 1 - 0.97 * u; rNow = r0 + Math.max(0, s.hm.web() - sp.wMin) * 0.85 * u; sFl = lit ? (0.82 - 0.22 * u) * clamp((dm - 0.14) / 0.04, 0, 1) : 0; }
+  else { const lead = firing && s.fireT < 0; lit = firing && s.fireT >= 0 && s.fireT < tr!.tb; shown = !lead && (firing || s.showFired) && !!tr; frac = !shown ? 1 : firing ? 1 - (1 - tr!.oxLeft) * clamp(s.fireT / tr!.tb, 0, 1) : tr!.oxLeft; rNow = !shown ? r0 : tr!.R[firing ? i : tr!.R.length - 1]; sFl = lit ? clamp(tr!.F[i] / (sp.cf * sp.pLimit * Math.PI * sp.throat * sp.throat / 4), 0, 1.3) : 0; }
+  const through = dm < 0 && shown && tr!.end === 'through' && (!firing || s.fireT >= tr!.tb);
   // saddles on the rail, the thrust post and its load cell at the head
   for (const cx of [xt0 + Lt * 0.3, xg0 + Lg * 0.5]) { w.fillStyle(0x1d2026, 1).fillRect(cx - 3.4, y + Ro - 0.6, 6.8, STAND.rail - (y + Ro) + 0.6); w.fillStyle(0x3a3f4a, 1).fillRect(cx - 4.6, y + Ro - 0.6, 9.2, 1.2); }
   w.fillStyle(0x234f92, 1).fillRect(xt0 - Ro - 7.4, y - Ro - 2, 4.2, STAND.rail - (y - Ro - 2)); w.fillStyle(0x3f7fd0, 1).fillRect(xt0 - Ro - 7.4, y - Ro - 2, 1.2, STAND.rail - (y - Ro - 2)); w.fillStyle(0xc9ced4, 1).fillRect(xt0 - Ro - 3.2, y - 2.4, 3.2, 4.8);
-  // the carbon case: black, wound; a domed head
+  // the carbon case: black, wound; a domed head; the grey sky along its top, so it stands off the rock behind
   w.fillStyle(0x15171b, 1).fillRoundedRect(xt0 - Ro, y - Ro, xg1 - (xt0 - Ro) + 2, 2 * Ro, { tl: Ro, bl: Ro, tr: 0.5, br: 0.5 });
   w.lineStyle(0.3, 0x4e5562, 0.7); for (let x = xt0 - Ro + 5; x < xg1; x += 3.2) w.lineBetween(x, y - Ro + 0.3, x + 1.6, y - R - 0.1);
-  w.fillStyle(0x6a7280, 0.9).fillRect(xt0 - Ro + 4, y - Ro + 0.4, xg1 - xt0 + Ro - 5, 0.45);
+  w.fillStyle(0x9aa4b4, 0.95).fillRect(xt0 - Ro + 4, y - Ro + 0.3, xg1 - xt0 + Ro - 5, 0.5); w.lineStyle(0.3, 0x9aa4b4, 0.7).beginPath().arc(xt0, y, Ro - 0.3, Math.PI, Math.PI * 1.5).strokePath();
   // the tank, cut open: gas above, the liquid lying along the bottom and falling as it is used
   w.fillStyle(0x222a34, 1).fillRoundedRect(xt0 - R * 0.75, y - R, Lt + R * 0.75, 2 * R, { tl: R * 0.9, bl: R * 0.9, tr: 0, br: 0 });
   if (frac > 0.005) { const hL = 2 * R * frac, q = Math.min(1, frac * 1.6); w.fillStyle(0x86bfe6, 0.95).fillRoundedRect(xt0 - R * 0.75 * q, y + R - hL, Lt + R * 0.75 * q, hL, { tl: frac > 0.6 ? R * 0.9 : 0, bl: R * 0.9 * q, tr: 0, br: 0 }); w.fillStyle(0xd4ecfa, 0.9).fillRect(xt0, y + R - hL, Lt, 0.6 + (lit ? 0.3 * Math.sin(t * 17) : 0)); }
@@ -294,20 +331,65 @@ function drawBooster(s: GrainScene, w: Gfx, gl: Gfx | undefined, pan: number) {
   w.fillStyle(0x8e3a2c, 1).fillRect(xg1, y - R, 5, 2 * R); w.fillStyle(lit ? 0xffe0a0 : 0x0c0d10, 1).fillRect(xg1, y - rt, 5, 2 * rt);
   w.fillStyle(0x2a2c31, 1).fillTriangle(xg1 + 5, y - rt, x1, y - re, x1, y - re - 1.5).fillTriangle(xg1 + 5, y - rt, xg1 + 5, y - rt - 2.8, x1, y - re - 1.5).fillTriangle(xg1 + 5, y + rt, x1, y + re, x1, y + re + 1.5).fillTriangle(xg1 + 5, y + rt, xg1 + 5, y + rt + 2.8, x1, y + re + 1.5);
   if (lit) {   // a clear orange plume, long and narrow, its shock diamonds bright and the gas between them darker; hardly any smoke
-    const sFl = clamp(F / (sp.cf * sp.pLimit * Math.PI * sp.throat * sp.throat / 4), 0, 1.3), Lp = 104 * Math.sqrt(sFl), fl = 0.94 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 61), p = gl || w, al = gl ? 0.5 : 0.62;
+    const Lp = 104 * Math.sqrt(sFl), fl = 0.94 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 61), p = gl || w, al = gl ? 0.5 : 0.62;
     w.fillStyle(0xffb050, 0.9).fillTriangle(xg1 + 5, y - rt, xg1 + 5, y + rt, x1, y - re + 0.3).fillTriangle(xg1 + 5, y + rt, x1, y - re + 0.3, x1, y + re - 0.3);
     jet(p, x1, y, Lp * fl, re * 1.08, re * 1.3, 0xe2501a, al * 0.75, 18); jet(p, x1, y, Lp * 0.86 * fl, re * 0.84, re * 0.8, 0xff8f2a, al, 18);
     const pitch = 9 + 5 * sFl; for (let j = 0; j < 8; j++) { const dx = 6 + j * pitch, q = 1 - dx / (Lp * 0.84); if (q <= 0.08) break; w.fillStyle(0x6a2008, 0.5 * q).fillEllipse(x1 + dx - pitch * 0.5, y, pitch * 0.55, re * 1.5 * (0.6 + 0.4 * q)); w.fillStyle(0xffe8a8, 0.9 * q).fillEllipse(x1 + dx, y, (3.4 + 0.5 * Math.sin(t * 50 + j)) * (0.6 + 0.4 * q), re * 1.2 * (0.5 + 0.5 * q)); }
-    if (gl) { soft(gl, x1 + 20, y, 54, 22, 0xff9a4a, 0.24 * sFl); soft(gl, x1 + 34, STAND.floor + 3, 70, 6, 0xff9a50, 0.3 * sFl); soft(gl, x1 - 30, y + Ro + 2, 40, 4, 0xffa860, 0.2 * sFl); }
+    // the standing water downrange mirrors it; in HD the wet ground, the rail and the rock behind take its light too
+    const [px, py, prx, pry] = STAND.puddle, k2 = Math.min(1, sFl) * fl;
+    blob(s, px + pan - 6, py, prx * 0.95, pry * 1.15, 0xd8480c, 0.9 * k2, true, 8); blob(s, px + pan - 12, py - 0.2, prx * 0.6, pry * 0.5, 0xff7a20, 0.6 * k2, true, 8); for (let j = 0; j < 4; j++) blob(s, px + pan - 26 + j * 11 + Math.sin(t * 9 + j) * 0.8, py - 0.2, 2.6, pry * 0.42, 0xffd9a0, 0.5 * k2 * (1 - j * 0.18), true, 8);
+    if (hd) { soft(s, x1 + 50, y - 4, 96, 40, 0xff8a3a, 0.2 * sFl, 8); soft(s, x1 + 44, STAND.floor + 8, 100, 9, 0xff9a50, 0.3 * sFl, 8); soft(s, x1 + 20, y, 54, 22, 0xff9a4a, 0.22 * sFl); soft(s, x1 - 30, y + Ro + 2, 40, 4, 0xffa860, 0.2 * sFl); for (const [qx, qy, qr] of [[214, STAND.horizon + 40, 30], [150, STAND.horizon + 9, 12]] as const) blob(s, qx + pan, qy, qr * 0.8, 2.2, 0xff8a30, 0.3 * k2, true, 8); }
     s.hf?.heat(x1 + 34, y - 3, 40, 0.8 * sFl);
-    for (let j = 0; j < 10; j++) { const ph = (t * 0.5 + j / 10 + (j % 5) * 0.11) % 1; w.fillStyle(0xd8d4cc, 0.035 * (1 - ph)).fillCircle(x1 + Lp * 0.8 + ph * 40 + Math.sin(j * 3.3) * 3, y - ph * 12 + Math.sin(j * 5.1) * 3, 4 + ph * 8); }
+    for (let j = 0; j < 10; j++) { const ph = (t * 0.5 + j / 10 + (j % 5) * 0.11) % 1; puff(s, x1 + Lp * 0.8 + ph * 40 + Math.sin(j * 3.3) * 3, y - ph * 12 + Math.sin(j * 5.1) * 3, 4 + ph * 8, 0xd8d4cc, 0.05 * (1 - ph)); }
   }
-  if (through) {   // the web gone: flame out through the case's side, then a scorched hole
-    const xm = xg0 + Lg * 0.55, bt = s.boomT < 0 ? 9 : s.boomT, live = bt < 1.5;
-    w.fillStyle(0x0c0d10, 1).fillTriangle(xm - 4, y - Ro, xm + 4, y - Ro, xm, y - R * 0.3);
-    if (live) { const p = gl || w, fl = 0.85 + 0.15 * Math.sin(t * 41), q = 1 - bt / 1.5; p.fillStyle(0xff7a1e, 0.75).fillTriangle(xm - 3.4, y - Ro, xm + 3.4, y - Ro, xm + 7, y - Ro - 34 * fl * q); w.fillStyle(0xfff0c0, 0.95).fillTriangle(xm - 1.6, y - Ro, xm + 1.6, y - Ro, xm + 3.4, y - Ro - 18 * fl * q); if (gl) soft(gl, xm + 3, y - Ro - 10, 26, 22, 0xffa050, 0.4 * q); for (let j = 0; j < 12; j++) { const ph = (t * 0.8 + j / 12) % 1; w.fillStyle(0x4a4744, 0.1 * (1 - ph)).fillCircle(xm + 6 + ph * 16 + Math.sin(j * 3) * 3, y - Ro - 30 * q - ph * 24, 3 + ph * 8); } }
-    else w.fillStyle(0x2a2622, 0.7).fillEllipse(xm + 1, y - Ro - 1, 10, 2.4);
+  if (through) {   // the web gone: a jet of flame out through the case's side, up and downstream, sparks thrown from it, a column of smoke; then a hole that glows and goes dark
+    const xm = xg0 + Lg * 0.55, yt = y - Ro, bt = s.boomT < 0 ? 9 : s.boomT, live = clamp(1 - bt / 1.9, 0, 1), an = -0.61, dx = Math.cos(an), dy = Math.sin(an);
+    if (bt < 7) for (let j = 0; j < 16; j++) { const ph = (t * 0.45 + j / 16) % 1; puff(s, xm + 6 + ph * 50 + Math.sin(j * 3 + t) * 3, yt - 6 - ph * 40, 5 + ph * 13, 0x3a3734, 0.4 * (1 - ph) * clamp(bt / 0.3, 0, 1) * clamp(1.5 - bt / 3.2, 0, 1)); }
+    w.fillStyle(0x0c0d10, 1).fillTriangle(xm - 4.6, yt, xm + 4.6, yt, xm, y - R * 0.3); w.fillStyle(0x2a2622, 0.8).fillEllipse(xm + 1, yt + 0.4, 13, 3);
+    if (live > 0) {
+      const fl = 0.86 + 0.14 * Math.sin(t * 41), Lj = 60 * fl * (0.4 + 0.6 * live), p = gl || w;
+      const tri = (q: Gfx, col: number, a: number, hw: number, len: number) => q.fillStyle(col, a).fillTriangle(xm + dy * hw, yt - dx * hw, xm - dy * hw, yt + dx * hw, xm + dx * len, yt + dy * len);
+      tri(p, 0xff5a14, gl ? 0.7 : 0.8, 5.4, Lj); tri(w, 0xffa63a, 0.9, 3.5, Lj * 0.8); tri(w, 0xffffff, 0.96, 1.9, Lj * 0.55);
+      for (let j = 0; j < 5; j++) { const u = j / 5; blob(s, xm + dx * Lj * (0.1 + 0.8 * u), yt + dy * Lj * (0.1 + 0.8 * u), 9 - 3 * u, 7 - 2 * u, j ? 0xff8a30 : 0xfff0c8, (0.6 - 0.35 * u) * live, true); }
+      for (let j = 0; j < 14; j++) { const age = (bt * 1.3 + j * 0.173) % 1, sp2 = 80 + (j % 5) * 22, a2 = an + ((j * 0.37) % 0.9) - 0.45, f = fly(xm, yt, Math.cos(a2) * sp2, Math.sin(a2) * sp2, age * 0.9, STAND.floor + 4);
+        w.fillStyle(j % 3 ? 0xffd27a : 0xffffff, (1 - age) * live).fillRect(f.x, f.y, 1.1, 1.1); w.fillStyle(0xff8a30, 0.5 * (1 - age) * live).fillRect(f.x - Math.cos(a2) * 1.6, f.y - Math.sin(a2) * 1.6 - 0.4, 1, 1); }
+      if (hd) { soft(s, xm + dx * 20, yt + dy * 20, 44, 32, 0xffa050, 0.4 * live); soft(s, xm + 10, y + Ro, 40, 5, 0xffa050, 0.3 * live); }
+    }
+    const glow = clamp(1 - (bt - 1.4) / 3, 0, 1);
+    if (glow > 0) { w.fillStyle(0xff7a2a, 0.9 * glow).fillEllipse(xm, yt + 0.5, 8, 2.2); w.fillStyle(0xffe0a0, 0.9 * glow).fillEllipse(xm, yt + 0.6, 4, 1.1); blob(s, xm, yt, 10, 7, 0xff8a30, 0.55 * glow, true); }
   }
+}
+/** The last picture's moving parts, behind the window: the booster held on its frame (whole, not cut away), a puff of grey smoke, then its plume into the exhaust duct and its light on the cell; and over the glass the plume's reflections in the panes, one behind another. */
+function drawFinal(s: GrainScene, w: Gfx, gl: Gfx | undefined) {
+  const sp = s.p.hybrid, d = s.hm.d, F = FINAL, kf = F.k, y = F.y, x1 = F.x1, t = s.t, T = s.signT, hd = !!gl;
+  const R = sp.rg * STAND.kr * kf, Ro = R + 0.8, Lg = sp.length[d.length] * STAND.k * kf, Lt = (sp.ox[d.ox] / (sp.rhoOx * Math.PI * sp.rg * sp.rg)) * STAND.kt * kf, xg1 = x1 - 14 * kf, xt0 = xg1 - Lg - 3 * kf - Lt, re = R * 0.95;
+  const on = clamp((T - SIGN.lit) / 0.35, 0, 1) * clamp((SIGN.out - T) / 0.25, 0, 1), lit = on > 0, fl = 0.93 + 0.07 * Math.sin(t * 37) + 0.04 * Math.sin(t * 61);
+  // its light on the cell: the wall behind, the floor, the duct's mouth
+  if (lit) { blob(s, x1 + 26, y, 74, 46, 0xff9a4a, (hd ? 0.55 : 0.32) * on * fl, true, 8); blob(s, x1 + 10, F.floor + 5, 84, 9, 0xffa050, (hd ? 0.55 : 0.3) * on * fl, true, 8); if (hd) { blob(s, x1 - 44, y - 24, 110, 30, 0xff8a40, 0.22 * on, true, 8); blob(s, F.duct, y, 24, 36, 0xffb060, 0.5 * on * fl, true, 8); } }
+  // the saddles, the booster, the straps that hold it down
+  const sad = [xt0 + Lt * 0.3, xg1 - Lg * 0.5];
+  for (const cx of sad) w.fillStyle(0x1d2026, 1).fillRect(cx - 2.6, y + Ro - 0.4, 5.2, F.rail - (y + Ro) + 0.5);
+  w.fillStyle(0x15171b, 1).fillRoundedRect(xt0 - Ro, y - Ro, xg1 - (xt0 - Ro) + 1, 2 * Ro, { tl: Ro, bl: Ro, tr: 0.4, br: 0.4 });
+  w.lineStyle(0.25, 0x4e5562, 0.55); for (let x = xt0 - Ro + 4; x < xg1 - 1; x += 2.4) w.lineBetween(x, y - Ro + 0.4, x + 1.3, y + Ro - 0.4);
+  w.fillStyle(0x8a94a4, 0.9).fillRect(xt0 - Ro + 3, y - Ro + 0.9, xg1 - xt0 + Ro - 4, 0.5); if (lit) w.fillStyle(0xffa860, 0.55 * on).fillRect(xt0 - Ro + 3, y + Ro - 1.3, xg1 - xt0 + Ro - 4, 0.5);
+  for (const cx of sad) { w.fillStyle(0x3f7fd0, 1).fillRect(cx - 1.5, y - Ro - 0.5, 3, 2 * Ro + 1); w.fillStyle(0x234f92, 1).fillRect(cx + 0.5, y - Ro - 0.5, 1, 2 * Ro + 1); }
+  w.fillStyle(0x8e3a2c, 1).fillRect(xg1, y - R, 2.4, 2 * R); w.fillStyle(0x2a2c31, 1).beginPath().moveTo(xg1 + 2.4, y - 3).lineTo(x1, y - re - 0.9).lineTo(x1, y + re + 0.9).lineTo(xg1 + 2.4, y + 3).closePath().fillPath();
+  // a puff of grey smoke as it is lit; it rolls toward the duct and thins
+  const t0 = SIGN.lit - 0.7, sm = clamp((T - t0) / 0.4, 0, 1) * clamp(1 - (T - SIGN.lit - 0.6) / 1.8, 0, 1);
+  if (sm > 0) { const u = clamp((T - t0) / 2.6, 0, 1); for (let j = 0; j < 12; j++) { const a = j * 1.9; puff(s, x1 + 3 + u * (10 + j * 3.6) + Math.cos(a) * 3, y + Math.sin(a) * (2 + u * 9) - u * j * 0.6, 3 + u * (7 + (j % 4) * 2), j % 3 ? 0x8f8f8c : 0x6e6e6c, 0.55 * sm); } }
+  // the plume, into the duct
+  if (lit) {
+    const Lp = (F.duct - x1 - 2) * (0.8 + 0.2 * on), p = gl || w, al = gl ? 0.55 : 0.66;
+    w.fillStyle(0xffd080, 0.9 * on).fillEllipse(x1 - 0.4, y, 1.8, 2 * re);
+    jet(p, x1, y, Lp * fl, re * 1.1, re * 1.5, 0xe2501a, al * 0.75 * on, 14); jet(p, x1, y, Lp * 0.9 * fl, re * 0.84, re * 0.8, 0xff8f2a, al * on, 14);
+    const pitch = 6.6; for (let j = 0; j < 6; j++) { const dx = 3.6 + j * pitch, q = 1 - dx / (Lp * 0.95); if (q <= 0.08) break; w.fillStyle(0x6a2008, 0.45 * q * on).fillEllipse(x1 + dx - pitch * 0.5, y, pitch * 0.55, re * 1.5 * (0.6 + 0.4 * q)); w.fillStyle(0xffe8a8, 0.9 * q * on).fillEllipse(x1 + dx, y, (2.3 + 0.4 * Math.sin(t * 50 + j)) * (0.6 + 0.4 * q), re * 1.2 * (0.5 + 0.5 * q)); }
+    blob(s, x1 + Lp * 0.42, y, Lp * 0.7, re * 3.2, 0xff9a40, 0.5 * on * fl, true);
+  }
+  // what hangs in the cell afterwards
+  const hz = clamp((T - SIGN.lit) / 2, 0, 1); if (hz > 0) for (let j = 0; j < 8; j++) { const ph = (t * 0.1 + j / 8) % 1; puff(s, x1 - 70 + ph * 140 + Math.sin(j * 4.1) * 10, y - 16 - (j % 3) * 5 + Math.sin(t * 0.4 + j) * 2, 15 + (j % 3) * 6, lit ? 0x9a8674 : 0x7b7a78, (hd ? 0.13 : 0.09) * hz * Math.sin(ph * Math.PI)); }
+  // over the window: the plume in the glass, once for each pane, each fainter and a little further off; in HD its light along the reveal too
+  if (lit) { const n = hd ? 5 : 2; for (let k = 1; k <= n; k++) blob(s, x1 + 22 + k * 5, y + k * 3.4, 24 - k * 2, 4.6 - k * 0.5, 0xffb070, ((hd ? 0.17 : 0.09) * on * fl) / Math.sqrt(k), true, 10.95);
+    if (hd) { const [ox0, , ox1, oy1] = F.outer, [, iy0] = F.inner; blob(s, (ox0 + ox1) / 2 + 34, oy1 - 5, 90, 5, 0xffa050, 0.26 * on * fl, true, 10.95); blob(s, ox1 - 9, y, 7, 46, 0xffa050, 0.2 * on * fl, true, 10.95); blob(s, x1 + 20, iy0 - 6, 70, 4, 0xffa050, 0.12 * on * fl, true, 10.95); } }
 }
 
 // ------------------------------------------------------------------ the traces and the read-outs
@@ -437,23 +519,24 @@ function drawCast(s: GrainScene, g: Gfx, box: Box) {
   else s.lab(bx + bw / 2, y + 8, s.pouring ? 'POURING' : c.poured > 0 ? 'HOLD SPACE TO POUR ON' : c.gas > 0.12 ? 'WAIT FOR THE BUBBLES' : 'HOLD SPACE TO POUR', s.pouring ? AMBER : c.gas > 0.12 && c.poured <= 0 ? DIM : GREEN, 0.5, 0);
 }
 
-// ------------------------------------------------------------------ the turn's four pictures, and the sign-off
+// ------------------------------------------------------------------ the turn's four pictures, and the last one
 function drawStory(s: GrainScene, g: Gfx, w: Gfx, L: Lay) {
-  const tx = s.tx; let cap: string, src: string, k: number, i = -1;
-  if (s.phase === 'sign') { cap = '7 October 2009: the final ground-based test of Ātea-1, at Air New Zealand’s engineering base in Auckland, the NZ Herald reported.'; src = 'NZ Herald, 8 October 2009 · this stand, and the numbers on it, are the game’s'; k = clamp(Math.min(s.signT, 6.5 - s.signT) / 0.5, 0, 1); }
-  else { i = Math.min(TURN.length - 1, Math.floor(s.turnT / TURN_S)); const u = s.turnT - i * TURN_S; [cap, src] = TURN[i]; k = clamp(Math.min(u, TURN_S - u) / 0.4, 0, 1); }
+  const tx = s.tx, sign = s.phase === 'sign'; let cap: string, src: string, k: number, i = -1, u = 0;
+  if (sign) { [cap, src] = LAST; k = clamp(Math.min(s.signT, SIGN.end - s.signT) / 0.5, 0, 1); }
+  else { i = Math.min(TURN.length - 1, Math.floor(s.turnT / TURN_S)); u = s.turnT - i * TURN_S; [cap, src] = TURN[i]; k = clamp(Math.min(u, TURN_S - u) / 0.4, 0, 1); }
   const tag = (t: Phaser.GameObjects.Text, str: string, x: number, y: number, ax: number, ay: number) => { t.setText(str).setPosition(x, y).setAlpha(k).setVisible(true); g.lineStyle(0.5, 0xffffff, 0.85 * k).lineBetween(x, y + 0.6, ax, ay); g.fillStyle(0xffffff, k).fillCircle(ax, ay, 0.9); };
-  if (L.view === 2) {   // the booster on its stand, cut away: the tank and the grain named
+  if (sign) { if (!s.x3) drawFinal(s, w, s.glow); }
+  else if (i === 3) {   // the booster on its stand, cut away and burning: the tank's level falls, the ports open; its two halves named
+    s.demo = clamp(u / TURN_S, 0, 1);
     if (!s.x3) drawBooster(s, w, s.glow, L.pan);
-    if (i >= 0) { const q = s.x3 ? s.x3.parts() : (() => { const b = boosterAt(s, L.pan); return { ox: [(b.xt0 + b.xt1) / 2, STAND.y - b.R * 0.4], fuel: [(b.xg0 + b.xg1) / 2, STAND.y - b.R * 0.62] }; })();
-      tag(tx.tagA, 'OXIDISER', q.ox[0] - 6, 30, q.ox[0], q.ox[1]); tag(tx.tagB, 'FUEL', q.fuel[0] + 8, 30, q.fuel[0], q.fuel[1]); }
-  } else if (i === 1) {   // the bar, and beside it a ghost of a stack that stands for 197 kg
-    const [x, y, wd, h] = SAFE.stack, bar = s.x3 ? s.x3.bar() : [(SAFE.bar[0] + SAFE.bar[1]) / 2, SAFE.bar[2] - 2], rows = 9, bh = h / rows;
-    g.fillStyle(0x0a0e14, 0.5 * k).fillRoundedRect(x - 4, y - 14, wd + 8, h + 20, 3);
-    for (let r = 0; r < rows; r++) for (let c = 0; c < 2; c++) { const bx = x + (r % 2 ? 6 : 0) + c * (wd / 2 - 1), by = y + r * bh; g.fillStyle(0x8d8a90, 0.3 * k).fillRoundedRect(bx, by + 0.7, wd / 2 - 5, bh - 1.4, (bh - 1.4) / 2); g.lineStyle(0.4, 0xdcd9e0, 0.75 * k).strokeRoundedRect(bx, by + 0.7, wd / 2 - 5, bh - 1.4, (bh - 1.4) / 2); }
-    tx.big.setText('197 kg').setPosition(x + wd / 2, y - 7).setAlpha(k).setVisible(true);
-    tag(tx.tagA, 'THE BAR', bar[0], bar[1] - 22, bar[0], bar[1] - 4);
+    const q = s.x3 ? s.x3.parts() : (() => { const b = boosterAt(s, L.pan); return { ox: [(b.xt0 + b.xt1) / 2, STAND.y - b.R * 0.4], fuel: [(b.xg0 + b.xg1) / 2, STAND.y - b.R * 0.62] }; })();
+    tag(tx.tagA, 'OXIDISER', q.ox[0] - 6, q.ox[1] - 18, q.ox[0], q.ox[1]); tag(tx.tagB, 'FUEL', q.fuel[0] + 8, q.fuel[1] - 16, q.fuel[0], q.fuel[1]);
+  } else if (i === 1) {   // forty bars on a pallet stand for the 197 kg; one of them is the bar
+    const [x0, x1, y, th] = s.x3 ? s.x3.pick() : [...stackBar(STACK.pick[0], STACK.pick[1]), STACK.t];
+    g.lineStyle(Math.max(0.8, th * 0.12), 0xffcf6b, (0.65 + 0.35 * Math.sin(s.t * 5)) * k).strokeRoundedRect(x0 - th / 2 - 1.2, y - th / 2 - 1.2, x1 - x0 + th + 2.4, th + 2.4, th / 2 + 1.2);
+    tx.big.setText('197 kg').setPosition(s.x3 ? 160 : STACK.x + (STACK.cols + 0.5) * STACK.len / 2, s.x3 ? 24 : STACK.y - 10).setAlpha(k).setVisible(true);
+    tag(tx.tagA, 'THE BAR', Math.min(288, x1 + 26), y - 11, x1 + th / 2, y);
   }
-  g.fillStyle(INK, 0.8).fillRect(0, 130, W, H - 130);
-  tx.cap.setText(cap).setAlpha(k).setVisible(true); tx.src.setText(src).setAlpha(k).setVisible(true).setY(tx.cap.y + tx.cap.height + 2);
+  g.fillStyle(INK, 0.84).fillRect(0, BAND, W, H - BAND);
+  tx.cap.setText(cap).setAlpha(k).setVisible(true); tx.src.setText(src).setAlpha(k).setVisible(true).setY(tx.cap.y + tx.cap.height + 1.6);
 }

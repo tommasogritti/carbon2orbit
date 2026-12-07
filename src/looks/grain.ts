@@ -3,13 +3,14 @@ import { S } from '../art';
 import type { Look } from '../hifi';
 import { CELL, STAND } from '../grain/view2d';
 
-// ------------------------------------------------------------------ THE GREY BAR: a lab at Parnell, a test cell, a stand outdoors
+// ------------------------------------------------------------------ THE GREY BAR: a lab at Parnell, a test cell, a stand in a quarry
 // No source gives the hour or the light (the research notes, O4), so they are the game's: the laboratory on a working
-// day under fluorescent tubes; a block-walled cell lit by one lamp and then by the motor; a concrete apron under a grey
-// sky. The scene draws all three pictures (src/grain/view2d.ts, at a finer grain in HD); the look grades them, lets the
-// tubes bloom and flicker faintly, and when a motor burns throws its light on the room. `hf.set({ act, burn, boom })`:
-// `act` 0 the lab, 1 the cell, 2 the stand, 3 the cast's close-up, 4 the safe; `burn` the chamber's pressure as a share
-// of its limit; `boom` 1..0 after a case splits or a web burns through; `pan` how far the stand's picture is panned.
+// day under fluorescent tubes; a block-walled cell lit by one lamp and then by the motor; a quarry's wet floor under a
+// grey sky. The scene draws all its pictures (src/grain/view2d.ts, at a finer grain in HD) and the smoke and the light
+// in them (scenes/grainDraw.ts); the look grades them, lets the tubes bloom and flicker faintly, and when a motor burns
+// throws its light on the room. `hf.set({ act, burn, boom })`: `act` the scene's picture (0 the lab, 1 the cell, 2 the
+// stand, 3 and up the close-ups and the last picture, which the look leaves alone); `burn` the chamber's pressure as a
+// share of its limit; `boom` 1..0 after a case splits or a web burns through; `pan` how far the stand is panned.
 type Im = Phaser.GameObjects.Image;
 let o: { lab: Im[]; cell: Im[]; stand: Im[] } | undefined;
 export const grainLook: Look = {
@@ -21,7 +22,7 @@ export const grainLook: Look = {
     const lab = [50, 160, 270].map((x) => puff(x, 10, 7, 1.5, 0xeef8e8, 0.4));
     lab.push(puff(160, 60, 26, 9, 0xf2f6ee, 0.07));                                                       // the tubes' light on the benches
     const cell = [puff(CELL.lamp[0], CELL.lamp[1], 2.2, 2.2, 0xff5a40, 0.0), puff(CELL.x0 + 130, CELL.y, 26, 13, 0xfff0d8, 0), puff(CELL.x0 + 120, CELL.y + 30, 30, 4, 0xffe0b0, 0)];   // the lamp; the plume's light on the walls and the floor
-    const stand = [puff(STAND.x1 + 26, STAND.y, 16, 9, 0xffb468, 0), puff(STAND.x1 + 20, STAND.floor + 2, 22, 3, 0xffa858, 0), puff(160, 20, 40, 8, 0xe8eef2, 0.08)];   // the plume's light on the apron; the grey sky's glare
+    const stand = [puff(STAND.x1 + 26, STAND.y, 16, 9, 0xffb468, 0), puff(STAND.x1 + 20, STAND.floor + 2, 22, 3, 0xffa858, 0), puff(160, 20, 40, 8, 0xe8eef2, 0.08)];   // the plume's light on the quarry's floor; the grey sky's glare
     [...cell, ...stand].forEach((b) => b.setVisible(false));
     o = { lab, cell, stand };
   },

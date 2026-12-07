@@ -7,7 +7,7 @@ import { hifi, HiFi, texAt } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
 import { SolidModel, SolidSpec, HybridModel, HybridSpec, Cast, CAST, makeVoids, Design, HDesign, Trace, HTrace, Verdict, HVerdict, Void, CORE_NAME, clamp } from '../grain/model';
-import { labBg, cellBg, standBg, castBg, safeBg, LAB, STAND } from '../grain/view2d';
+import { labBg, cellBg, standBg, castBg, safeBg, stackBg, folderBg, finalBg, finalWin, softTex, LAB, STAND } from '../grain/view2d';
 import { BurnSound } from '../grain/sound';
 import { PointerTool } from './pointer';
 import { Grain3D } from './grain3d';
@@ -50,6 +50,12 @@ export class GrainScene extends Phaser.Scene {
   disc!: Phaser.Textures.CanvasTexture; discS!: Phaser.Textures.CanvasTexture; discImg!: Img; discData!: ImageData; discDataS!: ImageData; discKey = '';
   /** How far the stand's picture is panned, and which picture was on last frame. */
   pan = 0; view = 0;
+  /** The last picture's window, laid over its cell; the pool of soft puffs the pictures' smoke and light are made of, and how many are out this frame. */
+  win?: Img; puffs: Img[] = []; pi = 0;
+  /** The turn's last picture burns the booster for show: how far through that burn it is, or -1. */
+  demo = -1;
+  /** The page's buttons cover the right of the picture (a phone): the right-hand panels move left. Looked at twice a second. */
+  narrow = false; fitT = 0;
   row = 0; eggSel = false; eggFound = false;
   // act one
   cast?: Cast; voids: Void[] = []; seed = 1; cureT = 0; day = 0; armed = false; pouring = false;
@@ -172,7 +178,7 @@ export class GrainScene extends Phaser.Scene {
 
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as GrainParams; this.hints = {};
-    Object.assign(this, { act: 'solid', phase: 'design', t: 0, ended: false, coach: AUTO || save.done[d.def.id] ? 0 : 1, said: new Set(), call: '', callT: -9, bg: [], tx: {}, labels: [], li: 0, peterKey: '', discKey: '',
+    Object.assign(this, { act: 'solid', phase: 'design', t: 0, ended: false, coach: AUTO || save.done[d.def.id] ? 0 : 1, said: new Set(), call: '', callT: -9, bg: [], tx: {}, labels: [], li: 0, peterKey: '', discKey: '', win: undefined, puffs: [], pi: 0, demo: -1, narrow: false, fitT: 0,
       row: 0, eggSel: false, eggFound: false, pan: 0, view: 0, bub: [], cast: undefined, voids: [], seed: 1, cureT: 0, day: 0, armed: false, pouring: false, pred: [], predV: undefined, fired: undefined, firedV: undefined, showFired: false, fireT: 0, boomT: -1, postT: 0, s1: 0, best1: undefined,
       turnT: 0, hpred: [], hpredV: undefined, hfired: undefined, hfiredV: undefined, s2: 0, signT: -1, best2: undefined, called: true, overT: -1, callBad: false, blipT: 0, queue: [], botT: 0, x3: undefined, hf: undefined, glow: undefined, au: undefined });
   }
@@ -181,11 +187,14 @@ export class GrainScene extends Phaser.Scene {
     this.sm = new SolidModel(this.p.solid); this.hm = new HybridModel(this.p.hybrid);
     if (xgOn() && can3d()) try { this.x3 = new Grain3D(this); } catch (e) { console.error(e); this.x3 = undefined; }
     const hd = !this.x3 && hifiOn(), res = hd || this.x3 ? D : 2;
-    // the pictures, in the order of grainDraw's `Lay.view`: the lab, the cell, the stand (wider: the scene pans along it), the cast's close-up, the safe
-    if (!this.x3) for (const [key, fn] of [['grain_lab', labBg], ['grain_cell', cellBg], ['grain_stand', standBg], ['grain_cast', castBg], ['grain_safe', safeBg]] as const) {
-      const k = key + res + (hd ? 'h' : ''); if (!this.textures.exists(k)) texAt(this, k, key === 'grain_stand' ? STAND.wide : W, H, res, (c) => fn(c, hd));
-      this.bg.push(this.add.image(0, 0, k).setOrigin(0).setScale(1 / res).setVisible(key === 'grain_lab'));
-    }   // XG: the 3D picture is all five
+    // the pictures, in the order of grainDraw's `Lay.view`: the lab, the cell, the stand in its quarry (wider: the scene pans along it), the cast's close-up, the safe, the stack, the folder, the last test's cell (and, over what burns in it, the window it is seen through)
+    if (!this.x3) {
+      const tex = (key: string, fn: (c: CanvasRenderingContext2D, hd: boolean) => void, wide = W) => { const k = key + res + (hd ? 'h' : ''); if (!this.textures.exists(k)) texAt(this, k, wide, H, res, (c) => fn(c, hd)); return this.add.image(0, 0, k).setOrigin(0).setScale(1 / res).setVisible(false); };
+      for (const [key, fn] of [['grain_lab', labBg], ['grain_cell', cellBg], ['grain_stand', standBg], ['grain_cast', castBg], ['grain_safe', safeBg], ['grain_stack', stackBg], ['grain_folder', folderBg], ['grain_final', finalBg]] as const) this.bg.push(tex(key, fn, key === 'grain_stand' ? STAND.wide : W));
+      this.bg[0].setVisible(true); this.win = tex('grain_finalw', finalWin).setDepth(10.8);
+      if (!this.textures.exists('grain_soft')) texAt(this, 'grain_soft', 16, 16, D, (c, w) => softTex(c, w));
+      for (let i = 0; i < 300; i++) this.puffs.push(this.add.image(0, 0, 'grain_soft').setVisible(false).setDepth(10.5));
+    }   // XG: the 3D picture is all of them
     if (!this.textures.exists('grain_peter')) texAt(this, 'grain_peter', 24, 34, D * 2, (c) => drawPeter(c, 0.1, '', 0.3));
     for (const k of ['grain_disc', 'grain_disc_s']) if (this.textures.exists(k)) this.textures.remove(k);
     this.disc = this.textures.createCanvas('grain_disc', N, N)!; this.discData = this.disc.getContext().createImageData(N, N);
@@ -223,11 +232,13 @@ export class GrainScene extends Phaser.Scene {
     t.call = f(208, 4.5, '', AMBER, 4.6, '600').setOrigin(0.5, 0).setStroke('#000000', 1.4).setWordWrapWidth(196).setAlign('center');   // clear of the name plate at the top left
     for (let i = 0; i < 80; i++) this.labels.push(f(0, 0, '', WHITE, 3.1));
     t.big = f(214, 60, '', WHITE, 8, '700').setOrigin(0.5).setStroke('#000000', 2);
-    t.cap = f(160, 136, '', WHITE, 5.2, '600').setOrigin(0.5, 0).setStroke('#000000', 1.6).setWordWrapWidth(270).setAlign('center');
+    t.cap = f(160, 143, '', WHITE, 5.2, '600').setOrigin(0.5, 0).setStroke('#000000', 1.6).setWordWrapWidth(276).setAlign('center');
     t.src = f(160, 170, '', DIM, 3.4, '600').setOrigin(0.5, 0).setStroke('#000000', 1);
     t.tagA = f(0, 0, '', WHITE, 5.6, '700').setOrigin(0.5, 1).setStroke('#000000', 1.6); t.tagB = f(0, 0, '', WHITE, 5.6, '700').setOrigin(0.5, 1).setStroke('#000000', 1.6);
   }
   hudList() { return [this.hud, this.discImg, ...Object.values(this.tx), ...this.labels]; }
+  /** Do the page's round buttons, a column 46 px wide down the stage's right edge, lie over the picture's right-hand panels? On a phone they do. */
+  fit() { const c = this.game.canvas.getBoundingClientRect(), st = (this.game.canvas.closest('#stage') || document.body).getBoundingClientRect(); this.narrow = c.width > 0 && ((46 - (st.right - c.right)) * W) / c.width >= 8; }
   say(s: string, hold = 4, bad = false) { this.call = s; this.callT = this.t + hold; this.callBad = bad; }
   once(key: string, s: string, hold = 4.5, sound?: () => void) { if (this.said.has(key)) return; this.said.add(key); this.say(s, hold); sound?.(); }
   /** A label from the pool, for this frame. */
@@ -240,6 +251,7 @@ export class GrainScene extends Phaser.Scene {
     const ix = (just('right') ? 1 : 0) - (just('left') ? 1 : 0), iy = (just('down') ? 1 : 0) - (just('up') ? 1 : 0), ptr = this.ptr!;
     ptr.keys(ix, iy); const tap = ptr.tap(), a = !AUTO && just('a'), b = !AUTO && just('b');
     if (AUTO) this.bot(dt);
+    if ((this.fitT -= dt) < 0) { this.fitT = 0.5; this.fit(); }
     if (this.boomT >= 0) this.boomT += dt;
     // the designs that pass (for the last hint and the bot) are looked for a little each frame, so asking never stalls
     if (this.phase !== 'fire') { const f = this.act === 'solid' ? this.sm.search() : this.hm.search(); if (!f.done) f.step(this.act === 'turn' || this.phase === 'cure' ? 6 : 2.5); }

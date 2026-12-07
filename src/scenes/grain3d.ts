@@ -87,8 +87,11 @@ export class Grain3D {
   }
   /** The middle of the bar in the safe, in the safe's close-up. */
   bar() { const p = this.project(4, BAR); return [p.x, p.y]; }
+  /** The bar the stack's picture picks out: its two ends, its height and its thickness on the screen. */
+  pick(): [number, number, number, number] { return [150, 170, 90, 6]; }
   /** The rules' state this step, as the shader wants it. `view` is the scene's (grainDraw `lay`). */
   set(sc: GrainScene, view: number, burn: number) {
+    if (view > 4) view = view === 5 ? 4 : view === 6 ? 0 : 2;
     this.t = sc.t; this.boom = sc.boomT >= 0 ? Math.max(0, 1 - sc.boomT / 1.4) : 0;
     const firing = sc.phase === 'fire' && sc.fireT >= 0, i = sc.fireIdx(), set = view === 1 ? 1 : view === 2 ? 2 : 0;
     type Q = [number, number, number, number];
