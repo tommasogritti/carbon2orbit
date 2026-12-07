@@ -10,7 +10,7 @@ interface View { cam: V3; at: V3; fov: number; to: [number, number]; exp: number
 const VIEWS: View[] = [
   { cam: [0.35, 1.45, 5.6], at: [0.35, 1.2, -1.8], fov: 40, to: [207, 66], exp: 0.84 },       // 0 the lab: the bench, the shelf over it, the trolley and the safe, filling what the panels leave
   { cam: [0.58, 1.1, 1.17], at: [0.36, 0.9, 0], fov: 30, to: [160, 66], exp: 0.74 },          // 1 the cell: the motor whole, its plume and its smoke, a little from its nozzle's side and above; dark, so the plume is its light
-  { cam: [-1.873, 1.38, 4.37], at: [-1.35, 1.0, 0], fov: 30, to: [194, 46], exp: 0.85 },      // 2 the stand in its quarry: the longest booster whole and clear of the panels, nearly side-on; it slides along the rail with the scene's pan
+  { cam: [-1.873, 0.75, 4.37], at: [-1.35, 1.0, 0], fov: 30, to: [194, 54], exp: 0.85 },      // 2 the stand in its quarry: the longest booster whole and clear of the panels, nearly side-on, from below its axis, so that the faces behind stand up to a rim and the sky is over it; it slides along the rail with the scene's pan
   { cam: [0.7, 1.3, 0.75], at: [1.2, 1.05, -0.7], fov: 36, to: [190, 115], exp: 0.74 },       // 3 the lab, close on the trolley: the mould, the hand and the pot over it, the bell jar and the calendar behind
   { cam: [2.42, 0.72, 0.05], at: [2.55, 0.46, -1.36], fov: 20, to: [156, 78], exp: 0.9 },     // 4 the lab, close on the open safe: the bar on its two blocks, two fifths of the picture across
   { cam: [0.3, 0.76, 3.0], at: [0.02, 0.38, 0], fov: 30, to: [160, 88], exp: 0.8 },          // 5 the stack that stands for 197 kg (a set of its own)

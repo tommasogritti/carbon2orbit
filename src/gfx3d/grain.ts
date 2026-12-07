@@ -21,8 +21,10 @@
 // (the patent's caption), each with its own camera.
 //
 // Set 2, the game's own stand, in a quarry (NZ Herald, 8 October 2009: until mid-2009 the team tested at a quarry in
-// Manukau): a rock face behind it, wet mud with standing water under it. The hybrid booster lies on a rail on trestles, seen
-// nearly side-on, drawn twice as wide as it is and its tank at two fifths of its length. It is cut away along its length (the
+// Manukau): a floor of wet mud with tyre ruts and standing water; twenty metres back a rock face in two benches (beds
+// of uneven thickness, near-vertical joints, ochre and grey staining), scree at its foot, and its broken rim against an
+// overcast sky. The camera is low, so the floor is met exactly and not marched to. The hybrid booster lies on a rail on
+// trestles, seen nearly side-on, drawn twice as wide as it is and its tank at two fifths of its length. It is cut away along its length (the
 // carbon case, the liquid lying in the tank and falling as it is used, the injector, the fuel grain), and across the
 // grain's aft end on a plane at 45 degrees, so the whole cross-section faces the camera and every port shows, opening as
 // it burns; the nozzle and a clear orange plume with darker cells down it.
@@ -62,7 +64,7 @@ float sdCylY(vec3 p, float r, float h){ vec2 d = vec2(length(p.xz) - r, abs(p.y)
 float sdCylZ(vec3 p, float r, float h){ vec2 d = vec2(length(p.xy) - r, abs(p.z) - h); return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)); }
 float sdSeg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
 vec2 U(vec2 a, vec2 b){ return a.x < b.x ? a : b; }
-bool gNoGlass = false; float gSh = 0.02, gWet = 0.0;   // the shadow's least step: finer in the lab's close-ups   // the second march, through the bell jar
+bool gNoGlass = false, gNoG = false; float gSh = 0.02, gWet = 0.0;   // the shadow's least step: finer in the lab's close-ups   // the second march, through the bell jar
 
 // ================================================================ view 0: the laboratory
 const float BT = 0.92;   // the bench's top
@@ -300,13 +302,26 @@ float portD(vec2 c){
   return n > 6.5 ? min(d, r - rp) : d;
 }
 const vec4 WIN = vec4(-0.75, 0.98, 2.0, 0.8);   // the last picture's window: its middle (x, y), half its width and half its height
-/** The quarry's face behind the stand: a lower face, a bench, an upper face set back, all broken into blocks. */
-float rockD(vec3 p){
-  float d = min(max(p.z + 5.2 + 0.12 * p.y, p.y - 3.3), max(p.z + 7.4 + 0.1 * p.y, p.y - 8.0)), sc = (p.z + 4.75 + 1.3 * p.y) * 0.61;   // and the scree at its foot
-  if (min(d, sc) > 1.2) return min(d, sc) - 0.5;
-  float bed = floor(p.y / 0.42 + 0.3 * n2(vec2(p.x * 0.03, 0.4)));   // it lies in beds, each standing a little proud of the next or behind it
-  vec2 u = vec2(p.x, p.y * 1.4 + p.z * 0.3);
-  return (min(d - 0.3 * n2(vec2(p.x * 0.06 + bed * 0.37, bed * 0.21)), sc) - 0.16 * n2(u * 0.11 + 0.37) - 0.06 * n2(u * 0.47)) * 0.6;
+const float RZ1 = -16.5, RZ2 = -27.0;   // the quarry: where the lower face stands, and the upper one, set back on the bench
+/** The lower face's top, the bench: its edge broken and ramped. Heights over the floor, metres. */
+float benchH(float x){ return 2.5 + 1.2 * (n2(vec2(x * 0.011 + 0.4, 0.37)) - 0.5) + 0.4 * (n2(vec2(x * 0.06, 0.52)) - 0.5); }
+/** The upper face's rim against the sky: broken, a notch here and there; and the scrub that grows along it. */
+float rimH(float x){ return 4.9 + 1.8 * (n2(vec2(x * 0.022, 0.61)) - 0.5) + 0.6 * (n2(vec2(x * 0.09, 0.23)) - 0.5) - 1.0 * smoothstep(0.58, 0.7, n2(vec2(x * 0.03 + 0.3, 0.9))); }
+float scrubH(float x){ return 0.55 * smoothstep(0.42, 0.72, n2(vec2(x * 0.1, 0.77))) + 0.3 * n2(vec2(x * 0.7, 0.2)) * n2(vec2(x * 2.3, 0.6)); }
+/** The rock's beds, counted up from the floor: of uneven thickness, dipping a little. */
+float bedOf(vec3 p){ float b = (p.y + 0.045 * p.x + 0.4 * n2(vec2(p.x * 0.02, 0.4))) * 1.25; return b + 0.24 * sin(b * 1.9) + 0.09 * sin(b * 4.7 + 1.0); }
+/** Its joints, counted along it: near-vertical fractures at uneven spacing, every lift of three beds leaning its own way. */
+float jointOf(vec3 p, float lift){ float h = hash12(vec2(lift, 3.7)), x = p.x * 0.5 + (h - 0.5) * 0.16 * p.y + 5.3 * h + 0.5 * n2(vec2(p.x * 0.03, p.y * 0.06 + lift * 0.13)); return x + 0.2 * sin(x * 2.3 + lift) + 0.07 * sin(x * 6.1); }
+/** The quarry behind the stand: a lower face, a bench, an upper face set back, both broken into blocks that stand proud of one another; scree at the lower one's foot, in a fan where it has come down. */
+vec2 rockM(vec3 p){
+  float zb = p.z - RZ1; if (zb > 6.5) return vec2(zb - 5.5, 90.0);   // well in front of it: none of its detail is wanted
+  float f1 = max(zb + 0.1 * p.y, p.y - benchH(p.x)), f2 = max(p.z - RZ2 + 0.07 * p.y, p.y - rimH(p.x) - scrubH(p.x)), d = min(f1, f2);
+  float fan = 1.5 * exp(-sq((p.x + 5.0) / 2.0)) + 1.0 * exp(-sq((p.x - 5.5) / 1.6)) + 0.3 * n2(vec2(p.x * 0.05, 0.15)), sc = max((zb - 0.45 - 1.3 * fan + 1.3 * p.y) * 0.61, p.y - benchH(p.x) + 0.25);   // it lies against the lower face, and stops short of the bench
+  if (min(d, sc) > 1.5) return vec2(min(d, sc) - 0.6, 90.0);
+  float lay = floor(bedOf(p)), lift = floor(lay / 3.0), col = floor(jointOf(p, lift));
+  d -= 0.2 * hash12(vec2(lay * 0.37 + 1.0, col)) + 0.1 * hash12(vec2(lift, col * 1.7)) + 0.1 * n2(vec2(p.x * 0.3 + p.z * 0.2, p.y * 0.4));
+  sc -= 0.22 * n2(p.xz * 0.5 + 0.37) + 0.06 * n2(p.xz * 2.3);
+  return vec2(min(d, sc) * 0.55, sc < d ? 89.0 : 90.0);
 }
 /** The last picture's room: the jet-engine test cell (its floor, its walls, the exhaust duct's mouth downrange) and, between it and the camera, the observers' two concrete walls, the window through them and its six panes' frames, a ledge under it. */
 vec2 finalRoom(vec3 p){
@@ -324,7 +339,7 @@ vec2 finalRoom(vec3 p){
 vec2 standMap(vec3 p){
   float Lg = uGrA.z, Lt = uGrA.w, rg = uGrC.x, rt = uGrC.y, frac = uGrB.x; bool fin = uGrB.z > 0.5;
   float x0 = -0.16, xg = x0 - Lg, xi = xg - 0.03, xt = xi - Lt;
-  vec2 r = fin ? finalRoom(p) : U(vec2(p.y, 80.0), vec2(rockD(p), 90.0));
+  vec2 r = fin ? finalRoom(p) : gNoG ? rockM(p) : U(vec2(p.y, 80.0), rockM(p));
   // the rail the booster lies on, its saddles, its trestles
   r = U(r, vec2(sdBox(p - vec3(fin ? -1.5 : -2.3, AY - rg - 0.075, 0.0), vec3(fin ? 1.7 : 2.7, 0.03, 0.05)), 81.0));
   r = U(r, vec2(min(sdBox(p - vec3(xg + Lg * 0.5, AY - rg - 0.026, 0.0), vec3(0.04, 0.02, 0.06)), sdBox(p - vec3(xi - Lt * 0.6, AY - rg - 0.026, 0.0), vec3(0.04, 0.02, 0.06))), 82.0));
@@ -363,19 +378,25 @@ float shadow(vec3 p, vec3 L, float tmax, int n){
 float ao(vec3 p, vec3 n, float k){ float a = 0.0, w = 1.0; for (int i = 1; i <= 4; i++) { float h = k * float(i); a += w * max(h - map(p + n * h).x, 0.0); w *= 0.6; } return clamp(1.0 - (0.13 / k) * a, 0.0, 1.0); }
 /** The overcast sky over the stand, and the tree line under it. */
 vec3 sky(vec3 rd){
-  float k = clamp(rd.y * 2.6, 0.0, 1.0); vec3 c = mix(vec3(0.8, 0.84, 0.86), vec3(0.4, 0.55, 0.74), k);
-  float cl = smoothstep(0.42, 0.8, n2(rd.xz / max(rd.y + 0.12, 0.05) * 0.035 + 0.2)); c = mix(c, vec3(0.94, 0.95, 0.96), 0.55 * cl);
+  float k = clamp(rd.y * 2.6, 0.0, 1.0); vec3 c = mix(vec3(0.8, 0.83, 0.85), vec3(0.6, 0.65, 0.71), k);   // overcast: grey all the way up, the cloud's lighter and darker bellies
+  vec2 cu = rd.xz / max(rd.y + 0.12, 0.05) * 0.035; float cl = n2(cu + 0.2), c2 = n2(cu * 2.7 + 0.6); c *= 0.8 + 0.34 * smoothstep(0.3, 0.75, cl) - 0.12 * smoothstep(0.5, 0.8, c2);
   float az = atan(rd.x, -rd.z), th = 0.03 + 0.03 * n2(vec2(az * 0.35, 0.3)) + 0.008 * n2(vec2(az * 3.0, 0.7));
   if (rd.y < th) c = mix(vec3(0.17, 0.24, 0.2), vec3(0.26, 0.33, 0.27), n2(vec2(az * 2.0, rd.y * 9.0)));
   return c;
 }
-/** The quarry's rock: dark, bedded, jointed, stained where water runs down it. */
+/** The quarry's rock: grey, block by block; its joints and bedding planes dark; ochre where water has run down it from the beds and the rim, pale where that has dried, dark where it is still wet. */
 vec3 rockAlb(vec3 p){
-  float by = p.y / 0.42 + 0.3 * n2(vec2(p.x * 0.03, 0.4)), lay = floor(by), bx = p.x * 0.75 + 3.7 * fract(lay * 0.37) + 0.25 * n2(vec2(p.y * 0.4, lay * 0.3));
-  float bed = hash12(vec2(lay, floor(bx))), joint = max(smoothstep(0.455, 0.5, abs(fract(bx) - 0.5)), 0.7 * smoothstep(0.06, 0.0, fract(by)));
-  vec3 a = mix(vec3(0.07, 0.07, 0.075), vec3(0.15, 0.145, 0.135), bed) * (0.75 + 0.4 * n2(p.xy * 1.3));
-  float bore = smoothstep(0.05, 0.0, abs(fract(p.x * 0.8 + 0.13) - 0.5) - 0.015) * step(0.45, n2(vec2(floor(p.x * 0.8 + 0.13) * 0.37, 0.1))) * step(0.5, p.y);   // the half-barrels the drill left
-  return a * (1.0 - 0.6 * joint) * (1.0 + 0.3 * bore) * (1.0 - 0.35 * smoothstep(0.55, 0.8, n2(vec2(p.x * 0.8, p.y * 0.12))));
+  float bed = bedOf(p), lay = floor(bed), lift = floor(lay / 3.0), jx = jointOf(p, lift), col = floor(jx);
+  float tone = hash12(vec2(lay * 0.37 + 1.0, col)), grit = n2(vec2(p.x * 0.7 + p.z * 0.3, p.y * 0.9));
+  vec3 a = mix(vec3(0.16, 0.16, 0.165), vec3(0.3, 0.295, 0.28), tone) * (0.78 + 0.44 * grit);
+  // the master joints run a lift's height, open and dark; shorter ones break a bed here and there; the bedding planes are thin lines, some of them open
+  float jb = p.x * 1.3 + 4.1 * hash12(vec2(lay, 9.1)) + 0.3 * n2(vec2(p.x * 0.08, lay * 0.21));
+  float jm = smoothstep(0.43, 0.5, abs(fract(jx) - 0.5)), js = smoothstep(0.455, 0.5, abs(fract(jb) - 0.5)) * step(0.55, hash12(vec2(floor(jb), lay))), bl = smoothstep(0.16, 0.0, fract(bed)) * (0.5 + 0.5 * hash12(vec2(lay, 2.3)));
+  a *= 1.0 - 0.8 * max(max(jm, 0.7 * js), bl);
+  float top = p.z > RZ2 + 1.5 ? benchH(p.x) : rimH(p.x), och = smoothstep(0.5, 0.7, n2(vec2(p.x * 0.45, p.y * 0.05 + 0.3))) * (0.45 + 0.55 * grit) + 0.8 * smoothstep(1.0, 0.0, top - p.y);
+  a = mix(a, vec3(0.4, 0.27, 0.12) * (0.7 + 0.5 * tone), clamp(0.75 * och, 0.0, 0.85));
+  a = mix(a, vec3(0.46, 0.46, 0.44), 0.5 * smoothstep(0.58, 0.78, n2(vec2(p.x * 0.3 + 0.5, p.y * 0.04 + 0.7))));
+  return a * (1.0 - 0.45 * smoothstep(0.6, 0.78, n2(vec2(p.x * 0.75 + 0.2, p.y * 0.06 + 0.1))));
 }
 /** A ray against a cylinder round an axis along x through (cy, cz): the two distances along the ray, or (1, 0) when it misses. */
 vec2 cylX(vec3 ro, vec3 rd, float cy, float cz, float R){
@@ -388,7 +409,10 @@ void main(){
   vec3 ro = uCam, rd = normalize(uCamM * vec3(pc * uTan, 1.0));
   int view = int(uGrK.x + 0.5); float Q = uGrK.y; if (view == 0 && uCam.z < 2.0) gSh = 0.005;
   float t = 0.0, tmax = view == 0 ? 40.0 : view == 1 ? 9.0 : 90.0; vec2 h = vec2(1.0, 0.0); int N = int(84.0 + 36.0 * Q);
-  for (int i = 0; i < 120; i++) { if (i >= N) break; h = map(ro + rd * t); if (h.x < 0.0006 * (1.0 + t * 0.6) || t > tmax) break; t += h.x * 0.9; }
+  // the quarry's floor is flat and the camera is low over it: a ray skimming it would never arrive by marching, so it is met exactly, and only what stands on it is marched to
+  float tg = view == 2 && uGrB.z < 0.5 && rd.y < -1e-4 ? -ro.y / rd.y : 1e9, tlim = min(tmax, tg); gNoG = tg < 1e8;
+  for (int i = 0; i < 120; i++) { if (i >= N) break; h = map(ro + rd * t); if (h.x < 0.0006 * (1.0 + t * 0.6) || t > tlim) break; t += h.x * 0.9; }
+  gNoG = false; if (t > tg) { t = tg; h = vec2(0.0, 80.0); }
   // the bell jar: note the glass, then march on through it
   vec3 glassC = vec3(0.0); float glassK = 0.0;
   if (view == 0 && h.y > 9.5 && h.y < 10.5 && t < tmax) {
@@ -499,12 +523,15 @@ void main(){
   } else {
     float Lg = uGrA.z, Lt = uGrA.w, rg = uGrC.x, x0 = -0.16, xg = x0 - Lg, xi = xg - 0.03; vec3 q = p - vec3(0.0, AY, 0.0); float rr = length(q.yz); bool onCut = uGrB.z < 0.5 && (abs(p.z) < 0.0015 || (abs(q.x - q.z - (x0 - rg)) < 0.004 && q.x > x0 - 2.1 * rg));
     if (m < 80.5) {                                                                                                                                                     // the quarry's floor: wet mud, ruts, stones, scorched downrange; standing water in its hollows
-      float hw = n2(p.xz * 0.11 + 0.21), zr = p.z + 0.3 * n2(vec2(p.x * 0.07, 0.3)), rut = smoothstep(0.11, 0.03, abs(abs(zr + 2.3) - 0.45));
-      float pud = length((p.xz - vec2(1.05, -3.3)) / vec2(1.3, 0.5)) - 1.0 + 0.5 * (n2(p.xz * 0.4) - 0.5);   // one pool lies under the plume, as the camera sees it
-      float wet = max(smoothstep(0.6, 0.64, hw + 0.04 * n2(p.xz * 0.9)), max(smoothstep(0.08, -0.04, pud), rut * smoothstep(0.42, 0.58, n2(vec2(p.x * 0.23, 0.7)))));
-      alb = mix(vec3(0.15, 0.115, 0.08), vec3(0.27, 0.21, 0.145), n2(p.xz * 0.45)) * (0.72 + 0.4 * grain) * (1.0 - 0.35 * rut); alb = mix(alb, vec3(0.27, 0.265, 0.25), 0.8 * step(0.86, n2(p.xz * 2.3)));
+      // tyre ruts, in pairs a track's width apart: one pair close behind the stand, two further off that cross the floor at a slant and bend
+      float hw = n2(p.xz * vec2(0.05, 0.085) + 0.21), w0 = p.z + 0.2 * p.x + 0.4 * n2(vec2(p.x * 0.07, 0.3)), w1 = p.z + 0.26 * p.x + 0.9 * sin(p.x * 0.09 + 1.0) + 0.3 * n2(vec2(p.x * 0.06, 0.3)), w2 = p.z - 0.15 * p.x + 0.6 * sin(p.x * 0.13) + 0.3 * n2(vec2(p.x * 0.05, 0.6));
+      float rd0 = abs(abs(w0 + 3.0) - 0.8), rd1 = abs(abs(w1 + 7.2) - 0.85), rd2 = abs(abs(w2 + 11.5) - 0.85), rdm = min(rd0, min(rd1, rd2));
+      float rut = smoothstep(0.22, 0.12, rdm), ridge = smoothstep(0.2, 0.26, rdm) * smoothstep(0.5, 0.3, rdm);
+      float pud = length((p.xz - vec2(1.05, -3.3)) / vec2(1.3, 0.5)) - 1.0 + 0.5 * (n2(p.xz * 0.4) - 0.5);   // one pool lies downrange, behind the plume
+      float wet = max(smoothstep(0.585, 0.64, hw + 0.03 * n2(p.xz * 0.9)), max(smoothstep(0.08, -0.04, pud), rut * smoothstep(0.22, 0.32, n2(vec2(p.x * 0.19, p.z * 0.05 + 0.7)))));
+      alb = mix(vec3(0.045, 0.035, 0.025), vec3(0.115, 0.088, 0.062), n2(p.xz * 0.45)) * (0.72 + 0.4 * grain) * (1.0 - 0.5 * rut) * (1.0 - 0.45 * ridge); alb = mix(alb, vec3(0.27, 0.265, 0.25), 0.8 * step(0.86, n2(p.xz * 2.3)));
       alb *= 1.0 - 0.5 * smoothstep(2.6, 0.6, length(p.xz - vec2(1.8, 0.0)) * (p.x > 0.0 ? 1.0 : 4.0)) * (0.5 + 0.5 * fine);
-      spec = 0.4; gloss = 26.0; F0 = 0.05; n = normalize(n + 0.2 * vec3(n2(p.xz * 3.1) - 0.5, 0.0, n2(p.zx * 3.3) - 0.5));
+      spec = 0.16; gloss = 30.0; F0 = 0.05; n = normalize(n + 0.2 * vec3(n2(p.xz * 3.1) - 0.5, 0.0, n2(p.zx * 3.3) - 0.5));
       gWet = wet; if (wet > 0.0) { alb = mix(alb, vec3(0.05, 0.05, 0.045), wet); n = normalize(mix(n, vec3(0.0, 1.0, 0.0) + 0.012 * vec3(sin(p.x * 23.0 + uTime * 1.3), 0.0, cos(p.z * 31.0 - uTime * 1.1)), wet)); } }
     else if (m < 81.5) { alb = vec3(0.12, 0.3, 0.62) * (0.9 + 0.14 * fine); spec = 0.35; gloss = 30.0; }                                                                // the rail and its trestles: blue painted steel
     else if (m < 82.5) { alb = vec3(0.08, 0.085, 0.09); spec = 0.2; }
@@ -525,7 +552,10 @@ void main(){
       else if (uGrB.y > 0.5) alb = mix(alb, vec3(0.16, 0.12, 0.09), smoothstep(0.008, 0.0, -d)); }
     else if (m < 87.5) { alb = vec3(0.5, 0.2, 0.14) * (0.9 + 0.15 * fine); spec = 0.1; if (lit > 0.5) E = vec3(1.8, 0.6, 0.12) * burn * smoothstep(rg, uGrC.y, rr); }      // the nozzle's ablative block
     else if (m < 88.5) { alb = vec3(0.09, 0.09, 0.1); spec = 0.3; gloss = 20.0; if (lit > 0.5) E = vec3(1.4, 0.4, 0.08) * burn * 0.5; }
-    else if (m < 90.5) { alb = rockAlb(p) * (0.72 + 0.28 * smoothstep(0.0, 1.2, p.y)); spec = 0.1; gloss = 14.0; if (n.y > 0.55) alb = mix(alb, vec3(0.2, 0.2, 0.17), 0.6); }   // the quarry's face; darker and wet at its foot, rubble on its ledges
+    else if (m < 89.5) { vec2 su = vec2(p.x, p.y * 1.3 - p.z); float st = n2(su * 1.7 + 0.31), s2 = n2(su * 5.3 + 0.7);   // the scree: broken stone of every size, the rock's own greys and its ochre, dark between the stones
+      alb = mix(mix(vec3(0.1, 0.1, 0.105), vec3(0.34, 0.33, 0.31), smoothstep(0.3, 0.7, st)), vec3(0.36, 0.25, 0.12), smoothstep(0.6, 0.75, n2(su * 0.6 + 0.9))) * (0.55 + 0.9 * s2) * (0.6 + 0.4 * smoothstep(0.0, 0.7, p.y)); spec = 0.08; }
+    else if (m < 90.5) { alb = rockAlb(p) * (0.72 + 0.28 * smoothstep(0.0, 1.2, p.y)); spec = 0.1; gloss = 14.0; if (n.y > 0.55) alb = mix(alb, vec3(0.2, 0.2, 0.17), 0.6);   // the quarry's face; darker and wet at its foot, rubble on its ledges; soil and scrub along its rim
+      float up = p.y - rimH(p.x); if (p.z < RZ2 + 1.5 && up > -0.3) alb = up > 0.0 ? mix(vec3(0.07, 0.11, 0.05), vec3(0.15, 0.2, 0.09), n2(vec2(p.x * 1.7, p.y * 1.3))) : mix(alb, vec3(0.22, 0.15, 0.09), 0.8); }
     else if (m < 91.5) { alb = vec3(0.2, 0.2, 0.2) * (0.75 + 0.35 * grain) * (1.0 - 0.3 * smoothstep(0.6, 0.85, n2(p.xz * 0.6))); spec = 0.12; gloss = 20.0; }                    // the last picture: the cell's floor
     else if (m < 92.5) { float rib = abs(fract((p.x + p.z) / 0.3) - 0.5); alb = vec3(0.2, 0.22, 0.23) * (0.7 + 0.45 * smoothstep(0.08, 0.3, rib)) * (0.9 + 0.15 * grain); alb *= 1.0 - 0.5 * smoothstep(0.9, 1.5, p.x) * (0.6 + 0.4 * grain); }   // its walls: ribbed panels that take the sound; sooted round the duct
     else if (m < 93.5) { alb = vec3(0.45, 0.47, 0.5); spec = 0.6; gloss = 40.0; F0 = 0.5; }                                                                             // the duct's flange
@@ -564,7 +594,7 @@ void main(){
     if (miss) col = vec3(0.012);
   } else {
     // an overcast sky over the quarry: soft light from everywhere above, a weak sun through it; then the plume's light, on the stand and, fainter, on the rock; the standing water gives back the rock and the sky
-    vec3 sun = normalize(vec3(0.35, 0.8, 0.5)); float dl = max(dot(n, sun), 0.0), s = miss ? 1.0 : shadow(p + n * 0.004, sun, 6.0, int(16.0 + 12.0 * Q));
+    vec3 sun = normalize(vec3(-0.55, 0.75, 0.36)); float dl = max(dot(n, sun), 0.0), s = miss ? 1.0 : shadow(p + n * 0.004, sun, 6.0, int(16.0 + 12.0 * Q));
     col += (alb * dl + spec * pow(max(dot(n, normalize(sun + V)), 0.0), gloss) * dl * 2.0) * vec3(1.05, 0.98, 0.86) * s;
     col += alb * mix(vec3(0.13, 0.13, 0.13), vec3(0.4, 0.44, 0.5), 0.5 + 0.5 * n.y) * occ;
     col += spec * sky(reflect(rd, n)) * 0.6 * occ;
@@ -572,13 +602,14 @@ void main(){
     if (lit > 0.5) { vec3 Lv = vec3(0.3, AY, 0.0) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); col += alb * max(dot(n, L), 0.0) * warm * (1.0 / (d2 + 0.15) + 0.3 / (1.0 + 0.05 * d2)); }
     { vec3 c = vec3(-0.16 - uGrA.z * 0.45, AY + uGrC.x + 0.15, 0.1); col += vec3(1.0, 0.72, 0.42) * alb * 1.1 * uGrK.w * uGrB.w / (dot(p - c, p - c) + 0.2); }
     col += E;
-    if (gWet > 0.01 && !miss) { vec3 rf = reflect(rd, n); float fr = clamp(0.45 + 1.6 * pow(1.0 - max(dot(n, V), 0.0), 5.0), 0.0, 0.92), tr = (-5.4 - p.z) / min(rf.z, -0.02); vec3 ph = p + rf * tr, rc = sky(rf);
-      if (ph.y < 3.3) { vec3 dv = ph - vec3(0.3, AY, 0.0); rc = mix(rockAlb(ph) * (vec3(0.85, 0.87, 0.9) + warm * 0.5 / (1.0 + 0.05 * dot(dv, dv))), vec3(0.62, 0.66, 0.68), 0.14); }
-      rc += vec3(0.5, 0.54, 0.58) * 0.2;   // and a little of the sky, off its ripples
+    if (gWet > 0.01 && !miss) { vec3 rf = reflect(rd, n); float fr = clamp(0.5 + 1.6 * pow(1.0 - max(dot(n, V), 0.0), 5.0), 0.0, 0.94), rz = min(rf.z, -0.02); vec3 ph = p + rf * ((RZ1 - p.z) / rz), rc = sky(rf); bool rock = ph.y < benchH(ph.x);
+      if (!rock) { ph = p + rf * ((RZ2 - p.z) / rz); rock = ph.y < rimH(ph.x); }
+      if (rock) { vec3 dv = ph - vec3(0.3, AY, 0.0); rc = mix(rockAlb(ph) * (vec3(0.85, 0.87, 0.9) + warm * 0.5 / (1.0 + 0.05 * dot(dv, dv))), vec3(0.62, 0.66, 0.68), 0.3); }
+      rc = mix(rc, vec3(0.5, 0.55, 0.6), 0.55);   // ruffled by the wind, it gives back more of the sky than of the face: grey water
       float gx = p.x - clamp(p.x, 0.15, 0.15 + 1.5 * sqrt(max(uGrS.z, 0.0)));   // the plume itself, in rough water: a long smear under it
-      rc += warm * vec3(1.0, 0.8, 0.55) * 0.6 * exp(-gx * gx * 1.6) * (0.3 + 0.7 / (1.0 + 0.12 * p.z * p.z)) * (0.8 + 0.4 * n2(vec2(p.x * 0.6, p.z * 2.5 + uTime * 0.35)));
+      rc += warm * vec3(1.0, 0.8, 0.55) * 0.6 * exp(-gx * gx * 1.6) / (1.0 + 0.12 * p.z * p.z) * (0.8 + 0.4 * n2(vec2(p.x * 0.6, p.z * 2.5 + uTime * 0.35)));
       col = mix(col, rc, gWet * fr); }
-    if (miss) col = sky(rd); else col = mix(col, vec3(0.62, 0.66, 0.68), 1.0 - exp(-t * 0.013));
+    if (miss) col = sky(rd); else col = mix(col, vec3(0.62, 0.66, 0.68), 1.0 - exp(-t * 0.009));
   }
   if (view != 2 && miss) col = vec3(0.02);
   col = mix(col, glassC, glassK) + glassC * 0.5;
