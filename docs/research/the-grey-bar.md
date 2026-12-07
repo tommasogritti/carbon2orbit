@@ -71,7 +71,7 @@ Thirty-five Commons images, downloaded with the owner's approval into a scratch 
 | R3a, R3d | Fume hoods | The hood at the left: a white carcass, a sash, a pale lined chamber, brown bottles with blank labels, a duct |
 | R3b | A teaching laboratory | The benches: white doors, a blue plinth line, pale tops; the tubes overhead; a sink |
 | R3c | A flammables cabinet | The yellow cabinet by the door (its label is a blank panel) |
-| R4a, R4c, R4f | Small hybrid motors firing on stands | The stand: a motor lying horizontal on a rail at waist height, nothing round it; sandbags downrange in SD and HD |
+| R4a, R4c, R4f | Small hybrid motors firing on stands | The stand: a motor lying horizontal on a rail at waist height, nothing round it but the quarry floor (the sandbags and the shed wall of the first build are gone) |
 | R4b | A hybrid on a blue steel frame | The stand's blue painted steel and its trestles |
 | R4d | A larger hybrid's plume, side on | The booster's plume in XG: long, close to a cylinder, yellow within and orange at its edge, with darker cells down its middle; the blue beam under it. SD and HD draw a cone with bright diamonds instead |
 | R4e | An S-beam load cell | The block at the motor's head end in the cell, which is what the stand's trace reads |

@@ -404,10 +404,10 @@ function traceS(s: GrainScene, g: Gfx, box: Box) {
   // the envelope: the box to stay in, never over its top, over by `end`
   g.fillStyle(0x3fae5a, 0.3).fillRect(X(b.t0), Y(b.hi), X(b.t1) - X(b.t0), Y(b.lo) - Y(b.hi)); g.lineStyle(0.35, 0x7fe08a, 0.9).strokeRect(X(b.t0), Y(b.hi), X(b.t1) - X(b.t0), Y(b.lo) - Y(b.hi));
   dashH(g, x0, x1, Y(b.hi), 0xff7a5c); g.fillStyle(0xff7a5c, 0.22).fillRect(X(b.end), yT, x1 - X(b.end), yB - yT); g.lineStyle(0.35, 0xff7a5c, 0.8).lineBetween(X(b.end), yT, X(b.end), yB); dashH(g, x0, x1, YP(sp.pLimit), 0xff7a5c);
-  for (let q = 0; q <= tMax; q++) { g.lineStyle(0.3, 0x5a6a80, 0.8).lineBetween(X(q), pB, X(q), pB + 1.2); s.lab(X(q), pB + 1.4, '' + q, DIM, 0.5, 0); }
+  for (let q = 0; q <= tMax; q++) { g.lineStyle(0.3, 0x5a6a80, 0.8).lineBetween(X(q), pB, X(q), pB + 1.2); if (q < tMax) s.lab(X(q), pB + 1.4, '' + q, DIM, 0.5, 0); else s.lab(x1 + 2.5, pB + 1.4, q + ' s', DIM, 1, 0); }
   s.lab(bx + 2.5, by + 1.6, 'THRUST, N'); s.lab(x1, by + 1.6, tr ? 'THE STAND’S TRACE (DASHED: THE MODEL)' : s.sm.aKnown ? 'THE MODEL' : 'THE MODEL (FAINT: IF THE GUESS IS OFF)', tr ? WHITE : AMBER, 1, 0);
   s.lab(x0 - 1, Y(b.hi), '' + b.hi, DIM, 1, 0.5); s.lab(x0 - 1, Y(b.lo), '' + b.lo, DIM, 1, 0.5); s.lab((X(b.t0) + X(b.t1)) / 2, Y(b.lo) + 0.7, 'THE ENVELOPE', GREEN, 0.5, 0);
-  s.lab(x0 - 1, (pT + pB) / 2, 'MPa', DIM, 1, 0.5); s.lab(x1 - 1, YP(sp.pLimit) - 0.4, `LIMIT ${(sp.pLimit / 1e6).toFixed(0)}`, RED, 1, 1); s.lab(x1, pB + 1.4, 's', DIM, 0, 0);
+  s.lab(x0 - 1, (pT + pB) / 2, 'MPa', DIM, 1, 0.5); s.lab(x1 - 1, YP(sp.pLimit) - 0.4, `LIMIT ${(sp.pLimit / 1e6).toFixed(0)}`, RED, 1, 1);
   const step = 4;
   s.pred.forEach((q, j) => { const mid = s.pred.length === 1 || j === 1; g.lineStyle(mid ? 0.5 : 0.3, 0xffcf6b, mid ? 0.95 : 0.5);
     const n = Math.min(Math.ceil(q.F.length / step), Math.floor(tMax / (step * q.dt)) + 1);
@@ -441,11 +441,11 @@ function traceH(s: GrainScene, g: Gfx, box: Box) {
   const X = (t: number) => x0 + ((x1 - x0) * Math.min(t, tMax)) / tMax, Y = (f: number) => yB - (yB - yT) * clamp(f / fMax, 0, 1), YP = (p: number) => pB - (pB - pT) * clamp(p / pMax, 0, 1), YO = (o: number) => oB - (oB - oT) * clamp(o / oMax, 0, 1);
   panel(g, box); g.fillStyle(0x10151d, 1).fillRect(x0, yT, x1 - x0, yB - yT).fillRect(x0, pT, x1 - x0, pB - pT).fillRect(x0, oT, x1 - x0, oB - oT);
   dashH(g, x0, x1, YP(sp.pLimit), 0xff7a5c); dashH(g, x0, x1, YO(sp.of), 0x7fe08a, 0.9);
-  for (let q = 0; q <= tMax; q += 6) { g.lineStyle(0.3, 0x5a6a80, 0.8).lineBetween(X(q), oB, X(q), oB + 1.2); s.lab(X(q), oB + 1.4, '' + q, DIM, 0.5, 0); }
+  for (let q = 0; q <= tMax; q += 6) { g.lineStyle(0.3, 0x5a6a80, 0.8).lineBetween(X(q), oB, X(q), oB + 1.2); if (q < tMax) s.lab(X(q), oB + 1.4, '' + q, DIM, 0.5, 0); else s.lab(x1 + 2.5, oB + 1.4, q + ' s', DIM, 1, 0); }
   s.lab(bx + 2.5, by + 1.4, 'THRUST, kN'); s.lab(x1, by + 1.4, tr ? 'THE STAND’S TRACE (DASHED: THE MODEL)' : s.hm.aKnown ? 'THE MODEL' : 'THE MODEL (FAINT: IF THE GUESS IS OFF)', tr ? WHITE : AMBER, 1, 0);
   for (let f = 2000; f < fMax; f += 2000) { g.lineStyle(0.25, 0x5a6a80, 0.5).lineBetween(x0, Y(f), x1, Y(f)); s.lab(x0 - 1, Y(f), '' + f / 1000, DIM, 1, 0.5); }
   s.lab(x0 - 1, (pT + pB) / 2, 'MPa', DIM, 1, 0.5); s.lab(x1 - 1, YP(sp.pLimit) + 0.5, `LIMIT ${(sp.pLimit / 1e6).toFixed(0)}`, RED, 1, 0);
-  s.lab(x0 - 1, (oT + oB) / 2, 'MIX', DIM, 1, 0.5); s.lab(x1 - 1, oT + 0.3, 'LEAN', DIM, 1, 0); s.lab(x1 - 1, YO(sp.of), 'BEST', GREEN, 1, 0.5); s.lab(x1 - 1, oB - 0.3, 'RICH', DIM, 1, 1); s.lab(x1, oB + 1.4, 's', DIM, 0, 0);
+  s.lab(x0 - 1, (oT + oB) / 2, 'MIX', DIM, 1, 0.5); s.lab(x1 - 1, oT + 0.3, 'LEAN', DIM, 1, 0); s.lab(x1 - 1, YO(sp.of), 'BEST', GREEN, 1, 0.5); s.lab(x1 - 1, oB - 0.3, 'RICH', DIM, 1, 1);
   const step = 5;
   s.hpred.forEach((q, j) => { const mid = s.hpred.length === 1 || j === 1; g.lineStyle(mid ? 0.5 : 0.3, 0xffcf6b, mid ? 0.95 : 0.5); const n = Math.ceil(q.F.length / step), at = (k: number) => Math.min(q.F.length - 1, k * step);
     curve(g, n, (k) => [X(at(k) * q.dt), Y(q.F[at(k)])], mid ? 3 : 0); curve(g, n, (k) => [X(at(k) * q.dt), YP(q.P[at(k)])], mid ? 3 : 0); curve(g, n - 1, (k) => [X(k * step * q.dt), YO(q.OF[k * step])], mid ? 3 : 0);
