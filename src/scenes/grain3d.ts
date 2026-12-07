@@ -2,19 +2,25 @@ import Phaser from 'phaser';
 import { overlayOpen } from '../core';
 import { getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
 import type { GrainScene } from './Grain';
+import { SIGN } from './grainDraw';
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** A view: where the camera is, what it looks at, its field of view (degrees, vertical), and where on the screen (units) the point it looks at is put by the lens shift, clear of the HUD. */
 interface View { cam: V3; at: V3; fov: number; to: [number, number]; exp: number }
 const VIEWS: View[] = [
   { cam: [0.35, 1.45, 5.6], at: [0.35, 1.2, -1.8], fov: 40, to: [207, 66], exp: 0.84 },       // 0 the lab: the bench, the shelf over it, the trolley and the safe, filling what the panels leave
-  { cam: [0.58, 1.1, 1.17], at: [0.36, 0.9, 0], fov: 30, to: [160, 66], exp: 0.9 },           // 1 the cell: the motor whole, its plume and its smoke, a little from its nozzle's side and above
-  { cam: [-1.795, 1.323, 3.72], at: [-1.35, 1.0, 0], fov: 30, to: [206, 62], exp: 0.85 },          // 2 the stand: the booster whole, tank to nozzle, nearly side-on; it slides along the rail with the scene's pan
+  { cam: [0.58, 1.1, 1.17], at: [0.36, 0.9, 0], fov: 30, to: [160, 66], exp: 0.74 },          // 1 the cell: the motor whole, its plume and its smoke, a little from its nozzle's side and above; dark, so the plume is its light
+  { cam: [-1.873, 1.38, 4.37], at: [-1.35, 1.0, 0], fov: 30, to: [194, 46], exp: 0.85 },      // 2 the stand in its quarry: the longest booster whole and clear of the panels, nearly side-on; it slides along the rail with the scene's pan
   { cam: [0.7, 1.3, 0.75], at: [1.2, 1.05, -0.7], fov: 36, to: [190, 115], exp: 0.74 },       // 3 the lab, close on the trolley: the mould, the hand and the pot over it, the bell jar and the calendar behind
-  { cam: [2.35, 0.75, 0.62], at: [2.55, 0.45, -1.36], fov: 30, to: [87, 71], exp: 0.9 },      // 4 the lab, close on the open safe: the bar on its two blocks
+  { cam: [2.42, 0.72, 0.05], at: [2.55, 0.46, -1.36], fov: 20, to: [156, 78], exp: 0.9 },     // 4 the lab, close on the open safe: the bar on its two blocks, two fifths of the picture across
+  { cam: [0.3, 0.76, 3.0], at: [0.02, 0.38, 0], fov: 30, to: [160, 88], exp: 0.8 },          // 5 the stack that stands for 197 kg (a set of its own)
+  { cam: [0.02, 1.42, 0.78], at: [0, 0.92, -0.02], fov: 30, to: [160, 76], exp: 0.6 },        // 6 the folder on the bench (a set of its own)
+  { cam: [-0.75, 1.6, 5.6], at: [-0.75, 1.0, 0], fov: 46, to: [160, 70], exp: 0.86 },         // 7 the last picture: the jet-engine cell, from the observers' side of the window
 ];
 /** Things in the lab the scene asks about, metres (gfx3d/grain.ts labMap): where Peter stands, the rocket pack on the shelf (the egg), the middle of the bar in the safe. */
 const PETER: V3 = [0.5, 0, -0.85], PACK: V3 = [-0.75, 1.77, -2.48], BAR: V3 = [2.55, 0.46, -1.36];
+/** The bar the stack's picture picks out (gfx3d/grain.ts stackMap: the sixth course, its last bar): its middle, half its length, its radius. */
+const PICK = { at: [0.735, 0.42, 0.012] as V3, half: 0.196, r: 0.026 };
 /** The booster is drawn twice as wide as it is, and its tank at two fifths of its length (gfx3d/grain.ts standMap); its nozzle's exit is at x = 0, and the fuel grain ends at X0. */
 const WIDE = 2, TANK = 0.4, X0 = -0.16;
 
@@ -22,17 +28,18 @@ const WIDE = 2, TANK = 0.4, X0 = -0.16;
  * The grey bar drawn by the 3D renderer, for XG graphics (gfx3d/grain.ts), under Phaser's clear canvas, which keeps the
  * HUD, the section through the grain, the captions, and Peter in the lab.
  *
- * Three sets and five cameras. Four never move: the laboratory, the same room close on the trolley while casting and
- * curing, the same room close on the open safe (the turn's first two pictures), and the test cell with the motor cut
- * away along its length. The fifth, on the stand, slides along the rail with the scene's pan, so the booster is whole in
- * the design and its plume is whole in a firing. The rules hand over the design, how far it has burnt and how hard it
+ * Three sets, two small ones for the turn, and eight cameras. Seven never move: the laboratory, the same room close on
+ * the trolley while casting and curing, the same room close on the open safe, the stack and the folder (the turn's
+ * first three pictures), the test cell with the motor cut away along its length, and the last picture's cell seen
+ * through the observers' window. The eighth, on the stand in its quarry, slides along the rail with the scene's pan, so
+ * the booster is whole in the design and its plume is whole in a firing. The rules hand over the design, how far it has burnt and how hard it
  * burns; the picture is shifted on the lens so that what matters sits where the HUD is not. The scene asks where things
  * are on the screen (`peter`, `pack`, `parts`, `bar`) to put its own drawings on them. While nothing in a lab picture
  * changes, it is drawn forty times (the filter's fill) and then left standing, but for one frame in ninety.
  */
 export class Grain3D {
   eng: Engine; box!: HTMLDivElement; off = false; frames = 0; bg0: any; view = -1; t = 0;
-  /** Which camera is on: the scene's view (grainDraw `lay`): 0 the lab, 1 the cell, 2 the stand, 3 the trolley close up, 4 the safe close up. */
+  /** Which camera is on: the scene's view (grainDraw `lay`): 0 the lab, 1 the cell, 2 the stand, 3 the trolley close up, 4 the safe close up, 5 the stack, 6 the folder, 7 the last picture. */
   ci = 0;
   /** How far the stand's camera has slid along the rail, metres. */
   dx = 0;
@@ -88,12 +95,11 @@ export class Grain3D {
   /** The middle of the bar in the safe, in the safe's close-up. */
   bar() { const p = this.project(4, BAR); return [p.x, p.y]; }
   /** The bar the stack's picture picks out: its two ends, its height and its thickness on the screen. */
-  pick(): [number, number, number, number] { return [150, 170, 90, 6]; }
+  pick(): [number, number, number, number] { const [x, y, z] = PICK.at, a = this.project(5, [x - PICK.half, y, z]), b = this.project(5, [x + PICK.half, y, z]); return [a.x, b.x, (a.y + b.y) / 2, 2 * PICK.r * a.k]; }
   /** The rules' state this step, as the shader wants it. `view` is the scene's (grainDraw `lay`). */
   set(sc: GrainScene, view: number, burn: number) {
-    if (view > 4) view = view === 5 ? 4 : view === 6 ? 0 : 2;
     this.t = sc.t; this.boom = sc.boomT >= 0 ? Math.max(0, 1 - sc.boomT / 1.4) : 0;
-    const firing = sc.phase === 'fire' && sc.fireT >= 0, i = sc.fireIdx(), set = view === 1 ? 1 : view === 2 ? 2 : 0;
+    const firing = sc.phase === 'fire' && sc.fireT >= 0, i = sc.fireIdx(), set = view === 1 ? 1 : view === 2 || view === 7 ? 2 : 0;
     type Q = [number, number, number, number];
     let a: Q = [0, 0, 0, 0], b: Q = [0, 0, 0, 0], c: Q = [0, 0, 0, 0], d: Q = [0, 0, 0, 0], thrust = 0, lit = 0;
     if (view === 1) {
@@ -103,16 +109,25 @@ export class Grain3D {
       a = [ds.core, m.rb(), m.ro(), sp.points[ds.points]]; b = [sc.fireT < 0 ? 0 : tr.W[i], sp.length[ds.length], sp.throat[ds.throat] / 2, sp.slot]; c = [1, burst ? 1 : 0, 0, sp.rc];
       d = [burst ? sc.boomT : -1, smoke, after ? 1 : 0, 0];
     } else if (view === 2) {
-      const sp = sc.p.hybrid, dh = sc.hm.d, tr = sc.hfired, shown = (sc.phase === 'fire' || sc.showFired || sc.phase === 'sign') && !!tr && sc.act === 'hybrid';
+      const sp = sc.p.hybrid, dh = sc.hm.d, tr = sc.hfired, dm = sc.demo, r0 = sp.port[dh.port] / 2, shown = dm < 0 && (sc.phase === 'fire' || sc.showFired) && !!tr && sc.act === 'hybrid';
       lit = shown && firing && sc.fireT < tr!.tb ? 1 : 0; thrust = lit ? clamp(tr!.F[i] / (sp.cf * sp.pLimit * Math.PI * sp.throat * sp.throat / 4), 0, 1.3) : 0;
-      const frac = !shown ? 1 : sc.phase === 'fire' ? 1 - (1 - tr!.oxLeft) * clamp(sc.fireT / tr!.tb, 0, 1) : tr!.oxLeft, rNow = !shown ? sp.port[dh.port] / 2 : tr!.R[sc.phase === 'fire' ? i : tr!.R.length - 1];
+      let frac = !shown ? 1 : sc.phase === 'fire' ? 1 - (1 - tr!.oxLeft) * clamp(sc.fireT / tr!.tb, 0, 1) : tr!.oxLeft, rNow = !shown ? r0 : tr!.R[sc.phase === 'fire' ? i : tr!.R.length - 1], fired = shown && !lit && sc.fireT >= 0;
+      if (dm >= 0) {   // the turn's last picture burns it for show (as grainDraw's drawBooster does)
+        const u = clamp((dm - 0.14) / 0.76, 0, 1); lit = dm > 0.14 && dm < 0.9 ? 1 : 0; thrust = lit ? (0.82 - 0.22 * u) * clamp((dm - 0.14) / 0.04, 0, 1) : 0; burn = 0.6 * lit;
+        frac = 1 - 0.97 * u; rNow = r0 + Math.max(0, sc.hm.web() - sp.wMin) * 0.85 * u; fired = dm >= 0.9;
+      }
       const through = shown && tr!.end === 'through' && (sc.phase !== 'fire' || sc.fireT >= tr!.tb);
-      a = [sp.ports[dh.ports], rNow * WIDE, sp.length[dh.length], (sp.ox[dh.ox] / (sp.rhoOx * Math.PI * sp.rg * sp.rg)) * TANK]; b = [frac, shown && !lit && sc.fireT >= 0 ? 1 : 0, 0, through ? 1 : 0];
+      a = [sp.ports[dh.ports], rNow * WIDE, sp.length[dh.length], (sp.ox[dh.ox] / (sp.rhoOx * Math.PI * sp.rg * sp.rg)) * TANK]; b = [frac, fired ? 1 : 0, 0, through ? 1 : 0];
       c = [sp.rg * WIDE, (sp.throat / 2) * WIDE, sp.ring[dh.ports] * sp.rg * WIDE, 0];
+    } else if (view === 7) {   // the last picture: the booster whole in the jet-engine cell; a puff of grey smoke, then its plume, then quiet
+      const sp = sc.p.hybrid, dh = sc.hm.d, T = sc.signT, on = clamp((T - SIGN.lit) / 0.35, 0, 1) * clamp((SIGN.out - T) / 0.25, 0, 1), t0 = SIGN.lit - 0.7;
+      lit = on > 0 ? 1 : 0; thrust = 0.78 * on; burn = 0.6 * on;
+      a = [sp.ports[dh.ports], (sp.port[dh.port] / 2) * WIDE, sp.length[dh.length], (sp.ox[dh.ox] / (sp.rhoOx * Math.PI * sp.rg * sp.rg)) * TANK]; b = [1, 0, 1, 0];
+      c = [sp.rg * WIDE, (sp.throat / 2) * WIDE, sp.ring[dh.ports] * sp.rg * WIDE, 0]; d = [0, clamp((T - t0) / 0.4, 0, 1) * clamp(1 - (T - SIGN.lit - 0.6) / 1.8, 0, 1), clamp((T - t0) / 2.6, 0, 1), 0];
     } else {
       const cs = sc.cast, on = !!cs && view === 3, pour = on && sc.phase === 'cast' && (cs!.poured > 0 || cs!.rate > 0.01);
       c = [on ? cs!.poured : 0, on && sc.phase === 'cast' ? cs!.gas * (1 - cs!.poured) : 0, sc.pouring ? 1 : 0, on ? clamp(cs!.trapped / 0.5, 0, 1) : 0];
-      d = [on && sc.phase === 'cure' ? sc.day : 0, pour ? 1 : 0, pour ? cs!.rate : 0, view === 4 ? 1 : 0];
+      d = [on && sc.phase === 'cure' ? sc.day : 0, pour ? 1 : 0, pour ? cs!.rate : 0, view === 4 ? 1 : view === 5 ? 2 : view === 6 ? 3 : 0];
     }
     const m = this.m[view], k2 = 90 / (Math.hypot(VIEWS[2].at[0] - VIEWS[2].cam[0], VIEWS[2].at[1] - VIEWS[2].cam[1], VIEWS[2].at[2] - VIEWS[2].cam[2]) * this.m[2].tan);
     this.dx = view === 2 ? -sc.pan / k2 : 0;
