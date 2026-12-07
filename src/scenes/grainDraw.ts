@@ -18,6 +18,8 @@ export const CURE_S = 3.2;        // seconds the two weeks of a cure take on the
 export const AFTER_S = 2.4;       // seconds the cell is watched after a motor burns out, while its smoke hangs
 export const WRECK_S = 3.2;       // and after a case splits
 export const TURN_S = 4.8;        // seconds a caption of the turn holds
+/** The last picture's seconds: the booster lights, burns out, and the picture ends. */
+export const SIGN = { lit: 2.2, out: 6.8, end: 9.4 };
 /** The turn's captions: sourced facts, nobody speaks or acts, and no reason is given for the change (the research notes, O1). Each has its own picture. */
 export const TURN: [string, string][] = [
   ['Kept in a safe: a bendy, mouse-grey bar of solid rocket fuel. It stood for three months’ work.', 'Metro, April 2008 · the safe as drawn is the game’s own'],
@@ -60,8 +62,8 @@ export function drawScene(s: GrainScene) {
   const story = s.act === 'turn' || s.phase === 'sign', L = lay(s);
   s.pan = L.view !== 2 || story || s.view !== 2 ? L.pan : s.pan + (L.pan - s.pan) * Math.min(1, s.dtNow * (s.phase === 'fire' ? 3.2 : 9)); s.view = L.view;
   if (Math.abs(s.pan - L.pan) < 0.05) s.pan = L.pan;
-  if (s.t > s.callT) s.call = story ? '' : idleCall(s);
-  if (s.call && !story) { tx.call.setText(s.call).setVisible(true); const b = tx.call.getBounds(); g.fillStyle(INK, 0.72).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }
+  if (s.t > s.callT) { const [c, bad] = story ? ['', false] as const : idleCall(s); s.call = c; s.callBad = bad; }
+  if (s.call && !story) { tx.call.setText(s.call).setColor(s.callBad ? RED : AMBER).setVisible(true); const b = tx.call.getBounds(); g.fillStyle(INK, 0.72).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }
   if (!s.x3) s.bg.forEach((b, i) => b.setVisible(i === L.view).setX(i === 2 ? s.pan : 0));
   const firing = s.phase === 'fire' && s.fireT >= 0, trS = s.fired, trH = s.hfired, i = s.fireIdx();
   const burn = !firing ? 0 : s.act === 'solid' ? (s.boomT >= 0 || s.fireT > trS!.tb ? 0 : clamp(trS!.P[i] / s.p.solid.pLimit, 0, 1.5)) : s.fireT < trH!.tb ? clamp(trH!.P[i] / s.p.hybrid.pLimit, 0, 1.5) : 0;
@@ -90,23 +92,28 @@ export function drawScene(s: GrainScene) {
   }
   s.x3?.set(s, L.view, burn);
 }
-/** What the banner at the top says when nothing else has just been said. */
-function idleCall(s: GrainScene) {
+const same = (a: object, b: object) => Object.keys(a).every((k) => (a as Record<string, number>)[k] === (b as Record<string, number>)[k]);
+/** What the banner at the top says when nothing else has just been said, and whether it is a warning. A pass is only spoken of while the design that passed is still the one on the screen. */
+function idleCall(s: GrainScene): readonly [string, boolean] {
   if (s.act === 'solid') {
-    if (s.phase === 'cast') { const c = s.cast!; return c.poured <= 0 && c.gas > 0.12 ? 'Wait: bubbles are still rising out of the mix' : 'Hold Space to pour a thin stream: let go when it thickens, and finish before the pot life is gone'; }
-    if (s.phase === 'cure') return `Curing: day ${Math.max(1, s.day)} of ${s.p.solid.weeks.cycle * 7}`;
-    if (s.phase === 'fire') return '';
-    if (s.s1 > 0) return 'It passed: GO ON ▸ with Space, or cast another';
+    if (s.phase === 'cast') { const c = s.cast!; return [c.poured <= 0 && c.gas > 0.12 ? 'Wait: bubbles are still rising out of the mix' : 'Hold Space to pour a thin stream: let go when it thickens, and finish before the pot life is gone', false]; }
+    if (s.phase === 'cure') return [`Curing: day ${Math.max(1, s.day)} of ${s.p.solid.weeks.cycle * 7}`, false];
+    if (s.phase === 'fire') return ['', false];
+    const v = s.predV!, b = s.best1;
+    if (v.burst) return [`The model says the case splits, at ${(s.pred[s.pred.length > 1 ? 1 : 0].peak / 1e6).toFixed(1)} MPa: open the THROAT, or shorten the grain`, true];
+    if (b) return same(s.sm.d, b.d) ? ['It passed: GO ON ▸ with Space, or cast another', false] : [`${v.ok ? 'The model says this one fits too' : 'The model says: ' + v.why}. GO ON ▸ keeps the pass of week ${b.week}`, false];
     const tip = Math.floor(s.t / 6) % 2 === 1;
-    if (s.coach === 1 && tip) return 'Put the dashed curve in the green box: ↑ ↓ choose a row, ← → change it';
-    if (s.coach === 2 && tip) return 'The section and the dashed curve follow the core. ↑ ↓ choose another row';
-    if (s.coach === 3 && tip) return 'Enter casts this grain and fires it: the first firing measures the burn rate, a guess so far';
-    return s.predV?.ok ? (s.sm.aKnown ? 'The model says it fits: Enter casts and fires it' : 'It fits on a guessed burn rate: Enter casts and fires it, and measures the rate') : `The model says: ${s.predV?.why}. ← → change the chosen row`;
+    if (s.coach === 1 && tip) return ['Put the dashed curve in the green box: ↑ ↓ choose a row, ← → change it', false];
+    if (s.coach === 2 && tip) return ['The section and the dashed curve follow the core. ↑ ↓ choose another row', false];
+    if (s.coach === 3 && tip && v.ok) return ['Enter casts this grain and fires it: the first firing measures the burn rate, a guess so far', false];
+    return [v.ok ? (s.sm.aKnown ? 'The model says it fits: Enter casts and fires it' : 'It fits on a guessed burn rate: Enter casts and fires it, and measures the rate') : `The model says: ${v.why}. ← → change the chosen row`, !v.peakOk];
   }
-  if (s.phase === 'fire') return '';
-  if (s.s2 > 0) return s.s2 === 3 ? 'It passed with three stars: SIGN OFF ▸ with Space' : 'It passed: SIGN OFF ▸ with Space, or fire a better one';
-  if (!s.hm.light()) return `Over the launch mass: ${s.hm.launch().toFixed(1)} of ${s.p.hybrid.mass.launch} kg`;
-  return s.hpredV?.ok ? 'The model says it passes: Enter fires it' : `The model says: ${s.hpredV?.why}. ← → change the chosen row`;
+  if (s.phase === 'fire') return ['', false];
+  if (!s.hm.light()) return [`Over the launch mass: ${s.hm.launch().toFixed(1)} of ${s.p.hybrid.mass.launch} kg`, true];
+  const v = s.hpredV!, b = s.best2, bad = v.through || !v.peakOk;
+  if (b && same(s.hm.d, b.d)) return [s.s2 === 3 ? 'It passed with three stars: SIGN OFF ▸ with Space' : 'It passed: SIGN OFF ▸ with Space, or fire a better one', false];
+  if (b) return [`${v.ok ? 'The model says this one passes too' : 'The model says: ' + v.why}. SIGN OFF ▸ signs the firing that passed, at Mach ${b.tr.mach.toFixed(2)}`, bad];
+  return [v.ok ? 'The model says it passes: Enter fires it' : `The model says: ${v.why}. ← → change the chosen row`, bad];
 }
 
 // ------------------------------------------------------------------ the section through the grain
@@ -115,8 +122,8 @@ export function paintDisc(s: GrainScene) {
   const fire = s.phase === 'fire', firing = fire && s.fireT >= 0, i = s.fireIdx(), n = fire ? NS : N, tex = fire ? s.discS : s.disc, img = fire ? s.discDataS : s.discData;
   let key: string;
   if (s.act === 'hybrid' || s.phase === 'sign') {
-    const sp = s.p.hybrid, d = s.hm.d, r0 = sp.port[d.port] / 2, tr = s.hfired, shown = (firing || s.showFired) && !!tr, lit = firing && s.fireT < tr!.tb;
-    key = lit ? '' : `h${n}|${d.ports}|${d.port}|${shown ? s.hm.fires : ''}`; if (key && key === s.discKey) return;
+    const sp = s.p.hybrid, d = s.hm.d, r0 = sp.port[d.port] / 2, tr = s.hfired, lead = fire && !firing, shown = !lead && (firing || s.showFired) && !!tr, lit = firing && s.fireT < tr!.tb;
+    key = lit ? '' : `h${n}|${d.ports}|${d.port}|${shown ? s.hm.fires + (s.phase === 'sign' ? 's' : '') : ''}`; if (key && key === s.discKey) return;
     paintPorts(img, n, sp.rg, s.hm.centres(sp.ports[d.ports]), shown ? tr!.R[lit ? i : tr!.R.length - 1] : r0, r0, lit, s.t, r0 + s.hm.web() - sp.wMin, shown && !lit);
   } else {
     const m = s.sm, d = m.d, tr = s.fired, burst = firing && tr!.burst >= 0 && s.fireT >= tr!.burst, over = firing && (burst || s.fireT > tr!.tb);
@@ -263,7 +270,7 @@ function boosterAt(s: GrainScene, pan: number) {
 function drawBooster(s: GrainScene, w: Gfx, gl: Gfx | undefined, pan: number) {
   const sp = s.p.hybrid, d = s.hm.d, tr = s.hfired, kr = STAND.kr, y = STAND.y, t = s.t, { R, Ro, Lg, Lt, inj, x1, xg1, xg0, xt1, xt0 } = boosterAt(s, pan);
   const firing = s.phase === 'fire', i = s.fireIdx(), lit = firing && s.fireT >= 0 && s.fireT < tr!.tb;
-  const shown = (firing || s.showFired || s.phase === 'sign') && !!tr, frac = !shown ? 1 : firing ? 1 - (1 - tr!.oxLeft) * clamp(s.fireT / tr!.tb, 0, 1) : tr!.oxLeft, rNow = !shown ? sp.port[d.port] / 2 : tr!.R[firing ? i : tr!.R.length - 1], F = lit ? tr!.F[i] : 0;
+  const lead = firing && s.fireT < 0, shown = !lead && (firing || s.showFired || s.phase === 'sign') && !!tr, frac = !shown ? 1 : firing ? 1 - (1 - tr!.oxLeft) * clamp(s.fireT / tr!.tb, 0, 1) : tr!.oxLeft, rNow = !shown ? sp.port[d.port] / 2 : tr!.R[firing ? i : tr!.R.length - 1], F = lit ? tr!.F[i] : 0;
   const through = shown && tr!.end === 'through' && (!firing || s.fireT >= tr!.tb);
   // saddles on the rail, the thrust post and its load cell at the head
   for (const cx of [xt0 + Lt * 0.3, xg0 + Lg * 0.5]) { w.fillStyle(0x1d2026, 1).fillRect(cx - 3.4, y + Ro - 0.6, 6.8, STAND.rail - (y + Ro) + 0.6); w.fillStyle(0x3a3f4a, 1).fillRect(cx - 4.6, y + Ro - 0.6, 9.2, 1.2); }
@@ -322,7 +329,8 @@ function traceS(s: GrainScene, g: Gfx, box: Box) {
   const step = 4;
   s.pred.forEach((q, j) => { const mid = s.pred.length === 1 || j === 1; g.lineStyle(mid ? 0.5 : 0.3, 0xffcf6b, mid ? 0.95 : 0.5);
     const n = Math.min(Math.ceil(q.F.length / step), Math.floor(tMax / (step * q.dt)) + 1);
-    curve(g, n, (k) => [X(k * step * q.dt), Y(q.F[Math.min(q.F.length - 1, k * step)])], mid ? 3 : 0); curve(g, n, (k) => [X(k * step * q.dt), YP(q.P[Math.min(q.P.length - 1, k * step)])], mid ? 3 : 0); });
+    curve(g, n, (k) => [X(k * step * q.dt), Y(q.F[Math.min(q.F.length - 1, k * step)])], mid ? 3 : 0); curve(g, n, (k) => [X(k * step * q.dt), YP(q.P[Math.min(q.P.length - 1, k * step)])], mid ? 3 : 0);
+    if (mid && q.burst >= 0 && !tr) { const bx0 = Math.max(X(q.burst), x0 + 2); g.lineStyle(0.6, 0xff7a5c, 1).lineBetween(bx0, yT + 1, bx0, yB).lineBetween(bx0, pT, bx0, pB); cross(g, bx0, YP(sp.pBurst) + 1, 1.8, 0xff7a5c); s.lab(bx0 + 3, (yT + yB) / 2, 'THE MODEL: THE CASE SPLITS HERE', RED, 0, 0.5); s.lab(bx0 + 3, YP(sp.pBurst) + 1, `${(q.peak / 1e6).toFixed(1)} MPa`, RED, 0, 0.5); } });
   if (tr) { const upto = s.phase === 'fire' ? (s.fireT < 0 ? 0 : Math.min(tr.F.length, s.fireIdx() + 1 + (s.fireT > tr.tb ? 2 : 0))) : tr.F.length, n = Math.min(Math.ceil(upto / 2), Math.floor(tMax / (2 * tr.dt)) + 1), at = (k: number) => Math.min(tr.F.length - 1, k * 2);
     g.lineStyle(0.7, 0xffffff, 1); curve(g, n, (k) => [X(at(k) * tr.dt), Y(tr.F[at(k)])]); g.lineStyle(0.6, 0xffffff, 1); curve(g, n, (k) => [X(at(k) * tr.dt), YP(tr.P[at(k)])]);
     if (tr.burst >= 0 && upto >= tr.F.length - 1) { cross(g, X(tr.burst), YP(tr.peak) + 1.6, 1.8, 0xff7a5c); s.lab(X(tr.burst) + 3, YP(tr.peak) + 1.6, 'THE CASE SPLIT', RED, 0, 0.5); } }
@@ -359,10 +367,13 @@ function traceH(s: GrainScene, g: Gfx, box: Box) {
   const step = 5;
   s.hpred.forEach((q, j) => { const mid = s.hpred.length === 1 || j === 1; g.lineStyle(mid ? 0.5 : 0.3, 0xffcf6b, mid ? 0.95 : 0.5); const n = Math.ceil(q.F.length / step), at = (k: number) => Math.min(q.F.length - 1, k * step);
     curve(g, n, (k) => [X(at(k) * q.dt), Y(q.F[at(k)])], mid ? 3 : 0); curve(g, n, (k) => [X(at(k) * q.dt), YP(q.P[at(k)])], mid ? 3 : 0); curve(g, n - 1, (k) => [X(k * step * q.dt), YO(q.OF[k * step])], mid ? 3 : 0);
-    if (mid && q.end === 'through' && !tr) { const e = q.F.length - 2; cross(g, X(q.tb), Y(q.F[e]), 1.5, 0xffcf6b, 0.5); } });
+    if (mid && q.end === 'through' && !tr) { const e = q.F.length - 2; cross(g, X(q.tb), Y(q.F[e]), 1.5, 0xff7a5c, 0.6); s.lab(X(q.tb) - 2.5, Y(q.F[e]) + 3.4, 'THE FLAME AT THE CASE', RED, 1, 0.5); }
+    if (mid && q.peak > sp.pLimit && !tr) { const ko = q.P.findIndex((p) => p > sp.pLimit); cross(g, X(ko * q.dt) + 1.5, YP(q.peak), 1.4, 0xff7a5c, 0.6); s.lab(X(ko * q.dt) + 5, YP(q.peak) + 0.4, 'OVER THE LIMIT', RED, 0, 0.5); } });
   if (tr) { const upto = s.phase === 'fire' ? (s.fireT < 0 ? 0 : s.fireT >= tr.tb ? tr.F.length : s.fireIdx() + 1) : tr.F.length, n = Math.ceil(upto / 3), at = (k: number) => Math.min(tr.F.length - 1, k * 3);
     g.lineStyle(0.7, 0xffffff, 1); curve(g, n, (k) => [X(at(k) * tr.dt), Y(tr.F[at(k)])]); g.lineStyle(0.6, 0xffffff, 1); curve(g, n, (k) => [X(at(k) * tr.dt), YP(tr.P[at(k)])]); curve(g, Math.max(0, n - 1), (k) => [X(k * 3 * tr.dt), YO(tr.OF[k * 3])]);
-    if (tr.end === 'through' && upto >= tr.F.length - 1) { const e = tr.F.length - 2; cross(g, X(tr.tb), Y(tr.F[e]), 1.8, 0xff7a5c); } }
+    if (tr.end === 'through' && upto >= tr.F.length - 1) { const e = tr.F.length - 2; cross(g, X(tr.tb), Y(tr.F[e]), 1.8, 0xff7a5c); s.lab(X(tr.tb) - 2.5, Y(tr.F[e]) + 3.4, 'THE FLAME AT THE CASE', RED, 1, 0.5); }
+    const ko = tr.peak > sp.pLimit ? tr.P.findIndex((p) => p > sp.pLimit) : -1;
+    if (ko >= 0 && upto > ko) { const fl = s.phase === 'fire' && Math.sin(s.t * 14) > 0; if (fl) g.lineStyle(0.9, 0xff7a5c, 1).lineBetween(x0, YP(sp.pLimit), x1, YP(sp.pLimit)); cross(g, X(ko * tr.dt) + 1.5, YP(tr.peak), 1.6, 0xff7a5c); s.lab(X(ko * tr.dt) + 5, YP(tr.peak) + 0.4, 'OVER THE LIMIT', RED, 0, 0.5); } }
 }
 /** A Mach gauge: a bar to the Mach number, a tick where it must get to. */
 function gauge(s: GrainScene, g: Gfx, x: number, y: number, wd: number, mach: number) {
@@ -382,7 +393,7 @@ function calH(s: GrainScene, g: Gfx, box: Box) {
   const mass = m.launch(), ok = m.light(), mx = bx + 43, mw = bw - 46;
   s.lab(bx + 3, by + 2, `MASS ${mass.toFixed(1)} / ${sp.mass.launch} kg`, ok ? GREEN : RED);
   g.fillStyle(0x1c2430, 1).fillRect(mx, by + 2.4, mw, 3.2); g.fillStyle(ok ? 0x7fe08a : 0xff7a5c, 0.95).fillRect(mx, by + 2.4, mw * clamp(mass / (sp.mass.launch * 1.15), 0, 1), 3.2); g.lineStyle(0.35, 0xffffff, 0.8).lineBetween(mx + mw / 1.15, by + 1.6, mx + mw / 1.15, by + 6.4);
-  s.lab(bx + 3, by + 7.2, `FIRINGS ${m.fires}`, m.fires <= sp.stars.fires3 ? GREEN : m.fires <= sp.stars.fires2 ? AMBER : RED); s.lab(bx + bw - 3, by + 7.2, `THREE STARS WITHIN ${sp.stars.fires3}`, DIM, 1, 0);
+  s.lab(bx + 3, by + 7.2, `FIRINGS ${m.fires}`, m.counted <= sp.stars.fires3 ? GREEN : m.counted <= sp.stars.fires2 ? AMBER : RED); s.lab(bx + bw - 3, by + 7.2, m.aKnown ? `${m.counted} OF ${sp.stars.fires3} FOR THREE STARS` : 'THE FIRST MEASURES, FREE', DIM, 1, 0);
   const row = (i: number, name: string, val: string, good: boolean, col?: string) => { s.lab(bx + 3, by + 12.6 + i * 5.3, name, DIM); s.lab(bx + bw - 3, by + 12.6 + i * 5.3, val, col || (good ? GREEN : RED), 1, 0); };
   s.lab(bx + 3, by + 12.6, fired ? `FIRING ${m.fires}` : m.aKnown ? 'THE MODEL' : 'THE MODEL, ON A GUESSED RATE', fired ? WHITE : AMBER);
   row(1, 'MACH', `${tr.mach.toFixed(2)} / ${sp.flight.mach}`, v.machOk); gauge(s, g, bx + 16, by + 17.9, 44, tr.mach);
