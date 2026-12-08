@@ -10,6 +10,7 @@ import { platIndoor } from './platformIndoor';
 import { PURSUIT } from './pursuit';
 import { EYES } from './eyes';
 import { HULL } from './hull';
+import { FITOUT } from './fitout';
 
 export type V3 = [number, number, number];
 /** What the scene hands the renderer for one frame. Lengths in metres from the vehicle unless said otherwise. */
@@ -48,6 +49,12 @@ export interface Frame {
     spent: [number, number, number, number];  // the spent rocket falling away; 1 while in sight
     fence: [number, number, number, number];  // a fence on the hill: a point on it and its direction (x, z); zero for none
     fireB: [number, number, number, number];  // the box round the burning ground: half-width round the fire's centre, lowest and highest y of its wisps
+  };
+  /** Return On Investment's yard (scenes/fitout3d.ts): one world for both acts, in the scene's act-one units. Its own program (gfx3d/fitout.ts); its paint and lettering come through setPlat(). */
+  fitout?: {
+    k: [number, number, number, number];      // 0 the lift, 1 the trial; 0 (quality, set here); the hull's trim (rad, bow down); the gantry's east leg (x)
+    barge: [number, number, number, number];  // the barge's middle (x), its deck (y), its middle (z), its heading (rad)
+    name: [number, number, number, number];   // how strongly the old and the new name show on its side; 0; 0
   };
   /** Quiet the hull (scenes/hull3d.ts): act one's hull in its shed, seen obliquely and without perspective so that it lines up with the HUD, or act two's bench. Its own program (gfx3d/hull.ts). */
   hull?: {
@@ -294,6 +301,8 @@ export class Engine {
   private et: Record<string, WebGLTexture> = {}; private eu?: EyesTex;
   /** Build the eyes level's program (once; it throws if it does not compile). */
   eyes() { if (!this.progs.eyes) this.progs.eyes = this.program(EYES, 'eyes'); }
+  /** Build the fit-out level's program (once; it throws if it does not compile). */
+  fitout() { if (!this.progs.fitout) this.progs.fitout = this.program(FITOUT, 'fitout'); }
   /** Build the hull level's program (once; it throws if it does not compile). */
   hull() { if (!this.progs.hull) this.progs.hull = this.program(HULL, 'hull'); }
   /** Hand the eyes level its land. */
@@ -416,6 +425,10 @@ export class Engine {
       uLandT: [E.land, 4], uCoverT: [E.cover, 5], uRoadT: [E.road, 6], uFireT: [E.fire, 7], uLandB: [eu.box[0], eu.box[1], 1 / eu.box[2], eu.box[2]], uLandK: [eu.hmax, eu.top, 0, 0],
       uFireC: ey.fire, uSmoke: ey.smoke, uWind: ey.wind, uTube: ey.tube, uTubeD: ey.tubeD, uRocket: ey.rocket, uSmokeTrail: ey.trail, uCrew: ey.crew, uEyesK: [ey.k[0], this.quality, ey.k[2], ey.k[3]], uPlumeA: ey.plume[0], uPlumeB: ey.plume[1], uChute: ey.chute, uSpent: ey.spent, uFence: ey.fence, uFireB: ey.fireB,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
+    else if (f.fitout && this.progs.fitout && this.signT) { const fo = f.fitout; this.use('fitout', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uSun: f.sun, uN2: [this.n2, 2], uSignT: [this.signT, 4],
+      uFitK: [fo.k[0], this.quality, fo.k[2], fo.k[3]], uBarge: fo.barge, uName: fo.name,
+    }); }
     else if (f.hull && this.progs.hull) { const hl = f.hull; this.use('hull', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],
       uHullK: [hl.k[0], this.quality, hl.k[2], hl.k[3]], uHullC: hl.c, uPanR: hl.rect, uPanK: hl.ring, uSens: hl.sens, uFix: hl.fix, uPlate: hl.plate, uPatch: hl.patch,
@@ -447,7 +460,7 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull || f.fitout ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
       uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0] });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }

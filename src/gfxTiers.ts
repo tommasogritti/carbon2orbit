@@ -47,7 +47,7 @@ type Rule = { hd: boolean | ((a: Act) => boolean); xg?: boolean | ((a: Act) => b
 const told3d: Rule = { hd: (a) => !!a.params?.fallback && actTiers({ id: a.id, mechanic: a.params.fallback, params: a.params.walk ?? a.params }).hd, xg: true };
 const RULES: Record<Mechanic, Rule> = {
   // a look in every theme of the scene's THEMES, or a look of the scene's own (its LOOK); a platform theme in PLATFORM_3D is drawn in 3D in XG
-  platform: { hd: true, xg: (a) => !!PLATFORM_3D[a.params?.theme] }, ride: { hd: true }, 'edit-bay': { hd: true }, 'slot-finder': { hd: true }, 'hat-trick': { hd: true, xg: (a) => !!HAT_3D[a.params?.theme] }, 'fit-out': { hd: true },
+  platform: { hd: true, xg: (a) => !!PLATFORM_3D[a.params?.theme] }, ride: { hd: true }, 'edit-bay': { hd: true }, 'slot-finder': { hd: true }, 'hat-trick': { hd: true, xg: (a) => !!HAT_3D[a.params?.theme] }, 'fit-out': { hd: true, xg: (a) => a.params?.theme === 'amelia' },
   'dual-count': { hd: true }, hotfire: { hd: true }, 'heli-catch': { hd: true }, 'orbit-raise': { hd: true }, sprint: { hd: true },
   'fault-finder': { hd: true }, splashdown: { hd: true }, cruise: { hd: true }, 'countdown-race': { hd: true }, 'arc-lab': { hd: true }, 'road-trip': { hd: true },
   // no look yet
