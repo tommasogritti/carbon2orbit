@@ -12,9 +12,9 @@ import { labBg, cellBg, standBg, castBg, safeBg, stackBg, folderBg, finalBg, fin
 import { BurnSound } from '../grain/sound';
 import { PointerTool } from './pointer';
 import { Grain3D } from './grain3d';
-import { AMBER, DIM, GREEN, RED, WHITE, N, NS, LEAD, CURE_S, AFTER_S, WRECK_S, TURN, TURN_S, SIGN, GAS_OK, drawScene, rowAt, mpa } from './grainDraw';
-import { S_KEYS, H_KEYS, Advice, adviseSolid, adviseHybrid, solidSure, hybridSure, solidChecks, hybridChecks, solidFix, hybridFix, solidDelta, hybridDelta, SHAPE_SAYS, jobCard } from '../grain/words';
-import { Coach, Line, Pen, headline, jobHtml, showJob } from './guide';
+import { AMBER, DIM, GREEN, RED, WHITE, N, NS, LEAD, CURE_S, AFTER_S, WRECK_S, TURN, TURN_S, SIGN, GAS_OK, drawScene, rowAt, passLine, mpa } from './grainDraw';
+import { S_KEYS, H_KEYS, Advice, Change, adviseSolid, adviseHybrid, solidSure, hybridSure, solidChecks, hybridChecks, solidFix, hybridFix, solidChange, hybridChange, jobCard } from '../grain/words';
+import { Coach, Line, Pen, headline, jobHtml, jobDetails, showJob } from './guide';
 import { GRAIN_STEPS } from './grainGuide';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
@@ -49,8 +49,12 @@ export class GrainScene extends Phaser.Scene {
   hf?: HiFi; x3?: Grain3D; ptr?: PointerTool; au?: BurnSound;
   act: 'solid' | 'turn' | 'hybrid' = 'solid'; phase: 'design' | 'cast' | 'cure' | 'fire' | 'sign' = 'design';
   t = 0; ended = false; said = new Set<string>(); call = ''; callT = -9; dtNow = 0;
-  /** The guide (scenes/guide.ts): the coach and what it says this frame; the row the model advises while the coach is on, and whether the design is a safe bet (it fits, and would if the guessed rate were a little off); what the last change did, in words; whether a row has been changed yet; a job card is due; the graphics over the HUD's words (the dimming and the outline); what the guide draws with. */
-  coach!: Coach<GrainScene>; cl?: Line; adv?: Advice; sure = false; note = ''; moved = false; jobDue = false; dim!: Gfx; pen!: Pen;
+  /** The guide (scenes/guide.ts): the coach and what it says this frame; the row the model advises while the coach is on, and whether the design is a safe bet (it fits, and would if the guessed rate were a little off); what the last change did, in the checklist's words; whether a row has been changed yet, and when one last was; a job card is due; the graphics over the HUD's words (the dimming and the outline); what the guide draws with. */
+  coach!: Coach<GrainScene>; cl?: Line; adv?: Advice; sure = false; note = ''; moved = false; moveT = 0; jobDue = false; dim!: Gfx; pen!: Pen;
+  /** The last change: its row and direction, whether it was the step the coach advised (`led`) and, if so, the ticks that step was to cost and whether it was a step back to make room; and whether it won or lost the three-star line. The checklist's lines it turned, and when: they flash once. */
+  last?: { row: number; dir: number; led: boolean; cost?: Advice['cost']; prep?: boolean; star?: boolean }; flash: Record<string, { t: number; ok: boolean }> = {};
+  /** Act two, after a pass with fewer than three stars while three can still be had (`lead3`): the step towards a booster that would have them. */
+  lead3 = false; star?: Advice;
   /** The last firing's verdict: the sentence (it stays as the banner while that firing is on the screen), and one big word for a few seconds. */
   result = ''; resultBad = false; stamp: [string, string] = ['', WHITE]; stampT = -9;
   bg: Img[] = []; back!: Gfx; world!: Gfx; top!: Gfx; glow?: Gfx; hud!: Gfx; tx: Record<string, Txt> = {}; labels: Txt[] = []; li = 0; peter!: Img; peterKey = '';
@@ -69,8 +73,6 @@ export class GrainScene extends Phaser.Scene {
   /** The bubbles a pour has trapped so far, for the picture: where across the mould, how full it was, how big. */
   bub: { u: number; h: number; r: number }[] = [];
   pred: Trace[] = []; predV?: Verdict; fired?: Trace; firedV?: Verdict; showFired = false; fireT = 0; boomT = -1; postT = 0; s1 = 0;
-  /** While the burn rate is a guess: how many of the two faint lines (the ends of what it may be) the envelope also holds. */
-  ends = 2; hends = 2;
   /** The best pass of act one: its week and its grain. The end card tells of it, whatever is fired afterwards. */
   best1?: { week: number; d: Design };
   // the turn
@@ -79,8 +81,6 @@ export class GrainScene extends Phaser.Scene {
   hpred: HTrace[] = []; hpredV?: HVerdict; hfired?: HTrace; hfiredV?: HVerdict; s2 = 0; signT = -1;
   /** The best pass of act two: the booster, its firing and which firing it was; SIGN OFF signs this one. `called`: the model said the firing now on the stand would pass. `overT`: when its chamber first went over the limit (-1: it has not). */
   best2?: { d: HDesign; tr: HTrace; v: HVerdict; fires: number }; called = true; overT = -1;
-  /** Act two's opening banner is up: the first key or tap on the rows takes it down, so the model's verdict shows. */
-  intro2 = false;
   /** The banner is a warning (red), and when a trapped bubble was last heard. */
   callBad = false; blipT = 0;
   // the bot, and the hints: how many asked in each part
@@ -88,10 +88,10 @@ export class GrainScene extends Phaser.Scene {
   hints: Record<string, number> = {};
   constructor() { super('Grain'); }
 
-  /** The controls panel (H or the ? button): the job card of the part in hand first, then the keys; and a button to turn the coach on or off. */
+  /** The controls panel (H or the ? button): the job card of the part in hand first, with its details (the limits, what the stars want), then the keys; and a button to turn the coach on or off. */
   help(): Help {
     const h: Help = this.helpKeys(), design = this.phase === 'design' && this.act !== 'turn';
-    if (design) h.lead = jobHtml(jobCard(this.act === 'hybrid' ? 'hybrid' : 'solid', this.p.solid, this.p.hybrid));
+    if (design) { const j = jobCard(this.act === 'hybrid' ? 'hybrid' : 'solid', this.p.solid, this.p.hybrid); h.lead = jobHtml(j) + jobDetails(j); }
     if (this.act !== 'turn' && this.phase !== 'sign') h.btns = [{ label: this.coach.on ? 'Turn the coach off' : 'Turn the coach on', alt: true, fn: () => this.setCoach(!this.coach.on) }];
     return h;
   }
@@ -109,10 +109,10 @@ export class GrainScene extends Phaser.Scene {
         ['Enter', 'Fire it on the stand'],
         ['Mouse or finger', 'Click a row to choose it; click the left or the right of its value to change it; click FIRE or SIGN OFF again to use it'],
       ],
-      note: `Liquid oxidiser is pushed from the tank through the injector and down the ports of the fuel grain; the fuel burns back faster the more oxidiser passes each square centimetre of port, so as a port opens it burns slower. The mixture drifts through the burn: the lowest strip shows it against BEST, LEAN above and RICH below. The tank’s pressure falls as it empties. A bigger INJECTOR is more thrust and more pressure for a shorter time; a longer grain is more fuel for the same oxidiser. More PORTS are more burning surface, which keeps the fuel up with a big injector, but each has less fuel between it and the case, and what is left between them when the flame gets there is dead weight. If the flame reaches the case before the oxidiser is gone, that is a failure. Everything must fit in the ${hp.mass.launch} kg launch mass. The game flies the firing’s thrust on the rocket straight up, with drag and gravity, to get the Mach number at burnout: ${hp.flight.mach} or more passes, under the chamber’s limit. The regression rate is a guess until a firing measures it, and that firing is not counted. Three stars: a booster that is clean (${Math.round(hp.stars.sliver3 * 100)} % of the fuel or less left and the tank empty) or light (${hp.stars.light3} kg or less on the stand: several ports burn harder and shorter, which loses less to gravity), within ${hp.stars.fires3} firings after the measuring one, on a firing the model said would pass.`,
+      note: `Liquid oxidiser is pushed from the tank through the injector and down the ports of the fuel grain; the fuel burns back faster the more oxidiser passes each square centimetre of port, so as a port opens it burns slower. The mixture drifts through the burn: the lowest strip shows it against BEST, LEAN above and RICH below. The tank’s pressure falls as it empties. A bigger INJECTOR is more thrust and more pressure for a shorter time; a longer grain is more fuel for the same oxidiser. More PORTS are more burning surface, which keeps the fuel up with a big injector, but each has less fuel between it and the case, and what is left between them when the flame gets there is dead weight. If the flame reaches the case before the oxidiser is gone, that is a failure. Everything must fit in the ${hp.mass.launch} kg launch mass. The game flies the firing’s thrust on the rocket straight up, with drag and gravity, to get the Mach number at burnout: ${hp.flight.mach} or more passes, under the chamber’s limit. The regression rate is a guess until a firing measures it, and that firing is not counted. Three stars: a booster that is clean (${Math.round(hp.stars.sliver3 * 100)} % of the fuel or less left and the tank empty) or light (${hp.stars.light3} kg or less on the stand: several ports burn harder and shorter, which loses less to gravity), within ${hp.stars.fires3} firings after the measuring one, on a firing the prediction said would pass.`,
     };
     if (this.phase === 'cast' || this.phase === 'cure') return {
-      title: 'Casting the grain',
+      title: 'Casting the fuel',
       rows: [['Space (hold)', 'Pour: the stream thickens while held and thins when let go'], ['Mouse or finger (hold)', 'The same']],
       note: 'The mix sits under vacuum first: wait until the BUBBLES gauge is nearly empty. Then pour a thin, steady stream (the POUR RATE in its green part), and fill the mould before the POT LIFE runs into the red, when the mix is too thick to flow round the mandrel. Bubbles poured in, air folded in by a thick stream, or gaps left by a thick mix stay in the grain as voids: extra burning surface when the flame reaches them, a spike in the pressure. A big void splits the case.',
     };
@@ -126,7 +126,7 @@ export class GrainScene extends Phaser.Scene {
         ['→ from the last row', 'Look along the shelf next door'],
         ['Mouse or finger', 'Click a row to choose it; click the left or the right of its value to change it; click CAST AND FIRE or GO ON again to use it'],
       ],
-      note: `The grain burns on its inside surface, outwards, at a rate that rises with pressure; the section on the left shows the core the mandrel leaves. Pressure, and so thrust, follow the burning surface over the throat’s area. A TUBE’s surface grows as it burns (thrust climbs); a STAR’s or SLOTS’ points burn away as the bore opens, which can keep it flat with enough POINTS of the right DEPTH; a ROD AND TUBE burns on two surfaces, the rod’s shrinking as the tube’s grows, which holds it flat while the rod lasts. BORE sets how much web there is to burn, and so for how long; LENGTH how much propellant, and so the impulse; a wider THROAT lowers pressure and thrust and lengthens the burn. The dashed line is the model’s prediction: until a firing has measured the burn rate it is a guess, and the two faint lines show how far off it may be. The thrust must stay in the green box from ${sp.band.t0} to ${sp.band.t1} s, never above it, be over by ${sp.band.end} s, give ${sp.impulse} N·s, and the pressure must stay under the case’s limit. Each cast, cure and firing costs ${sp.weeks.cycle} weeks. Three stars: a firing inside the envelope by week ${sp.weeks.s3}.`,
+      note: `The grain burns on its inside surface, outwards, at a rate that rises with pressure; the section on the left shows the core the mandrel leaves. Pressure, and so thrust, follow the burning surface over the throat’s area. A TUBE’s surface grows as it burns (thrust climbs); a STAR’s or SLOTS’ points burn away as the bore opens, which can keep it flat with enough POINTS of the right DEPTH; a ROD AND TUBE burns on two surfaces, the rod’s shrinking as the tube’s grows, which holds it flat while the rod lasts. BORE sets how much web there is to burn, and so for how long; LENGTH how much propellant, and so the impulse; a wider THROAT lowers pressure and thrust and lengthens the burn. The dashed line is the prediction: until a firing has measured the burn rate it is a guess, and the two faint lines show the push if the fuel burns faster or slower than guessed. The thrust must stay in the green box from ${sp.band.t0} to ${sp.band.t1} s, never above it, be over by ${sp.band.end} s, give ${sp.impulse} N·s, and the pressure must stay under the case’s limit. Each cast, cure and firing costs ${sp.weeks.cycle} weeks. Three stars: a firing inside the envelope by week ${sp.weeks.s3}.`,
     };
   }
 
@@ -139,7 +139,7 @@ export class GrainScene extends Phaser.Scene {
   hint(): { title: string; text: string; cost?: string } | undefined {
     if (this.ended || this.phase === 'sign') return undefined;
     if (this.act === 'turn') return { title: 'Between the acts', text: 'Nothing to work out here: this is the story between the two acts. Space, Enter or a click shows the next picture.' };
-    if (this.phase === 'fire' || this.phase === 'cure') return { title: 'On the stand', text: 'Nothing to do but watch: the solid line is the stand’s trace, the dashed one what the model expected.' };
+    if (this.phase === 'fire' || this.phase === 'cure') return { title: 'On the test stand', text: 'Nothing to do but watch: the white line is the test stand’s trace, the dashed one the prediction.' };
     const key = this.act === 'hybrid' ? 'hybrid' : this.phase === 'cast' ? 'cast' : 'solid';
     const steps = key === 'solid' ? this.solidHints() : key === 'cast' ? this.castHints() : this.hybridHints();
     const k = Math.min(this.hints[key] || 0, steps.length - 1); this.hints[key] = k + 1;
@@ -147,8 +147,8 @@ export class GrainScene extends Phaser.Scene {
   }
   solidHints() {
     const sp = this.p.solid, m = this.sm, d = m.d, k = m.kind(), sh = m.shape(), v = this.predV!, tr = this.pred[this.pred.length > 1 ? 1 : 0];
-    const guess = m.aKnown ? '' : ` The burn rate is still a guess: the two faint lines show how far off the model may be. No grain here keeps both of them in the box; one that keeps one of them in is the better bet (the banner says how many miss), and a firing (${sp.weeks.cycle} weeks) measures the rate.`;
-    const says = v.ok ? 'On the model it fits the envelope' : `On the model: <b>${v.why}</b>`;
+    const guess = m.aKnown ? '' : ` The burn rate is still a guess: the two faint lines show the push if the fuel burns faster or slower than guessed. A design whose dashed line sits well inside the box is the safer bet, and a firing (${sp.weeks.cycle} weeks) measures the rate.`;
+    const says = v.ok ? 'On the prediction it fits the envelope' : `On the prediction: <b>${v.why}</b>`;
     const nums = `peak ${(tr.peak / 1e6).toFixed(1)} MPa (limit ${(sp.pLimit / 1e6).toFixed(1)}), thrust ${Math.round(v.fMin)} to ${Math.round(v.fMax)} N across the box (${sp.band.lo} to ${sp.band.hi}), burnt out at ${tr.tb.toFixed(1)} s, ${Math.round(tr.impulse)} N·s (${sp.impulse} wanted)`;
     const word = (p: Design) => { const kk = sp.cores[p.core]; return `${CORE_NAME[kk]}, bore ${mm(2 * m.rb(p), kk === 'rod' ? 1 : 0)}${kk === 'star' || kk === 'slots' ? `, ${sp.points[p.points]} ${kk === 'star' ? 'points' : 'slots'}` : ''}${kk === 'tube' ? '' : kk === 'rod' ? `, rod ${mm(2 * m.ro(p), 1)}` : `, depth ${Math.round(sp.depth[p.depth] * 100)} %`}, length ${mm(sp.length[p.length])}, throat ${mm(sp.throat[p.throat])}`; };
     const flat = k === 'tube' ? 'a core whose surface holds steady: a STAR or SLOTS, whose points burn away as the bore opens, or a ROD AND TUBE' : k === 'rod' ? 'the rod and the tube to burn out together: change ROD or BORE until the word under the section reads NEUTRAL' : `more ${k === 'star' ? 'POINTS' : 'SLOTS'} or a different DEPTH, until the word under the section reads NEUTRAL`;
@@ -164,7 +164,7 @@ export class GrainScene extends Phaser.Scene {
     return [
       () => ({ title: 'What the curve says', text: `A ${CORE_NAME[k].toLowerCase()} core like this one is <b>${sh}</b>: ${SHAPE[sh]}. ${sh === 'neutral' ? 'That is what the flat box wants.' : `The box is flat, so it wants ${flat}.`} ${says}.${guess}` }),
       () => ({ title: 'Which knob', text: `${says}: ${nums}. ${knob}${guess}` }),
-      () => { const n = m.nearest(d), same = n && m.apart(d, n.d) === 0; return { title: 'The nearest grain that fits', text: !n ? 'No grain fits on this model.' : same ? `Yours fits ${m.aKnown ? 'with the burn rate measured' : 'on the guessed burn rate'}: Enter casts it.` : `${m.aKnown ? 'With the burn rate measured' : 'On the guessed burn rate (a firing may still move it)'}, the fewest changes from yours: <b>${word(n.d)}</b>. Yours is ${word(d)}. Other grains fit too.` }; },
+      () => { const n = m.nearest(d), same = n && m.apart(d, n.d) === 0; return { title: 'The nearest grain that fits', text: !n ? 'No design fits on this prediction.' : same ? `Yours fits ${m.aKnown ? 'with the burn rate measured' : 'on the guessed burn rate'}: Enter casts it.` : `${m.aKnown ? 'With the burn rate measured' : 'On the guessed burn rate (a firing may still move it)'}, the fewest changes from yours: <b>${word(n.d)}</b>. Yours is ${word(d)}. Other grains fit too.` }; },
     ];
   }
   castHints() {
@@ -183,16 +183,16 @@ export class GrainScene extends Phaser.Scene {
     const mass = m.launch(), web = m.web() * 1000, web1 = m.web({ ...d, ports: 0 }) * 1000;
     let says: string;
     if (!m.light()) says = `It is over the launch mass: <b>${mass.toFixed(1)} of ${sp.mass.launch} kg</b>. Less OXIDISER, or a shorter grain.`;
-    else if (v.through) says = `On the model <b>the flame reaches the case</b> after ${tr.tb.toFixed(0)} s, with ${Math.round(tr.oxLeft * 100)} % of the oxidiser still in the tank. ${n > 1 ? `With ${n} ports there are ${web.toFixed(0)} mm of fuel between a port and the case, against ${web1.toFixed(0)} mm for one port in the middle: a thinner web wants a shorter, harder burn (a bigger INJECTOR, less OXIDISER), or fewer PORTS.` : 'A bigger INJECTOR burns the oxidiser in less time, so the port opens less; so does less OXIDISER; a smaller PORT to start from leaves more web.'}`;
-    else if (!v.peakOk) says = `On the model the chamber goes over its limit: <b>${mpa(tr.peak, sp.pLimit)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa</b>. A smaller INJECTOR passes less oxidiser: less pressure, for longer.`;
-    else if (!v.machOk) says = `On the model it reaches <b>Mach ${tr.mach.toFixed(2)}</b> of the ${sp.flight.mach} wanted, with ${Math.round(tr.sliver * 100)} % of the fuel left. More OXIDISER is more impulse, if the mass allows (${mass.toFixed(1)} of ${sp.mass.launch} kg) and the web lasts; a mixture nearer BEST gets more from each kilogram (it is ${mix(tr.OF[Math.floor(tr.OF.length / 2)] || 0)} at mid-burn: a longer grain makes it richer, a bigger injector leaner); and fuel left unburned is dead weight.`;
-    else says = `On the model it passes: Mach ${tr.mach.toFixed(2)}, ${Math.round(tr.sliver * 100)} % of the fuel left, ${Math.round(tr.oxLeft * 100)} % of the oxidiser left.`;
+    else if (v.through) says = `On the prediction <b>the flame reaches the case</b> after ${tr.tb.toFixed(0)} s, with ${Math.round(tr.oxLeft * 100)} % of the oxidiser still in the tank. ${n > 1 ? `With ${n} ports there are ${web.toFixed(0)} mm of fuel between a port and the case, against ${web1.toFixed(0)} mm for one port in the middle: a thinner web wants a shorter, harder burn (a bigger INJECTOR, less OXIDISER), or fewer PORTS.` : 'A bigger INJECTOR burns the oxidiser in less time, so the port opens less; so does less OXIDISER; a smaller PORT to start from leaves more web.'}`;
+    else if (!v.peakOk) says = `On the prediction the chamber goes over its limit: <b>${mpa(tr.peak, sp.pLimit)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa</b>. A smaller INJECTOR passes less oxidiser: less pressure, for longer.`;
+    else if (!v.machOk) says = `On the prediction it reaches <b>Mach ${tr.mach.toFixed(2)}</b> of the ${sp.flight.mach} wanted, with ${Math.round(tr.sliver * 100)} % of the fuel left. More OXIDISER is more impulse, if the mass allows (${mass.toFixed(1)} of ${sp.mass.launch} kg) and the web lasts; a mixture nearer BEST gets more from each kilogram (it is ${mix(tr.OF[Math.floor(tr.OF.length / 2)] || 0)} at mid-burn: a longer grain makes it richer, a bigger injector leaner); and fuel left unburned is dead weight.`;
+    else says = `On the prediction it passes: Mach ${tr.mach.toFixed(2)}, ${Math.round(tr.sliver * 100)} % of the fuel left, ${Math.round(tr.oxLeft * 100)} % of the oxidiser left.`;
     const of0 = tr.OF[Math.min(tr.OF.length - 1, 30)] || 0, of1 = tr.OF[Math.max(0, tr.OF.length - 3)] || 0;
     return [
-      () => ({ title: 'What the model says', text: `${says}${guess}` }),
+      () => ({ title: 'What the prediction says', text: `${says}${guess}` }),
       () => ({ title: 'Clean, or light', text: `Three stars want one of two things. Clean: the tank empty and ${Math.round(sp.stars.sliver3 * 100)} % of the fuel or less left (now ${Math.round(tr.oxLeft * 100)} % of the oxidiser and ${Math.round(tr.sliver * 100)} % of the fuel would be left); one port in the middle does that, since several ports leave slivers of fuel between them. Or light: ${sp.stars.light3} kg or less on the stand (now ${mass.toFixed(1)} kg); three or four ports do that, since they burn harder for a shorter time and lose less to gravity, so they need less oxidiser. The mixture starts ${mix(of0)} and ends ${mix(of1)}. Fuel left over: a shorter grain or a bigger port to start from. The flame at the case too early: a bigger injector, less oxidiser, or a smaller port.${guess}` }),
       () => { const n1 = m.nearest(d), n3 = m.nearest(d, true), how = m.aKnown ? 'With the regression rate measured' : 'On the guessed regression rate (a firing may still move it)';
-        return { title: 'The nearest booster that passes', text: !n1 ? 'No booster passes on this model.' : `${how}, the fewest changes from yours: <b>${word(n1.d)}</b>${n1.q3 ? ', which would have three stars' : n3 ? `. The nearest that would have three stars: <b>${word(n3.d)}</b>` : ''}. Yours is ${word(d)}. Others pass too.` }; },
+        return { title: 'The nearest booster that passes', text: !n1 ? 'No booster passes on this prediction.' : `${how}, the fewest changes from yours: <b>${word(n1.d)}</b>${n1.q3 ? ', which would have three stars' : n3 ? `. The nearest that would have three stars: <b>${word(n3.d)}</b>` : ''}. Yours is ${word(d)}. Others pass too.` }; },
     ];
   }
 
@@ -200,8 +200,8 @@ export class GrainScene extends Phaser.Scene {
     this.def = d.def; this.p = d.def.params as GrainParams; this.hints = {};
     Object.assign(this, { act: 'solid', phase: 'design', t: 0, ended: false, said: new Set(), call: '', callT: -9, bg: [], tx: {}, labels: [], li: 0, peterKey: '', discKey: '', win: undefined, puffs: [], pi: 0, demo: -1, narrow: false, fitT: 0,
       row: 0, eggSel: false, eggFound: false, pan: 0, view: 0, bub: [], cast: undefined, voids: [], seed: 1, cureT: 0, day: 0, armed: false, pouring: false, pred: [], predV: undefined, fired: undefined, firedV: undefined, showFired: false, fireT: 0, boomT: -1, postT: 0, s1: 0, best1: undefined,
-      turnT: 0, hpred: [], hpredV: undefined, hfired: undefined, hfiredV: undefined, s2: 0, signT: -1, best2: undefined, called: true, overT: -1, intro2: false, ends: 2, callBad: false, blipT: 0, queue: [], botT: 0, x3: undefined, hf: undefined, glow: undefined, au: undefined });
-    Object.assign(this, { cl: undefined, adv: undefined, note: '', moved: false, jobDue: !AUTO, result: '', resultBad: false, stamp: ['', WHITE], stampT: -9, hends: 2 });
+      turnT: 0, hpred: [], hpredV: undefined, hfired: undefined, hfiredV: undefined, s2: 0, signT: -1, best2: undefined, called: true, overT: -1, callBad: false, blipT: 0, queue: [], botT: 0, x3: undefined, hf: undefined, glow: undefined, au: undefined });
+    Object.assign(this, { cl: undefined, adv: undefined, note: '', moved: false, moveT: 0, last: undefined, flash: {}, lead3: false, star: undefined, jobDue: !AUTO, result: '', resultBad: false, stamp: ['', WHITE], stampT: -9 });
     this.coach = new Coach<GrainScene>(GRAIN_STEPS); this.coach.on = !(AUTO || save.done[d.def.id]);
   }
   create() {
@@ -251,7 +251,7 @@ export class GrainScene extends Phaser.Scene {
     this.hud = this.add.graphics().setDepth(50);
     const t = this.tx;
     t.call = f(208, 4.5, '', AMBER, 4.6, '600').setOrigin(0.5, 0).setStroke('#000000', 1.4).setWordWrapWidth(196).setAlign('center').setDepth(54);   // clear of the step line and the name plate at the top left; over the coach's dimming
-    for (let i = 0; i < 80; i++) this.labels.push(f(0, 0, '', WHITE, 3.1));
+    for (let i = 0; i < 96; i++) this.labels.push(f(0, 0, '', WHITE, 3.1));
     t.big = f(214, 60, '', WHITE, 8, '700').setOrigin(0.5).setStroke('#000000', 2).setDepth(54);
     t.tip = f(0, 0, '', '#c9d4e6', 3.1, '600').setWordWrapWidth(82).setLineSpacing(0);
     this.dim = this.add.graphics().setDepth(53);
@@ -279,7 +279,11 @@ export class GrainScene extends Phaser.Scene {
     if ((this.fitT -= dt) < 0) { this.fitT = 0.5; this.fit(); }
     if (this.boomT >= 0) this.boomT += dt;
     // the designs that pass (for the last hint and the bot) are looked for a little each frame, so asking never stalls
-    if (this.phase !== 'fire') { const f = this.act === 'solid' ? this.sm.search() : this.hm.search(); if (!f.done) { f.step(this.act === 'turn' || this.phase === 'cure' ? 6 : 2.5); if (f.done && this.coach.on && this.phase === 'design' && this.act !== 'turn') this.refresh(); } }   // found: the coach may now head for the nearest
+    if (this.phase !== 'fire') {
+      const solid = this.act === 'solid', f = solid ? this.sm.search() : this.hm.search(), ms = this.act === 'turn' || this.phase === 'cure' ? 6 : 2.5;
+      if (!f.done) { f.step(ms); if (f.done && (this.coach.on || this.lead3) && this.phase === 'design' && this.act !== 'turn') this.refresh(); }   // found: the coach may now head for the nearest
+      else { const k = solid ? this.sm.finder(this.p.solid.a) : this.hm.finder(this.p.hybrid.a); if (!k.done) k.step(ms); }   // then the same search at the rate the first firing will measure, so that the advice after that firing does not wait (nothing is shown from it before then)
+    }
     if (this.phase === 'sign') this.stepSign(dt, !AUTO && (a || b || tap));
     else if (this.act === 'turn') this.stepTurn(dt, !AUTO && (a || b || tap));
     else if (this.phase === 'design') this.stepDesign(AUTO ? 0 : ix, AUTO ? 0 : iy, a, b, AUTO ? false : tap);
@@ -312,23 +316,29 @@ export class GrainScene extends Phaser.Scene {
   adjust(dir: number, row = this.row): boolean {
     if (this.phase !== 'design') return false;
     const rows = this.rows(); if (!rows[row] || rows[row].act) return false;
-    const prevS = mid(this.pred), prevH = mid(this.hpred);
+    const prevS = mid(this.pred), prevH = mid(this.hpred), pvS = this.predV!, pvH = this.hpredV!, a = this.adv, led = !!a && a.led && a.row === row && a.dir === dir, solid = this.act === 'solid'; let ch: Change;
     if (rows[row].off) { snd.deny(); this.say(`A ${CORE_NAME[this.sm.kind()]} has no ${rows[row].name} to set: ↑ ↓ to another row`, 3); return false; }
     if (this.act === 'solid') {
       const sp = this.p.solid, key = S_KEYS[row], list = key === 'core' ? sp.cores : sp[key], d = { ...this.sm.d };
       const v = key === 'core' ? (d.core + dir + list.length) % list.length : clamp(d[key] + dir, 0, list.length - 1);
       if (v === d[key]) { snd.deny(); return false; }
       d[key] = v; if (!this.sm.fits(d)) { snd.deny(); this.say(this.sm.kind(d) === 'rod' ? 'That is as far as it goes: the hole would reach the case, with no fuel left between' : 'That is as far as it goes: the points would reach the case, with no fuel left between', 3); return false; }
-      this.sm.d = d;
-      this.note = key === 'core' ? `${CORE_NAME[this.sm.kind()]}: ${SHAPE_SAYS[this.sm.shape()]}` : '';
+      const was = this.sm.d; this.sm.d = d; this.showFired = false; this.refresh(led);
+      ch = solidChange(this.sm, key, dir, was, prevS, pvS, mid(this.pred), this.predV!);
     } else {
       const sp = this.p.hybrid, key = H_KEYS[row], list = sp[key], d = { ...this.hm.d }, v = clamp(d[key] + dir, 0, list.length - 1);
       if (v === d[key]) { snd.deny(); return false; }
       d[key] = v; if (!this.hm.fits(d)) { snd.deny(); this.say('That is as far as it goes: the holes would run into each other', 3); return false; }
-      this.hm.d = d; this.note = '';
+      this.hm.d = d; this.showFired = false; this.refresh(led);
+      ch = hybridChange(this.hm, key, dir, prevH, pvH, mid(this.hpred), this.hpredV!);
     }
-    snd.move(); if (this.showFired || this.coach.on) this.callT = -9; this.showFired = false; this.refresh(); this.moved = true;   // the banner answers a change at once
-    if (!this.note) this.note = this.act === 'solid' ? solidDelta(this.sm, prevS, mid(this.pred)) : hybridDelta(this.hm, prevH, mid(this.hpred));
+    snd.move(); this.moved = true; this.moveT = this.t; this.note = ch.text;
+    for (const f of ch.flips) this.flash[f.key] = { t: this.t, ok: f.ok };   // the lines whose verdict it turned flash once
+    const star = ch.flips.find((f) => f.star), fits = solid ? this.predV!.ok : this.hpredV!.ok && this.hm.light();
+    this.last = { row, dir, led, cost: led ? a!.cost : undefined, prep: led && a!.prep, star: star?.ok };
+    // the banner answers a change at once: with the coach on, its line (which begins with what the change did); with it off, what the change did, and no more. A design that now fits is told how to cast it instead
+    if (this.coach.on || fits) this.callT = -9;
+    else this.say(ch.text + (star ? (star.ok ? ' It would now have three stars.' : ' It would no longer have three stars.') : ''), 7, solid ? this.predV!.burst : !this.hm.light() || this.hpredV!.through);
     return true;
   }
   /** Space on the chosen row. */
@@ -338,26 +348,25 @@ export class GrainScene extends Phaser.Scene {
     if (this.act === 'solid') { if (row === 6) this.startCast(); else this.goOn(); }
     else if (row === 5) this.fireHybrid(); else this.signOff();
   }
-  /** The prediction for the design as it stands, and the section's picture; with the coach on, the row it advises. The first time a design fits while the rate is a guess, the faint lines appear and are explained. */
-  refresh() {
-    const coach = this.coach.on && this.phase === 'design', miss = (n: number, a: string, b: string) => (n === 2 ? '' : n === 1 ? a : b);
+  /** The prediction for the design as it stands, and the section's picture; with the coach on, the row it advises. `keep`: the change that led here was the step the coach advised, so it goes on to the same design. */
+  refresh(keep = false) {
+    const coach = this.coach.on && this.phase === 'design';
     if (this.act === 'hybrid') {
       const m = this.hm, sp = this.p.hybrid, a = m.aEst();
       this.hpred = m.aKnown ? [m.fire(m.d, a)] : [m.fire(m.d, a * sp.aBand[0]), m.fire(m.d, a), m.fire(m.d, a * sp.aBand[1])];
       this.hpredV = m.judge(mid(this.hpred));
-      this.hends = m.aKnown ? 2 : (m.judge(this.hpred[0]).ok ? 1 : 0) + (m.judge(this.hpred[2]).ok ? 1 : 0);
-      const ok = this.hpredV.ok && m.light(); this.sure = ok && hybridSure(m);
-      this.adv = coach && !this.sure ? adviseHybrid(m, m.search().done, this.row) : undefined;
-      if (ok && !m.aKnown && !AUTO && this.phase === 'design') this.once('faintH', `Every line is ticked. How fast the fuel burns back is a guess until a firing measures it: the faint lines are the fastest and slowest it could be${miss(this.hends, '; at one of those extremes this booster fails', '; at those two extremes this booster fails')}. ${this.sure || !this.adv ? 'Enter fires it' : 'A small error and this one would fail'}`, 8);
+      const ok = this.hpredV.ok && m.light(), ready = m.search().done; this.sure = ok && hybridSure(m);
+      // after a pass with fewer than three stars, while a firing can still have three: the step towards a booster that would (said with the coach off too)
+      this.lead3 = this.s2 > 0 && this.s2 < 3 && m.counted < sp.stars.fires3;
+      this.star = this.lead3 && !(ok && this.hpredV.q3) ? adviseHybrid(m, ready, this.row, true, keep) : undefined;
+      this.adv = !coach ? undefined : this.lead3 ? this.star : this.s2 > 0 || this.sure ? undefined : adviseHybrid(m, ready, this.row, false, keep);
     } else {
       const m = this.sm, sp = this.p.solid, a = m.aEst();
       const one = m.fire(m.d, [], a);   // on the firing's own grid, so that once the rate is measured the dashed line is the clean firing exactly
       this.pred = m.aKnown ? [one] : [m.predict(m.d, a * sp.aBand[0]), one, m.predict(m.d, a * sp.aBand[1])];
       this.predV = m.judge(one);
-      this.ends = m.aKnown ? 2 : (m.judge(this.pred[0]).ok ? 1 : 0) + (m.judge(this.pred[2]).ok ? 1 : 0);
       const ok = this.predV.ok; this.sure = ok && solidSure(m);
-      this.adv = coach && !this.sure ? adviseSolid(m, m.search().done, this.row) : undefined;
-      if (ok && !m.aKnown && !AUTO && this.phase === 'design') this.once('faint', `It fits. The burn rate is a guess until a firing measures it: the faint lines are the fastest and slowest it could be${miss(this.ends, '; one of them misses the box', '; at those two extremes this grain misses the box')}. ${this.sure || !this.adv ? 'Enter casts it' : 'A small error and this one would miss'}`, 8);
+      this.adv = coach && !this.sure ? adviseSolid(m, m.search().done, this.row, keep) : undefined;
     }
     this.discKey = '';
   }
@@ -416,7 +425,7 @@ export class GrainScene extends Phaser.Scene {
     const m = this.sm, sp = this.p.solid;
     this.fired = m.fire(m.d, this.voids, sp.a); this.firedV = m.judge(this.fired); m.fires++; this.phase = 'fire'; this.fireT = -LEAD; this.boomT = -1; this.postT = 0; this.showFired = true; this.au?.count(LEAD);
     // a firing that splits its case measures nothing: it is not said to
-    this.say(`In the game’s own test cell. Nothing to press: the white line is the real push, the dashed one what the model expected${m.aKnown || this.firedV.burst ? '' : '. This first firing also measures the burn rate'}`, LEAD + 1.2);
+    this.say(`In the game’s own test cell. Nothing to press: the white line is the real push, the dashed one the prediction${m.aKnown || this.firedV.burst ? '' : '. This first firing also measures how fast the fuel burns'}.`, LEAD + 1.2);
   }
   /** Which sample of the firing is on the screen. */
   fireIdx() { const tr = this.act === 'solid' ? this.fired : this.hfired; return tr ? clamp(Math.floor(this.fireT / tr.dt), 0, tr.F.length - 1) : 0; }
@@ -431,20 +440,20 @@ export class GrainScene extends Phaser.Scene {
   }
   /** The firing is over: its verdict in words and what to do next, as the banner (it stays while this firing is on the screen) and as one big word. */
   endFire() {
-    const m = this.sm, sp = this.p.solid, tr = this.fired!, v = this.firedV!; this.phase = 'design'; this.au?.burn(0); this.note = '';
+    const m = this.sm, sp = this.p.solid, tr = this.fired!, v = this.firedV!; this.phase = 'design'; this.au?.burn(0); this.note = ''; this.last = undefined;
     const first = !m.aKnown && !v.burst; if (first) m.aKnown = true;
-    const rate = first ? ` Burn rate measured: ${pct(sp.a / sp.aGuess)} than the guess.` : '';
+    const rate = first ? ` Now measured: this fuel burns ${pct(sp.a / sp.aGuess)} than the guess, so the prediction is exact from here.` : '';
     const clean = this.voids.length ? m.judge(m.fire(m.d, [], sp.a)).ok : false, head = headline(solidChecks(m, tr, v)), again = ' Cast it again: wait for the bubbles, and pour slower', peak = (tr.peak / 1e6).toFixed(1);
     let msg: string;
     if (v.ok) {
       const st = m.stars(); if (st > this.s1) { this.s1 = st; this.best1 = { week: m.weeks, d: { ...m.d } }; } this.row = 7; snd.power();
-      msg = `It fits, in week ${m.weeks}: ${st} star${st === 1 ? '' : 's'}. Press Space on GO ON ▸ for part two.${rate}`; this.stamp = ['IT FITS', GREEN];
+      msg = `Passed in week ${m.weeks}: ${st} star${st === 1 ? '' : 's'}.${st < 3 ? ` Three wanted week ${sp.weeks.s3}.` : ''} Space on GO ON ▸ for part two.${rate}`; this.stamp = ['IT FITS', GREEN];
     } else if (v.burst) {
       if (this.row > 6) this.row = 6; this.stamp = ['THE CASE SPLIT', RED];
-      msg = this.voids.length ? `The case split at ${peak} MPa: air trapped in the cast is a great deal of burning surface at once.${again}` : `The case split at ${peak} MPa: too much burning surface for this throat. A wider THROAT, or a shorter grain`;
+      msg = this.voids.length ? `The case split at ${peak} MPa: air trapped in the cast is a great deal of burning surface at once.${again}.` : `The case split at ${peak} MPa: too much burning surface for this throat. A wider THROAT, or a shorter LENGTH.`;
     } else {
       if (first) snd.select(); else snd.deny(); if (this.row > 6) this.row = 6; this.stamp = ['IT MISSED', RED];
-      msg = this.voids.length && clean ? `${head}, but only because of the air trapped in the cast: the grain itself fits.${again}.${rate}` : `${head}${this.voids.length ? ' (air trapped in the cast made it worse)' : ''}. ${solidFix(m, tr, v)}.${rate}`;
+      msg = this.voids.length && clean ? `${head}, but only because of the air trapped in the cast: the design itself fits.${again}.${rate}` : `${head}${this.voids.length ? ' (air trapped in the cast made it worse)' : ''}. ${solidFix(m, tr, v)}.${rate}`;
     }
     this.result = msg; this.resultBad = v.burst; this.stampT = this.t + 3.2; this.say(msg, 9, v.burst);
     this.refresh();
@@ -462,7 +471,7 @@ export class GrainScene extends Phaser.Scene {
   }
   toHybrid() {
     if (this.act !== 'turn') return;
-    this.act = 'hybrid'; this.phase = 'design'; this.row = 0; this.showFired = false; this.discKey = ''; this.au?.bed(false); this.note = ''; this.moved = false; this.result = ''; this.refresh();
+    this.act = 'hybrid'; this.phase = 'design'; this.row = 0; this.showFired = false; this.discKey = ''; this.au?.bed(false); this.note = ''; this.last = undefined; this.flash = {}; this.moved = false; this.result = ''; this.refresh();
     if (AUTO) { this.say('The hybrid booster', 3); this.planHybrid(); } else this.jobDue = true;   // part two's job card says where this is and what to do
   }
 
@@ -470,10 +479,10 @@ export class GrainScene extends Phaser.Scene {
   fireHybrid() {
     if (this.act !== 'hybrid' || this.phase !== 'design') return;
     const m = this.hm, sp = this.p.hybrid;
-    if (!m.light()) { snd.deny(); return void this.say(`Too heavy to fire: ${m.launch().toFixed(1)} of ${sp.mass.launch} kg. Less OXIDISER, or a shorter grain`, 4, true); }
+    if (!m.light()) { snd.deny(); return void this.say(`Too heavy to fire: ${m.launch().toFixed(1)} of ${sp.mass.launch} kg. Less OXIDISER, or a shorter LENGTH.`, 4, true); }
     this.called = !!this.hpredV?.ok; this.overT = -1; if (m.aKnown) m.counted++;
     this.hfired = m.fire(m.d, sp.a); this.hfiredV = m.judge(this.hfired); m.fires++; this.phase = 'fire'; this.fireT = -LEAD; this.boomT = -1; this.postT = 0; this.showFired = true; this.au?.press(LEAD);
-    this.say(`Firing ${m.fires}. Nothing to press: the white lines are the real firing, the dashed ones what the model expected${m.aKnown ? '' : '. This first one also measures how fast the fuel burns back'}`, LEAD + 1.2);
+    this.say(`Firing ${m.fires}. Nothing to press: the white lines are the real firing, the dashed ones the prediction${m.aKnown ? '' : '. This first one also measures how fast the fuel burns back'}.`, LEAD + 1.2);
   }
   stepHFire(dt: number) {
     const tr = this.hfired!, sp = this.p.hybrid, was = this.fireT;
@@ -486,15 +495,17 @@ export class GrainScene extends Phaser.Scene {
     if (this.postT > (tr.end === 'through' ? 2.2 : 1.6)) this.endHFire();
   }
   endHFire() {
-    const m = this.hm, sp = this.p.hybrid, tr = this.hfired!, v = this.hfiredV!; this.phase = 'design'; this.au?.burn(0); this.note = '';
+    const m = this.hm, sp = this.p.hybrid, tr = this.hfired!, v = this.hfiredV!; this.phase = 'design'; this.au?.burn(0); this.note = ''; this.last = undefined;
     const first = !m.aKnown && tr.tb > 2; if (first) m.aKnown = true;
-    const rate = first ? ` Measured: the fuel burns back ${pct(sp.a / sp.aGuess)} than the guess.` : '';
+    const rate = first ? ` Now measured: this fuel burns back ${pct(sp.a / sp.aGuess)} than the guess, so the prediction is exact from here.` : '';
     let msg: string; const bad = v.through || !v.peakOk;
     if (v.ok) {
       const st = m.stars(tr, m.counted, this.called); if (st > this.s2) { this.s2 = st; this.best2 = { d: { ...m.d }, tr, v, fires: m.fires }; } this.row = 6; snd.power();
-      const more = st === 3 ? '' : !v.q3 ? `, or fire a better one: three stars want it clean (${Math.round(sp.stars.sliver3 * 100)} % of the fuel or less left) or light (${sp.stars.light3} kg or less)` : !this.called ? ', or fire it again: three stars want a firing the model said would pass, and it can now' : `. Three stars wanted it within ${sp.stars.fires3} firings of the measuring one`;
-      msg = `It passed: Mach ${tr.mach.toFixed(2)} at burnout, ${st} star${st === 1 ? '' : 's'}. Press Space on SIGN OFF ▸ to finish${more}.${rate}`;
-      this.stamp = ['IT PASSED', GREEN]; this.coach.on = false;   // the coach leads to the first pass, and no further
+      // with fewer than three stars, and a firing still to be had that could have them: the one step towards a booster that would, which wants the search at the measured rate finished (it has been stepped since before the firing)
+      if (this.s2 < 3 && m.counted < sp.stars.fires3) m.search().finish();
+      this.refresh();
+      msg = (st < 3 && v.q3 && !this.called ? `Passed: ${st} star${st === 1 ? '' : 's'}, since the prediction had said it would fail. Fire it again for 3 (Enter), or Space on SIGN OFF ▸.` : passLine(this)) + rate;
+      this.stamp = ['IT PASSED', GREEN];
     } else {
       if (first && !v.through) snd.select(); else if (!v.through) snd.deny(); if (this.row > 5) this.row = 5;
       const what = v.through ? `after ${tr.tb.toFixed(0)} s, with ${Math.round(tr.oxLeft * 100)} % of the oxidiser still in the tank` : !v.peakOk ? `${mpa(tr.peak, sp.pLimit)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa` : `Mach ${tr.mach.toFixed(2)} of the ${sp.flight.mach} wanted`;

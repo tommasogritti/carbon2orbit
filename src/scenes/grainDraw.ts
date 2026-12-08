@@ -7,14 +7,18 @@ import Phaser from 'phaser';
 import { W, H } from '../core';
 import { CORE_NAME, clamp } from '../grain/model';
 import type { Cast } from '../grain/model';
-import { solidChecks, hybridChecks, solidFix, hybridFix, pushMiss, SHAPE_SAYS, solidTip, hybridTip, mpa } from '../grain/words';
-import { AMBER, DIM, GREEN, RED, WHITE, Pen, mark, arrow, tag, stepLine, checkLine, headline, allTicked, tipLine, drawFocus } from './guide';
+import { solidChecks, hybridChecks, solidFix, hybridFix, pushMiss, shapeSays, solidTip, hybridTip, mpa } from '../grain/words';
+import type { Advice } from '../grain/words';
+import { H_KEYS } from '../grain/words';
+import { AMBER, DIM, GREEN, RED, WHITE, Pen, mark, arrow, tag, stepLine, checkLine, flashLine, headline, allTicked, tipLine, drawFocus, keyWords, dot } from './guide';
 import { LAB, POUR, calCell, CELL, STAND, STACK, stackBar, FINAL, paintSection, paintPorts } from '../grain/view2d';
 import type { GrainScene } from './Grain';
 
 type Gfx = Phaser.GameObjects.Graphics; type Box = readonly [number, number, number, number];
 export { AMBER, DIM, GREEN, RED, WHITE, mpa };
 export const INK = 0x0a0e14;
+/** The words on a chart's faint lines. */
+const FAINT = '#c9a85e';
 /** The section's pictures, pixels across: the design's, and the firing's (the rules' own grid, shown smaller). */
 export const N = 384, NS = 192;
 export const LEAD = 1.3;          // seconds between FIRE and ignition
@@ -36,7 +40,7 @@ export const LAST: [string, string] = ['7 October 2009: the final ground test of
 /** Where the captions' band begins (it is the bottom 22 % of the picture), and how far the stand is panned for the turn's last picture. */
 const BAND = 140, TURN_PAN = -84;
 /** The HUD's boxes, in screen units. While a motor burns: only the small section and the trace, along the bottom. `BOXN`: on a phone, where the page's buttons lie down the right edge, the right-hand panels sit further left. */
-const BOX = { disc: [4, 30, 98, 104], cal: [4, 136, 98, 40], trace: [104, 111, 121, 65], rows: [228, 105, 88, 72], rowsD: [228, 92, 88, 85], discF: [4, 112, 60, 64], traceF: [196, 111, 120, 65], mach: [68, 162, 124, 14] } as const;
+const BOX = { disc: [4, 30, 98, 100], cal: [4, 132, 98, 44], trace: [104, 111, 121, 65], rows: [228, 105, 88, 72], rowsD: [228, 92, 88, 85], discF: [4, 112, 60, 64], traceF: [196, 111, 120, 65], mach: [68, 162, 124, 14] } as const;
 const BOXN = { ...BOX, trace: [104, 111, 98, 65], rows: [204, 105, 88, 72], rowsD: [204, 92, 88, 85], traceF: [172, 111, 120, 65], mach: [66, 162, 104, 14] } as const;
 /** What is on the screen now: which picture (0 the lab, 1 the cell, 2 the stand, 3 the cast's close-up, 4 the safe, 5 the stack, 6 the folder, 7 the last test's cell through its window), how far the stand is panned, and the panels. While a grain is cast only the small section and the gauges are up, so the pot under its bell jar is clear. */
 export interface Lay { view: number; pan: number; disc?: Box; cal?: Box; trace?: Box; rows?: Box; mach?: Box }
@@ -80,7 +84,7 @@ export function drawScene(s: GrainScene) {
   if (Math.abs(s.pan - L.pan) < 0.05) s.pan = L.pan;
   s.cl = story ? undefined : s.coach.now(s);
   if (s.t > s.callT) { const [c, bad] = story ? ['', false] as const : idleCall(s); s.call = c; s.callBad = bad; }
-  if (s.call && !story) { tx.call.setText(s.call).setColor(s.callBad ? RED : AMBER).setX(s.narrow ? 196 : 208).setVisible(true); const b = tx.call.getBounds(); g.fillStyle(INK, 0.72).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }
+  if (s.call && !story && !s.jobDue) { tx.call.setText(keyWords(dot(s.call))).setColor(s.callBad ? RED : AMBER).setX(s.narrow ? 196 : 208).setVisible(true); const b = tx.call.getBounds(); g.fillStyle(INK, 0.72).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }
   if (!s.x3) { s.bg.forEach((b, i) => b.setVisible(i === L.view).setX(i === 2 ? s.pan : 0)); s.win!.setVisible(L.view === 7); }
   const firing = s.phase === 'fire' && s.fireT >= 0, trS = s.fired, trH = s.hfired, i = s.fireIdx();
   const burn = !firing ? 0 : s.act === 'solid' ? (s.boomT >= 0 || s.fireT > trS!.tb ? 0 : clamp(trS!.P[i] / s.p.solid.pLimit, 0, 1.5)) : s.fireT < trH!.tb ? clamp(trH!.P[i] / s.p.hybrid.pLimit, 0, 1.5) : 0;
@@ -110,7 +114,7 @@ export function drawScene(s: GrainScene) {
   }
   // a firing's verdict in a word, for a few seconds after it; and the coach's outline, the other panels dimmed
   if (s.t < s.stampT && s.phase === 'design') tx.big.setText(s.stamp[0]).setColor(s.stamp[1]).setAlpha(1).setPosition(165, 58).setVisible(true);
-  if (s.cl?.focus) drawFocus(s.dim, s.t, s.cl.focus);
+  if (s.cl?.focus && !s.jobDue) drawFocus(s.dim, s.t, s.cl.focus);
   s.x3?.set(s, L.view, burn);
 }
 /** The step line along the top: which part of the level this is, and where in it the player is. */
@@ -131,10 +135,26 @@ export function castNow(c: Cast): { word: string; sub: string; col: string; gaug
   return { word: 'POUR', sub: late ? 'hold Space: the mix is setting' : 'hold Space', col: GREEN, gauge: late ? 1 : 2, text };
 }
 /** What the banner says while a motor burns: there is nothing to press. */
-export const WATCH = 'Watch, nothing to press: the white line is the real push, the dashed one what the model expected';
-export const WATCH_H = 'Watch, nothing to press: the white lines are the real firing, and the bar at the bottom is the speed the rocket would reach';
-/** A design that fits on the guessed rate: how the two faint lines (the ends of the guess) do. */
-export const fitGuess = (ends: number, fits: string) => (ends === 2 ? `It ${fits}, on the guess and on both faint lines` : ends === 1 ? `It ${fits} on the guess; one of the two faint lines misses` : `It ${fits} on the guess, but both faint lines miss, so the firing may fail`);
+export const WATCH = 'Watch, nothing to press: the white line is the real push, the dashed one the prediction.';
+export const WATCH_H = 'Watch, nothing to press: the white lines are the real firing, and the bar at the bottom is the speed the rocket would reach.';
+/** A step the coach advises, as keys to press: "↓ to LENGTH, then →: longer, for more push all the way, 3 times." When the player has just pressed that very step, only "Again", and how many more. */
+export function goWords(s: GrainScene, a: Advice): string {
+  const k = a.dir > 0 ? '→' : '←', name = s.rows()[a.row].name.replace(' (AND ROD)', ''), core = s.act === 'solid' && a.row === 0, l = s.last;
+  if (l && l.row === a.row && l.dir === a.dir && s.row === a.row) return core ? `Again: ${k}.` : `Again: ${k}, ${a.more ? `${a.more + 1} more times` : 'once more'}.`;
+  return `${a.row === s.row ? `Press ${k} on ${name}` : `${a.row > s.row ? '↓' : '↑'} to ${name}, then ${k}`}: ${a.step}${a.more && !core ? `, ${a.more + 1} times` : ''}.`;
+}
+/** After a pass in act two: the stars, one step towards three while they can still be had, and how to finish. */
+export function passLine(s: GrainScene): string {
+  const st = s.s2, n = `Passed: ${st} star${st === 1 ? '' : 's'}.`, v = s.hpredV;
+  if (st >= 3) return `${n} Space on SIGN OFF ▸ ends the level.`;
+  if (!s.lead3) return `${n} Three wanted it within ${s.p.hybrid.stars.fires3} firings of the measuring one. Space on SIGN OFF ▸ ends the level.`;
+  if (s.star) return `${n} For 3: ${goWords(s, s.star).replace(/^Press/, 'press')} Or Space on SIGN OFF ▸.`;
+  return v?.ok && v.q3 && s.hm.light() ? `${n} The booster on the screen would have 3: Enter fires it. Or Space on SIGN OFF ▸.` : `${n} Space on SIGN OFF ▸ ends the level.`;
+}
+/** Does a firing lie on the prediction, so that the dashed line is hidden under the white one? (After the measuring firing of a clean cast it does.) */
+const onIt = (a: { F: number[]; tb: number; dt: number }, b: { F: number[]; tb: number; dt: number }, top: number) => { if (Math.abs(a.dt - b.dt) > 1e-9 || Math.abs(a.tb - b.tb) > 0.06) return false; for (let i = 0, n = Math.min(a.F.length, b.F.length); i < n; i += 2) if (Math.abs(a.F[i] - b.F[i]) > top * 0.015) return false; return true; };
+/** What a chart's title says of its lines once there is a firing on it. */
+const LINES = 'white: the firing · dashed: the prediction', LINES_ON = 'white: the firing, right on the prediction';
 const same = (a: object, b: object) => Object.keys(a).every((k) => (a as Record<string, number>)[k] === (b as Record<string, number>)[k]);
 /** What the banner at the top says when nothing else has just been said, and whether it is a warning: the coach's line if it has one; else what the screen is for and what to press, or the verdict in words and the row that answers it. A pass is only spoken of while the design that passed is still the one on the screen. */
 function idleCall(s: GrainScene): readonly [string, boolean] {
@@ -144,18 +164,18 @@ function idleCall(s: GrainScene): readonly [string, boolean] {
     if (s.phase === 'cure') return [`Curing: day ${Math.max(1, s.day)} of ${s.p.solid.weeks.cycle * 7}. Nothing to press: the firing comes next`, false];
     if (s.phase === 'fire') return [s.fireT < 0 || s.boomT >= 0 ? '' : WATCH, false];
     const m = s.sm, tr = s.pred[s.pred.length > 1 ? 1 : 0], v = s.predV!, b = s.best1, head = headline(solidChecks(m, tr, v));
-    if (b) return same(m.d, b.d) ? ['It passed: Space on GO ON ▸ for part two, or cast another', false] : [`${v.ok ? 'This one fits too' : head}. GO ON ▸ keeps the pass of week ${b.week}`, false];
+    if (b) return same(m.d, b.d) ? [`Passed in week ${b.week}. Space on GO ON ▸ for part two, or cast another.`, false] : [`${v.ok ? 'This one fits too' : head}. GO ON ▸ keeps the pass of week ${b.week}.`, false];
     if (s.showFired && s.result) return [s.result, s.resultBad];
-    if (v.ok) return [(m.aKnown ? 'It fits' : fitGuess(s.ends, 'fits')) + '. Enter casts it and fires it', false];
-    return [`${head}. ${solidFix(m, tr, v)}`, v.burst || !v.peakOk];
+    if (v.ok) return [s.sure ? 'It fits. Enter casts it and fires it.' : 'It fits on the guess, but only just: a little off and the firing would miss. Enter casts it anyway.', false];
+    return [`${head}. ${solidFix(m, tr, v)}.`, v.burst || !v.peakOk];
   }
   if (s.phase === 'fire') return [s.fireT < 0 || s.boomT >= 0 ? '' : WATCH_H, false];
   const m = s.hm, tr = s.hpred[s.hpred.length > 1 ? 1 : 0], v = s.hpredV!, b = s.best2, ok = v.ok && m.light(), bad = !m.light() || v.through || !v.peakOk, head = headline(hybridChecks(m, tr, v));
-  if (b && same(m.d, b.d)) return [s.s2 === 3 ? 'It passed with three stars: Space on SIGN OFF ▸ ends the level' : 'It passed: Space on SIGN OFF ▸ ends the level, or fire a better one', false];
-  if (b) return [`${ok ? 'This one passes too' : head}. SIGN OFF ▸ signs the firing that passed, at Mach ${b.tr.mach.toFixed(2)}`, bad];
+  if (b && same(m.d, b.d)) return [passLine(s), false];
+  if (b) return [ok && v.q3 && s.lead3 ? 'This one would have 3 stars. Enter fires it.' : `${ok ? 'This one passes too' : head}. SIGN OFF ▸ signs the firing that passed, at Mach ${b.tr.mach.toFixed(2)}.`, bad];
   if (s.showFired && s.result) return [s.result, s.resultBad];
-  if (ok) return [(m.aKnown ? 'Every line is ticked' : fitGuess(s.hends, 'passes')) + '. Enter fires it', false];
-  return [`${head}. ${hybridFix(m, tr, v)}`, bad];
+  if (ok) return [s.sure ? 'It passes on paper. Enter fires it.' : 'It passes on the guess, but only just: a little off and the firing would fail. Enter fires it anyway.', false];
+  return [`${head}. ${hybridFix(m, tr, v)}.`, bad];
 }
 
 // ------------------------------------------------------------------ the section through the grain
@@ -177,15 +197,15 @@ export function paintDisc(s: GrainScene) {
 }
 /** The section's panel: the liner and the case round the picture, a title, and what the core's shape does. */
 function drawDisc(s: GrainScene, g: Gfx, box: Box) {
-  const [bx, by, bw, bh] = box, big = bw > 80, r = big ? 38 : 24, f = r / 40, cx = bx + bw / 2, cy = by + (big ? 51 : 36), solid = s.act === 'solid';
+  const [bx, by, bw, bh] = box, big = bw > 80, r = big ? 38 : 24, f = r / 40, cx = bx + bw / 2, cy = by + (big ? 50.4 : 36), solid = s.act === 'solid';
   panel(g, box); s.discImg.setPosition(cx, cy).setDisplaySize(2 * r, 2 * r);
   if (solid) { g.lineStyle(1.3 * f, 0xc4aa78, 1).strokeCircle(cx, cy, r + 0.65 * f); g.lineStyle(3.2 * f, 0x9aa4b0, 1).strokeCircle(cx, cy, r + 2.9 * f); g.lineStyle(0.5 * f, 0xe6ecf2, 0.8).strokeCircle(cx, cy, r + 3.6 * f); g.lineStyle(0.4, 0x3a4048, 1).strokeCircle(cx, cy, r + 4.5 * f); }
   else { g.lineStyle(1.1 * f, 0x963c2e, 1).strokeCircle(cx, cy, r + 0.55 * f); g.lineStyle(3.4 * f, 0x17191d, 1).strokeCircle(cx, cy, r + 2.8 * f); g.lineStyle(0.35, 0x565c68, 0.9); for (let k = 0; k < 40; k++) { const a = (k / 40) * Math.PI * 2; g.lineBetween(cx + Math.cos(a) * (r + 1.3 * f), cy + Math.sin(a) * (r + 1.3 * f), cx + Math.cos(a + 0.09) * (r + 4.3 * f), cy + Math.sin(a + 0.09) * (r + 4.3 * f)); } g.lineStyle(0.4, 0x6a7280, 0.9).strokeCircle(cx, cy, r + 4.5 * f); }
   s.lab(bx + 3, by + 2, !big ? 'CUT ACROSS' : solid ? 'THE FUEL, CUT ACROSS: it burns from the hole outwards' : 'THE FUEL, CUT ACROSS: it burns from the holes outwards');
   if (!big) return;
-  if (solid) { const sh = s.sm.shape(); s.lab(cx, by + bh - 2, `${CORE_NAME[s.sm.kind()]}: ${SHAPE_SAYS[sh]}`, sh === 'neutral' ? GREEN : AMBER, 0.5, 1); }
-  else if (s.showFired && s.hfired?.end === 'through') s.lab(cx, by + bh - 2, 'BURNED THROUGH TO THE CASE', RED, 0.5, 1);
-  else { const sp = s.p.hybrid, n = sp.ports[s.hm.d.ports]; s.lab(cx, by + bh - 2, `${n} PORT${n > 1 ? 'S' : ''}: ${(s.hm.web() * 1000).toFixed(0)} mm of fuel between a port and the case`, n > 1 ? AMBER : GREEN, 0.5, 1); }
+  if (solid) { const sh = s.sm.shape(); s.lab(cx, by + bh - 1.2, `${CORE_NAME[s.sm.kind()]}: ${shapeSays(s.sm)}`, sh === 'neutral' ? GREEN : AMBER, 0.5, 1); }
+  else if (s.showFired && s.hfired?.end === 'through') s.lab(cx, by + bh - 1.2, 'BURNED THROUGH TO THE CASE', RED, 0.5, 1);
+  else { const sp = s.p.hybrid, n = sp.ports[s.hm.d.ports]; s.lab(cx, by + bh - 1.2, `${n} PORT${n > 1 ? 'S' : ''}: ${(s.hm.web() * 1000).toFixed(0)} mm of fuel between a port and the case`, n > 1 ? AMBER : GREEN, 0.5, 1); }
 }
 
 // ------------------------------------------------------------------ act one's pictures
@@ -446,7 +466,7 @@ function traceS(s: GrainScene, g: Gfx, box: Box) {
   for (let q = 0; q <= tMax; q++) { g.lineStyle(0.3, 0x5a6a80, 0.8).lineBetween(X(q), pB, X(q), pB + 1.2); if (q < tMax) s.lab(X(q), pB + 1.4, '' + q, DIM, 0.5, 0); else s.lab(x1 + 2.5, pB + 1.4, q + ' s', DIM, 1, 0); }
   // while it burns, the title's right says how it is going; otherwise what the lines are
   const live = !!tr && s.phase === 'fire', i = s.fireIdx();
-  let st: [string, string] = [tr ? 'white: the firing · dashed: the model' : 'dashed: what this design will do', tr ? WHITE : AMBER];
+  let st: [string, string] = [tr ? (!live && onIt(tr, md, top) ? LINES_ON : LINES) : 'dashed: what this design will do', tr ? WHITE : AMBER];
   if (live && s.fireT >= 0) { const t = s.fireT, f = tr!.F[i];
     st = s.boomT >= 0 ? ['THE CASE SPLIT', RED] : t > tr!.tb ? (s.firedV!.ok ? ['IT FITS', GREEN] : ['IT MISSED', RED]) : t < b.t0 ? ['LIT', AMBER] : f > b.hi ? ['OVER THE BOX', RED] : t <= b.t1 ? (f < b.lo ? ['UNDER THE BOX', RED] : ['IN THE BOX', GREEN]) : t >= b.end ? ['STILL BURNING: TOO LATE', RED] : ['PAST THE BOX: BURNING OUT', AMBER]; }
   s.lab(bx + 2.5, by + 1.6, 'THRUST, N'); s.lab(x1, by + 1.6, st[0], st[1], 1, 0);
@@ -460,6 +480,8 @@ function traceS(s: GrainScene, g: Gfx, box: Box) {
     const n = Math.min(Math.ceil(q.F.length / step), Math.floor(tMax / (step * q.dt)) + 1);
     curve(g, n, (k) => [X(k * step * q.dt), Y(q.F[Math.min(q.F.length - 1, k * step)])], mid ? 3 : 0); curve(g, n, (k) => [X(k * step * q.dt), YP(q.P[Math.min(q.P.length - 1, k * step)])], mid ? 3 : 0);
     if (mid && q.burst >= 0 && !tr) { const bx0 = Math.max(X(q.burst), x0 + 2); g.lineStyle(0.6, 0xff7a5c, 1).lineBetween(bx0, yT + 1, bx0, yB).lineBetween(bx0, pT, bx0, pB); cross(g, bx0, YP(sp.pBurst) + 1, 1.8, 0xff7a5c); tag(P, bx0 + 3, (yT + yB) / 2 + 4, 'THE CASE WOULD SPLIT HERE', RED, 0, 0.5); s.lab(bx0 + 3, YP(sp.pBurst) + 1, `${(q.peak / 1e6).toFixed(1)} MPa`, RED, 0, 0.5); } });
+  // the faint lines, named where they come down: what the push would be if the guessed burn rate is off
+  if (!tr && s.pred.length === 3 && s.predV!.ok) { const yl = yB - 2.4, xf = X(s.pred[2].tb), xs = X(s.pred[0].tb); tag(P, xf - 3.5, yl, 'if the fuel burns faster', FAINT, 1, 0.5); if (xs + 12 < x1) tag(P, xs + 1.5, yl, 'slower', FAINT, 0, 0.5); else if (xs - xf > 14) tag(P, xs - 3.5, yl - 4.4, 'slower', FAINT, 1, 0.5); }
   if (tr) { const upto = s.phase === 'fire' ? (s.fireT < 0 ? 0 : Math.min(tr.F.length, s.fireIdx() + 1 + (s.fireT > tr.tb ? 2 : 0))) : tr.F.length, n = Math.min(Math.ceil(upto / 2), Math.floor(tMax / (2 * tr.dt)) + 1), at = (k: number) => Math.min(tr.F.length - 1, k * 2);
     g.lineStyle(0.7, 0xffffff, 1); curve(g, n, (k) => [X(at(k) * tr.dt), Y(tr.F[at(k)])]); g.lineStyle(0.6, 0xffffff, 1); curve(g, n, (k) => [X(at(k) * tr.dt), YP(tr.P[at(k)])]);
     if (tr.burst >= 0 && upto >= tr.F.length - 1) { cross(g, X(tr.burst), YP(tr.peak) + 1.6, 1.8, 0xff7a5c); s.lab(X(tr.burst) + 3, YP(tr.peak) + 1.6, 'THE CASE SPLIT', RED, 0, 0.5); } }
@@ -467,8 +489,10 @@ function traceS(s: GrainScene, g: Gfx, box: Box) {
   const q = tr ? (live ? undefined : tr) : md, v = tr ? s.firedV! : s.predV!;
   if (!q || v.hiOk || v.burst) s.lab((xa + xb) / 2, Y(b.hi) - 0.5, 'TOO STRONG', '#c8705c', 0.5, 1);
   if (q && !v.ok && !v.burst) {
-    const cs = solidChecks(m, q, v), wd = (k: string) => cs.find((c) => c.key === k)!.word.toUpperCase(), pm = pushMiss(m, q, v), RC = 0xff7a5c;   // a push that only falls out because the burn ended early is drawn once, as TOO SHORT
-    if (pm && !(pm.up && v.endOk && q.tb < b.t1 && pm.t > q.tb - 0.25)) { const px = clamp(X(pm.t), x0 + 2, x1 - 2), ya = Y(pm.f), yb = pm.up ? Y(b.lo) : Y(b.hi), right = px + 3 + wd('push').length * 1.9 < (pm.up ? x1 : xe);
+    const cs = solidChecks(m, q, v), wd = (k: string) => cs.find((c) => c.key === k)!.word.toUpperCase(), RC = 0xff7a5c, short = v.endOk && q.tb < b.t1; let pm = pushMiss(m, q, v);
+    // a burn that ends early: the push after it is the burn's fault (TOO SHORT, below), so the push is looked at only while it burns; if it is under the box there too, both are named, the push's word to the left of where it is lowest
+    if (pm && pm.up && short) { let tm = -1, fm = b.lo; for (let t = b.t0; t <= q.tb - 0.15; t += 0.05) { const f = q.F[Math.min(q.F.length - 1, Math.round(t / q.dt))]; if (f < fm - 1) { fm = f; tm = t; } } pm = tm < 0 ? undefined : { t: tm, f: fm, up: true }; }
+    if (pm) { const px = clamp(X(pm.t), x0 + 2, x1 - 2), ya = Y(pm.f), yb = pm.up ? Y(b.lo) : Y(b.hi), wide = 3 + wd('push').length * 1.9, right = short ? px - wide < x0 : px + wide < (pm.up ? x1 : xe);
       if (Math.abs(ya - yb) > 3.2) arrow(g, px, ya + (pm.up ? -1 : 1), px, yb + (pm.up ? 0.5 : -0.5), RC);
       tag(P, px + (right ? 2.6 : -2.6), pm.up ? Math.max((ya + yb) / 2, yb + 2.6) : Math.min((ya + yb) / 2, yb - 2.6), wd('push'), RED, right ? 0 : 1, 0.5); }
     if (!v.endOk) { const xt = Math.min(X(q.tb), x1 - 1), ym = yB - 3.2; if (xt - xe > 4) arrow(g, xt, ym, xe + 0.6, ym, RC); tag(P, xe + 2.5, ym - 1.4, 'TOO LONG', RED, 0, 1); }
@@ -485,9 +509,10 @@ function calS(s: GrainScene, g: Gfx, box: Box) {
   for (let i = 0; i < wk.budget; i++) g.fillStyle(i < now ? (i < wk.s3 ? 0x7fe08a : i < wk.s2 ? 0xffcf6b : 0xff7a5c) : 0x1c2430, i < now ? 0.95 : 1).fillRect(cx(i), by + 2.4, 4, 3.2);
   for (const q of [wk.s3, wk.s2]) g.lineStyle(0.35, 0xffffff, 0.8).lineBetween(cx(q) - 0.5, by + 1.6, cx(q) - 0.5, by + 9.6);
   s.lab(cx(wk.s3) - 1.4, by + 6.5, `THREE STARS BY WEEK ${wk.s3}`, GREEN, 1, 0); s.lab(cx(wk.s2) - 1.4, by + 6.5, `TWO BY ${wk.s2}`, AMBER, 1, 0);
+  s.lab(bx + 3, by + 10.9, `each cast and firing takes ${wk.cycle} weeks`, DIM);
   const cs = solidChecks(m, tr, v), all = allTicked(cs);
-  s.lab(bx + 3, by + 12.6, fired ? (all ? 'THE FIRING: EVERY LINE TICKED' : 'WHAT THE FIRING DID') : all ? 'EVERY LINE TICKED: CAST IT AND FIRE IT' : m.aKnown ? 'WHAT THIS DESIGN WILL DO' : 'WHAT THIS DESIGN WILL DO, ON A GUESSED BURN RATE', all ? GREEN : fired ? WHITE : AMBER);
-  cs.forEach((c, i) => checkLine(s.pen, bx + 2, by + 17.9 + i * 5.3, bw - 5, c));
+  s.lab(bx + 3, by + 16.6, fired ? (all ? 'THE FIRING: EVERY LINE TICKED' : 'WHAT THE FIRING DID') : all ? 'EVERY LINE TICKED: CAST IT AND FIRE IT' : m.aKnown ? 'WHAT THIS DESIGN WILL DO' : 'WHAT THIS DESIGN WILL DO, ON A GUESSED BURN RATE', all ? GREEN : fired ? WHITE : AMBER);
+  cs.forEach((c, i) => { const y = by + 21.9 + i * 5.3, f = s.flash[c.key]; if (f && !fired) flashLine(g, bx + 1.5, y, bw - 3, f.ok ? 0x7fe08a : 0xff7a5c, s.t - f.t); checkLine(s.pen, bx + 2, y, bw - 5, c); });
 }
 /** Act two's trace, three strips against time: thrust; the chamber's pressure and its limit; the mixture against the best one, lean above it and rich below. */
 function traceH(s: GrainScene, g: Gfx, box: Box) {
@@ -499,12 +524,12 @@ function traceH(s: GrainScene, g: Gfx, box: Box) {
   dashH(g, x0, x1, YP(sp.pLimit), 0xff7a5c); dashH(g, x0, x1, YO(sp.of), 0x7fe08a, 0.9);
   for (let q = 0; q <= tMax; q += 6) { g.lineStyle(0.3, 0x5a6a80, 0.8).lineBetween(X(q), oB, X(q), oB + 1.2); if (q < tMax) s.lab(X(q), oB + 1.4, '' + q, DIM, 0.5, 0); else s.lab(x1 + 2.5, oB + 1.4, q + ' s', DIM, 1, 0); }
   const live = !!tr && s.phase === 'fire', md = s.hpred[s.hpred.length > 1 ? 1 : 0], want = sp.flight.mach;
-  let st: [string, string] = [tr ? 'white: the firing · dashed: the model' : 'dashed: what this booster will do', tr ? WHITE : AMBER];
+  let st: [string, string] = [tr ? (!live && onIt(tr, md, top) ? LINES_ON : LINES) : 'dashed: what this booster will do', tr ? WHITE : AMBER];
   if (live && s.fireT >= 0) { const k = s.fireIdx(); st = s.fireT >= tr!.tb ? (s.hfiredV!.ok ? ['IT PASSED', GREEN] : [tr!.end === 'through' ? 'THE FLAME REACHED THE CASE' : 'IT MISSED', RED]) : tr!.P[k] > sp.pLimit ? ['OVER THE PRESSURE LIMIT', RED] : [`BURNING: MACH ${tr!.M[k].toFixed(1)} OF ${want}`, tr!.M[k] >= want ? GREEN : AMBER]; }
   s.lab(bx + 2.5, by + 1.4, 'THRUST, kN'); s.lab(x1, by + 1.4, st[0], st[1], 1, 0);
   for (let f = 2000; f < fMax; f += 2000) { g.lineStyle(0.25, 0x5a6a80, 0.5).lineBetween(x0, Y(f), x1, Y(f)); s.lab(x0 - 1, Y(f), '' + f / 1000, DIM, 1, 0.5); }
   s.lab(x0 - 1, (pT + pB) / 2, 'MPa', DIM, 1, 0.5); s.lab(x1 - 1, YP(sp.pLimit) + 0.5, `LIMIT ${(sp.pLimit / 1e6).toFixed(0)}`, RED, 1, 0);
-  s.lab(x0 - 1, (oT + oB) / 2, 'MIX', DIM, 1, 0.5); s.lab(x1 - 1, oT + 0.3, 'LEAN', DIM, 1, 0); s.lab(x1 - 1, YO(sp.of), 'BEST', GREEN, 1, 0.5); s.lab(x1 - 1, oB - 0.3, 'RICH', DIM, 1, 1);
+  s.lab(x0 - 1, (oT + oB) / 2, 'MIX', DIM, 1, 0.5); s.lab(x0 + 2, oT + 0.2, 'the mix of fuel and oxidiser: best near BEST', '#7f8da3'); s.lab(x1 - 1, oT + 0.3, 'LEAN', DIM, 1, 0); s.lab(x1 - 1, YO(sp.of), 'BEST', GREEN, 1, 0.5); s.lab(x1 - 1, oB - 0.3, 'RICH', DIM, 1, 1);
   // the label sits clear above the limit's line, on a dark ground of its own: the line does not strike it through
   const over = (x: number) => { const lx = Math.min(x, x1 - 27), ly = YP(sp.pLimit) - 3; g.fillStyle(0x10151d, 0.9).fillRect(lx - 0.8, ly - 1.9, 27.4, 3.8); s.lab(lx, ly, 'OVER THE LIMIT', RED, 0, 0.5); };
   const step = 5;
@@ -518,6 +543,8 @@ function traceH(s: GrainScene, g: Gfx, box: Box) {
     if (tr.end === 'through' && upto >= tr.F.length - 1) { const e = tr.F.length - 2; cross(g, X(tr.tb), Y(tr.F[e]), 1.8, 0xff7a5c); s.lab(X(tr.tb) - 2.5, Y(tr.F[e]) + 3.4, 'THE FLAME AT THE CASE', RED, 1, 0.5); }
     const ko = tr.peak > sp.pLimit ? tr.P.findIndex((p) => p > sp.pLimit) : -1;
     if (ko >= 0 && upto > ko) { const fl = s.phase === 'fire' && Math.sin(s.t * 14) > 0; if (fl) g.lineStyle(0.9, 0xff7a5c, 1).lineBetween(x0, YP(sp.pLimit), x1, YP(sp.pLimit)); cross(g, X(ko * tr.dt) + 1.5, YP(tr.peak), 1.6, 0xff7a5c); over(X(ko * tr.dt) + 5); } }
+  // the faint lines, named under the thrust: what the firing would be if the guessed rate is off (left out if the speed's tag is in the way)
+  if (!tr && s.hpred.length === 3 && s.hpredV!.ok && s.hm.light() && !(X(md.tb) < x0 + 88 && Y(md.F[Math.max(0, md.F.length - 2)]) + 3 > yB - 6.5)) s.lab(x0 + 3, yB - 0.4, 'faint: if the fuel burns faster or slower', FAINT, 0, 1);
   // where the thrust ends: the speed the rocket would have by then, against the one wanted
   const qe = tr ? (live ? undefined : tr) : md;
   if (qe && qe.end !== 'through') { const e = Math.max(0, qe.F.length - 2), xq = X(qe.tb), left = xq > x1 - 34; tag(s.pen, xq + (left ? -1.5 : 1.5), Math.min(yB - 2.2, Y(qe.F[e]) + 3), qe.mach >= want ? `MACH ${qe.mach.toFixed(2)}` : `MACH ${qe.mach.toFixed(2)} OF ${want}: TOO SLOW`, qe.mach >= want ? GREEN : RED, left ? 1 : 0, 0.5); }
@@ -540,11 +567,16 @@ function calH(s: GrainScene, g: Gfx, box: Box) {
   const cs = hybridChecks(m, tr, v), mc = cs[0], all = allTicked(cs), mass = tr.launch;
   mark(g, bx + 3.9, by + 3.9, mc.ok); const a = s.lab(bx + 7, by + 2, `MASS ${mc.nums}`, WHITE); let ax = bx + 7 + (a ? a.width : 30) + 1.4;
   if (!mc.ok) { const l = s.lab(ax, by + 2, mc.word, RED); ax += (l ? l.width : 14) + 1.4; }
-  const mx = ax + 0.6, mw = bx + bw - 3 - mx;
-  g.fillStyle(0x1c2430, 1).fillRect(mx, by + 2.4, mw, 3.2); g.fillStyle(mc.ok ? 0x7fe08a : 0xff7a5c, 0.95).fillRect(mx, by + 2.4, mw * clamp(mass / (sp.mass.launch * 1.15), 0, 1), 3.2); g.lineStyle(0.35, 0xffffff, 0.8).lineBetween(mx + mw / 1.15, by + 1.6, mx + mw / 1.15, by + 6.4);
-  s.lab(bx + 3, by + 7.2, `FIRINGS ${m.fires}`, m.counted <= sp.stars.fires3 ? GREEN : m.counted <= sp.stars.fires2 ? AMBER : RED); s.lab(bx + bw - 3, by + 7.2, m.aKnown ? `${m.counted} OF ${sp.stars.fires3} FOR THREE STARS` : 'THE FIRST MEASURES, FREE', DIM, 1, 0);
-  s.lab(bx + 3, by + 12.6, fired ? (all ? `FIRING ${m.fires}: EVERY LINE TICKED` : `WHAT FIRING ${m.fires} DID`) : all ? 'EVERY LINE TICKED: FIRE IT' : m.aKnown ? 'WHAT THIS BOOSTER WILL DO' : 'WHAT THIS BOOSTER WILL DO, ON A GUESSED RATE', all ? GREEN : fired ? WHITE : AMBER);
-  cs.slice(1).forEach((c, i) => checkLine(s.pen, bx + 2, by + 17.9 + i * 5.3, bw - 5, c));
+  // the bar is full at the launch mass allowed; its one mark is the mass three stars want, and says so
+  const mx = ax + 0.6, mw = bx + bw - 3 - mx, st = sp.stars, xs = mx + (mw * st.light3) / sp.mass.launch, fm = s.flash.mass;
+  if (fm && !fired) flashLine(g, bx + 1.5, by + 2, bw - 3, fm.ok ? 0x7fe08a : 0xff7a5c, s.t - fm.t);
+  g.fillStyle(0x1c2430, 1).fillRect(mx, by + 2.4, mw, 3.2); g.fillStyle(mc.ok ? 0x7fe08a : 0xff7a5c, 0.95).fillRect(mx, by + 2.4, mw * clamp(mass / sp.mass.launch, 0, 1), 3.2); g.lineStyle(0.5, 0xffcf6b, 1).lineBetween(xs, by + 1.4, xs, by + 7.4);
+  s.lab(xs - 1.2, by + 6.3, `${st.light3} kg or less: three stars`, '#d9b45f', 1, 0);
+  const left3 = st.fires3 - m.counted;
+  s.lab(bx + 3, by + 11, `FIRINGS ${m.fires}`, m.counted <= st.fires3 ? GREEN : m.counted <= st.fires2 ? AMBER : RED);
+  s.lab(bx + bw - 3, by + 11, !m.aKnown ? 'the first one measures, and is not counted' : s.s2 >= 3 ? 'three stars: done' : left3 > 0 ? `for three stars: ${left3} more firing${left3 === 1 ? '' : 's'} allowed` : `three stars wanted it within ${st.fires3} firings`, DIM, 1, 0);
+  s.lab(bx + 3, by + 16.6, fired ? (all ? `FIRING ${m.fires}: EVERY LINE TICKED` : `WHAT FIRING ${m.fires} DID`) : all ? 'EVERY LINE TICKED: FIRE IT' : m.aKnown ? 'WHAT THIS BOOSTER WILL DO' : 'WHAT THIS BOOSTER WILL DO, ON A GUESSED RATE', all ? GREEN : fired ? WHITE : AMBER);
+  cs.slice(1).forEach((c, i) => { const y = by + 21.9 + i * 5.3, f = s.flash[c.key]; if (f && !fired) flashLine(g, bx + 1.5, y, bw - 3, f.ok ? 0x7fe08a : c.star ? 0xffcf6b : 0xff7a5c, s.t - f.t); checkLine(s.pen, bx + 2, y, bw - 5, c); });
 }
 
 // ------------------------------------------------------------------ the rows, and the casting gauges in their place
@@ -563,12 +595,12 @@ export function rowBox(s: GrainScene, i: number): Box | undefined { const L = la
 export function gaugeBox(s: GrainScene, i: number): Box | undefined { const L = lay(s); return L.rows ? [L.rows[0] + 1.6, L.rows[1] + 7.7 + i * 10.6, L.rows[2] - 3.2, 10] : undefined; }
 function drawRows(s: GrainScene, g: Gfx, box: Box) {
   const [bx, by, bw] = box, rows = s.rows(), { y0, pitch, xv } = rowsAt(s, box), h = pitch - 0.9, solid = s.act === 'solid', last = rows.length - 1;
-  panel(g, box); s.lab(bx + 3, by + 1.5, solid ? 'THE MOTOR' : 'THE BOOSTER', WHITE); s.lab(bx + bw - 3, by + 1.5, '↑ ↓ choose a row · ← → change it', DIM, 1, 0);
-  // the row to use now pulses: CAST AND FIRE (or FIRE) once every line is ticked, GO ON (or SIGN OFF) once a firing has passed
-  const ready = (solid ? s.s1 : s.s2) > 0 || (solid ? s.predV!.ok : s.hpredV!.ok && s.hm.light()), pulse = 0.5 + 0.5 * Math.sin(s.t * 5), adv = s.coach.on ? s.adv : undefined;
+  panel(g, box); s.lab(bx + 3, by + 1.5, solid ? 'THE MOTOR' : 'THE BOOSTER', WHITE); s.lab(bx + bw - 3, by + 1.5, keyWords('↑ ↓ choose a row · ← → change it'), DIM, 1, 0);
+  // the row to use now pulses: CAST AND FIRE (or FIRE) once every line is ticked, GO ON (or SIGN OFF) once a firing has passed; and FIRE again when the booster on the screen would have the three stars the last firing had not
+  const ready = (solid ? s.s1 : s.s2) > 0 || (solid ? s.predV!.ok : s.hpredV!.ok && s.hm.light()), pulse = 0.5 + 0.5 * Math.sin(s.t * 5), adv = s.coach.on ? s.adv : undefined, use = !solid && s.lead3 && s.hpredV!.ok && s.hpredV!.q3 && s.hm.light() && !(s.best2 && H_KEYS.every((k) => s.best2!.d[k] === s.hm.d[k])) ? 5 : last;
   rows.forEach((r, i) => {
     const y = y0 + i * pitch, sel = s.row === i && !s.eggSel, ym = y + pitch / 2;
-    if (r.act) { const hot = ready && i === last; g.fillStyle(sel ? 0x2f5a3a : hot ? 0x234a30 : 0x1a2620, 0.95).fillRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4); if (sel || hot) g.lineStyle(hot ? 0.7 : 0.4, 0x7fe08a, hot ? 0.35 + 0.65 * pulse : 1).strokeRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4); s.lab(bx + bw / 2, ym, r.name, sel || hot ? WHITE : GREEN, 0.5, 0.5); return; }
+    if (r.act) { const hot = ready && i === use; g.fillStyle(sel ? 0x2f5a3a : hot ? 0x234a30 : 0x1a2620, 0.95).fillRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4); if (sel || hot) g.lineStyle(hot ? 0.7 : 0.4, 0x7fe08a, hot ? 0.35 + 0.65 * pulse : 1).strokeRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4); s.lab(bx + bw / 2, ym, r.name, sel || hot ? WHITE : GREEN, 0.5, 0.5); return; }
     if (sel) g.fillStyle(0x2a3c5a, 0.95).fillRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4);
     s.lab(bx + 4, ym, r.name, r.off ? '#5a6678' : sel ? WHITE : DIM, 0, 0.5); s.lab((xv + bx + bw) / 2, ym, r.val, r.off ? '#5a6678' : sel ? AMBER : WHITE, 0.5, 0.5);
     if (r.off) return;
@@ -577,24 +609,24 @@ function drawRows(s: GrainScene, g: Gfx, box: Box) {
     g.fillStyle(bt?.[0] ? 0x1f4a2c : sel ? 0x3a4c6a : 0x161d28, 1).fillRoundedRect(xv, y + 0.9, 8, h - 1, 1.2); g.fillStyle(bt?.[1] ? 0x1f4a2c : sel ? 0x3a4c6a : 0x161d28, 1).fillRoundedRect(bx + bw - 10, y + 0.9, 8, h - 1, 1.2);
     g.fillStyle(bt?.[0] ? 0x7fe08a : c, 1).fillTriangle(xl - 1.8 * kl, ym, xl + 1.2 * kl, ym - 2 * kl, xl + 1.2 * kl, ym + 2 * kl); g.fillStyle(bt?.[1] ? 0x7fe08a : c, 1).fillTriangle(xr + 1.8 * kr, ym, xr - 1.2 * kr, ym - 2 * kr, xr - 1.2 * kr, ym + 2 * kr);
   });
-  tipLine(g, s.tx.tip, bx + 3, y0 + (solid ? 8 : 7) * pitch + 0.6, bw - 6, s.eggSel ? 'The shelf next door: Space looks at the rocket pack.' : solid ? solidTip(s.sm, s.row, s.p.solid.weeks.cycle) : hybridTip(s.row));
+  tipLine(g, s.tx.tip, bx + 3, y0 + (solid ? 8 : 7) * pitch + 0.6, bw - 6, keyWords(s.eggSel ? 'The shelf next door: Space looks at the rocket pack.' : solid ? solidTip(s.sm, s.row, s.p.solid.weeks.cycle) : hybridTip(s.row)));
 }
-/** The casting step, where the rows were: what it is for, four gauges each with its verdict in words, the air trapped so far, and what to press; and one big word over the bench for what to do this second. */
+/** The casting step, where the rows were: what it is for, four gauges each with its verdict in words, the air trapped so far, and what to press; and one big word over the bench for what to do this second. In the cure the gauges are done with: no zones, the bars dimmed, the pour rate at nothing. */
 function drawCast(s: GrainScene, g: Gfx, box: Box) {
   const [bx, by, bw] = box, c = s.cast!, C = c.c, x0 = bx + 34, bwid = bw - 38, cure = s.phase === 'cure', now = castNow(c);
   panel(g, box); s.lab(bx + 3, by + 1.8, cure ? 'CURING: NOTHING TO PRESS' : 'FILL THE MOULD, TRAPPING NO AIR', WHITE);
-  const bar = (i: number, name: string, v: number, col: number, zone: [number, number, number] | undefined, word: string, wcol: string) => { const y = by + 9 + i * 10.6; s.lab(bx + 3, y + 2.2, name, WHITE, 0, 0.5); g.fillStyle(0x1c2430, 1).fillRect(x0, y, bwid, 4.4); if (zone) g.fillStyle(zone[2], 0.35).fillRect(x0 + bwid * zone[0], y, bwid * (zone[1] - zone[0]), 4.4); g.fillStyle(col, 1).fillRect(x0, y + 0.8, bwid * clamp(v, 0, 1), 2.8); if (!cure) s.lab(x0, y + 4.7, word, wcol); };
+  const bar = (i: number, name: string, v: number, col: number, zone: [number, number, number] | undefined, word: string, wcol: string, end = '') => { const y = by + 9 + i * 10.6; s.lab(bx + 3, y + 2.2, name, WHITE, 0, 0.5); g.fillStyle(0x1c2430, 1).fillRect(x0, y, bwid, 4.4); if (zone && !cure) g.fillStyle(zone[2], 0.35).fillRect(x0 + bwid * zone[0], y, bwid * (zone[1] - zone[0]), 4.4); g.fillStyle(col, cure ? 0.4 : 1).fillRect(x0, y + 0.8, bwid * clamp(v, 0, 1), 2.8); if (!cure) { s.lab(x0, y + 4.7, word, wcol); if (end) s.lab(x0 + bwid, y + 4.7, end, '#c8705c', 1, 0); } };
   const gas = c.gas > GAS_OK, thick = c.pot > C.thick, fast = c.rate > C.ok, edge = !fast && c.rate > 0.42;   // `edge`: where the big word says SLOWER
   bar(0, 'BUBBLES', c.gas * (c.poured < 1 ? 1 : 0), gas ? 0xff7a5c : 0x7fe08a, [0, GAS_OK, 0x7fe08a], gas ? (c.poured > 0 ? 'still rising: they go in too' : 'still rising: wait') : 'gone: pour now', gas ? RED : GREEN);
-  bar(1, 'POT LIFE', c.pot, thick ? 0xff7a5c : 0xffcf6b, [C.thick, 1, 0xff7a5c], thick ? 'the mix is setting: finish' : 'time left to pour', thick ? RED : DIM);
-  bar(2, 'POUR RATE', c.rate, fast ? 0xff7a5c : edge ? 0xffcf6b : 0x7fe08a, [0, C.ok, 0x7fe08a], fast ? 'too thick a stream: let go' : edge ? 'nearly too thick: ease off' : c.rate > 0.02 ? 'a thin stream: good' : 'not pouring', fast ? RED : edge ? AMBER : c.rate > 0.02 ? GREEN : DIM);
+  bar(1, 'POT LIFE', c.pot, thick ? 0xff7a5c : 0xffcf6b, [C.thick, 1, 0xff7a5c], thick ? 'setting: finish' : 'time left', thick ? RED : DIM, 'red: too thick to pour');
+  bar(2, 'POUR RATE', cure ? 0 : c.rate, fast ? 0xff7a5c : edge ? 0xffcf6b : 0x7fe08a, [0, C.ok, 0x7fe08a], fast ? 'too thick a stream: let go' : edge ? 'nearly too thick: ease off' : c.rate > 0.02 ? 'a thin stream: good' : 'not pouring', fast ? RED : edge ? AMBER : c.rate > 0.02 ? GREEN : DIM);
   bar(3, 'MOULD', c.poured, 0x8d8a90, undefined, `${Math.round(c.poured * 100)} % full`, DIM);
   const y = by + 53, tr = c.trapped;
   s.lab(bx + 3, y, 'AIR TRAPPED', WHITE); mark(g, bx + bw - 5, y + 1.9, tr < C.clean); s.lab(bx + bw - 8, y, tr < C.clean ? 'NONE: GOING WELL' : tr < 0.2 ? 'SOME: IT MAY SPIKE' : 'A LOT: IT MAY SPLIT', tr < C.clean ? GREEN : tr < 0.2 ? AMBER : RED, 1, 0);
   if (cure) { const days = s.p.solid.weeks.cycle * 7; g.fillStyle(0x1c2430, 1).fillRect(bx + 3, y + 11, bw - 6, 3); g.fillStyle(0xffcf6b, 1).fillRect(bx + 3, y + 11, (bw - 6) * clamp(s.day / days, 0, 1), 3); s.lab(bx + bw / 2, y + 5.6, `DAY ${Math.max(1, s.day)} OF ${days}: THEN IT IS FIRED`, AMBER, 0.5, 0); return; }
   g.fillStyle(now.word === 'POUR' ? 0x234a30 : now.word === 'STOP' ? 0x4a2620 : 0x3a3420, 0.95).fillRoundedRect(bx + 2, y + 6.4, bw - 4, 8.6, 1.4);
-  s.lab(bx + bw / 2, y + 10.7, now.word === 'WAIT' ? 'WAIT: DO NOT POUR YET' : now.word === 'POUR' ? (s.pouring ? 'POURING: KEEP SPACE HELD' : 'HOLD SPACE TO POUR') : now.word === 'STOP' ? 'LET GO OF SPACE' : 'LET GO FOR A MOMENT', now.col, 0.5, 0.5);
-  s.tx.big.setText(now.word).setColor(now.col).setAlpha(1).setPosition(160, 27).setVisible(true); tag(s.pen, 160, 32.6, now.sub, WHITE, 0.5, 0, INK);
+  s.lab(bx + bw / 2, y + 10.7, keyWords(now.word === 'WAIT' ? 'WAIT: DO NOT POUR YET' : now.word === 'POUR' ? (s.pouring ? 'POURING: KEEP SPACE HELD' : 'HOLD SPACE TO POUR') : now.word === 'STOP' ? 'LET GO OF SPACE' : 'LET GO FOR A MOMENT'), now.col, 0.5, 0.5);
+  s.tx.big.setText(now.word).setColor(now.col).setAlpha(1).setPosition(160, 27).setVisible(true); tag(s.pen, 160, 32.6, keyWords(now.sub), WHITE, 0.5, 0, INK);
 }
 
 // ------------------------------------------------------------------ the turn's four pictures, and the last one
@@ -619,5 +651,5 @@ function drawStory(s: GrainScene, g: Gfx, w: Gfx, L: Lay) {
   }
   g.fillStyle(INK, 0.84).fillRect(0, BAND, W, H - BAND);
   tx.cap.setText(cap).setAlpha(k).setVisible(true); tx.src.setText(src).setAlpha(k).setVisible(true).setY(tx.cap.y + tx.cap.height + 1.6);
-  s.lab(W - 4, H - 2.5, sign ? 'SPACE OR A CLICK: FINISH' : 'SPACE OR A CLICK: NEXT', DIM, 1, 1);   // what to press, always
+  s.lab(W - 4, H - 2.5, keyWords(sign ? 'SPACE OR A CLICK: FINISH' : 'SPACE OR A CLICK: NEXT'), DIM, 1, 1);   // what to press, always
 }
