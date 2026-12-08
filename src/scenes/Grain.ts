@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save } from '../core';
+import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save, overlayOpen } from '../core';
+import type { Help } from '../core';
 import { snd, music, stopLoops } from '../audio';
 import type { LevelDef } from '../content';
 import { D, drawPeter } from '../art';
@@ -11,12 +12,14 @@ import { labBg, cellBg, standBg, castBg, safeBg, stackBg, folderBg, finalBg, fin
 import { BurnSound } from '../grain/sound';
 import { PointerTool } from './pointer';
 import { Grain3D } from './grain3d';
-import { AMBER, DIM, WHITE, N, NS, LEAD, CURE_S, AFTER_S, WRECK_S, TURN, TURN_S, SIGN, drawScene, rowAt, mpa } from './grainDraw';
+import { AMBER, DIM, GREEN, RED, WHITE, N, NS, LEAD, CURE_S, AFTER_S, WRECK_S, TURN, TURN_S, SIGN, GAS_OK, drawScene, rowAt, mpa } from './grainDraw';
+import { S_KEYS, H_KEYS, Advice, adviseSolid, adviseHybrid, solidSure, hybridSure, solidChecks, hybridChecks, solidFix, hybridFix, solidDelta, hybridDelta, SHAPE_SAYS, jobCard } from '../grain/words';
+import { Coach, Line, Pen, headline, jobHtml, showJob } from './guide';
+import { GRAIN_STEPS } from './grainGuide';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 type Gfx = Phaser.GameObjects.Graphics; type Txt = Phaser.GameObjects.Text; type Img = Phaser.GameObjects.Image;
-const S_KEYS = ['core', 'bore', 'points', 'depth', 'length', 'throat'] as const;
-const H_KEYS = ['ports', 'port', 'length', 'inj', 'ox'] as const;
+const mid = <X>(a: X[]) => a[a.length > 1 ? 1 : 0];
 const mm = (x: number, dp = 0) => (x * 1000).toFixed(dp) + ' mm';
 const pct = (x: number) => `${Math.abs(Math.round((x - 1) * 100))} % ${x > 1 ? 'faster' : 'slower'}`;
 const SHAPE = { progressive: 'its burning surface grows as it burns, so the thrust climbs', neutral: 'its burning surface holds steady, so the thrust is flat', regressive: 'its burning surface shrinks as it burns, so the thrust falls away' } as const;
@@ -45,7 +48,11 @@ export class GrainScene extends Phaser.Scene {
   def!: LevelDef; p!: GrainParams; sm!: SolidModel; hm!: HybridModel;
   hf?: HiFi; x3?: Grain3D; ptr?: PointerTool; au?: BurnSound;
   act: 'solid' | 'turn' | 'hybrid' = 'solid'; phase: 'design' | 'cast' | 'cure' | 'fire' | 'sign' = 'design';
-  t = 0; ended = false; coach = 0; said = new Set<string>(); call = ''; callT = -9; dtNow = 0;
+  t = 0; ended = false; said = new Set<string>(); call = ''; callT = -9; dtNow = 0;
+  /** The guide (scenes/guide.ts): the coach and what it says this frame; the row the model advises while the coach is on, and whether the design is a safe bet (it fits, and would if the guessed rate were a little off); what the last change did, in words; whether a row has been changed yet; a job card is due; the graphics over the HUD's words (the dimming and the outline); what the guide draws with. */
+  coach!: Coach<GrainScene>; cl?: Line; adv?: Advice; sure = false; note = ''; moved = false; jobDue = false; dim!: Gfx; pen!: Pen;
+  /** The last firing's verdict: the sentence (it stays as the banner while that firing is on the screen), and one big word for a few seconds. */
+  result = ''; resultBad = false; stamp: [string, string] = ['', WHITE]; stampT = -9;
   bg: Img[] = []; back!: Gfx; world!: Gfx; top!: Gfx; glow?: Gfx; hud!: Gfx; tx: Record<string, Txt> = {}; labels: Txt[] = []; li = 0; peter!: Img; peterKey = '';
   disc!: Phaser.Textures.CanvasTexture; discS!: Phaser.Textures.CanvasTexture; discImg!: Img; discData!: ImageData; discDataS!: ImageData; discKey = '';
   /** How far the stand's picture is panned, and which picture was on last frame. */
@@ -63,7 +70,7 @@ export class GrainScene extends Phaser.Scene {
   bub: { u: number; h: number; r: number }[] = [];
   pred: Trace[] = []; predV?: Verdict; fired?: Trace; firedV?: Verdict; showFired = false; fireT = 0; boomT = -1; postT = 0; s1 = 0;
   /** While the burn rate is a guess: how many of the two faint lines (the ends of what it may be) the envelope also holds. */
-  ends = 2;
+  ends = 2; hends = 2;
   /** The best pass of act one: its week and its grain. The end card tells of it, whatever is fired afterwards. */
   best1?: { week: number; d: Design };
   // the turn
@@ -81,7 +88,16 @@ export class GrainScene extends Phaser.Scene {
   hints: Record<string, number> = {};
   constructor() { super('Grain'); }
 
-  help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
+  /** The controls panel (H or the ? button): the job card of the part in hand first, then the keys; and a button to turn the coach on or off. */
+  help(): Help {
+    const h: Help = this.helpKeys(), design = this.phase === 'design' && this.act !== 'turn';
+    if (design) h.lead = jobHtml(jobCard(this.act === 'hybrid' ? 'hybrid' : 'solid', this.p.solid, this.p.hybrid));
+    if (this.act !== 'turn' && this.phase !== 'sign') h.btns = [{ label: this.coach.on ? 'Turn the coach off' : 'Turn the coach on', alt: true, fn: () => this.setCoach(!this.coach.on) }];
+    return h;
+  }
+  /** The coach: a white outline on what to look at, green arrows on the steps that help, and what to do next in the banner. On for a first play. */
+  setCoach(on: boolean) { this.coach.on = on; this.callT = -9; if (this.phase === 'design' && this.act !== 'turn') this.refresh(); }
+  helpKeys(): Help {
     const sp = this.p.solid, hp = this.p.hybrid;
     if (this.act === 'turn' || this.phase === 'sign') return { title: 'Between the acts', rows: [['Space, Enter or a click', 'Next picture']] };
     if (this.act === 'hybrid') return {
@@ -153,7 +169,7 @@ export class GrainScene extends Phaser.Scene {
   }
   castHints() {
     const c = this.cast!, C = c.c;
-    const now = c.poured <= 0 && c.gas > 0.12 ? `Bubbles are still rising (${Math.round(c.gas * 100)} %): wait.` : c.pot > C.thick ? 'The pot life is nearly gone: pour what is left now, a little faster.' : c.rate > C.ok ? 'Too thick a stream: let go a moment, so the rate falls back into the green.' : 'Now pour: hold Space, and let go whenever the stream thickens past the green.';
+    const now = c.poured <= 0 && c.gas > GAS_OK ? `Bubbles are still rising (${Math.round(c.gas * 100)} %): wait.` : c.pot > C.thick ? 'The pot life is nearly gone: pour what is left now, a little faster.' : c.rate > C.ok ? 'Too thick a stream: let go a moment, so the rate falls back into the green.' : 'Now pour: hold Space, and let go whenever the stream thickens past the green.';
     return [
       () => ({ title: 'Three ways to leave a void', text: 'Pour too soon and the bubbles go into the mould; pour too fast and air is folded in; pour too late and the mix is too thick to flow round the mandrel. So: wait for the BUBBLES gauge to empty, then hold Space in short presses to keep a thin stream (the POUR RATE in the green), and be done before POT LIFE reaches the red.' }),
       () => ({ title: 'Right now', text: now }),
@@ -182,9 +198,11 @@ export class GrainScene extends Phaser.Scene {
 
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as GrainParams; this.hints = {};
-    Object.assign(this, { act: 'solid', phase: 'design', t: 0, ended: false, coach: AUTO || save.done[d.def.id] ? 0 : 1, said: new Set(), call: '', callT: -9, bg: [], tx: {}, labels: [], li: 0, peterKey: '', discKey: '', win: undefined, puffs: [], pi: 0, demo: -1, narrow: false, fitT: 0,
+    Object.assign(this, { act: 'solid', phase: 'design', t: 0, ended: false, said: new Set(), call: '', callT: -9, bg: [], tx: {}, labels: [], li: 0, peterKey: '', discKey: '', win: undefined, puffs: [], pi: 0, demo: -1, narrow: false, fitT: 0,
       row: 0, eggSel: false, eggFound: false, pan: 0, view: 0, bub: [], cast: undefined, voids: [], seed: 1, cureT: 0, day: 0, armed: false, pouring: false, pred: [], predV: undefined, fired: undefined, firedV: undefined, showFired: false, fireT: 0, boomT: -1, postT: 0, s1: 0, best1: undefined,
       turnT: 0, hpred: [], hpredV: undefined, hfired: undefined, hfiredV: undefined, s2: 0, signT: -1, best2: undefined, called: true, overT: -1, intro2: false, ends: 2, callBad: false, blipT: 0, queue: [], botT: 0, x3: undefined, hf: undefined, glow: undefined, au: undefined });
+    Object.assign(this, { cl: undefined, adv: undefined, note: '', moved: false, jobDue: !AUTO, result: '', resultBad: false, stamp: ['', WHITE], stampT: -9, hends: 2 });
+    this.coach = new Coach<GrainScene>(GRAIN_STEPS); this.coach.on = !(AUTO || save.done[d.def.id]);
   }
   create() {
     cam(this); stopLoops(); this.cameras.main.setBackgroundColor('#0b0d12');
@@ -221,9 +239,8 @@ export class GrainScene extends Phaser.Scene {
     const hush = () => this.au?.hush(true), unhush = () => this.au?.hush(false);
     this.events.on('pause', hush); this.events.on('resume', unhush);
     this.events.once('shutdown', () => { this.events.off('pause', hush); this.events.off('resume', unhush); this.au?.stop(); });
-    const plate = who(this, this.def, 4, 4); if (this.hf) this.hf.hud(...plate);
+    const plate = who(this, this.def, 4, 7); if (this.hf) this.hf.hud(...plate);   // under the step line
     this.refresh();
-    this.say('Put the dashed curve in the green box: ↑ ↓ choose a row, ← → change it', AUTO ? 3 : 7);
     if (AUTO) this.planSolid();
     (window as any).__grain = this;
   }
@@ -233,20 +250,23 @@ export class GrainScene extends Phaser.Scene {
     const f = (x: number, y: number, s: string, col = WHITE, size = 3.2, wt = '700') => T(this, x, y, s, col, size, wt).setDepth(52);
     this.hud = this.add.graphics().setDepth(50);
     const t = this.tx;
-    t.call = f(208, 4.5, '', AMBER, 4.6, '600').setOrigin(0.5, 0).setStroke('#000000', 1.4).setWordWrapWidth(196).setAlign('center');   // clear of the name plate at the top left
+    t.call = f(208, 4.5, '', AMBER, 4.6, '600').setOrigin(0.5, 0).setStroke('#000000', 1.4).setWordWrapWidth(196).setAlign('center').setDepth(54);   // clear of the step line and the name plate at the top left; over the coach's dimming
     for (let i = 0; i < 80; i++) this.labels.push(f(0, 0, '', WHITE, 3.1));
-    t.big = f(214, 60, '', WHITE, 8, '700').setOrigin(0.5).setStroke('#000000', 2);
+    t.big = f(214, 60, '', WHITE, 8, '700').setOrigin(0.5).setStroke('#000000', 2).setDepth(54);
+    t.tip = f(0, 0, '', '#c9d4e6', 3.1, '600').setWordWrapWidth(82).setLineSpacing(0);
+    this.dim = this.add.graphics().setDepth(53);
+    this.pen = { g: this.hud, lab: (x, y, s, col, ox, oy) => this.lab(x, y, s, col, ox, oy) };
     t.cap = f(160, 143, '', WHITE, 5.2, '600').setOrigin(0.5, 0).setStroke('#000000', 1.6).setWordWrapWidth(276).setAlign('center');
     t.src = f(160, 170, '', DIM, 3.4, '600').setOrigin(0.5, 0).setStroke('#000000', 1);
     t.tagA = f(0, 0, '', WHITE, 5.6, '700').setOrigin(0.5, 1).setStroke('#000000', 1.6); t.tagB = f(0, 0, '', WHITE, 5.6, '700').setOrigin(0.5, 1).setStroke('#000000', 1.6);
   }
-  hudList() { return [this.hud, this.discImg, ...Object.values(this.tx), ...this.labels]; }
+  hudList() { return [this.hud, this.dim, this.discImg, ...Object.values(this.tx), ...this.labels]; }
   /** Do the page's round buttons, a column 46 px wide down the stage's right edge, lie over the picture's right-hand panels? On a phone they do. */
   fit() { const c = this.game.canvas.getBoundingClientRect(), st = (this.game.canvas.closest('#stage') || document.body).getBoundingClientRect(); this.narrow = c.width > 0 && ((46 - (st.right - c.right)) * W) / c.width >= 8; }
   say(s: string, hold = 4, bad = false) { this.call = s; this.callT = this.t + hold; this.callBad = bad; }
   once(key: string, s: string, hold = 4.5, sound?: () => void) { if (this.said.has(key)) return; this.said.add(key); this.say(s, hold); sound?.(); }
   /** A label from the pool, for this frame. */
-  lab(x: number, y: number, s: string, col = WHITE, ox = 0, oy = 0) { const l = this.labels[this.li++]; if (!l) return; if (l.text !== s) l.setText(s); if (l.style.color !== col) l.setColor(col); l.setOrigin(ox, oy).setPosition(x, y).setVisible(true); }
+  lab(x: number, y: number, s: string, col = WHITE, ox = 0, oy = 0): Txt | undefined { const l = this.labels[this.li++]; if (!l) return undefined; if (l.text !== s) l.setText(s); if (l.style.color !== col) l.setColor(col); l.setOrigin(ox, oy).setPosition(x, y).setVisible(true); return l; }
 
   // ------------------------------------------------------------------ the loop
   update(_t: number, dms: number) {
@@ -254,11 +274,12 @@ export class GrainScene extends Phaser.Scene {
     const dt = Math.min(0.05, dms / 1000); this.t += dt; this.dtNow = dt;
     const ix = (just('right') ? 1 : 0) - (just('left') ? 1 : 0), iy = (just('down') ? 1 : 0) - (just('up') ? 1 : 0), ptr = this.ptr!;
     ptr.keys(ix, iy); const tap = ptr.tap(), a = !AUTO && just('a'), b = !AUTO && just('b');
+    if (!AUTO && (ix || iy || tap || a || b)) this.coach.poke();
     if (AUTO) this.bot(dt);
     if ((this.fitT -= dt) < 0) { this.fitT = 0.5; this.fit(); }
     if (this.boomT >= 0) this.boomT += dt;
     // the designs that pass (for the last hint and the bot) are looked for a little each frame, so asking never stalls
-    if (this.phase !== 'fire') { const f = this.act === 'solid' ? this.sm.search() : this.hm.search(); if (!f.done) f.step(this.act === 'turn' || this.phase === 'cure' ? 6 : 2.5); }
+    if (this.phase !== 'fire') { const f = this.act === 'solid' ? this.sm.search() : this.hm.search(); if (!f.done) { f.step(this.act === 'turn' || this.phase === 'cure' ? 6 : 2.5); if (f.done && this.coach.on && this.phase === 'design' && this.act !== 'turn') this.refresh(); } }   // found: the coach may now head for the nearest
     if (this.phase === 'sign') this.stepSign(dt, !AUTO && (a || b || tap));
     else if (this.act === 'turn') this.stepTurn(dt, !AUTO && (a || b || tap));
     else if (this.phase === 'design') this.stepDesign(AUTO ? 0 : ix, AUTO ? 0 : iy, a, b, AUTO ? false : tap);
@@ -267,6 +288,8 @@ export class GrainScene extends Phaser.Scene {
     else if (this.act === 'solid') this.stepFire(dt);
     else this.stepHFire(dt);
     drawScene(this);
+    // the job card of the part in hand, once its screen has been drawn behind it
+    if (this.jobDue && !overlayOpen()) { this.jobDue = false; showJob(this, jobCard(this.act === 'hybrid' ? 'hybrid' : 'solid', this.p.solid, this.p.hybrid)); }
   }
 
   // ------------------------------------------------------------------ the rows: both acts' designs
@@ -289,6 +312,7 @@ export class GrainScene extends Phaser.Scene {
   adjust(dir: number, row = this.row): boolean {
     if (this.phase !== 'design') return false;
     const rows = this.rows(); if (!rows[row] || rows[row].act) return false;
+    const prevS = mid(this.pred), prevH = mid(this.hpred);
     if (rows[row].off) { snd.deny(); this.say(`A ${CORE_NAME[this.sm.kind()].toLowerCase()} core has no ${rows[row].name.toLowerCase()} to set`, 3); return false; }
     if (this.act === 'solid') {
       const sp = this.p.solid, key = S_KEYS[row], list = key === 'core' ? sp.cores : sp[key], d = { ...this.sm.d };
@@ -296,14 +320,16 @@ export class GrainScene extends Phaser.Scene {
       if (v === d[key]) { snd.deny(); return false; }
       d[key] = v; if (!this.sm.fits(d)) { snd.deny(); this.say(this.sm.kind(d) === 'rod' ? 'No web left: the tube would reach the case' : 'No web left: the points would reach the case', 3); return false; }
       this.sm.d = d;
-      if (this.coach === 1 && key === 'core') { this.coach = 2; this.callT = -9; }
+      this.note = key === 'core' ? `${CORE_NAME[this.sm.kind()]}: ${SHAPE_SAYS[this.sm.shape()]}` : '';
     } else {
       const sp = this.p.hybrid, key = H_KEYS[row], list = sp[key], d = { ...this.hm.d }, v = clamp(d[key] + dir, 0, list.length - 1);
       if (v === d[key]) { snd.deny(); return false; }
       d[key] = v; if (!this.hm.fits(d)) { snd.deny(); this.say('No room: the ports would run into each other', 3); return false; }
-      this.hm.d = d;
+      this.hm.d = d; this.note = '';
     }
-    snd.move(); if (this.showFired) this.callT = -9; this.showFired = false; this.refresh(); return true;
+    snd.move(); if (this.showFired || this.coach.on) this.callT = -9; this.showFired = false; this.refresh(); this.moved = true;   // the banner answers a change at once
+    if (!this.note) this.note = this.act === 'solid' ? solidDelta(this.sm, prevS, mid(this.pred)) : hybridDelta(this.hm, prevH, mid(this.hpred));
+    return true;
   }
   /** Space on the chosen row. */
   press(row = this.row) {
@@ -312,34 +338,42 @@ export class GrainScene extends Phaser.Scene {
     if (this.act === 'solid') { if (row === 6) this.startCast(); else this.goOn(); }
     else if (row === 5) this.fireHybrid(); else this.signOff();
   }
-  /** The prediction for the design as it stands, and the section's picture. */
+  /** The prediction for the design as it stands, and the section's picture; with the coach on, the row it advises. The first time a design fits while the rate is a guess, the faint lines appear and are explained. */
   refresh() {
+    const coach = this.coach.on && this.phase === 'design', miss = (n: number, a: string, b: string) => (n === 2 ? '' : n === 1 ? a : b);
     if (this.act === 'hybrid') {
       const m = this.hm, sp = this.p.hybrid, a = m.aEst();
       this.hpred = m.aKnown ? [m.fire(m.d, a)] : [m.fire(m.d, a * sp.aBand[0]), m.fire(m.d, a), m.fire(m.d, a * sp.aBand[1])];
-      this.hpredV = m.judge(this.hpred[this.hpred.length > 1 ? 1 : 0]);
+      this.hpredV = m.judge(mid(this.hpred));
+      this.hends = m.aKnown ? 2 : (m.judge(this.hpred[0]).ok ? 1 : 0) + (m.judge(this.hpred[2]).ok ? 1 : 0);
+      const ok = this.hpredV.ok && m.light(); this.sure = ok && hybridSure(m);
+      this.adv = coach && !this.sure ? adviseHybrid(m, m.search().done) : undefined;
+      if (ok && !m.aKnown && !AUTO && this.phase === 'design') this.once('faintH', `Every line is ticked. How fast the fuel burns back is a guess until a firing measures it: the faint lines are the fastest and slowest it could be${miss(this.hends, '; at one of those extremes this booster fails', '; at those two extremes this booster fails')}. ${this.sure || !this.adv ? 'Enter fires it' : 'A small error and this one would fail'}`, 8);
     } else {
       const m = this.sm, sp = this.p.solid, a = m.aEst();
-      this.pred = m.aKnown ? [m.predict(m.d, a)] : [m.predict(m.d, a * sp.aBand[0]), m.predict(m.d, a), m.predict(m.d, a * sp.aBand[1])];
-      this.predV = m.judge(this.pred[this.pred.length > 1 ? 1 : 0]);
+      const one = m.fire(m.d, [], a);   // on the firing's own grid, so that once the rate is measured the dashed line is the clean firing exactly
+      this.pred = m.aKnown ? [one] : [m.predict(m.d, a * sp.aBand[0]), one, m.predict(m.d, a * sp.aBand[1])];
+      this.predV = m.judge(one);
       this.ends = m.aKnown ? 2 : (m.judge(this.pred[0]).ok ? 1 : 0) + (m.judge(this.pred[2]).ok ? 1 : 0);
+      const ok = this.predV.ok; this.sure = ok && solidSure(m);
+      this.adv = coach && !this.sure ? adviseSolid(m, m.search().done) : undefined;
+      if (ok && !m.aKnown && !AUTO && this.phase === 'design') this.once('faint', `It fits. The burn rate is a guess until a firing measures it: the faint lines are the fastest and slowest it could be${miss(this.ends, '; one of them misses the box', '; at those two extremes this grain misses the box')}. ${this.sure || !this.adv ? 'Enter casts it' : 'A small error and this one would miss'}`, 8);
     }
     this.discKey = '';
   }
   stepDesign(ix: number, iy: number, a: boolean, b: boolean, tap: boolean) {
     const n = this.rows().length, ptr = this.ptr!, lab = this.act === 'solid';
     if (this.row >= n) this.row = n - 1;
-    if (this.intro2 && (ix || iy || tap)) { this.intro2 = false; this.callT = -9; }
     if (this.eggSel) { if (a) this.findEgg(); if (ix < 0 || iy || b) { this.eggSel = false; snd.move(); } ix = 0; iy = 0; a = false; b = false; }
     else if (ix > 0 && lab && this.row === n - 1 && !this.eggFound) { this.eggSel = true; snd.move(); ix = 0; }
-    if (iy) { const rows = this.rows(); do this.row = (this.row + iy + n) % n; while (rows[this.row].off); snd.move(); if (this.coach === 2) { this.coach = 3; this.callT = -9; } }
+    if (iy) { const rows = this.rows(); do this.row = (this.row + iy + n) % n; while (rows[this.row].off); snd.move(); }
     if (ix) this.adjust(ix);
     if (a) this.press();
     if (b) { if (lab) this.startCast(); else this.fireHybrid(); }
     if (tap) {
       const px = ptr.x, py = ptr.y, e = this.eggAt();
       if (lab && Math.hypot(px - e.x, py - e.y) < e.r + 2) this.findEgg();
-      else { const [i, z] = rowAt(this, px, py); if (i >= 0) { this.eggSel = false; const r = this.rows()[i]; if (z && !r.act) { this.row = i; this.adjust(z, i); if (this.coach === 2) { this.coach = 3; this.callT = -9; } } else if (i === this.row && r.act) this.press(i); else { this.row = i; snd.move(); } } }
+      else { const [i, z] = rowAt(this, px, py); if (i >= 0) { this.eggSel = false; const r = this.rows()[i]; if (z && !r.act) { this.row = i; this.adjust(z, i); } else if (i === this.row && r.act) this.press(i); else { this.row = i; snd.move(); } } }
     }
     this.au?.burn(0); this.au?.pump(0); this.au?.pour(0);
   }
@@ -354,8 +388,7 @@ export class GrainScene extends Phaser.Scene {
   startCast() {
     if (this.phase !== 'design' || this.act !== 'solid') return;
     this.phase = 'cast'; this.cast = new Cast(CAST); this.armed = false; this.pouring = false; this.bub = []; this.eggSel = false; this.showFired = false; snd.select();
-    this.say('Under vacuum: wait for the bubbles to rise out. Then hold Space to pour a thin stream', 6);
-    if (this.coach && this.coach < 4) this.coach = 4;
+    this.say('The mix is under vacuum: wait for its bubbles to rise out. Then hold Space to pour a thin stream', 6);
   }
   /** One step of the cast: `hold` is Space or the pointer held. A press that began before the cast did does not pour. */
   stepCast(dt: number, hold: boolean) {
@@ -383,7 +416,7 @@ export class GrainScene extends Phaser.Scene {
     const m = this.sm, sp = this.p.solid;
     this.fired = m.fire(m.d, this.voids, sp.a); this.firedV = m.judge(this.fired); m.fires++; this.phase = 'fire'; this.fireT = -LEAD; this.boomT = -1; this.postT = 0; this.showFired = true; this.au?.count(LEAD);
     // a firing that splits its case measures nothing: it is not said to
-    this.say(m.aKnown || this.firedV.burst ? 'The game’s own test cell: firing' : 'The game’s own test cell: this firing measures the burn rate', LEAD + 1.2);
+    this.say(m.aKnown || this.firedV.burst ? 'To the game’s own test cell. Nothing to press: watch the white line' : 'To the game’s own test cell. Nothing to press: this first firing also measures the burn rate', LEAD + 1.2);
   }
   /** Which sample of the firing is on the screen. */
   fireIdx() { const tr = this.act === 'solid' ? this.fired : this.hfired; return tr ? clamp(Math.floor(this.fireT / tr.dt), 0, tr.F.length - 1) : 0; }
@@ -396,17 +429,24 @@ export class GrainScene extends Phaser.Scene {
     this.au?.burn(on ? tr.P[i] / sp.pLimit : 0);
     if (this.fireT > (burst ? tr.burst + WRECK_S : tr.tb + AFTER_S)) this.endFire();
   }
+  /** The firing is over: its verdict in words and what to do next, as the banner (it stays while this firing is on the screen) and as one big word. */
   endFire() {
-    const m = this.sm, sp = this.p.solid, tr = this.fired!, v = this.firedV!; this.phase = 'design'; this.au?.burn(0);
+    const m = this.sm, sp = this.p.solid, tr = this.fired!, v = this.firedV!; this.phase = 'design'; this.au?.burn(0); this.note = '';
     const first = !m.aKnown && !v.burst; if (first) m.aKnown = true;
-    const rate = first ? ` Measured: it burns ${pct(sp.a / sp.aGuess)} than the guess, and the model is exact now.` : '';
-    const clean = this.voids.length ? m.judge(m.fire(m.d, [], sp.a)).ok : false;
+    const rate = first ? ` Burn rate measured: ${pct(sp.a / sp.aGuess)} than the guess.` : '';
+    const clean = this.voids.length ? m.judge(m.fire(m.d, [], sp.a)).ok : false, head = headline(solidChecks(m, tr, v)), again = ' Cast it again: wait for the bubbles, and pour slower', peak = (tr.peak / 1e6).toFixed(1);
+    let msg: string;
     if (v.ok) {
       const st = m.stars(); if (st > this.s1) { this.s1 = st; this.best1 = { week: m.weeks, d: { ...m.d } }; } this.row = 7; snd.power();
-      this.say(`Inside the envelope in week ${m.weeks}: ${st} star${st === 1 ? '' : 's'}. GO ON ▸ with Space.${rate}`, 8);
-    } else if (v.burst) { if (this.row > 6) this.row = 6; this.say(this.voids.length ? `The case split at ${(tr.peak / 1e6).toFixed(1)} MPa: a void that size is a great deal of burning surface at once. Week ${m.weeks}: cast it again, slower` : `The case split at ${(tr.peak / 1e6).toFixed(1)} MPa: too much burning surface for this throat. Week ${m.weeks}: open the THROAT, or shorten the grain`, 8, true); }
-    else if (first) { snd.select(); if (this.row > 6) this.row = 6; this.say(`Week ${m.weeks}.${rate} This grain: ${v.why}${this.voids.length ? (clean ? ', because of its voids' : ', and its voids made it worse') : ''}`, 9); }
-    else { snd.deny(); if (this.row > 6) this.row = 6; this.say(`Week ${m.weeks}: ${v.why}.${this.voids.length ? (clean ? ' The voids did it: cast clean, this grain fits.' : ' The voids made it worse.') : ''}`, 8); }
+      msg = `It fits, in week ${m.weeks}: ${st} star${st === 1 ? '' : 's'}. Press Space on GO ON ▸ for part two.${rate}`; this.stamp = ['IT FITS', GREEN];
+    } else if (v.burst) {
+      if (this.row > 6) this.row = 6; this.stamp = ['THE CASE SPLIT', RED];
+      msg = this.voids.length ? `The case split at ${peak} MPa: air trapped in the cast is a great deal of burning surface at once.${again}` : `The case split at ${peak} MPa: too much burning surface for this throat. A wider THROAT, or a shorter grain`;
+    } else {
+      if (first) snd.select(); else snd.deny(); if (this.row > 6) this.row = 6; this.stamp = ['IT MISSED', RED];
+      msg = this.voids.length && clean ? `${head}, but only because of the air trapped in the cast: the grain itself fits.${again}.${rate}` : `${head}${this.voids.length ? ' (air trapped in the cast made it worse)' : ''}. ${solidFix(m, tr, v)}.${rate}`;
+    }
+    this.result = msg; this.resultBad = v.burst; this.stampT = this.t + 3.2; this.say(msg, 9, v.burst);
     this.refresh();
   }
   goOn() {
@@ -422,20 +462,18 @@ export class GrainScene extends Phaser.Scene {
   }
   toHybrid() {
     if (this.act !== 'turn') return;
-    this.act = 'hybrid'; this.phase = 'design'; this.row = 0; this.showFired = false; this.discKey = ''; this.au?.bed(false); this.refresh();
-    this.intro2 = !AUTO;
-    this.say(AUTO ? 'The hybrid booster' : 'Until mid-2009 the team tested at a quarry in Manukau (NZ Herald, October 2009). The stand and its numbers are the game’s own: reach Mach 5 at burnout. Enter fires it', 10);
-    if (AUTO) this.planHybrid();
+    this.act = 'hybrid'; this.phase = 'design'; this.row = 0; this.showFired = false; this.discKey = ''; this.au?.bed(false); this.note = ''; this.moved = false; this.result = ''; this.refresh();
+    if (AUTO) { this.say('The hybrid booster', 3); this.planHybrid(); } else this.jobDue = true;   // part two's job card says where this is and what to do
   }
 
   // ------------------------------------------------------------------ act two: the booster
   fireHybrid() {
     if (this.act !== 'hybrid' || this.phase !== 'design') return;
     const m = this.hm, sp = this.p.hybrid;
-    if (!m.light()) { snd.deny(); return void this.say(`Over the launch mass: ${m.launch().toFixed(1)} of ${sp.mass.launch} kg. Less oxidiser, or a shorter grain`, 4); }
+    if (!m.light()) { snd.deny(); return void this.say(`Too heavy to fire: ${m.launch().toFixed(1)} of ${sp.mass.launch} kg. Less OXIDISER, or a shorter grain`, 4, true); }
     this.called = !!this.hpredV?.ok; this.overT = -1; if (m.aKnown) m.counted++;
     this.hfired = m.fire(m.d, sp.a); this.hfiredV = m.judge(this.hfired); m.fires++; this.phase = 'fire'; this.fireT = -LEAD; this.boomT = -1; this.postT = 0; this.showFired = true; this.au?.press(LEAD);
-    this.say(m.aKnown ? `Firing ${m.fires}: tank up to pressure, igniter` : `Firing ${m.fires}: tank up to pressure, igniter. This one measures how fast the fuel burns back`, LEAD + 1.2);
+    this.say(m.aKnown ? `Firing ${m.fires}: the tank comes up to pressure, then the igniter. Nothing to press` : `Firing ${m.fires}. Nothing to press: this first one also measures how fast the fuel burns back`, LEAD + 1.2);
   }
   stepHFire(dt: number) {
     const tr = this.hfired!, sp = this.p.hybrid, was = this.fireT;
@@ -448,18 +486,21 @@ export class GrainScene extends Phaser.Scene {
     if (this.postT > (tr.end === 'through' ? 2.2 : 1.6)) this.endHFire();
   }
   endHFire() {
-    const m = this.hm, sp = this.p.hybrid, tr = this.hfired!, v = this.hfiredV!; this.phase = 'design'; this.au?.burn(0);
+    const m = this.hm, sp = this.p.hybrid, tr = this.hfired!, v = this.hfiredV!; this.phase = 'design'; this.au?.burn(0); this.note = '';
     const first = !m.aKnown && tr.tb > 2; if (first) m.aKnown = true;
-    const rate = first ? ` Measured: the fuel burns back ${pct(sp.a / sp.aGuess)} than the guess, and the model is exact now.` : '';
+    const rate = first ? ` Measured: the fuel burns back ${pct(sp.a / sp.aGuess)} than the guess.` : '';
+    let msg: string; const bad = v.through || !v.peakOk;
     if (v.ok) {
       const st = m.stars(tr, m.counted, this.called); if (st > this.s2) { this.s2 = st; this.best2 = { d: { ...m.d }, tr, v, fires: m.fires }; } this.row = 6; snd.power();
-      const more = st === 3 ? '' : !v.q3 ? ` Three stars want it clean (${Math.round(sp.stars.sliver3 * 100)} % of the fuel or less left, the tank empty) or light (${sp.stars.light3} kg or less).` : !this.called ? ' Three stars want a firing the model said would pass: it can now.' : ` Three stars wanted it within ${sp.stars.fires3} firings of the measuring one.`;
-      this.say(`Mach ${tr.mach.toFixed(2)} at burnout, ${Math.round(tr.sliver * 100)} % of the fuel left, ${tr.launch.toFixed(1)} kg on the stand: ${st} star${st === 1 ? '' : 's'}. SIGN OFF ▸ with Space.${more}${rate}`, 10);
+      const more = st === 3 ? '' : !v.q3 ? `, or fire a better one: three stars want it clean (${Math.round(sp.stars.sliver3 * 100)} % of the fuel or less left) or light (${sp.stars.light3} kg or less)` : !this.called ? ', or fire it again: three stars want a firing the model said would pass, and it can now' : `. Three stars wanted it within ${sp.stars.fires3} firings of the measuring one`;
+      msg = `It passed: Mach ${tr.mach.toFixed(2)} at burnout, ${st} star${st === 1 ? '' : 's'}. Press Space on SIGN OFF ▸ to finish${more}.${rate}`;
+      this.stamp = ['IT PASSED', GREEN]; this.coach.on = false;   // the coach leads to the first pass, and no further
     } else {
       if (first && !v.through) snd.select(); else if (!v.through) snd.deny(); if (this.row > 5) this.row = 5;
-      const what = v.through ? `The flame reached the case after ${tr.tb.toFixed(0)} s, with ${Math.round(tr.oxLeft * 100)} % of the oxidiser still in the tank` : !v.peakOk ? `The chamber went over its limit: ${mpa(tr.peak, sp.pLimit)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa` : `Mach ${tr.mach.toFixed(2)} of the ${sp.flight.mach} wanted${tr.end === 'starved' ? ': the tank could no longer push the oxidiser in' : ''}`;
-      this.say(`${what}.${rate}`, 8, v.through || !v.peakOk);
+      const what = v.through ? `after ${tr.tb.toFixed(0)} s, with ${Math.round(tr.oxLeft * 100)} % of the oxidiser still in the tank` : !v.peakOk ? `${mpa(tr.peak, sp.pLimit)} of ${(sp.pLimit / 1e6).toFixed(1)} MPa` : `Mach ${tr.mach.toFixed(2)} of the ${sp.flight.mach} wanted`;
+      msg = `${headline(hybridChecks(m, tr, v))}: ${what}. ${hybridFix(m, tr, v)}.${rate}`; this.stamp = [v.through ? 'BURNED THROUGH' : 'IT MISSED', RED];
     }
+    this.result = msg; this.resultBad = bad; this.stampT = this.t + 3.2; this.say(msg, 10, bad);
     this.discKey = ''; this.refresh();
   }
   signOff() {
