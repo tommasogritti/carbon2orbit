@@ -114,7 +114,7 @@ export function drawScene(s: GrainScene) {
   }
   // a firing's verdict in a word, for a few seconds after it; and the coach's outline, the other panels dimmed
   if (s.t < s.stampT && s.phase === 'design') tx.big.setText(s.stamp[0]).setColor(s.stamp[1]).setAlpha(1).setPosition(165, 58).setVisible(true);
-  if (s.cl?.focus && !s.jobDue) drawFocus(s.dim, s.t, s.cl.focus);
+  const f = ring(s); if (f) drawFocus(s.dim, s.t, f);
   s.x3?.set(s, L.view, burn);
 }
 /** The step line along the top: which part of the level this is, and where in it the player is. */
@@ -138,19 +138,21 @@ export function castNow(c: Cast): { word: string; sub: string; col: string; gaug
 export const WATCH = 'Watch, nothing to press: the white line is the real push, the dashed one the prediction.';
 export const WATCH_H = 'Watch, nothing to press: the white lines are the real firing, and the bar at the bottom is the speed the rocket would reach.';
 /** A step the coach advises, as keys to press: "↓ to LENGTH, then →: longer, for more push all the way, 3 times." When the player has just pressed that very step, only "Again", and how many more. */
-export function goWords(s: GrainScene, a: Advice): string {
+export function goWords(s: GrainScene, a: Advice, bare = false): string {
   const k = a.dir > 0 ? '→' : '←', name = s.rows()[a.row].name.replace(' (AND ROD)', ''), core = s.act === 'solid' && a.row === 0, l = s.last;
   if (l && l.row === a.row && l.dir === a.dir && s.row === a.row) return core ? `Again: ${k}.` : `Again: ${k}, ${a.more ? `${a.more + 1} more times` : 'once more'}.`;
-  return `${a.row === s.row ? `Press ${k} on ${name}` : `${a.row > s.row ? '↓' : '↑'} to ${name}, then ${k}`}: ${a.step}${a.more && !core ? `, ${a.more + 1} times` : ''}.`;
+  return `${a.row === s.row ? `Press ${k} on ${name}` : `${a.row > s.row ? '↓' : '↑'} to ${name}, then ${k}`}${bare ? '' : ': ' + a.step}${a.more && !core ? `, ${a.more + 1} times` : ''}.`;   // `bare`: the keys only, when the sentence before has said what the step is for
 }
-/** After a pass in act two: the stars, one step towards three while they can still be had, and how to finish. */
+/** After a pass in act two, one order at a time. On SIGN OFF, where a pass leaves the cursor: the stars, the way out, and after it the way to three while they can still be had. Off that row: the step towards three, and after it the way back. */
 export function passLine(s: GrainScene): string {
-  const st = s.s2, n = `Passed: ${st} star${st === 1 ? '' : 's'}.`, v = s.hpredV;
-  if (st >= 3) return `${n} Space on SIGN OFF ▸ ends the level.`;
-  if (!s.lead3) return `${n} Three wanted it within ${s.p.hybrid.stars.fires3} firings of the measuring one. Space on SIGN OFF ▸ ends the level.`;
-  if (s.star) return `${n} For 3: ${goWords(s, s.star).replace(/^Press/, 'press')} Or Space on SIGN OFF ▸.`;
-  return v?.ok && v.q3 && s.hm.light() ? `${n} The booster on the screen would have 3: Enter fires it. Or Space on SIGN OFF ▸.` : `${n} Space on SIGN OFF ▸ ends the level.`;
+  const st = s.s2, n = `Passed, with ${st} star${st === 1 ? '' : 's'}.`, v = s.hpredV, on = s.row === 6, end = on ? 'Space on SIGN OFF ▸ ends the level.' : '↓ to SIGN OFF ▸, then Space, ends the level.';
+  if (st >= 3) return `${n} ${end}`;
+  if (!s.lead3) return `${n} Three wanted it within ${s.p.hybrid.stars.fires3} firings of the measuring one. ${end}`;
+  if (s.star) return on ? `${n} You can finish now: Space on SIGN OFF ▸. Or go for 3: ${goWords(s, s.star, true)}` : `${n} For 3: ${goWords(s, s.star).replace(/^Press/, 'press')} Or ↓ to SIGN OFF ▸, then Space.`;
+  return v?.ok && v.q3 && s.hm.light() ? `${n} The booster on the screen would have 3: Enter fires it.` : `${n} ${end}`;
 }
+/** The coach's outline, if it is to be drawn now: not behind the job card, and not on a row that the banner on the screen does not name. */
+const ring = (s: GrainScene) => { const f = s.cl?.focus; return f && !s.jobDue && (!f.name || s.call.includes(f.name)) ? f : undefined; };
 /** Does a firing lie on the prediction, so that the dashed line is hidden under the white one? (After the measuring firing of a clean cast it does.) */
 const onIt = (a: { F: number[]; tb: number; dt: number }, b: { F: number[]; tb: number; dt: number }, top: number) => { if (Math.abs(a.dt - b.dt) > 1e-9 || Math.abs(a.tb - b.tb) > 0.06) return false; for (let i = 0, n = Math.min(a.F.length, b.F.length); i < n; i += 2) if (Math.abs(a.F[i] - b.F[i]) > top * 0.015) return false; return true; };
 /** What a chart's title says of its lines once there is a firing on it. */
@@ -511,7 +513,8 @@ function calS(s: GrainScene, g: Gfx, box: Box) {
   s.lab(cx(wk.s3) - 1.4, by + 6.5, `THREE STARS BY WEEK ${wk.s3}`, GREEN, 1, 0); s.lab(cx(wk.s2) - 1.4, by + 6.5, `TWO BY ${wk.s2}`, AMBER, 1, 0);
   s.lab(bx + 3, by + 10.9, `each cast and firing takes ${wk.cycle} weeks`, DIM);
   const cs = solidChecks(m, tr, v), all = allTicked(cs);
-  s.lab(bx + 3, by + 16.6, fired ? (all ? 'THE FIRING: EVERY LINE TICKED' : 'WHAT THE FIRING DID') : all ? 'EVERY LINE TICKED: CAST IT AND FIRE IT' : m.aKnown ? 'WHAT THIS DESIGN WILL DO' : 'WHAT THIS DESIGN WILL DO, ON A GUESSED BURN RATE', all ? GREEN : fired ? WHITE : AMBER);
+  const ttl = s.lab(bx + 3, by + 16.6, fired ? (all ? 'THE FIRING: EVERY LINE TICKED' : 'WHAT THE FIRING DID') : all ? 'EVERY LINE TICKED: CAST IT AND FIRE IT' : m.aKnown ? 'WHAT THIS DESIGN WILL DO' : 'THIS DESIGN, PREDICTED', all ? GREEN : fired ? WHITE : AMBER);
+  if (!fired && !all && !m.aKnown && ttl) s.lab(bx + 3 + ttl.width + 1.2, by + 16.6, '(until a firing measures the fuel)', DIM);
   cs.forEach((c, i) => { const y = by + 21.9 + i * 5.3, f = s.flash[c.key]; if (f && !fired) flashLine(g, bx + 1.5, y, bw - 3, f.ok ? 0x7fe08a : 0xff7a5c, s.t - f.t); checkLine(s.pen, bx + 2, y, bw - 5, c); });
 }
 /** Act two's trace, three strips against time: thrust; the chamber's pressure and its limit; the mixture against the best one, lean above it and rich below. */
@@ -547,7 +550,7 @@ function traceH(s: GrainScene, g: Gfx, box: Box) {
   if (!tr && s.hpred.length === 3 && s.hpredV!.ok && s.hm.light() && !(X(md.tb) < x0 + 88 && Y(md.F[Math.max(0, md.F.length - 2)]) + 3 > yB - 6.5)) s.lab(x0 + 3, yB - 0.4, 'faint: if the fuel burns faster or slower', FAINT, 0, 1);
   // where the thrust ends: the speed the rocket would have by then, against the one wanted
   const qe = tr ? (live ? undefined : tr) : md;
-  if (qe && qe.end !== 'through') { const e = Math.max(0, qe.F.length - 2), xq = X(qe.tb), left = xq > x1 - 34; tag(s.pen, xq + (left ? -1.5 : 1.5), Math.min(yB - 2.2, Y(qe.F[e]) + 3), qe.mach >= want ? `MACH ${qe.mach.toFixed(2)}` : `MACH ${qe.mach.toFixed(2)} OF ${want}: TOO SLOW`, qe.mach >= want ? GREEN : RED, left ? 1 : 0, 0.5); }
+  if (qe && qe.end !== 'through') { const e = Math.max(0, qe.F.length - 2), xq = X(qe.tb), left = xq > x1 - (qe.mach >= want ? 22 : 46); tag(s.pen, xq + (left ? -1.5 : 1.5), Math.min(yB - 2.2, Y(qe.F[e]) + 3), qe.mach >= want ? `MACH ${qe.mach.toFixed(2)}` : `MACH ${qe.mach.toFixed(2)} OF ${want}: TOO SLOW`, qe.mach >= want ? GREEN : RED, left ? 1 : 0, 0.5); }
 }
 /** A Mach gauge: a bar to the Mach number, a tick where it must get to. */
 function gauge(s: GrainScene, g: Gfx, x: number, y: number, wd: number, mach: number) {
@@ -575,7 +578,8 @@ function calH(s: GrainScene, g: Gfx, box: Box) {
   const left3 = st.fires3 - m.counted;
   s.lab(bx + 3, by + 11, `FIRINGS ${m.fires}`, m.counted <= st.fires3 ? GREEN : m.counted <= st.fires2 ? AMBER : RED);
   s.lab(bx + bw - 3, by + 11, !m.aKnown ? 'the first one measures, and is not counted' : s.s2 >= 3 ? 'three stars: done' : left3 > 0 ? `for three stars: ${left3} more firing${left3 === 1 ? '' : 's'} allowed` : `three stars wanted it within ${st.fires3} firings`, DIM, 1, 0);
-  s.lab(bx + 3, by + 16.6, fired ? (all ? `FIRING ${m.fires}: EVERY LINE TICKED` : `WHAT FIRING ${m.fires} DID`) : all ? 'EVERY LINE TICKED: FIRE IT' : m.aKnown ? 'WHAT THIS BOOSTER WILL DO' : 'WHAT THIS BOOSTER WILL DO, ON A GUESSED RATE', all ? GREEN : fired ? WHITE : AMBER);
+  const ttl = s.lab(bx + 3, by + 16.6, fired ? (all ? `FIRING ${m.fires}: EVERY LINE TICKED` : `WHAT FIRING ${m.fires} DID`) : all ? 'EVERY LINE TICKED: FIRE IT' : m.aKnown ? 'WHAT THIS BOOSTER WILL DO' : 'THIS BOOSTER, PREDICTED', all ? GREEN : fired ? WHITE : AMBER);
+  if (!fired && !all && !m.aKnown && ttl) s.lab(bx + 3 + ttl.width + 1.2, by + 16.6, '(until a firing measures the fuel)', DIM);
   cs.slice(1).forEach((c, i) => { const y = by + 21.9 + i * 5.3, f = s.flash[c.key]; if (f && !fired) flashLine(g, bx + 1.5, y, bw - 3, f.ok ? 0x7fe08a : c.star ? 0xffcf6b : 0xff7a5c, s.t - f.t); checkLine(s.pen, bx + 2, y, bw - 5, c); });
 }
 
@@ -597,17 +601,22 @@ function drawRows(s: GrainScene, g: Gfx, box: Box) {
   const [bx, by, bw] = box, rows = s.rows(), { y0, pitch, xv } = rowsAt(s, box), h = pitch - 0.9, solid = s.act === 'solid', last = rows.length - 1;
   panel(g, box); s.lab(bx + 3, by + 1.5, solid ? 'THE MOTOR' : 'THE BOOSTER', WHITE); s.lab(bx + bw - 3, by + 1.5, keyWords('↑ ↓ choose a row · ← → change it'), DIM, 1, 0);
   // the row to use now pulses: CAST AND FIRE (or FIRE) once every line is ticked, GO ON (or SIGN OFF) once a firing has passed; and FIRE again when the booster on the screen would have the three stars the last firing had not
-  const ready = (solid ? s.s1 : s.s2) > 0 || (solid ? s.predV!.ok : s.hpredV!.ok && s.hm.light()), pulse = 0.5 + 0.5 * Math.sin(s.t * 5), adv = s.coach.on ? s.adv : undefined, use = !solid && s.lead3 && s.hpredV!.ok && s.hpredV!.q3 && s.hm.light() && !(s.best2 && H_KEYS.every((k) => s.best2!.d[k] === s.hm.d[k])) ? 5 : last;
+  const ready = (solid ? s.s1 : s.s2) > 0 || (solid ? s.predV!.ok : s.hpredV!.ok && s.hm.light()), pulse = 0.5 + 0.5 * Math.sin(s.t * 5), adv = s.coach.on ? s.adv : undefined, fire3 = !solid && s.lead3 && s.hpredV!.ok && s.hpredV!.q3 && s.hm.light() && !(s.best2 && H_KEYS.every((k) => s.best2!.d[k] === s.hm.d[k]));
+  // never two rows asking at once: while the coach leads the step towards three stars (the cursor has left SIGN OFF), no row pulses until the booster is ready, and then it is FIRE
+  const use = fire3 ? 5 : !solid && s.lead3 && adv && s.row !== 6 ? -1 : last, fc = ring(s), next = (y: number) => !!fc?.tag && Math.abs(y + 0.1 - fc.box[1]) < 0.05;
+  // the coach's row, when it is not the cursor's, carries NEXT: a white tab on the outline's left end, outside the row, so that it covers neither the row's name nor the arrow to press
+  const pill = (ym: number) => { const l = s.lab(bx + 0.3, ym, fc!.tag!, '#10151d', 1, 0.5), w = (l ? l.width : 7) + 1.8; g.fillStyle(0xffffff, 0.95).fillRoundedRect(bx + 1.2 - w, ym - 2.3, w, 4.6, 1.1); };
   rows.forEach((r, i) => {
     const y = y0 + i * pitch, sel = s.row === i && !s.eggSel, ym = y + pitch / 2;
-    if (r.act) { const hot = ready && i === use; g.fillStyle(sel ? 0x2f5a3a : hot ? 0x234a30 : 0x1a2620, 0.95).fillRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4); if (sel || hot) g.lineStyle(hot ? 0.7 : 0.4, 0x7fe08a, hot ? 0.35 + 0.65 * pulse : 1).strokeRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4); s.lab(bx + bw / 2, ym, r.name, sel || hot ? WHITE : GREEN, 0.5, 0.5); return; }
+    if (r.act) { const hot = ready && i === use; g.fillStyle(sel ? 0x2f5a3a : hot ? 0x234a30 : 0x1a2620, 0.95).fillRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4); if (sel || hot) g.lineStyle(hot ? 0.7 : 0.4, 0x7fe08a, hot ? 0.35 + 0.65 * pulse : 1).strokeRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4); s.lab(bx + bw / 2, ym, r.name, sel || hot ? WHITE : GREEN, 0.5, 0.5); if (next(y)) pill(ym); return; }
     if (sel) g.fillStyle(0x2a3c5a, 0.95).fillRoundedRect(bx + 2, y + 0.4, bw - 4, h, 1.4);
     s.lab(bx + 4, ym, r.name, r.off ? '#5a6678' : sel ? WHITE : DIM, 0, 0.5); s.lab((xv + bx + bw) / 2, ym, r.val, r.off ? '#5a6678' : sel ? AMBER : WHITE, 0.5, 0.5);
     if (r.off) return;
-    // the arrows: with the coach on, green where a step would bring the design nearer, and the one it advises larger
-    const c = sel ? 0xffcf6b : 0x5a6a80, xl = xv + 4, xr = bx + bw - 6, bt = adv?.better[i], go = adv && adv.row === i ? adv.dir : 0, kl = go < 0 ? 1.15 + 0.25 * pulse : 1, kr = go > 0 ? 1.15 + 0.25 * pulse : 1;
+    // the arrows: with the coach on, green where a step would bring the design nearer, and the one it advises larger and pulsing (not while SIGN OFF is the row that pulses: one thing asks at a time)
+    const c = sel ? 0xffcf6b : 0x5a6a80, xl = xv + 4, xr = bx + bw - 6, bt = adv?.better[i], go = adv && adv.row === i && !(!solid && s.lead3 && s.row === 6) ? adv.dir : 0, kl = go < 0 ? 1.15 + 0.25 * pulse : 1, kr = go > 0 ? 1.15 + 0.25 * pulse : 1;
     g.fillStyle(bt?.[0] ? 0x1f4a2c : sel ? 0x3a4c6a : 0x161d28, 1).fillRoundedRect(xv, y + 0.9, 8, h - 1, 1.2); g.fillStyle(bt?.[1] ? 0x1f4a2c : sel ? 0x3a4c6a : 0x161d28, 1).fillRoundedRect(bx + bw - 10, y + 0.9, 8, h - 1, 1.2);
     g.fillStyle(bt?.[0] ? 0x7fe08a : c, 1).fillTriangle(xl - 1.8 * kl, ym, xl + 1.2 * kl, ym - 2 * kl, xl + 1.2 * kl, ym + 2 * kl); g.fillStyle(bt?.[1] ? 0x7fe08a : c, 1).fillTriangle(xr + 1.8 * kr, ym, xr - 1.2 * kr, ym - 2 * kr, xr - 1.2 * kr, ym + 2 * kr);
+    if (next(y)) pill(ym);
   });
   tipLine(g, s.tx.tip, bx + 3, y0 + (solid ? 8 : 7) * pitch + 0.6, bw - 6, keyWords(s.eggSel ? 'The shelf next door: Space looks at the rocket pack.' : solid ? solidTip(s.sm, s.row, s.p.solid.weeks.cycle) : hybridTip(s.row)));
 }
@@ -615,9 +624,10 @@ function drawRows(s: GrainScene, g: Gfx, box: Box) {
 function drawCast(s: GrainScene, g: Gfx, box: Box) {
   const [bx, by, bw] = box, c = s.cast!, C = c.c, x0 = bx + 34, bwid = bw - 38, cure = s.phase === 'cure', now = castNow(c);
   panel(g, box); s.lab(bx + 3, by + 1.8, cure ? 'CURING: NOTHING TO PRESS' : 'FILL THE MOULD, TRAPPING NO AIR', WHITE);
-  const bar = (i: number, name: string, v: number, col: number, zone: [number, number, number] | undefined, word: string, wcol: string, end = '') => { const y = by + 9 + i * 10.6; s.lab(bx + 3, y + 2.2, name, WHITE, 0, 0.5); g.fillStyle(0x1c2430, 1).fillRect(x0, y, bwid, 4.4); if (zone && !cure) g.fillStyle(zone[2], 0.35).fillRect(x0 + bwid * zone[0], y, bwid * (zone[1] - zone[0]), 4.4); g.fillStyle(col, cure ? 0.4 : 1).fillRect(x0, y + 0.8, bwid * clamp(v, 0, 1), 2.8); if (!cure) { s.lab(x0, y + 4.7, word, wcol); if (end) s.lab(x0 + bwid, y + 4.7, end, '#c8705c', 1, 0); } };
+  const bar = (i: number, name: string, v: number, col: number, zone: [number, number, number] | undefined, word: string, wcol: string, end = '', top = false) => { const y = by + 9 + i * 10.6; s.lab(bx + 3, y + 2.2, name, WHITE, 0, 0.5); g.fillStyle(0x1c2430, 1).fillRect(x0, y, bwid, 4.4); if (zone && !cure) g.fillStyle(zone[2], 0.35).fillRect(x0 + bwid * zone[0], y, bwid * (zone[1] - zone[0]), 4.4); g.fillStyle(col, cure ? 0.4 : 1).fillRect(x0, y + 0.8, bwid * clamp(v, 0, 1), 2.8);
+    if (zone && top && !cure) { const zx = x0 + bwid * zone[0], zw = bwid * (zone[1] - zone[0]); g.fillStyle(zone[2], 1).fillRect(zx, y, zw, 4.4); g.lineStyle(0.45, zone[2], 1).lineBetween(zx + zw, y - 1, zx + zw, y + 5.4); } /* a narrow zone is drawn over the bar, with a mark at its end, or the bar hides it */ if (!cure) { s.lab(x0, y + 4.7, word, wcol); if (end) s.lab(x0 + bwid, y + 4.7, end, '#c8705c', 1, 0); } };
   const gas = c.gas > GAS_OK, thick = c.pot > C.thick, fast = c.rate > C.ok, edge = !fast && c.rate > 0.42;   // `edge`: where the big word says SLOWER
-  bar(0, 'BUBBLES', c.gas * (c.poured < 1 ? 1 : 0), gas ? 0xff7a5c : 0x7fe08a, [0, GAS_OK, 0x7fe08a], gas ? (c.poured > 0 ? 'still rising: they go in too' : 'still rising: wait') : 'gone: pour now', gas ? RED : GREEN);
+  bar(0, 'BUBBLES', c.gas * (c.poured < 1 ? 1 : 0), gas ? 0xff7a5c : 0x7fe08a, [0, GAS_OK, 0x7fe08a], gas ? (c.poured > 0 ? 'still rising: they go in too' : 'still rising: wait') : 'gone: pour now', gas ? RED : GREEN, '', true);
   bar(1, 'POT LIFE', c.pot, thick ? 0xff7a5c : 0xffcf6b, [C.thick, 1, 0xff7a5c], thick ? 'setting: finish' : 'time left', thick ? RED : DIM, 'red: too thick to pour');
   bar(2, 'POUR RATE', cure ? 0 : c.rate, fast ? 0xff7a5c : edge ? 0xffcf6b : 0x7fe08a, [0, C.ok, 0x7fe08a], fast ? 'too thick a stream: let go' : edge ? 'nearly too thick: ease off' : c.rate > 0.02 ? 'a thin stream: good' : 'not pouring', fast ? RED : edge ? AMBER : c.rate > 0.02 ? GREEN : DIM);
   bar(3, 'MOULD', c.poured, 0x8d8a90, undefined, `${Math.round(c.poured * 100)} % full`, DIM);

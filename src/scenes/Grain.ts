@@ -52,7 +52,7 @@ export class GrainScene extends Phaser.Scene {
   /** The guide (scenes/guide.ts): the coach and what it says this frame; the row the model advises while the coach is on, and whether the design is a safe bet (it fits, and would if the guessed rate were a little off); what the last change did, in the checklist's words; whether a row has been changed yet, and when one last was; a job card is due; the graphics over the HUD's words (the dimming and the outline); what the guide draws with. */
   coach!: Coach<GrainScene>; cl?: Line; adv?: Advice; sure = false; note = ''; moved = false; moveT = 0; jobDue = false; dim!: Gfx; pen!: Pen;
   /** The last change: its row and direction, whether it was the step the coach advised (`led`) and, if so, the ticks that step was to cost and whether it was a step back to make room; and whether it won or lost the three-star line. The checklist's lines it turned, and when: they flash once. */
-  last?: { row: number; dir: number; led: boolean; cost?: Advice['cost']; prep?: boolean; star?: boolean }; flash: Record<string, { t: number; ok: boolean }> = {};
+  last?: { row: number; dir: number; led: boolean; cost?: Advice['cost']; done?: string; star?: boolean }; flash: Record<string, { t: number; ok: boolean }> = {};
   /** Act two, after a pass with fewer than three stars while three can still be had (`lead3`): the step towards a booster that would have them. */
   lead3 = false; star?: Advice;
   /** The last firing's verdict: the sentence (it stays as the banner while that firing is on the screen), and one big word for a few seconds. */
@@ -335,10 +335,10 @@ export class GrainScene extends Phaser.Scene {
     snd.move(); this.moved = true; this.moveT = this.t; this.note = ch.text;
     for (const f of ch.flips) this.flash[f.key] = { t: this.t, ok: f.ok };   // the lines whose verdict it turned flash once
     const star = ch.flips.find((f) => f.star), fits = solid ? this.predV!.ok : this.hpredV!.ok && this.hm.light();
-    this.last = { row, dir, led, cost: led ? a!.cost : undefined, prep: led && a!.prep, star: star?.ok };
+    this.last = { row, dir, led, cost: led ? a!.cost : undefined, done: led ? a!.done : undefined, star: star?.ok };
     // the banner answers a change at once: with the coach on, its line (which begins with what the change did); with it off, what the change did, and no more. A design that now fits is told how to cast it instead
     if (this.coach.on || fits) this.callT = -9;
-    else this.say(ch.text + (star ? (star.ok ? ' It would now have three stars.' : ' It would no longer have three stars.') : ''), 7, solid ? this.predV!.burst : !this.hm.light() || this.hpredV!.through);
+    else this.say(ch.text + (star ? (star.ok ? ' It would now have three stars.' : ' It would no longer have three stars.') : ''), 5, solid ? this.predV!.burst : !this.hm.light() || this.hpredV!.through);
     return true;
   }
   /** Space on the chosen row. */
@@ -375,14 +375,14 @@ export class GrainScene extends Phaser.Scene {
     if (this.row >= n) this.row = n - 1;
     if (this.eggSel) { if (a) this.findEgg(); if (ix < 0 || iy || b) { this.eggSel = false; snd.move(); } ix = 0; iy = 0; a = false; b = false; }
     else if (ix > 0 && lab && this.row === n - 1 && !this.eggFound) { this.eggSel = true; snd.move(); ix = 0; }
-    if (iy) { const rows = this.rows(); do this.row = (this.row + iy + n) % n; while (rows[this.row].off); snd.move(); }
+    if (iy) { const rows = this.rows(); do this.row = (this.row + iy + n) % n; while (rows[this.row].off); snd.move(); if (this.coach.on) this.callT = -9; }   // with the coach on, its line (which names the keys from the row the cursor is now on) answers at once
     if (ix) this.adjust(ix);
     if (a) this.press();
     if (b) { if (lab) this.startCast(); else this.fireHybrid(); }
     if (tap) {
       const px = ptr.x, py = ptr.y, e = this.eggAt();
       if (lab && Math.hypot(px - e.x, py - e.y) < e.r + 2) this.findEgg();
-      else { const [i, z] = rowAt(this, px, py); if (i >= 0) { this.eggSel = false; const r = this.rows()[i]; if (z && !r.act) { this.row = i; this.adjust(z, i); } else if (i === this.row && r.act) this.press(i); else { this.row = i; snd.move(); } } }
+      else { const [i, z] = rowAt(this, px, py); if (i >= 0) { this.eggSel = false; const r = this.rows()[i]; if (z && !r.act) { this.row = i; this.adjust(z, i); } else if (i === this.row && r.act) this.press(i); else { this.row = i; snd.move(); if (this.coach.on) this.callT = -9; } } }
     }
     this.au?.burn(0); this.au?.pump(0); this.au?.pour(0);
   }
