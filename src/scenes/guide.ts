@@ -24,9 +24,9 @@ export function mark(g: Gfx, x: number, y: number, ok: boolean, off = false) {
   else g.lineStyle(0.75, 0xff7a5c, 1).lineBetween(x - 1.2, y - 1.2, x + 1.2, y + 1.2).lineBetween(x + 1.2, y - 1.2, x - 1.2, y + 1.2);
 }
 /** A five-pointed star. */
-export function star(g: Gfx, x: number, y: number, r: number, col: number) {
+export function star(g: Gfx, x: number, y: number, r: number, col: number, hollow = false) {
   const pts: Phaser.Math.Vector2[] = []; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? r * 0.45 : r; pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * q, y + Math.sin(a) * q)); }
-  g.fillStyle(col, 1).fillPoints(pts, true);
+  if (hollow) g.lineStyle(0.45, col, 1).strokePoints(pts, true); else g.fillStyle(col, 1).fillPoints(pts, true);
 }
 /** An arrow with a head. */
 export function arrow(g: Gfx, x0: number, y0: number, x1: number, y1: number, col: number, wd = 0.7) {
@@ -36,7 +36,7 @@ export function arrow(g: Gfx, x0: number, y0: number, x1: number, y1: number, co
 }
 /** Is this a touch screen? The page then shows its pad (core.ts): ◀ ▶ ▲ ▼, and B and A for Enter and Space. */
 export const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const PAD: [RegExp, string][] = [[/\bPress\b/g, 'Tap'], [/\bpress\b/g, 'tap'], [/\bEnter\b/g, 'B'], [/\bSpace\b/g, 'A'], [/\bSPACE\b/g, 'A'], [/→/g, '▶'], [/←/g, '◀'], [/↑/g, '▲'], [/↓/g, '▼'], [/\barrow key\b/g, 'arrow button'], [/\bA CLICK\b/g, 'A TAP'], [/\ba click\b/g, 'a tap']];
+const PAD: [RegExp, string][] = [[/\bPress\b/g, 'Tap'], [/\bpress\b/g, 'tap'], [/\bEnter\b/g, 'B'], [/\bSpace\b/g, 'A'], [/\bSPACE\b/g, 'A'], [/→/g, '▶'], [/←/g, '◀'], [/↑/g, '▲'], [/↓/g, '▼'], [/\bH or \? shows your job and the keys/g, '? shows your job and the buttons'], [/\barrow key\b/g, 'arrow button'], [/\bA CLICK\b/g, 'A TAP'], [/\ba click\b/g, 'a tap']];
 /** A sentence that names keys, as it reads on this screen: on a touch screen the pad's buttons are named instead. */
 export const keyWords = (s: string) => (TOUCH ? PAD.reduce((x, [a, b]) => x.replace(a, b), s) : s);
 /** A sentence with its full stop. */
@@ -67,7 +67,7 @@ export interface Check { key: string; name: string; ok: boolean; word: string; n
 /** A checklist line across `w`: the mark, the name, the verdict in its colour, the numbers at the right. A verdict that would run into the numbers is left out when the line is ticked (the tick says it). */
 export function checkLine(p: Pen, x: number, y: number, w: number, c: Check) {
   const ym = y + 1.9, col = c.off ? OFF : c.ok ? GREEN : c.star ? AMBER : RED;
-  if (c.star && !c.off) star(p.g, x + 1.9, ym, 1.9, c.ok ? 0x7fe08a : 0xffcf6b); else mark(p.g, x + 1.9, ym, c.ok, c.off);
+  if (c.star && !c.off) star(p.g, x + 1.9, ym, 1.9, c.ok ? 0x7fe08a : 0xffcf6b, !c.ok); else mark(p.g, x + 1.9, ym, c.ok, c.off);   // a star line: a full star once it is had, an empty one until then (not a cross: nothing is wrong)
   const a = p.lab(x + 5, y, c.name, c.off ? OFF : WHITE), ax = x + 5 + (a ? a.width : 0) + 1.3;
   const n = p.lab(x + w, y, c.nums, c.off ? OFF : c.ok ? GREEN : WHITE, 1, 0), b = c.word ? p.lab(ax, y, c.word, col) : undefined;
   if (b && n && ax + b.width + 1.5 > x + w - n.width) { if (c.ok) b.setVisible(false); else n.setText(c.nums.split(', wants')[0]); }
@@ -93,12 +93,12 @@ export function tipLine(g: Gfx, txt: Txt, x: number, y: number, w: number, s: st
 }
 
 // ------------------------------------------------------------------ the outline
-/** The one thing being talked about (`box`), and the panels to dim meanwhile. */
-export interface Focus { box: Box; dim?: Box[]; r?: number }
+/** The one thing being talked about (`box`), and the panels to dim meanwhile. `still`: the outline does not pulse (the player's cursor is already on it, and something inside it pulses instead). `tag`: a word the level draws on it ("NEXT"). `name`: the outline is shown only while the banner names this, so that it never sits on a thing the sentence on the screen does not speak of. */
+export interface Focus { box: Box; dim?: Box[]; r?: number; still?: boolean; tag?: string; name?: string }
 /** Dim the other panels and pulse an outline round the thing talked about. `g` lies over the HUD's words. */
 export function drawFocus(g: Gfx, t: number, f: Focus, shade = 0.55) {
   for (const b of f.dim || []) g.fillStyle(0x05070b, shade).fillRoundedRect(b[0], b[1], b[2], b[3], 3);
-  const k = 0.5 + 0.5 * Math.sin(t * 5.5), [x, y, w, h] = f.box, r = f.r ?? 2.4;
+  const k = f.still ? 0.45 : 0.5 + 0.5 * Math.sin(t * 5.5), [x, y, w, h] = f.box, r = f.r ?? 2.4;
   g.lineStyle(2, 0x0a0e14, 0.5).strokeRoundedRect(x - 0.4, y - 0.4, w + 0.8, h + 0.8, r); g.lineStyle(1.1, 0xffffff, 0.4 + 0.6 * k).strokeRoundedRect(x - 0.4 - k * 0.5, y - 0.4 - k * 0.5, w + 0.8 + k, h + 0.8 + k, r);
 }
 
