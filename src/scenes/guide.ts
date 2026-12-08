@@ -2,8 +2,9 @@
 // the first; spec §10.29). Its parts: a job card at the start of each part of a level (the page's card: three short lines
 // in big type, back under H); a step line along the top (where the player is, the step in hand lit, the steps done
 // ticked); a checklist of verdicts in words (a tick or a cross, the verdict first, the numbers after); a line saying what
-// the chosen row does; a pulsing outline on the one thing being talked about, with the other panels dimmed; and the
-// coach, a list of steps, each with a target, a sentence and a condition that ends it. A level supplies its own words,
+// the chosen row does; a pulsing outline on the one thing being talked about, with the other panels dimmed; the coach,
+// a list of steps, each with a target, a sentence and a condition that ends it; and the keys' names as a touch screen
+// has them. A level supplies its own words,
 // targets and scoring: nothing here knows a level's rules, and nothing here decides a pass.
 import Phaser from 'phaser';
 import { showCard } from '../core';
@@ -33,6 +34,13 @@ export function arrow(g: Gfx, x0: number, y0: number, x1: number, y1: number, co
   g.lineStyle(wd, col, 1).lineBetween(x0, y0, x1 - Math.cos(a) * h * 0.6, y1 - Math.sin(a) * h * 0.6);
   g.fillStyle(col, 1).fillTriangle(x1, y1, x1 - h * Math.cos(a - 0.5), y1 - h * Math.sin(a - 0.5), x1 - h * Math.cos(a + 0.5), y1 - h * Math.sin(a + 0.5));
 }
+/** Is this a touch screen? The page then shows its pad (core.ts): ◀ ▶ ▲ ▼, and B and A for Enter and Space. */
+export const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const PAD: [RegExp, string][] = [[/\bPress\b/g, 'Tap'], [/\bpress\b/g, 'tap'], [/\bEnter\b/g, 'B'], [/\bSpace\b/g, 'A'], [/\bSPACE\b/g, 'A'], [/→/g, '▶'], [/←/g, '◀'], [/↑/g, '▲'], [/↓/g, '▼'], [/\barrow key\b/g, 'arrow button'], [/\bA CLICK\b/g, 'A TAP'], [/\ba click\b/g, 'a tap']];
+/** A sentence that names keys, as it reads on this screen: on a touch screen the pad's buttons are named instead. */
+export const keyWords = (s: string) => (TOUCH ? PAD.reduce((x, [a, b]) => x.replace(a, b), s) : s);
+/** A sentence with its full stop. */
+export const dot = (s: string) => (!s || /[.!?:▸]$/.test(s) ? s : s + '.');
 /** A word on a dark ground of its own, so that whatever is drawn under it does not strike it through. */
 export function tag(p: Pen, x: number, y: number, s: string, col: string, ox = 0, oy = 0.5, ground = 0x10151d) {
   const l = p.lab(x, y, s, col, ox, oy); if (!l) return 0;
@@ -64,6 +72,11 @@ export function checkLine(p: Pen, x: number, y: number, w: number, c: Check) {
   const n = p.lab(x + w, y, c.nums, c.off ? OFF : c.ok ? GREEN : WHITE, 1, 0), b = c.word ? p.lab(ax, y, c.word, col) : undefined;
   if (b && n && ax + b.width + 1.5 > x + w - n.width) { if (c.ok) b.setVisible(false); else n.setText(c.nums.split(', wants')[0]); }
 }
+/** A checklist line whose verdict has just changed flashes once: green for a new tick, red for a new cross (amber: a star lost). `age`: seconds since. */
+export function flashLine(g: Gfx, x: number, y: number, w: number, col: number, age: number, life = 1.1) {
+  if (age < 0 || age >= life) return; const k = 1 - age / life;
+  g.fillStyle(col, 0.5 * k).fillRoundedRect(x, y - 0.5, w, 4.8, 1.2); g.lineStyle(0.5, col, k).strokeRoundedRect(x, y - 0.5, w, 4.8, 1.2);
+}
 /** The failing lines in a few words: "Too weak, and burns too long". Empty when every line is ticked (the three-star lines aside). */
 export function headline(cs: Check[]): string {
   const bad = cs.filter((c) => !c.ok && !c.off && !c.star).sort((a, b) => (b.first ? 1 : 0) - (a.first ? 1 : 0)).map((c) => c.say); if (!bad.length) return '';
@@ -90,13 +103,16 @@ export function drawFocus(g: Gfx, t: number, f: Focus, shade = 0.55) {
 }
 
 // ------------------------------------------------------------------ the job card
-/** A job card: which part of the level it opens, the job, how, and what comes then, each a short sentence; `small`: what the stars want and the like; `src`: a sourced line. */
+/** A job card: which part of the level it opens, the job, how, and what comes then, each a short sentence. `small` (what the stars want, the limits and the like) and `src` (a sourced line) are not on the card: they are the details, for the help card. */
 export interface Job { kicker: string; job: string; how: string; then: string; small?: string; src?: string }
-export const jobHtml = (j: Job) => `<div class="job"><p><b>YOUR JOB</b>${j.job}</p><p><b>HOW</b>${j.how}</p><p><b>THEN</b>${j.then}</p></div>${j.small ? `<p class="how">${j.small}</p>` : ''}${j.src ? `<p class="src">${j.src}</p>` : ''}`;
+/** The card's three lines, and nothing else. */
+export const jobHtml = (j: Job) => `<div class="job"><p><b>YOUR JOB</b>${j.job}</p><p><b>HOW</b>${j.how}</p><p><b>THEN</b>${j.then}</p></div>`;
+/** The details, under a heading of their own, for the help card. */
+export const jobDetails = (j: Job) => (j.small || j.src ? `<h1>The details</h1>${j.small ? `<p class="how">${j.small}</p>` : ''}${j.src ? `<p class="src">${j.src}</p>` : ''}` : '');
 /** Show a job card over a scene: the scene pauses, and Space, Enter or a click on the button takes the card down. */
-export function showJob(scene: Phaser.Scene, j: Job, foot = 'H shows this card again, with the keys. I gives a hint, free.') {
+export function showJob(scene: Phaser.Scene, j: Job) {
   scene.scene.pause(); snd.select();
-  showCard(`<div class="kicker">${j.kicker}</div>${jobHtml(j)}<p class="src">${foot}</p>`, [{ label: 'Start', fn: () => scene.scene.resume() }]);
+  showCard(`<div class="kicker">${j.kicker}</div>${jobHtml(j)}`, [{ label: 'Start', fn: () => scene.scene.resume() }]);
 }
 
 // ------------------------------------------------------------------ the coach
