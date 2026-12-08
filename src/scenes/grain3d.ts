@@ -113,8 +113,8 @@ export class Grain3D {
       lit = shown && firing && sc.fireT < tr!.tb ? 1 : 0; thrust = lit ? clamp(tr!.F[i] / (sp.cf * sp.pLimit * Math.PI * sp.throat * sp.throat / 4), 0, 1.3) : 0;
       let frac = !shown ? 1 : sc.phase === 'fire' ? 1 - (1 - tr!.oxLeft) * clamp(sc.fireT / tr!.tb, 0, 1) : tr!.oxLeft, rNow = !shown ? r0 : tr!.R[sc.phase === 'fire' ? i : tr!.R.length - 1], fired = shown && !lit && sc.fireT >= 0;
       if (dm >= 0) {   // the turn's last picture burns it for show (as grainDraw's drawBooster does)
-        const u = clamp((dm - 0.14) / 0.76, 0, 1); lit = dm > 0.14 && dm < 0.9 ? 1 : 0; thrust = lit ? (0.82 - 0.22 * u) * clamp((dm - 0.14) / 0.04, 0, 1) : 0; burn = 0.6 * lit;
-        frac = 1 - 0.97 * u; rNow = r0 + Math.max(0, sc.hm.web() - sp.wMin) * 0.85 * u; fired = dm >= 0.9;
+        const u = clamp((dm - 0.14) / 0.86, 0, 1); lit = dm > 0.14 ? 1 : 0; thrust = lit ? (0.82 - 0.2 * u) * clamp((dm - 0.14) / 0.04, 0, 1) : 0; burn = 0.6 * lit;   // it burns for as long as the caption is up: never burnt out and dark under it
+        frac = 1 - 0.9 * u; rNow = r0 + Math.max(0, sc.hm.web() - sp.wMin) * 0.8 * u; fired = false;
       }
       const through = shown && tr!.end === 'through' && (sc.phase !== 'fire' || sc.fireT >= tr!.tb);
       a = [sp.ports[dh.ports], rNow * WIDE, sp.length[dh.length], (sp.ox[dh.ox] / (sp.rhoOx * Math.PI * sp.rg * sp.rg)) * TANK]; b = [frac, fired ? 1 : 0, 0, through ? 1 : 0];

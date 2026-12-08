@@ -398,6 +398,8 @@ vec3 rockAlb(vec3 p){
   a = mix(a, vec3(0.46, 0.46, 0.44), 0.5 * smoothstep(0.58, 0.78, n2(vec2(p.x * 0.3 + 0.5, p.y * 0.04 + 0.7))));
   return a * (1.0 - 0.45 * smoothstep(0.6, 0.78, n2(vec2(p.x * 0.75 + 0.2, p.y * 0.06 + 0.1))));
 }
+/** How long the hybrid's plume is: about three of the booster's diameters, a little more the harder it burns. */
+float plumeL(){ return uGrC.x * 6.0 * (0.72 + 0.34 * uGrS.z); }
 /** A ray against a cylinder round an axis along x through (cy, cz): the two distances along the ray, or (1, 0) when it misses. */
 vec2 cylX(vec3 ro, vec3 rd, float cy, float cz, float R){
   vec2 o2 = ro.yz - vec2(cy, cz), d2 = rd.yz; float a = dot(d2, d2), b = dot(o2, d2), c = dot(o2, o2) - R * R, h = b * b - a * c;
@@ -528,7 +530,7 @@ void main(){
       float rd0 = abs(abs(w0 + 3.0) - 0.8), rd1 = abs(abs(w1 + 7.2) - 0.85), rd2 = abs(abs(w2 + 11.5) - 0.85), rdm = min(rd0, min(rd1, rd2));
       float rut = smoothstep(0.22, 0.12, rdm), ridge = smoothstep(0.2, 0.26, rdm) * smoothstep(0.5, 0.3, rdm);
       float pud = length((p.xz - vec2(1.05, -3.3)) / vec2(1.3, 0.5)) - 1.0 + 0.5 * (n2(p.xz * 0.4) - 0.5);   // one pool lies downrange, behind the plume
-      float wet = max(smoothstep(0.585, 0.64, hw + 0.03 * n2(p.xz * 0.9)), max(smoothstep(0.08, -0.04, pud), rut * smoothstep(0.22, 0.32, n2(vec2(p.x * 0.19, p.z * 0.05 + 0.7)))));
+      float wet = max(smoothstep(0.585, 0.64, hw + 0.03 * n2(p.xz * 0.9)), max(smoothstep(0.08, -0.04, pud), max(smoothstep(0.2, 0.12, rd0), rut * smoothstep(0.22, 0.32, n2(vec2(p.x * 0.19, p.z * 0.05 + 0.7))))));
       alb = mix(vec3(0.045, 0.035, 0.025), vec3(0.115, 0.088, 0.062), n2(p.xz * 0.45)) * (0.72 + 0.4 * grain) * (1.0 - 0.5 * rut) * (1.0 - 0.45 * ridge); alb = mix(alb, vec3(0.27, 0.265, 0.25), 0.8 * step(0.86, n2(p.xz * 2.3)));
       alb *= 1.0 - 0.5 * smoothstep(2.6, 0.6, length(p.xz - vec2(1.8, 0.0)) * (p.x > 0.0 ? 1.0 : 4.0)) * (0.5 + 0.5 * fine);
       spec = 0.16; gloss = 30.0; F0 = 0.05; n = normalize(n + 0.2 * vec3(n2(p.xz * 3.1) - 0.5, 0.0, n2(p.zx * 3.3) - 0.5));
@@ -606,7 +608,7 @@ void main(){
       if (!rock) { ph = p + rf * ((RZ2 - p.z) / rz); rock = ph.y < rimH(ph.x); }
       if (rock) { vec3 dv = ph - vec3(0.3, AY, 0.0); rc = mix(rockAlb(ph) * (vec3(0.85, 0.87, 0.9) + warm * 0.5 / (1.0 + 0.05 * dot(dv, dv))), vec3(0.62, 0.66, 0.68), 0.3); }
       rc = mix(rc, vec3(0.5, 0.55, 0.6), 0.55);   // ruffled by the wind, it gives back more of the sky than of the face: grey water
-      float gx = p.x - clamp(p.x, 0.15, 0.15 + 1.5 * sqrt(max(uGrS.z, 0.0)));   // the plume itself, in rough water: a long smear under it
+      float gx = p.x - clamp(p.x, 0.1, 0.1 + 0.8 * plumeL());   // the plume itself, in rough water: a long smear under it
       rc += warm * vec3(1.0, 0.8, 0.55) * 0.6 * exp(-gx * gx * 1.6) / (1.0 + 0.12 * p.z * p.z) * (0.8 + 0.4 * n2(vec2(p.x * 0.6, p.z * 2.5 + uTime * 0.35)));
       col = mix(col, rc, gWet * fr); }
     if (miss) col = sky(rd); else col = mix(col, vec3(0.62, 0.66, 0.68), 1.0 - exp(-t * 0.009));
@@ -615,20 +617,21 @@ void main(){
   col = mix(col, glassC, glassK) + glassC * 0.5;
   // ---- the plume: light added along the ray through it, as far as the first surface; and the solid's white smoke
   if (lit > 0.5 && view > 0) {
-    bool cell = view == 1; float thr = uGrS.z, ex = cell ? uGrB.y + 0.07 : 0.0, ay = cell ? AX : AY, re = cell ? 0.024 : uGrC.x * 0.95, Lp = (cell ? 0.62 : 1.35) * sqrt(max(thr, 0.0)) + 0.02, Rm = cell ? re + 0.2 * Lp : re * 1.3 + 0.07 * Lp;
+    bool cell = view == 1; float thr = uGrS.z, ex = cell ? uGrB.y + 0.07 : 0.0, ay = cell ? AX : AY, re = cell ? 0.024 : uGrC.x * 0.95, Lp = cell ? 0.62 * sqrt(max(thr, 0.0)) + 0.02 : plumeL(), Rm = cell ? re + 0.2 * Lp : re * 1.28;
     vec2 tc = cylX(ro, rd, ay, 0.0, Rm);
     if (tc.x < tc.y) {
       float ta = max(tc.x, 0.0), tb = min(tc.y, t), jit = hash12(gl_FragCoord.xy + uFrame * 1.7); int NS = int(14.0 + 14.0 * Q);
       float dt = (tb - ta) / float(NS); vec3 acc = vec3(0.0);
-      if (dt > 0.0) for (int i = 0; i < 28; i++) { if (i >= NS) break; vec3 s = ro + rd * (ta + (float(i) + jit) * dt); float x = s.x - ex; if (x < 0.0 || x > Lp * 1.25) continue;
-        float u = x / Lp, R = cell ? re * (1.0 - 0.3 * u) + 0.1 * x : re * (1.1 + 0.08 * sin(x * 17.0 + 1.0)) + 0.045 * x, rr = length(s.yz - vec2(ay, 0.0)) / R;
+      if (dt > 0.0) for (int i = 0; i < 28; i++) { if (i >= NS) break; vec3 s = ro + rd * (ta + (float(i) + jit) * dt); float x = s.x - ex; if (x < 0.0 || x > Lp * (cell ? 1.25 : 1.0)) continue;
+        // the hybrid's: it tapers from the nozzle's width to a point, swelling and necking four times on the way
+        float u = x / Lp, R = cell ? re * (1.0 - 0.3 * u) + 0.1 * x : re * pow(1.0 - u, 0.8) * (1.0 + 0.12 * cos(u * 25.1)) + 0.003, rr = length(s.yz - vec2(ay, 0.0)) / R;
         float wob = n2(vec2(x * 3.0 - uTime * 9.0, atan(s.z, s.y - ay) * 0.4)) - 0.5;
         float body = exp(-rr * rr * 2.2) * smoothstep(1.2, 0.35, u + 0.25 * wob) * (0.75 + 0.5 * wob);
         float core = exp(-rr * rr * 14.0) * smoothstep(0.75, 0.0, u);
-        // the hybrid's plume (R4d): long, near a cylinder, yellow within and orange at its edge, with a row of darker cells down its middle
-        float slab = smoothstep(1.25, 0.5, rr) * smoothstep(1.1, 0.45, u + 0.2 * wob) * smoothstep(0.0, 0.03, x), dk = smoothstep(0.3, 0.95, 0.5 + 0.5 * cos(x * 17.0 - 0.8)) * exp(-rr * rr * 3.2);
+        // (R4d: orange and clear) an orange sheath, a white-yellow core, and a shock diamond in the core at each neck, each fainter than the last
+        float sheath = exp(-rr * rr * 2.0) * smoothstep(0.0, 0.03, x) * (0.8 + 0.5 * wob), hc = exp(-rr * rr * 9.0) * (1.0 - 0.5 * u), dia = pow(0.5 - 0.5 * cos(u * 25.1), 4.0) * exp(-rr * rr * 13.0) * (1.0 - 0.5 * u);
         vec3 c = cell ? mix(vec3(1.0, 0.74, 0.38), vec3(1.0, 0.97, 0.92), core) * (body * 7.0 + core * 44.0)
-                      : mix(vec3(1.0, 0.2, 0.015), vec3(1.0, 0.56, 0.07), smoothstep(1.15, 0.25, rr)) * slab * (1.0 - 0.85 * dk) * (0.8 + 0.4 * wob) * 5.5;
+                      : vec3(1.0, 0.33, 0.035) * sheath * 4.2 + vec3(1.0, 0.72, 0.3) * hc * 5.0 + vec3(1.0, 0.95, 0.78) * dia * 44.0;
         acc += c * dt; }
       col += acc * fl * (cell ? 4.2 : 5.0);
     }
@@ -663,12 +666,14 @@ void main(){
       float a = max(tb - ta, 0.0) * q * q * (0.5 + 2.6 * n2(pc * 1.3 + vec2(uTime * 0.07, -uTime * 0.05)) + 1.3 * n2(pc * 3.1 - vec2(uTime * 0.11, 0.0))) * uGrD.y / (0.3 + Rs);
       col = mix(col, vec3(0.2, 0.2, 0.21) + vec3(0.5, 0.36, 0.22) * uGrS.z * lit, 1.0 - exp(-a)); } }
   // and its window: six panes, each taking a little light and giving a little back; the plume shows again in each, fainter and further off
-  if (view == 2 && uGrB.z > 0.5 && rd.z < -0.01) { float thr = uGrS.z * lit, Lp = 1.35 * sqrt(max(thr, 0.0)), crossed = 0.0; vec3 gl = vec3(0.0); vec3 pz = ro + rd * (-ro.z / rd.z);
+  if (view == 2 && uGrB.z > 0.5 && rd.z < -0.01) { float thr = uGrS.z * lit, Lp = plumeL(), crossed = 0.0; vec3 gl = vec3(0.0); vec3 pz = ro + rd * (-ro.z / rd.z);
     for (int k = 0; k < 6; k++) { float fk = float(k), zk = k < 3 ? 2.165 - 0.065 * fk : 1.565 - 0.065 * (fk - 3.0), tk = (zk - ro.z) / rd.z; if (tk > t) continue;
       vec3 sp = ro + rd * tk; vec2 dq = abs(sp.xy - WIN.xy) - WIN.zw + 0.044; if (max(dq.x, dq.y) > 0.0) continue; crossed += 1.0;
       gl += vec3(0.6, 0.72, 0.68) * 0.02 * smoothstep(0.3, 0.0, abs(sp.x - WIN.x + 1.5 * (sp.y - WIN.y) - 0.5 + 0.35 * fk));   // the room behind the camera, in the glass
-      { vec2 lq = abs(sp.xy - WIN.xy - vec2(-1.3 + 0.03 * fk, 0.6 - 0.014 * fk)) - vec2(0.24, 0.008); gl += vec3(0.8, 0.9, 0.85) * 0.035 * smoothstep(0.012, -0.012, max(lq.x, lq.y)); }   // and its tube lamp, once in each pane
-      vec2 g = pz.xy + vec2(0.085, -0.06) * (fk + 1.0); gl += vec3(1.0, 0.5, 0.13) * 0.5 * thr * fl / (fk + 1.5) * exp(-sq((g.y - AY) / 0.09)) * smoothstep(-0.06, 0.12, g.x) * smoothstep(Lp + 0.25, Lp * 0.45, g.x); }
+      vec3 tint = k == 0 ? vec3(1.0, 0.95, 0.9) : k < 3 ? vec3(0.5, 1.0, 0.62) : vec3(0.7, 0.9, 0.75);   // thick glass: what the second and third panes give back is green
+      { vec2 lq = abs(sp.xy - WIN.xy - vec2(-1.3 + 0.1 * fk, 0.6 - 0.045 * fk)) - vec2(0.24, 0.008); gl += vec3(0.8, 0.9, 0.85) * tint * (k < 3 ? 0.05 : 0.02) * smoothstep(0.012, -0.012, max(lq.x, lq.y)); }   // and its tube lamp, once in each pane, each a little off the last
+      vec2 g = pz.xy + vec2(0.13, -0.085) * (fk + 1.0); float gu = clamp(g.x / max(Lp, 0.05), 0.0, 1.0), gw = 0.11 * pow(1.0 - gu, 0.8) + 0.012;   // the plume again in each: tapered as it is, further off each time
+      gl += vec3(1.0, 0.55, 0.16) * tint * (k < 3 ? 0.42 : 0.12) * thr * fl / (0.6 * fk + 1.0) * exp(-sq((g.y - AY) / gw)) * smoothstep(-0.03, 0.05, g.x) * step(g.x, Lp); }
     col = col * pow(vec3(0.945, 0.978, 0.957), vec3(crossed)) + gl; }
   float depth = min(t, 60.0) * 0.001;
   o = vec4(min(col, vec3(500.0)), depth);

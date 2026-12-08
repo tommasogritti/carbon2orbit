@@ -310,7 +310,7 @@ function drawBooster(s: GrainScene, w: Gfx, gl: Gfx | undefined, pan: number) {
   const sp = s.p.hybrid, d = s.hm.d, tr = s.hfired, kr = STAND.kr, y = STAND.y, t = s.t, hd = !!gl, { R, Ro, Lg, Lt, inj, x1, xg1, xg0, xt1, xt0 } = boosterAt(s, pan);
   const firing = s.phase === 'fire', i = s.fireIdx(), dm = s.demo, r0 = sp.port[d.port] / 2;
   let lit: boolean, shown: boolean, frac: number, rNow: number, sFl: number;
-  if (dm >= 0) { const u = clamp((dm - 0.14) / 0.76, 0, 1); lit = dm > 0.14 && dm < 0.9; shown = dm > 0.14; frac = 1 - 0.97 * u; rNow = r0 + Math.max(0, s.hm.web() - sp.wMin) * 0.85 * u; sFl = lit ? (0.82 - 0.22 * u) * clamp((dm - 0.14) / 0.04, 0, 1) : 0; }
+  if (dm >= 0) { const u = clamp((dm - 0.14) / 0.86, 0, 1); lit = dm > 0.14; shown = lit; frac = 1 - 0.9 * u; rNow = r0 + Math.max(0, s.hm.web() - sp.wMin) * 0.8 * u; sFl = lit ? (0.82 - 0.2 * u) * clamp((dm - 0.14) / 0.04, 0, 1) : 0; }   // the turn's last picture: it burns for as long as the caption is up
   else { const lead = firing && s.fireT < 0; lit = firing && s.fireT >= 0 && s.fireT < tr!.tb; shown = !lead && (firing || s.showFired) && !!tr; frac = !shown ? 1 : firing ? 1 - (1 - tr!.oxLeft) * clamp(s.fireT / tr!.tb, 0, 1) : tr!.oxLeft; rNow = !shown ? r0 : tr!.R[firing ? i : tr!.R.length - 1]; sFl = lit ? clamp(tr!.F[i] / (sp.cf * sp.pLimit * Math.PI * sp.throat * sp.throat / 4), 0, 1.3) : 0; }
   const through = dm < 0 && shown && tr!.end === 'through' && (!firing || s.fireT >= tr!.tb);
   // saddles on the rail, the thrust post and its load cell at the head
