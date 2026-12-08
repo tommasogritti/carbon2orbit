@@ -122,7 +122,7 @@ export function hybridChecks(m: HybridModel, tr: HTrace, v: HVerdict): Check[] {
       : { key: 'mach', name: 'SPEED', ok: v.machOk, word: v.machOk ? 'fast enough' : 'too slow', nums: `Mach ${tr.mach.toFixed(2)}${v.machOk ? '' : ', wants ' + sp.flight.mach}`, say: 'too slow' },
     { key: 'press', name: 'PRESSURE', ok: v.peakOk, word: v.peakOk ? 'under the limit' : 'over the limit', nums: `${mpa(tr.peak, sp.pLimit)} of ${lim} MPa`, say: 'over the pressure limit' },
     { key: 'flame', name: 'FLAME', ok: !v.through, word: v.through ? 'reaches the case' : 'stays off the case', nums: v.through ? `after ${tr.tb.toFixed(0)} s` : `${Math.round(tr.sliver * 100)} % of the fuel left`, say: 'the flame reaches the case' },
-    { key: 'stars', name: 'FOR 3 STARS', star: true, ok: v.q3 && !v.through, word: v.through ? '' : v.lightOk ? `light enough: ${tr.launch.toFixed(1)} kg` : v.clean ? `clean: ${Math.round(tr.sliver * 100)} % of the fuel left` : `${st.light3} kg or less, or burn all but ${Math.round(st.sliver3 * 100)} % of the fuel`, nums: v.through ? '–' : '', say: '' },
+    { key: 'stars', name: 'FOR 3 STARS', star: true, ok: v.q3 && !v.through, word: v.through ? '' : v.lightOk ? `light enough: ${tr.launch.toFixed(1)} kg` : v.clean ? `clean: ${Math.round(tr.sliver * 100)} % of the fuel left` : `not yet: ${st.light3} kg, or burn all but ${Math.round(st.sliver3 * 100)} % of the fuel`, nums: v.through ? '–' : '', say: '' },
   ];
 }
 /** What to change for the worst thing wrong with the booster: one sentence, naming rows. */
@@ -213,12 +213,49 @@ export function hybridChange(m: HybridModel, key: (typeof H_KEYS)[number], dir: 
  * misses least. `more`: how many more presses of this same step follow it on that way. `cost`: the step turns these
  * lines of the checklist from a tick to a cross (their names), and they are ticked again `back` steps later on the way.
  * `flat`: the step is a change of shape, towards one whose push stays flat. `prep`: the step is on the way, but the
- * design misses by more after it than before (it makes room for the steps after it).
+ * design misses by more after it than before; `why` is then the sentence that says what it is for (the line of the
+ * checklist it saves for the step that follows, in the level's words and checked against the model), and `done` what
+ * is so once it is taken.
  */
-export interface Advice { row: number; dir: number; step: string; better: [boolean, boolean][]; led: boolean; more: number; cost?: { names: string[]; back: number }; flat?: boolean; prep?: boolean }
+export interface Advice { row: number; dir: number; step: string; better: [boolean, boolean][]; led: boolean; more: number; cost?: { names: string[]; back: number }; flat?: boolean; prep?: boolean; why?: string; done?: string }
 /** What `advise` needs to know of an act: its rows; a design one step along a row from another (undefined if there is none, or it cannot be built); a design's checklist as bits (`mask`, a bit for each of `names` that is ticked) and its miss as one number; a row a design does not have; a step in words; and the row that goes round (the shape) with how many values it has. */
-interface Way<D, K> { keys: readonly K[]; fits: (q: D) => boolean; cand: (q: D, k: K, dir: number) => D | undefined; look: (q: D) => { mask: number; miss: number }; names: string[]; off?: (q: D, k: K) => boolean; step: (k: K, dir: number) => string; wrap?: K; len?: number; flat?: (q: D) => boolean }
+interface Way<D, K> { keys: readonly K[]; fits: (q: D) => boolean; cand: (q: D, k: K, dir: number) => D | undefined; look: (q: D) => { mask: number; miss: number }; names: string[]; off?: (q: D, k: K) => boolean; step: (k: K, dir: number) => string; wrap?: K; len?: number; flat?: (q: D) => boolean;
+  /** Line `i` of a design's checklist: its key, its word, and the number behind it. */
+  line: (q: D, i: number) => { key: string; word: string; val: number };
+  /** A step as a thing ("a narrower hole"); and, for a step that saves the line `key`, what it does about it and what is then so, where the level has better words than the general ones. */
+  thing: (k: K, dir: number) => string; gives?: (k: K, dir: number, key: string) => [string, string] | undefined;
+  /** Is a design a safe bet (does it fit even if the guessed rate is off)? And what the thing designed is called, and what it does when every line is ticked. */
+  sure: (q: D) => boolean; it: string; passes: string }
 const bits = (x: number) => { let n = 0; for (; x; x &= x - 1) n++; return n; };
+/** What a step back is for, by the line it saves for the step after it (its key, or its key and the word it would have had): which way that line's number has to go, what the step does about it, what the design then still does, and what is so once the step is taken. */
+const SAVES: Record<string, [number, string, string, string]> = {
+  'burn/too short': [1, 'makes the burn longer', 'still burns long enough', 'The burn is longer now'], 'burn': [-1, 'makes the burn shorter', 'still burns out in time', 'The burn is shorter now'],
+  'push/too strong': [-1, 'lowers the push', 'does not push too hard', 'The push is lower now'], 'push/climbs out of the box': [-1, 'lowers the push', 'does not push too hard', 'The push is lower now'], 'push': [1, 'lifts the push', 'still pushes hard enough', 'The push is higher now'],
+  'press': [-1, 'lowers the pressure', 'stays under the pressure limit', 'The pressure is lower now'], 'total': [1, 'adds to the push in total', 'still has enough push in total', 'There is more push in total now'],
+  'mass': [-1, 'saves weight', 'is still light enough', 'It is lighter now'], 'mach': [1, 'adds speed', 'is still fast enough', 'It is faster now'], 'flame': [1, 'leaves more fuel on the case at the end', 'still keeps the flame off the case', 'More fuel is left on the case now'],
+};
+/**
+ * Why the step `f` (the first of the way `h` from `d`) comes first although the design misses by more after it: the
+ * steps after it are tried without it, and the first line of the checklist that one of them would then lose is the
+ * line it saves. That is said only if the model agrees that the step moves that line's number the right way. If no
+ * line is saved but the steps after it would, without it, reach a design that fits and is no safe bet, the step is
+ * there for the margin, and that is said. Otherwise the sentence says no more than that the design headed for needs
+ * the step and the steps after it make it up.
+ */
+function whyFirst<D extends Record<string, number>, K extends string & keyof D>(w: Way<D, K>, d: D, h: { row: number; dir: number; mask: number }[]): { why: string; done?: string } {
+  const keys = w.keys, f = h[0], thing = w.thing(keys[f.row], f.dir), first = w.cand(d, keys[f.row], f.dir)!, full = (1 << w.names.length) - 1; let q: D | undefined = d;
+  for (let j = 1; j < h.length && q; j++) {
+    q = w.cand(q, keys[h[j].row], h[j].dir); if (!q) break;
+    const lk = w.look(q).mask, lost = h[j].mask & ~lk;
+    if (!lost && lk === full && !w.sure(q)) return { why: `${cap(thing)} first: with that ${w.it} still ${w.passes} if the fuel burns a little faster or slower than the guess. It costs a little for now.`, done: 'The margin for a wrong guess is in now.' };
+    if (!lost) continue;
+    const i = w.names.findIndex((_, n) => lost & (1 << n)), l = w.line(q, i), s = SAVES[l.key + '/' + l.word] || SAVES[l.key]; if (!s) break;
+    if ((w.line(first, i).val - w.line(d, i).val) * s[0] <= 0) break;   // the step does not move that line the way the sentence would say
+    const own = w.gives?.(keys[f.row], f.dir, l.key + '/' + l.word);
+    return { why: `${cap(thing)} first: that ${own ? own[0] : s[1]}, so it ${s[2]} with ${w.thing(keys[h[j].row], h[j].dir)} next.`, done: `${own ? own[1] : s[3]}.` };
+  }
+  return { why: `${cap(thing)} first: the design this is heading for needs it. It costs a little for now, and the steps after it more than make it up.` };
+}
 /**
  * The way from design `d` to `n`, a step of one row at a time, each towards `n` (the shape apart: that is changed first,
  * by `advise`). Of all the orders the steps could be taken in, the one that turns the fewest ticks into crosses; then the
@@ -276,7 +313,8 @@ function advise<D extends Record<string, number>, K extends string & keyof D>(w:
     if (h && h.length) {
       const f = h[0]; let more = 0; while (more + 1 < h.length && h[more + 1].row === f.row) more++;
       let cost: Advice['cost']; if (f.lose) { let back = 0; for (let j = 1; j < h.length && !back; j++) if ((h[j].mask & f.lose) === f.lose) back = j; cost = { names: w.names.filter((_, i) => f.lose & (1 << i)), back }; }
-      return led(f.row, f.dir, more, { cost, prep: w.look(w.cand(d, keys[f.row], f.dir)!).miss > cur + 1e-6 });
+      const prep = w.look(w.cand(d, keys[f.row], f.dir)!).miss > cur + 1e-6;
+      return led(f.row, f.dir, more, { cost, prep, ...(prep && !f.lose ? whyFirst(w, d, h) : {}) });
     }
     if (!h) {   // no way was found a step at a time: the row the player is on if it differs, else the one whose step misses least
       const todo: { row: number; dir: number; s: number }[] = [];
@@ -304,6 +342,11 @@ export function wayS(m: SolidModel): Way<Design & Record<string, number>, (typeo
   const off = (q: Design, k: string) => { const kk = m.kind(q); return (k === 'points' && (kk === 'tube' || kk === 'rod')) || (k === 'depth' && kk === 'tube'); };
   return {
     keys: S_KEYS, names: ['PUSH', 'BURN', 'PRESSURE', 'TOTAL PUSH'], off, fits: (q) => m.fits(q), wrap: 'core', len: sp.cores.length, flat: (q) => m.shape(q) === 'neutral', step: (k, dir) => solidStep(m, k, dir),
+    sure: (q) => sureOnce(m, S_KEYS.map((k) => q[k]).join(), () => solidSure(m, q)), it: 'the motor', passes: 'fits',
+    thing: (k, dir) => (k === 'length' ? (dir > 0 ? 'a longer block' : 'a shorter block') : solidStep(m, k, dir).split(',')[0]),
+    gives: (k, dir, key) => (k === 'bore' && dir < 0 && key === 'burn/too short' ? ['leaves more fuel to burn', 'There is more fuel to burn now'] : undefined),
+    line: (q, i) => { const tr = m.fire(q, [], a), v = m.judge(tr), c = solidChecks(m, tr, v)[i], b = sp.band; let f = 0, n = 0; for (let t = b.t0; t <= Math.min(b.t1, tr.tb) + 1e-9; t += 0.05) { f += fAt(tr, t); n++; }
+      return { key: c.key, word: c.word, val: c.key === 'burn' ? tr.tb : c.key === 'press' ? tr.peak : c.key === 'total' ? tr.impulse : n ? f / n : 0 }; },
     cand: (q, k, dir) => { if (off(q, k)) return undefined; const n = k === 'core' ? sp.cores.length : sp[k].length, v = k === 'core' ? (q.core + dir + n) % n : clamp(q[k] + dir, 0, n - 1); if (v === q[k]) return undefined; const c = { ...q, [k]: v }; return m.fits(c) ? c : undefined; },
     look: (q) => looked(m, S_KEYS.map((k) => q[k]).join(), () => { const tr = m.fire(q, [], a), v = m.judge(tr); return { mask: mask(solidChecks(m, tr, v)), miss: solidMiss(m, tr, v) }; }),
   };
@@ -312,6 +355,9 @@ export function wayH(m: HybridModel): Way<HDesign & Record<string, number>, (typ
   const sp = m.sp, a = m.aEst();
   return {
     keys: H_KEYS, names: ['MASS', 'SPEED', 'PRESSURE', 'FLAME'], fits: (q) => m.fits(q), step: (k, dir) => hybridStep(k, dir),
+    sure: (q) => sureOnce(m, H_KEYS.map((k) => q[k]).join(), () => hybridSure(m, q)), it: 'the booster', passes: 'passes',
+    thing: (k, dir) => (k === 'length' ? (dir > 0 ? 'a longer block of fuel' : 'a shorter block of fuel') : k === 'port' ? (dir > 0 ? 'wider holes' : 'narrower holes') : hybridStep(k, dir).split(',')[0]),
+    line: (q, i) => { const tr = m.fire(q, a), v = m.judge(tr), c = hybridChecks(m, tr, v)[i]; return { key: c.key, word: c.word, val: c.key === 'mass' ? tr.launch : c.key === 'mach' ? tr.mach : c.key === 'press' ? tr.peak : v.through ? tr.tb / 1000 - 1 : tr.sliver }; },
     cand: (q, k, dir) => { const v = clamp(q[k] + dir, 0, sp[k].length - 1); if (v === q[k]) return undefined; const c = { ...q, [k]: v }; return m.fits(c) ? c : undefined; },
     look: (q) => looked(m, H_KEYS.map((k) => q[k]).join(), () => { const tr = m.fire(q, a), v = m.judge(tr); return { mask: mask(hybridChecks(m, tr, v)), miss: hybridMiss(m, tr, v) }; }),
   };
@@ -337,12 +383,12 @@ function sureOnce(m: { aEst(): number }, id: string, f: () => boolean) {
 }
 function nearSolid(m: SolidModel): Design | undefined {
   const list = m.search().finish().map((p) => ({ d: p.d, c: m.apart(m.d, p.d) - p.margin })).sort((x, y) => x.c - y.c).slice(0, 60).map((p) => p.d as Design & Record<string, number>);
-  return pick(wayS(m), m.d as Design & Record<string, number>, list, (q) => sureOnce(m, S_KEYS.map((k) => q[k]).join(), () => solidSure(m, q))) || m.nearest(m.d)?.d;
+  const w = wayS(m); return pick(w, m.d as Design & Record<string, number>, list, w.sure) || m.nearest(m.d)?.d;
 }
 /** `q3`: of the boosters that would have three stars. */
 function nearHybrid(m: HybridModel, q3: boolean): HDesign | undefined {
   const list = m.search().finish().filter((p) => !q3 || p.q3).map((p) => ({ d: p.d, c: m.apart(m.d, p.d) - p.score * 0.01 })).sort((x, y) => x.c - y.c).slice(0, 60).map((p) => p.d as HDesign & Record<string, number>);
-  return pick(wayH(m), m.d as HDesign & Record<string, number>, list, (q) => sureOnce(m, H_KEYS.map((k) => q[k]).join(), () => hybridSure(m, q))) || m.nearest(m.d, q3)?.d;
+  const w = wayH(m); return pick(w, m.d as HDesign & Record<string, number>, list, w.sure) || m.nearest(m.d, q3)?.d;
 }
 /** The coach's next step for act one's design. `ready`: the search for designs that fit has finished, so the nearest can be asked for. `sel`: the row the player is on. `keep`: the last change was the step advised, so the design headed for stays. */
 export function adviseSolid(m: SolidModel, ready: boolean, sel = -1, keep = false): Advice | undefined {
@@ -355,17 +401,18 @@ export function adviseHybrid(m: HybridModel, ready: boolean, sel = -1, q3 = fals
 
 // ------------------------------------------------------------------ the job cards
 /** The card at the start of each act: three short lines in big type. `small` and `src`, what the stars want and a sourced line, are for H's card, under "The details". Every number is the level's own. */
+const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 export function jobCard(act: 'solid' | 'hybrid', sp: SolidModel['sp'], hp: HybridModel['sp']): Job {
   const b = sp.band, w = sp.weeks;
   if (act === 'solid') return { kicker: 'PART 1 OF 2 · THE TEST MOTOR',
-    job: `Make this small motor push between ${b.lo} and ${b.hi} N until ${+b.t1} seconds after it lights, never harder, and be burnt out by ${+b.end}.`,
+    job: `Make this small motor push between ${b.lo} and ${b.hi} N (newtons) until ${+b.t1} seconds after it lights, never harder, and be burnt out by ${+b.end}.`,
     how: 'The shape of the hole in its fuel decides the push. Change the rows on the right until the dashed line runs through the green box.',
     then: 'Cast it, pouring slowly, and fire it on the test stand.',
     small: `The checklist at the bottom left ticks each thing the design must do and says in words what is wrong (the box runs from ${b.t0} to ${+b.t1} s; the pressure must stay under ${(sp.pLimit / 1e6).toFixed(0)} MPa, and the push must add up to ${sp.impulse} N·s). Each cast and firing costs ${w.cycle} weeks. Three stars: a firing that fits by week ${w.s3}; two by week ${w.s2}.` };
   const st = hp.stars;
   return { kicker: 'PART 2 OF 2 · THE HYBRID BOOSTER',
-    job: `Size this booster so that the rocket it pushes reaches Mach ${hp.flight.mach} at burnout, weighs no more than ${hp.mass.launch} kg at launch, and the flame never reaches the case.`,
-    how: 'Liquid oxidiser is pushed down holes in the fuel, which burns back towards the case. Change the rows on the right until every line of the checklist is ticked.',
+    job: `Size this booster so that the rocket it pushes reaches Mach ${hp.flight.mach} (${NUM[hp.flight.mach] || hp.flight.mach} times the speed of sound) by the time it stops burning, weighs no more than ${hp.mass.launch} kg at launch, and the flame never reaches the case.`,
+    how: 'Liquid oxidiser (what lets the fuel burn) is pushed down holes in the fuel, which burns back towards the case. Change the rows on the right until every line of the checklist is ticked.',
     then: 'Fire it on the test stand, and sign it off.',
     small: `The chamber must also stay under ${(hp.pLimit / 1e6).toFixed(0)} MPa. The first firing measures how fast the fuel burns back, and is not counted. Three stars: a booster that is clean (${Math.round(st.sliver3 * 100)} % of its fuel or less left, the tank empty) or light (${st.light3} kg or less), within ${st.fires3} firings after the measuring one, on a firing the prediction said would pass.`,
     src: 'Until mid-2009 the team tested at a quarry in Manukau (NZ Herald, October 2009). The stand and its numbers are the game’s own.' };
