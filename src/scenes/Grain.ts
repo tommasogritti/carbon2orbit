@@ -416,7 +416,7 @@ export class GrainScene extends Phaser.Scene {
     const m = this.sm, sp = this.p.solid;
     this.fired = m.fire(m.d, this.voids, sp.a); this.firedV = m.judge(this.fired); m.fires++; this.phase = 'fire'; this.fireT = -LEAD; this.boomT = -1; this.postT = 0; this.showFired = true; this.au?.count(LEAD);
     // a firing that splits its case measures nothing: it is not said to
-    this.say(m.aKnown || this.firedV.burst ? 'To the game’s own test cell. Nothing to press: watch the white line' : 'To the game’s own test cell. Nothing to press: this first firing also measures the burn rate', LEAD + 1.2);
+    this.say(`In the game’s own test cell. Nothing to press: the white line is the real push, the dashed one what the model expected${m.aKnown || this.firedV.burst ? '' : '. This first firing also measures the burn rate'}`, LEAD + 1.2);
   }
   /** Which sample of the firing is on the screen. */
   fireIdx() { const tr = this.act === 'solid' ? this.fired : this.hfired; return tr ? clamp(Math.floor(this.fireT / tr.dt), 0, tr.F.length - 1) : 0; }
@@ -473,7 +473,7 @@ export class GrainScene extends Phaser.Scene {
     if (!m.light()) { snd.deny(); return void this.say(`Too heavy to fire: ${m.launch().toFixed(1)} of ${sp.mass.launch} kg. Less OXIDISER, or a shorter grain`, 4, true); }
     this.called = !!this.hpredV?.ok; this.overT = -1; if (m.aKnown) m.counted++;
     this.hfired = m.fire(m.d, sp.a); this.hfiredV = m.judge(this.hfired); m.fires++; this.phase = 'fire'; this.fireT = -LEAD; this.boomT = -1; this.postT = 0; this.showFired = true; this.au?.press(LEAD);
-    this.say(m.aKnown ? `Firing ${m.fires}: the tank comes up to pressure, then the igniter. Nothing to press` : `Firing ${m.fires}. Nothing to press: this first one also measures how fast the fuel burns back`, LEAD + 1.2);
+    this.say(`Firing ${m.fires}. Nothing to press: the white lines are the real firing, the dashed ones what the model expected${m.aKnown ? '' : '. This first one also measures how fast the fuel burns back'}`, LEAD + 1.2);
   }
   stepHFire(dt: number) {
     const tr = this.hfired!, sp = this.p.hybrid, was = this.fireT;

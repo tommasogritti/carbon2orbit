@@ -467,8 +467,8 @@ function traceS(s: GrainScene, g: Gfx, box: Box) {
   const q = tr ? (live ? undefined : tr) : md, v = tr ? s.firedV! : s.predV!;
   if (!q || v.hiOk || v.burst) s.lab((xa + xb) / 2, Y(b.hi) - 0.5, 'TOO STRONG', '#c8705c', 0.5, 1);
   if (q && !v.ok && !v.burst) {
-    const cs = solidChecks(m, q, v), wd = (k: string) => cs.find((c) => c.key === k)!.word.toUpperCase(), pm = pushMiss(m, q, v), RC = 0xff7a5c;
-    if (pm) { const px = clamp(X(pm.t), x0 + 2, x1 - 2), ya = Y(pm.f), yb = pm.up ? Y(b.lo) : Y(b.hi), right = px + 3 + wd('push').length * 1.9 < (pm.up ? x1 : xe);
+    const cs = solidChecks(m, q, v), wd = (k: string) => cs.find((c) => c.key === k)!.word.toUpperCase(), pm = pushMiss(m, q, v), RC = 0xff7a5c;   // a push that only falls out because the burn ended early is drawn once, as TOO SHORT
+    if (pm && !(pm.up && v.endOk && q.tb < b.t1 && pm.t > q.tb - 0.25)) { const px = clamp(X(pm.t), x0 + 2, x1 - 2), ya = Y(pm.f), yb = pm.up ? Y(b.lo) : Y(b.hi), right = px + 3 + wd('push').length * 1.9 < (pm.up ? x1 : xe);
       if (Math.abs(ya - yb) > 3.2) arrow(g, px, ya + (pm.up ? -1 : 1), px, yb + (pm.up ? 0.5 : -0.5), RC);
       tag(P, px + (right ? 2.6 : -2.6), pm.up ? Math.max((ya + yb) / 2, yb + 2.6) : Math.min((ya + yb) / 2, yb - 2.6), wd('push'), RED, right ? 0 : 1, 0.5); }
     if (!v.endOk) { const xt = Math.min(X(q.tb), x1 - 1), ym = yB - 3.2; if (xt - xe > 4) arrow(g, xt, ym, xe + 0.6, ym, RC); tag(P, xe + 2.5, ym - 1.4, 'TOO LONG', RED, 0, 1); }
