@@ -547,7 +547,9 @@ function drawStory(s: GrainScene, g: Gfx, w: Gfx, L: Lay) {
     tag(tx.tagA, 'OXIDISER', q.ox[0] - 6, q.ox[1] - 18, q.ox[0], q.ox[1]); tag(tx.tagB, 'FUEL', q.fuel[0] + 8, q.fuel[1] - 16, q.fuel[0], q.fuel[1]);
   } else if (i === 1) {   // forty bars on a pallet stand for the 197 kg; one of them is the bar
     const [x0, x1, y, th] = s.x3 ? s.x3.pick() : [...stackBar(STACK.pick[0], STACK.pick[1]), STACK.t];
-    g.lineStyle(Math.max(0.8, th * 0.12), 0xffcf6b, (0.65 + 0.35 * Math.sin(s.t * 5)) * k).strokeRoundedRect(x0 - th / 2 - 1.2, y - th / 2 - 1.2, x1 - x0 + th + 2.4, th + 2.4, th / 2 + 1.2);
+    const bx = x0 - th / 2 - 1.2, by = y - th / 2 - 1.2, bw = x1 - x0 + th + 2.4, bh = th + 2.4, br = th / 2 + 1.2, pulse = 0.5 + 0.5 * Math.sin(s.t * 5);
+    if (s.x3) { g.fillStyle(0xffcf6b, (0.16 + 0.1 * pulse) * k).fillRoundedRect(bx, by, bw, bh, br); g.lineStyle(2.6, 0x0a0d12, 0.6 * k).strokeRoundedRect(bx, by, bw, bh, br); }   // XG: the stack is pale and busy, so the picked bar is tinted, and its outline is thicker and stands on a dark edge
+    g.lineStyle(s.x3 ? Math.max(1.3, th * 0.2) : Math.max(0.8, th * 0.12), 0xffcf6b, (s.x3 ? 0.8 + 0.2 * pulse : 0.65 + 0.35 * Math.sin(s.t * 5)) * k).strokeRoundedRect(bx, by, bw, bh, br);
     tx.big.setText('197 kg').setPosition(s.x3 ? 160 : STACK.x + (STACK.cols + 0.5) * STACK.len / 2, s.x3 ? 24 : STACK.y - 10).setAlpha(k).setVisible(true);
     tag(tx.tagA, 'THE BAR', Math.min(288, x1 + 26), y - 11, x1 + th / 2, y);
   }

@@ -8,7 +8,7 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** A view: where the camera is, what it looks at, its field of view (degrees, vertical), and where on the screen (units) the point it looks at is put by the lens shift, clear of the HUD. */
 interface View { cam: V3; at: V3; fov: number; to: [number, number]; exp: number }
 const VIEWS: View[] = [
-  { cam: [0.35, 1.45, 5.6], at: [0.35, 1.2, -1.8], fov: 40, to: [207, 66], exp: 0.84 },       // 0 the lab: the bench, the shelf over it, the trolley and the safe, filling what the panels leave
+  { cam: [0.35, 1.45, 5.6], at: [0.35, 1.2, -1.8], fov: 50, to: [184, 65], exp: 0.84 },       // 0 the lab: the bench, the shelf over it, the trolley, the safe, the door and the yellow cabinet, in what the panels leave; wide enough that Peter's feet are over the trace's panel
   { cam: [0.58, 1.1, 1.17], at: [0.36, 0.9, 0], fov: 30, to: [160, 66], exp: 0.74 },          // 1 the cell: the motor whole, its plume and its smoke, a little from its nozzle's side and above; dark, so the plume is its light
   { cam: [-1.873, 0.75, 4.37], at: [-1.35, 1.0, 0], fov: 30, to: [194, 54], exp: 0.85 },      // 2 the stand in its quarry: the longest booster whole and clear of the panels, nearly side-on, from below its axis, so that the faces behind stand up to a rim and the sky is over it; it slides along the rail with the scene's pan
   { cam: [0.7, 1.3, 0.75], at: [1.2, 1.05, -0.7], fov: 36, to: [190, 115], exp: 0.74 },       // 3 the lab, close on the trolley: the mould, the hand and the pot over it, the bell jar and the calendar behind
@@ -23,6 +23,8 @@ const PETER: V3 = [0.5, 0, -0.85], PACK: V3 = [-0.75, 1.77, -2.48], BAR: V3 = [2
 const PICK = { at: [0.735, 0.42, 0.012] as V3, half: 0.196, r: 0.026 };
 /** The booster is drawn twice as wide as it is, and its tank at two fifths of its length (gfx3d/grain.ts standMap); its nozzle's exit is at x = 0, and the fuel grain ends at X0. */
 const WIDE = 2, TANK = 0.4, X0 = -0.16;
+/** A lab picture stands only once the governor's render scale is GOV_OK, or its frame time is one the governor holds at after GOV_WARM frames, or after GOV_WAIT frames of trying. */
+const GOV_OK = 0.86, GOV_WARM = 200, GOV_WAIT = 600;
 
 /**
  * The grey bar drawn by the 3D renderer, for XG graphics (gfx3d/grain.ts), under Phaser's clear canvas, which keeps the
@@ -43,7 +45,7 @@ export class Grain3D {
   ci = 0;
   /** How far the stand's camera has slid along the rail, metres. */
   dx = 0;
-  private sc: GrainScene; private grabFn?: (c: HTMLCanvasElement) => void; private f?: NonNullable<Frame['grain']>; private boom = 0; private key = ''; private still = 0; private skip = 0;
+  private sc: GrainScene; private grabFn?: (c: HTMLCanvasElement) => void; private f?: NonNullable<Frame['grain']>; private boom = 0; private key = ''; private still = 0; private skip = 0; private timed = false;
   private m: { r: V3; u: V3; f: V3; tan: number; sx: number; sy: number }[];
   /** Builds the program: throws when the browser cannot, so the scene can fall back to HD before it draws anything. */
   constructor(sc: Phaser.Scene) {
@@ -142,8 +144,15 @@ export class Grain3D {
     const g = f.grain!, key = g.k[0] === 0 ? `${this.ci}|${g.c}|${g.d}|${this.box.dataset.k}|${this.eng.canvas.width}` : '';
     if (key && key === this.key) this.still++; else this.still = 0; this.key = key;
     // a card over the level stops it too. A standing picture is still drawn once in ninety frames, and at once when the tab comes back: a browser may drop a canvas nobody draws to
-    if (((overlayOpen() && this.frames > 40) || this.still > 40) && !this.grabFn && ++this.skip % 90) return;
-    this.eng.render(f); this.frames++;
+    // Two things about the engine's governor and a standing picture. It is not left to stand until the governor has settled (a render scale of GOV_OK or the engine's ceiling, a frame time the governor would not raise the scale on once GOV_WARM frames have warmed the GPU, no timer at all, or GOV_WAIT frames): else it stands at whatever scale the level opened with.
+    // And the lone frames drawn while it stands are not let near the governor: the GPU has clocked down between them, they time at twice what the same picture costs drawn every frame, and the governor would walk the scale down for the whole level.
+    if (this.eng.gpuMs > 0) this.timed = true;
+    const e = this.eng, cv = e.canvas, cap = Math.sqrt(1.1e6 / Math.max(1, cv.width * cv.height));   // the engine's own ceiling on the scale, for a big canvas
+    const settled = e.scale >= Math.min(GOV_OK, cap * 0.99) || (e.gpuMs >= 7.5 && this.still > GOV_WARM) || (!this.timed && this.frames > 150) || this.still > GOV_WAIT, stand = this.still > 40 && settled;
+    if (((overlayOpen() && this.frames > 40) || stand) && !this.grabFn && ++this.skip % 90) return;
+    const lone = stand || (overlayOpen() && this.frames > 40), gov = lone ? [e.scale, e.quality, e.gpuMs] : undefined;
+    e.render(f); this.frames++;
+    if (gov) [e.scale, e.quality, e.gpuMs] = gov;
     if (this.grabFn) { const c = document.createElement('canvas'); c.width = this.eng.canvas.width; c.height = this.eng.canvas.height; c.getContext('2d')!.drawImage(this.eng.canvas, 0, 0); const g = this.grabFn; this.grabFn = undefined; g(c); }
   }
   frame(): Frame | undefined {

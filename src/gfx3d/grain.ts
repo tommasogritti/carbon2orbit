@@ -98,6 +98,7 @@ vec2 folderMap(vec3 p){
   r = U(r, vec2(sdCap(p, vec3(0.25, BT + 0.006, 0.07), vec3(0.37, BT + 0.006, -0.02), 0.0055), 45.0));
   return r;
 }
+const float DOORX = 3.5, CABX = 4.52;   // the door to the corridor and the yellow cabinet, along the back wall
 vec2 labMap(vec3 p){
   if (uGrD.w > 1.5) return uGrD.w < 2.5 ? stackMap(p) : folderMap(p);
   vec2 r = vec2(p.y, 1.0);
@@ -225,10 +226,10 @@ vec2 labMap(vec3 p){
     } else r = U(r, vec2(bs, 16.0)); }
   r = U(r, vec2(sdBox(p - vec3(2.55, 1.6, -1.992), vec3(0.26, 0.3, 0.008)), 39.0));
   // the door to the corridor in its frame; a yellow cabinet
-  r = U(r, vec2(sdBox(p - vec3(3.95, 1.07, -1.995), vec3(0.52, 1.07, 0.03)), 21.0));
-  r = U(r, vec2(sdBox(p - vec3(3.95, 1.02, -1.97), vec3(0.45, 1.02, 0.025)), 20.0));
-  r = U(r, vec2(sdCap(p, vec3(4.24, 1.02, -1.93), vec3(4.32, 1.02, -1.93), 0.012), 14.0));
-  r = U(r, vec2(sdRBox(p - vec3(5.2, 0.8, -1.68), vec3(0.45, 0.8, 0.3), 0.012), 22.0));
+  r = U(r, vec2(sdBox(p - vec3(DOORX, 1.07, -1.995), vec3(0.52, 1.07, 0.03)), 21.0));
+  r = U(r, vec2(sdBox(p - vec3(DOORX, 1.02, -1.97), vec3(0.45, 1.02, 0.025)), 20.0));
+  r = U(r, vec2(sdCap(p, vec3(DOORX + 0.29, 1.02, -1.93), vec3(DOORX + 0.37, 1.02, -1.93), 0.012), 14.0));
+  r = U(r, vec2(sdRBox(p - vec3(CABX, 0.8, -1.68), vec3(0.45, 0.8, 0.3), 0.012), 22.0));
   return r;
 }
 
@@ -452,10 +453,10 @@ void main(){
     else if (m < 18.5) { float fk = hash12(floor(p.xy * 700.0) + floor(p.z * 700.0)); alb = vec3(0.4, 0.39, 0.42) * (0.9 + 0.16 * fine) + 0.3 * step(0.92, fk) - 0.1 * step(fk, 0.12); spec = 0.2 + 0.5 * step(0.9, fk); gloss = 30.0; }                                                                            // the bar: mouse-grey
     else if (m < 19.5) { alb = vec3(0.66, 0.5, 0.3) * (0.9 + 0.12 * n2(vec2(p.x * 6.0, p.y * 40.0))); if (abs(p.x - 2.45) < 0.025 || (n.y > 0.5 && abs(p.z + 1.55) < 0.025)) alb = vec3(0.8, 0.74, 0.58); }   // a plain box, taped
     else if (m < 20.5) { alb = vec3(0.5, 0.36, 0.2) * (0.85 + 0.2 * n2(vec2(p.x * 9.0, p.y * 0.7))); spec = 0.25; gloss = 30.0;                                         // the door, its narrow window lit from the corridor
-      if (abs(p.x - 3.75) < 0.08 && abs(p.y - 1.5) < 0.3) { alb = vec3(0.0); E = vec3(0.75, 0.72, 0.56); } }
+      if (abs(p.x - DOORX + 0.2) < 0.08 && abs(p.y - 1.5) < 0.3) { alb = vec3(0.0); E = vec3(0.75, 0.72, 0.56); } }
     else if (m < 21.5) { alb = vec3(0.62, 0.65, 0.62); }
     else if (m < 22.5) { alb = vec3(0.86, 0.68, 0.1) * (0.94 + 0.08 * fine); spec = 0.35; gloss = 36.0;                                                                 // the cabinet: yellow, a black pull, a blank label
-      if (n.z > 0.6) { if (abs(p.x - 5.2) < 0.008) alb *= 0.5; vec2 u = vec2(p.x - 5.2, p.y); if (abs(u.x + 0.2) < 0.09 && abs(u.y - 1.1) < 0.05) alb = vec3(0.05); if (abs(u.x) < 0.3 && abs(u.y - 0.55) < 0.12) alb = vec3(0.88, 0.85, 0.7); } }
+      if (n.z > 0.6) { if (abs(p.x - CABX) < 0.008) alb *= 0.5; vec2 u = vec2(p.x - CABX, p.y); if (abs(u.x + 0.2) < 0.09 && abs(u.y - 1.1) < 0.05) alb = vec3(0.05); if (abs(u.x) < 0.3 && abs(u.y - 0.55) < 0.12) alb = vec3(0.88, 0.85, 0.7); } }
     else if (m < 23.5) { alb = vec3(0.85, 0.87, 0.85); spec = 0.25; gloss = 30.0; if (p.z > -1.25 && p.y > 1.06 && p.y < 1.98 && abs(p.x + 5.0) < 0.68) alb = vec3(0.7, 0.66, 0.56); }   // the hood: its chamber's liner
     else if (m < 24.5) { alb = vec3(0.14, 0.32, 0.66); spec = 0.3; gloss = 30.0; }
     else if (m < 26.5) { alb = vec3(0.3, 0.16, 0.06); spec = 0.6; gloss = 60.0; if (abs(p.y - 1.15) < 0.04) alb = vec3(0.85, 0.84, 0.78); }                              // brown bottles, a blank label on each
@@ -566,13 +567,15 @@ void main(){
     else { alb = vec3(0.5, 0.47, 0.4) * (0.9 + 0.15 * grain); spec = 0.15; }                                                                                             // the ledge
   }
   // ---- light
-  vec3 V = -rd; float occ = miss ? 1.0 : ao(p, n, view == 0 ? 0.05 : view == 1 ? 0.012 : 0.03);
+  vec3 V = -rd; float occ = miss ? 1.0 : ao(p, n, view == 0 ? (m < 3.5 && uGrD.w < 1.5 ? 0.13 : 0.05) : view == 1 ? 0.012 : 0.03);
   spec *= mix(F0, 1.0, pow(1.0 - max(dot(n, V), 0.0), 5.0));
   if (view == 0) {
-    // the tubes: the row over the room, the nearest one casting a soft shadow; the quarters next door, dimmer and warmer
+    // one warm key from the upper left, falling away softly to the right, and casting on everything, the floor and the walls too (two metres of shadow: enough for what stands on them, and short of the ceiling); the tubes over the room only fill; the quarters next door, dimmer and warmer
+    { vec3 L = normalize(vec3(-0.55, 0.72, 0.42)); float dl = max(dot(n, L), 0.0), fall = uGrD.w > 1.5 ? 0.8 : 1.0 - 0.55 * smoothstep(-2.5, 6.0, p.x);
+      float s = dl > 0.0 ? shadow(p + n * 0.006, L, min(2.0, (2.86 - p.y) / L.y - 0.05), int(14.0 + 12.0 * Q)) : 1.0;
+      col += (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl * 2.0) * vec3(1.0, 0.9, 0.74) * 1.5 * fall * s; }
     for (int i = 0; i < 3; i++) { vec3 Lp = vec3(float(i - 1) * 3.6 + 0.4, 2.8, 0.6), Lv = Lp - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0);
-      float s = abs(p.x - Lp.x) < 1.8 && m > 4.5 ? shadow(p + n * 0.006, L, sqrt(d2) - 0.3, int(14.0 + 12.0 * Q)) : 1.0;
-      col += (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl * 2.0) * vec3(0.95, 1.0, 0.95) * 9.5 * s / (d2 + 2.0); }
+      col += (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl * 2.0) * vec3(0.93, 1.0, 0.97) * 3.4 * occ / (d2 + 2.0); }
     { vec3 Lv = vec3(-0.65, 2.4, -2.75) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0), in2 = smoothstep(-2.1, -2.3, p.z);
       col += in2 * (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl * 2.0) * vec3(1.0, 0.84, 0.62) * 1.5 / (d2 + 0.25); }
     col += alb * mix(vec3(0.12, 0.125, 0.12), vec3(0.26, 0.27, 0.26), 0.5 + 0.5 * n.y) * occ * (p.z < -2.2 ? 0.35 : 1.0) + E;
