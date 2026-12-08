@@ -67,7 +67,7 @@ const quad = (g: Gfx, col: number, a: number, cx: number, cy: number, ang: numbe
 
 // ------------------------------------------------------------------ the frame
 export function drawScene(s: GrainScene) {
-  const g = s.hud, w = s.world, gl = s.glow, tx = s.tx; g.clear(); w.clear(); gl?.clear(); s.back.clear(); s.li = 0; s.demo = -1;
+  const g = s.hud, w = s.world, gl = s.glow, tx = s.tx; g.clear(); w.clear(); s.top.clear(); gl?.clear(); s.back.clear(); s.li = 0; s.demo = -1;
   for (let i = 0; i < s.pi; i++) s.puffs[i].setVisible(false); s.pi = 0;
   for (const l of s.labels) l.setVisible(false);
   for (const k of Object.keys(tx)) tx[k].setVisible(false);
@@ -278,12 +278,13 @@ function drawBurst(s: GrainScene, w: Gfx, gl: Gfx | undefined, m: { xg: number; 
   const up = fly(xm, y - R * 0.5, -34, -100, bt, ground), dn = fly(xm, y + R * 0.6, 26, -34, bt, CELL.rail + 5);
   shell(w, up.x, up.y, 0.1 - 5.2 * up.u, L + 4, R, 0.5 + 7 * up.u, t); shell(w, dn.x, dn.y, -0.06 + 3.4 * dn.u, L + 4, R, 2.3 + 5 * dn.u, t);
   // seven burning pieces of propellant, on arcs, with their trails; they burn on where they land
-  const hotP: [number, number, number][] = [];
+  const hotP: [number, number, number, number, number][] = [];
   for (let j = 0; j < 7; j++) {
     const a = 0.35 + j * 0.4, v = 84 + ((j * 37) % 5) * 13, gy = ground + ((j * 3) % 5) * 1.4 - 3;
     for (let q = 5; q >= 0; q--) { const p = fly(xm, y, Math.cos(a) * v, -Math.sin(a) * v * 0.95 - 18, Math.max(0, bt - q * 0.035), gy); if (p.on && q) continue;
-      const glow = p.on ? clamp(1 - p.since / 1.8, 0, 1) : 1; if (glow <= 0) { w.fillStyle(0x1a1816, 1).fillCircle(p.x, p.y, 1); continue; }
-      if (q) w.fillStyle(0xff8a2a, 0.5 * (1 - q / 6) * glow).fillCircle(p.x, p.y, 1.5 - q * 0.15); else hotP.push([p.x, p.y, glow]);
+      const glow = p.on ? clamp(1 - p.since / 1.8, 0, 1) : 1;
+      if (q) puff(s, p.x, p.y, 0.9 + q * 0.45, 0x8f8a80, 0.3 * (1 - q / 6)); else hotP.push([p.x, p.y, glow, j, p.u]);   // a short grey trail while it flies
+      if (glow <= 0) continue;
       if (!q && p.on) for (let z = 0; z < 3; z++) { const ph = (t * 0.7 + z / 3) % 1; puff(s, p.x + Math.sin(z * 2 + t) * 2 * ph, p.y - 2 - ph * 16, 2 + ph * 4, 0xd8d4cc, 0.16 * (1 - ph) * glow); }
     }
   }
@@ -291,8 +292,15 @@ function drawBurst(s: GrainScene, w: Gfx, gl: Gfx | undefined, m: { xg: number; 
   const grow = clamp(bt / 1.5, 0, 1), thin = 1 - 0.4 * clamp((bt - 1.6) / 1.6, 0, 1);
   for (let j = 0; j < 46; j++) { const a = j * 2.4, q = (0.2 + ((j * 0.37) % 0.8)) * grow, px = xm + 40 * grow + Math.cos(a) * q * 190, py = y - 8 - grow * 16 + Math.sin(a) * q * 56 + Math.sin(t * 0.5 + j) * 2;
     blob(s, px, py, 22 + grow * 32 + (j % 4) * 5, 17 + grow * 24 + (j % 3) * 4, j % 3 ? 0x6f6a63 : 0x9c968b, (0.14 + 0.26 * grow) * thin); }
-  // the pieces' hot cores, through the smoke: white in orange
-  for (const [px, py, glow] of hotP) { blob(s, px, py, 7, 6, 0xff8a2a, 0.8 * glow, true); blob(s, px, py, 2.6 + 0.5 * Math.sin(t * 40 + px), 2.4, 0xfff6dc, glow, true); if (hd) soft(s, px, py, 12, 9, 0xffb060, 0.3 * glow); }
+  // the pieces, over the smoke: small dark chunks, tumbling, each with one burning edge and a small glow; dark once they have burnt out where they lie
+  const tp = s.top, SH = [[-1, -0.55], [0.25, -0.8], [1, -0.15], [0.7, 0.65], [-0.45, 0.75]];
+  for (const [px, py, glow, j, u] of hotP) {
+    const an = j * 1.7 + u * (8 + j * 2.1), c = Math.cos(an), n = Math.sin(an), sz = 1.25 + (j % 3) * 0.3, P = SH.map(([a, b]) => [px + (a * c - b * n) * sz, py + (a * n + b * c) * sz]);
+    if (glow > 0) { blob(s, px, py, 2.4, 2.1, 0xff8a2a, 0.75 * glow, true); if (hd) soft(s, px, py, 4, 3, 0xffb060, 0.3 * glow); }
+    tp.fillStyle(0x15120f, 1).beginPath().moveTo(P[0][0], P[0][1]); for (let k = 1; k < 5; k++) tp.lineTo(P[k][0], P[k][1]); tp.closePath().fillPath();
+    if (glow > 0) { tp.lineStyle(0.55, 0xff8424, glow).beginPath().moveTo(P[1][0], P[1][1]).lineTo(P[2][0], P[2][1]).lineTo(P[3][0], P[3][1]).strokePath();
+      tp.lineStyle(0.25, 0xffe7b0, glow * (0.7 + 0.3 * Math.sin(t * 40 + px))).beginPath().moveTo((P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2).lineTo(P[2][0], P[2][1]).lineTo((P[2][0] + P[3][0]) / 2, (P[2][1] + P[3][1]) / 2).strokePath(); }
+  }
   // the flash: a white ball that swells and is gone in a third of a second; the screen itself is only tinted
   if (bt < 0.35) { const q = 1 - bt / 0.35; blob(s, xm, y, 60 + bt * 520, 46 + bt * 400, 0xfff0cc, 0.85 * q, true); blob(s, xm, y, 22 + bt * 170, 18 + bt * 130, 0xffffff, q, true); w.fillStyle(0xfff4d8, 0.22 * q).fillRect(0, 0, W, H); }
   if (hd && bt < 0.9) soft(s, xm, y, 150, 90, 0xffd9a8, 0.4 * (1 - bt / 0.9), 8);

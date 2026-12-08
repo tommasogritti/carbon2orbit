@@ -50,7 +50,7 @@ uniform vec4 uGrS;   // the lens shift (x, y, in half-heights of the screen); th
 uniform vec4 uGrA;   // the cell: the core (0 tube, 1 star, 2 slots, 3 rod), its bore's radius, how far its points, slots or rod reach, how many. The stand: ports, a port's radius now, the grain's length, the tank's length
 uniform vec4 uGrB;   // the cell: the web burnt, the grain's length, the throat's radius, a slot's half width. The stand: the oxidiser left 0..1, 1 once it has been fired, 1 in the last picture (the jet-engine cell, through its window), 1 when the web has burned through
 uniform vec4 uGrC;   // the cell: 1 while the warning lamp is on, 1 when the case has split, 0, the grain's outer radius. The stand: the grain's outer radius, the throat's radius, the radius of the ring the ports sit on, 0. The lab: the mould's fill 0..1, the bubbles 0..1, 1 while pouring, the voids 0..1
-uniform vec4 uGrD;   // the lab: the days crossed off the calendar, 1 while the pot is in his hand, the pour's rate 0..1, 1 in the safe's close-up (2: the stack's set, 3: the folder's). The cell: seconds since the case split (-1: it has not), the smoke 0..1, 1 once the motor has burnt out, 0. The last picture: 0, the puff of smoke 0..1, how far it has rolled 0..1, 0
+uniform vec4 uGrD;   // the lab: the days crossed off the calendar, 1 while the pot is in his hand, the pour's rate 0..1, 1 in the safe's close-up (2: the stack's set, 3: the folder's). The cell: seconds since the case split (-1: it has not), the smoke 0..1, 1 once the motor has burnt out, seconds since it was lit. The last picture: 0, the puff of smoke 0..1, how far it has rolled 0..1, 0
 
 #define PI 3.14159265
 float sq(float x){ return x * x; }
@@ -583,7 +583,7 @@ void main(){
     { vec3 Lv = vec3(0.5, 2.3, 0.9) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0), s = shadow(p + n * 0.003, L, 2.5, int(14.0 + 12.0 * Q));
       col += (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl * 2.0) * vec3(0.9, 0.95, 1.0) * 2.6 * s / (d2 + 1.0); }
     if (lit > 0.5) { vec3 Lv = vec3(uGrB.y + 0.16, AX, 0.02) - p; float d2 = dot(Lv, Lv); vec3 L = Lv * inversesqrt(d2); float dl = max(dot(n, L), 0.0);
-      col += (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl) * vec3(1.0, 0.7, 0.4) * (0.34 + 0.8 * uGrS.z) * fl / (d2 + 0.1); }
+      col += (alb * dl + spec * pow(max(dot(n, normalize(L + V)), 0.0), gloss) * dl) * vec3(1.0, 0.7, 0.4) * (0.34 + 0.8 * uGrS.z) * fl / ((d2 + 0.1) * (1.0 + 3.0 * d2)); }
     col += min(vec3(1.0, 0.76, 0.5) * alb * 0.5 * uGrK.w * uGrK.w / (dot(p - vec3(uGrB.y * 0.5, AX + 0.1, 0.1), p - vec3(uGrB.y * 0.5, AX + 0.1, 0.1)) + 0.12), vec3(0.5, 0.42, 0.32));   // the flash, held down: it must not white the picture out
     col += alb * mix(vec3(0.03, 0.032, 0.036), vec3(0.07, 0.074, 0.08), 0.5 + 0.5 * n.y) * occ + E;
   } else if (uGrB.z > 0.5) {
@@ -615,6 +615,15 @@ void main(){
   }
   if (view != 2 && miss) col = vec3(0.02);
   col = mix(col, glassC, glassK) + glassC * 0.5;
+  // the solid's white smoke: a dense column from just past the plume's root, rolling along the bench and off to the right; its head runs out from the nozzle in the first second, so the far wall is dark while it does. Lit from above by the cell's lamp, and warm only by the plume
+  if (view == 1 && uGrD.y > 0.01) { float ex = uGrB.y + 0.07, thr = uGrS.z * lit, xf = uGrD.z > 0.5 ? 9.0 : 0.3 + 2.4 * uGrD.w; vec2 ts = cylX(ro, rd, AX + 0.2, 0.0, 0.62);
+    if (ts.x < ts.y) { float ta = max(ts.x, 0.0), tb = min(ts.y, t), dt = (tb - ta) / 12.0, a = 0.0, sh = 0.0, wm = 0.0, jit = hash12(gl_FragCoord.yx + uFrame * 2.3);
+      if (dt > 0.0) for (int i = 0; i < 12; i++) { vec3 s = ro + rd * (ta + (float(i) + jit) * dt); float x = s.x - ex - 0.14 + 0.2 * uGrD.z; if (x < 0.0 || x > xf) continue;
+        float bil = n2(vec2(x * 1.5 - uTime * (0.2 + 0.8 * lit), s.z * 1.3 + s.y * 0.9)), R = (0.04 + 0.22 * x / (1.0 + 1.1 * x)) * (0.7 + 0.6 * bil), cy = AX + 0.01 + 0.05 * x;
+        float rr = length(vec2(s.y - cy, s.z)) / R;
+        float w = exp(-rr * rr * 1.7) * smoothstep(0.0, 0.16, x) * smoothstep(xf, xf - 0.4, x) * (0.45 + 1.2 * n2(vec2(x * 3.3 - uTime * (0.4 + 1.5 * lit), s.y * 3.0 - s.z * 2.2))) * dt * 30.0 * uGrD.y;
+        a += w; sh += w * clamp(0.5 + 0.6 * (s.y - cy) / R, 0.0, 1.0); wm += w * exp(-x * 3.2); }
+      if (a > 0.0) col = mix(col, mix(vec3(0.27, 0.28, 0.3), vec3(0.8, 0.8, 0.79), sh / a) + vec3(1.0, 0.72, 0.42) * 0.6 * thr * wm / a, (1.0 - exp(-a)) * 0.96); } }
   // ---- the plume: light added along the ray through it, as far as the first surface; and the solid's white smoke
   if (lit > 0.5 && view > 0) {
     bool cell = view == 1; float thr = uGrS.z, ex = cell ? uGrB.y + 0.07 : 0.0, ay = cell ? AX : AY, re = cell ? 0.024 : uGrC.x * 0.95, Lp = cell ? 0.62 * sqrt(max(thr, 0.0)) + 0.02 : plumeL(), Rm = cell ? re + 0.2 * Lp : re * 1.28;
@@ -627,32 +636,33 @@ void main(){
         float u = x / Lp, R = cell ? re * (1.0 - 0.3 * u) + 0.1 * x : re * pow(1.0 - u, 0.8) * (1.0 + 0.12 * cos(u * 25.1)) + 0.003, rr = length(s.yz - vec2(ay, 0.0)) / R;
         float wob = n2(vec2(x * 3.0 - uTime * 9.0, atan(s.z, s.y - ay) * 0.4)) - 0.5;
         float body = exp(-rr * rr * 2.2) * smoothstep(1.2, 0.35, u + 0.25 * wob) * (0.75 + 0.5 * wob);
-        float core = exp(-rr * rr * 14.0) * smoothstep(0.75, 0.0, u);
+        float core = exp(-rr * rr * 7.0) * smoothstep(0.95, 0.0, u);
         // (R4d: orange and clear) an orange sheath, a white-yellow core, and a shock diamond in the core at each neck, each fainter than the last
         float sheath = exp(-rr * rr * 2.0) * smoothstep(0.0, 0.03, x) * (0.8 + 0.5 * wob), hc = exp(-rr * rr * 9.0) * (1.0 - 0.5 * u), dia = pow(0.5 - 0.5 * cos(u * 25.1), 4.0) * exp(-rr * rr * 13.0) * (1.0 - 0.5 * u);
-        vec3 c = cell ? mix(vec3(1.0, 0.74, 0.38), vec3(1.0, 0.97, 0.92), core) * (body * 7.0 + core * 44.0)
+        vec3 c = cell ? mix(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.98, 0.95), core) * (body * 5.5 + core * 70.0)
                       : vec3(1.0, 0.33, 0.035) * sheath * 4.2 + vec3(1.0, 0.72, 0.3) * hc * 5.0 + vec3(1.0, 0.95, 0.78) * dia * 44.0;
         acc += c * dt; }
       col += acc * fl * (cell ? 4.2 : 5.0);
     }
   }
-  // the solid's white smoke: thick, rolling up and downrange, lit by the plume while it burns, and hanging in the cell after burnout
-  if (view == 1 && uGrD.y > 0.01) { float ex = uGrB.y + 0.07, thr = uGrS.z * lit; vec2 ts = cylX(ro, rd, AX + 0.25, 0.0, 0.7);
-    if (ts.x < ts.y) { float ta = max(ts.x, 0.0), tb = min(ts.y, t), dt = (tb - ta) / 12.0, a = 0.0, jit = hash12(gl_FragCoord.yx + uFrame * 2.3);
-      if (dt > 0.0) for (int i = 0; i < 12; i++) { vec3 s = ro + rd * (ta + (float(i) + jit) * dt); float x = s.x - ex - 0.16 + 0.22 * uGrD.z; if (x < 0.0) continue;
-        float rise = 0.22 * x * x + 0.1 * x, R = 0.07 + 0.34 * x, rr = length(s.yz - vec2(AX + rise, 0.0)) / R;
-        a += exp(-rr * rr * 1.5) * smoothstep(0.0, 0.2, x) * (0.45 + 1.0 * n2(vec2(x * 1.5 - uTime * (0.25 + 1.0 * lit), s.y * 2.0 + s.z))) * dt * 17.0 * uGrD.y; }
-      a = 1.0 - exp(-a); col = mix(col, vec3(0.31, 0.31, 0.32) + vec3(1.0, 0.74, 0.46) * 0.6 * thr, a * 0.94); } }
   // a case has split: smoke swells from the motor and fills the cell in a second and a half; seven burning pieces fly on arcs, trailing, and burn on where they land
   if (view == 1 && uGrD.x >= 0.0) { float bt = uGrD.x, grow = clamp(bt / 1.5, 0.0, 1.0), thin = 1.0 - 0.3 * clamp((bt - 1.6) / 1.6, 0.0, 1.0); vec3 c0 = vec3(uGrB.y * 0.5, AX, 0.0);
     { float Rs = 0.15 + 2.2 * grow; vec3 oc = ro - (c0 + vec3(0.3 * grow, 0.15 * grow, 0.0)); float b = dot(oc, rd), cc = dot(oc, oc) - Rs * Rs, hh = b * b - cc;
       if (hh > 0.0) { hh = sqrt(hh); float ta = max(-b - hh, 0.0), tb = min(-b + hh, t), a = max(tb - ta, 0.0) * (0.12 + 0.5 * n2(pc * 0.9 + vec2(uTime * 0.05, -uTime * 0.035)) + 0.3 * n2(pc * 2.3 - vec2(uTime * 0.08, uTime * 0.02))) * (0.45 + 0.55 * grow) * thin;
         col = mix(col, vec3(0.2, 0.195, 0.19) + vec3(0.42, 0.22, 0.07) * (1.0 - grow) * (1.0 - grow), 1.0 - exp(-a)); } }
+    vec3 pe1 = normalize(cross(rd, vec3(0.0, 1.0, 0.0))), pe2 = cross(pe1, rd);
     for (int j = 0; j < 7; j++) { float fj = float(j), an = 0.45 + fj * 0.38, sp = 0.55 + 0.16 * mod(fj * 3.0, 4.0), g = 3.0; vec3 v0 = vec3(cos(an) * sp, sin(an) * sp * 0.8 + 0.3, 0.3 * sin(fj * 2.3));
       float tl = (v0.y + sqrt(v0.y * v0.y + 2.0 * g * (c0.y - 0.84))) / g; vec3 pl = c0 + v0 * tl; if (pl.x > 1.38 || pl.x < -0.48 || pl.z > 0.28 || pl.z < -0.68) tl = (v0.y + sqrt(v0.y * v0.y + 2.0 * g * (c0.y - 0.02))) / g;
       float glow = bt < tl ? 1.0 : max(0.0, 1.0 - (bt - tl) / 1.8);
-      for (int k = 0; k < 6; k++) { if (k > 0 && bt > tl) break; float u = min(max(bt - float(k) * 0.022, 0.0), tl); vec3 P = c0 + v0 * u - vec3(0.0, 0.5 * g * u * u, 0.0); float al = dot(P - ro, rd); if (al < 0.0 || al > t + 0.02) continue;
-        vec3 dd = P - ro - rd * al; float d2 = dot(dd, dd); col += (vec3(1.0, 0.5, 0.12) * (exp(-d2 / 0.00009) * (k == 0 ? 24.0 : 9.0 / float(k)) + (k == 0 ? 1.5 * exp(-d2 / 0.0025) : 0.0)) + (k == 0 ? vec3(1.0, 0.95, 0.82) * 70.0 * exp(-d2 / 0.000016) : vec3(0.0))) * glow * (0.8 + 0.2 * fl); } }   // each a white-hot core in an orange glow
+      // each a small dark chunk, tumbling, one edge of it burning; a short grey trail behind it while it flies; its glow small
+      for (int kk = 0; kk < 6; kk++) { int k = 5 - kk; if (k > 0 && bt > tl) continue; float fk = float(k), u = min(max(bt - fk * 0.03, 0.0), tl); vec3 P = c0 + v0 * u - vec3(0.0, 0.5 * g * u * u, 0.0); float al = dot(P - ro, rd); if (al < 0.0 || al > t + 0.02) continue;
+        vec3 dd = P - ro - rd * al; float d2 = dot(dd, dd);
+        if (k > 0) { col = mix(col, vec3(0.4, 0.39, 0.37), 0.34 * (1.0 - fk / 6.0) * exp(-d2 / (0.00011 * (1.0 + fk)))); continue; }
+        float an = fj * 1.7 + u * (7.0 + 2.0 * fj), ca = cos(an), sa = sin(an), hs = 0.0085 + 0.002 * mod(fj, 3.0); vec2 q = vec2(dot(dd, pe1), dot(dd, pe2)); q = vec2(ca * q.x + sa * q.y, -sa * q.x + ca * q.y);
+        float sd = max(max(abs(q.x) - hs, abs(q.y) - hs * 0.62), (abs(q.x) + abs(q.y) * 1.3) * 0.7 - hs * 0.86);
+        col += vec3(1.0, 0.5, 0.12) * 1.5 * exp(-d2 / 0.00028) * glow * (0.8 + 0.2 * fl);
+        col = mix(col, vec3(0.02, 0.017, 0.014), smoothstep(0.0012, -0.0004, sd));
+        col += (vec3(1.0, 0.42, 0.07) * 9.0 + vec3(1.0, 0.9, 0.7) * 7.0 * smoothstep(0.4, 1.0, q.x / hs)) * exp(-sq(sd / 0.0016)) * smoothstep(-0.4, 0.5, q.x / hs) * glow * (0.8 + 0.2 * fl); } }
   }
   // the web burned through: flame out of the case's side, while the bang lasts
   if (view == 2 && uGrB.w > 0.5 && uGrK.w > 0.02) { vec3 c = vec3(-0.16 - uGrA.z * 0.45, AY + uGrC.x, 0.0); vec2 tc = cylX(ro.yxz, rd.yxz, c.x, c.z, 0.2);

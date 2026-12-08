@@ -46,7 +46,7 @@ export class GrainScene extends Phaser.Scene {
   hf?: HiFi; x3?: Grain3D; ptr?: PointerTool; au?: BurnSound;
   act: 'solid' | 'turn' | 'hybrid' = 'solid'; phase: 'design' | 'cast' | 'cure' | 'fire' | 'sign' = 'design';
   t = 0; ended = false; coach = 0; said = new Set<string>(); call = ''; callT = -9; dtNow = 0;
-  bg: Img[] = []; back!: Gfx; world!: Gfx; glow?: Gfx; hud!: Gfx; tx: Record<string, Txt> = {}; labels: Txt[] = []; li = 0; peter!: Img; peterKey = '';
+  bg: Img[] = []; back!: Gfx; world!: Gfx; top!: Gfx; glow?: Gfx; hud!: Gfx; tx: Record<string, Txt> = {}; labels: Txt[] = []; li = 0; peter!: Img; peterKey = '';
   disc!: Phaser.Textures.CanvasTexture; discS!: Phaser.Textures.CanvasTexture; discImg!: Img; discData!: ImageData; discDataS!: ImageData; discKey = '';
   /** How far the stand's picture is panned, and which picture was on last frame. */
   pan = 0; view = 0;
@@ -206,7 +206,7 @@ export class GrainScene extends Phaser.Scene {
     this.back = this.add.graphics().setDepth(7);
     this.discImg = this.add.image(53, 81, 'grain_disc').setDisplaySize(76, 76).setDepth(51);
     if (hd) this.glow = this.add.graphics().setDepth(9).setBlendMode(Phaser.BlendModes.ADD);
-    this.world = this.add.graphics().setDepth(10);
+    this.world = this.add.graphics().setDepth(10); this.top = this.add.graphics().setDepth(10.6);   // top: what must show over the smoke (the burst's pieces)
     this.peter = this.add.image(LAB.peter, LAB.floor, 'grain_peter').setOrigin(0.5, 1).setDepth(11); this.peter.setDisplaySize(26.8, 38);
     this.buildHud();
     if (!this.x3) {

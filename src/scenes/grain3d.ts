@@ -107,7 +107,7 @@ export class Grain3D {
       lit = firing && sc.fireT <= tr.tb && !burst ? 1 : 0; thrust = lit ? clamp(tr.F[i] / sp.band.hi, 0, 1.4) : 0;
       const smoke = !firing || burst ? 0 : after ? clamp(1 - 0.22 * (sc.fireT - tr.tb), 0.4, 1) : clamp(sc.fireT / 0.5, 0, 1);
       a = [ds.core, m.rb(), m.ro(), sp.points[ds.points]]; b = [sc.fireT < 0 ? 0 : tr.W[i], sp.length[ds.length], sp.throat[ds.throat] / 2, sp.slot]; c = [1, burst ? 1 : 0, 0, sp.rc];
-      d = [burst ? sc.boomT : -1, smoke, after ? 1 : 0, 0];
+      d = [burst ? sc.boomT : -1, smoke, after ? 1 : 0, firing ? Math.min(sc.fireT, 20) : 0];
     } else if (view === 2) {
       const sp = sc.p.hybrid, dh = sc.hm.d, tr = sc.hfired, dm = sc.demo, r0 = sp.port[dh.port] / 2, shown = dm < 0 && (sc.phase === 'fire' || sc.showFired) && !!tr && sc.act === 'hybrid';
       lit = shown && firing && sc.fireT < tr!.tb ? 1 : 0; thrust = lit ? clamp(tr!.F[i] / (sp.cf * sp.pLimit * Math.PI * sp.throat * sp.throat / 4), 0, 1.3) : 0;

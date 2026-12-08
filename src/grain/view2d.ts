@@ -366,6 +366,8 @@ const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
  * voids as dark holes, and outside the grain the liner and the case. `out`: the burn is over, and what is left is a
  * charred, empty case. Edges are blended over a cell, so a star's points are not stair-stepped.
  */
+/** The spacing of the rings the small section keeps in its hot hollow, m of web. */
+const RING = 0.003;
 export function paintSection(img: ImageData, g: Geo, rc: number, w: number, voids: Void[], t: number, out = false) {
   const G = g.G, d = img.data, lit = w >= 0 && !out, half = G / 2, edge = g.cell * 1.6, wr = w >= 0 ? w : 0;
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
@@ -375,7 +377,9 @@ export function paintSection(img: ImageData, g: Geo, rc: number, w: number, void
     let R: number, Gc: number, B: number;
     if (out) { const n = ((i * 131 + j * 71) % 53) / 53, ember = ((i * 37 + j * 91) % 211) === 0 ? 0.5 + 0.5 * Math.sin(t * 5 + i) : 0; R = 26 + 16 * n + 150 * ember; Gc = 23 + 13 * n + 50 * ember; B = 22 + 11 * n; if (f > wr - g.cell * 3) { R += 14; Gc += 10; B += 8; } }
     else if (!lit) { const s = 16 + 26 * q; R = s; Gc = s; B = s + 6; if (f > -edge) { R += 40; Gc += 38; B += 36; } }
-    else { const age = clamp01((w - Math.max(f, 0)) / 0.006), fl = 0.5 + 0.5 * Math.sin(t * 23 + i * 0.7 + j * 1.3), c = hot(clamp01(1 - age * 0.75 + 0.12 * fl - 0.25 * (1 - q))); R = c[0]; Gc = c[1]; B = c[2]; }
+    else { const age = clamp01((w - Math.max(f, 0)) / 0.006), fl = 0.5 + 0.5 * Math.sin(t * 23 + i * 0.7 + j * 1.3), c = hot(clamp01(1 - age * 0.75 + 0.12 * fl - 0.25 * (1 - q))); R = c[0]; Gc = c[1]; B = c[2];
+      // where the surface stood: the core as it was cast, and a ring for every RING of web burned since, so the hollow keeps its shape to the end of the burn
+      if (f > -g.cell && f < w - g.cell) { const fr = f / RING, k = clamp01(1.25 - (Math.abs(fr - Math.round(fr)) * RING) / g.cell) * (Math.round(fr) ? 0.3 : 0.5); R *= 1 - 0.55 * k; Gc *= 1 - 0.75 * k; B *= 1 - 0.8 * k; } }
     const s = f >= 1e8 ? 0 : clamp01(0.5 + (f - wr) / g.cell);   // how much of this cell is still propellant
     if (s > 0) {
       const n = ((i * 7919 + j * 104729) % 97) / 97, sp = ((i * 31 + j * 17) % 23) === 0 ? 30 : 0; let pr = 137 + n * 14 + sp, pg = 134 + n * 13 + sp, pb = 140 + n * 14 + sp;   // mouse-grey, with the glint of its metal powder
