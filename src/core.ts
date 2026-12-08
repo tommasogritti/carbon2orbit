@@ -300,7 +300,7 @@ const runAverage = () => (run.frames > 30 ? run.steps / run.frames : 1);
  * What the keys do, per scene. A scene whose controls depend on the level (or the phase) defines `help()` instead and
  * returns the same shape; every new mechanic must provide one or the other.
  */
-export interface Help { title: string; rows: [keys: string, does: string][]; note?: string }
+export interface Help { title: string; rows: [keys: string, does: string][]; note?: string; /** HTML shown before the keys (a level's job card, scenes/guide.ts), and extra buttons beside Back to the game. */ lead?: string; btns?: Btn[] }
 export const CONTROLS: Record<string, Help> = {
   Map: { title: 'World map', rows: [['← ↑ ↓ →', 'Walk to the nearest level in that direction'], ['Enter', 'Open the level, card or person you are standing on'], ['N', 'Walk straight to the next level to play'], ['P', 'Free play: pick any level, card or person from a list. Nothing is scored'], ['L', 'Your score and the leaderboard'], ['C', 'Who made the game, and its source']], note: 'Greyed-out levels open once every earlier level on the story path is finished, or at once in free play.' },
   Platform: { title: 'Platform level', rows: [['← →', 'Run'], ['Space', 'Jump: hold for a higher jump. Land on a troublemaker to see it off'], ['Space (jet pack)', 'Hold to fly while the jet pack lasts'], ['Space (gumboots)', 'Press again in mid-air for a second jump']], note: 'Collect every part, then reach the goal. Bubbles are power-ups; the timer bar shows how long one lasts.' },
@@ -344,8 +344,9 @@ export function showHelp(game: Phaser.Game) {
   if (!h) return;
   const rows: [string, string][] = [...h.rows, ['+ −', 'Game speed in a level: faster scores more, slower scores less'], ['H', 'Show or hide this panel'], ['M', 'Sound on or off'], ['T', 'Next soundtrack: four to choose from'], ['Esc', 'In a level: back to the map (asks first)'], ...((sc.hint ? [['I', 'A hint for where you are now']] : []) as [string, string][]), ['G', 'Graphics: SD (standard, for slower computers), HD (high) or XG (3D in the levels that have it)'], ...(DEV ? [['K', 'Developer mode: skip this level'] as [string, string]] : [])];
   sc.scene.pause(); helpOpen = true; snd.select();
-  showCard(`<div class="kicker">CONTROLS · GAME PAUSED</div><h1>${h.title}</h1><table class="keys">${rows.map(([k, t]) => `<tr><td>${kbd(k)}</td><td>${t}</td></tr>`).join('')}</table>${h.note ? `<p class="how">${h.note}</p>` : ''}<p class="src">Arrows also work as W A S D, Space as Z, Enter as X.</p>`,
-    [{ label: 'Back to the game', fn: () => { helpOpen = false; sc.scene.resume(); } }]);
+  const back = () => { helpOpen = false; sc.scene.resume(); };
+  showCard(`<div class="kicker">CONTROLS · GAME PAUSED</div>${h.lead || ''}<h1>${h.title}</h1><table class="keys">${rows.map(([k, t]) => `<tr><td>${kbd(k)}</td><td>${t}</td></tr>`).join('')}</table>${h.note ? `<p class="how">${h.note}</p>` : ''}<p class="src">Arrows also work as W A S D, Space as Z, Enter as X.</p>`,
+    [{ label: 'Back to the game', fn: back }, ...(h.btns || []).map((b) => ({ ...b, fn: () => { back(); b.fn(); } }))]);
 }
 
 export const KIND_LABEL: Record<string, string> = { platform: 'PLATFORM', launch: 'LAUNCH CONTROL', minigame: 'MINI-GAME', card: 'STORY CARD', person: 'PERSON' };
