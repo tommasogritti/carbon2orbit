@@ -91,6 +91,7 @@ export function hullTip(m: HullModel, row: number, i: number): string {
   if (row === 3) return 'MOUNTS: rubber feet under the engine. Softer ones let less of its own shake (E1, E3) into the hull, but weigh more and boom where E1 meets their pitch.';
   if (row === 4) return `GENERATOR: ${sp.gen[0]} rpm (50 Hz power) or ${sp.gen[1]} (60 Hz). It moves the generator’s hum, G1 and G2, which is there at every engine speed.`;
   if (row === 5) return `RUN UP: runs the engine from ${lo} to ${hi} rpm and records the cabin. Only a run-up that stays under the limit passes. Enter, from any row.`;
+  if (row === 7) return 'HOLD A SPEED: the engine is held at the speed under the pointer. The spectrum on the left and the red on the panels show what rings there.';
   return 'GO ON: on to part two, the carbon panel.';
 }
 /** How much less a panel answers at its own pitch for a change of its fixes (dB): the peak of r/|1 − r² + 2iζr| is 1/(2ζ), scaled by how much the panel moves for a force. */
@@ -316,7 +317,7 @@ export function loopChecks(pm: PanelModel, loop: Loop = pm.loop): Check[] {
     { key: 'panel', name: 'PANEL', ok: quiet, word: sq ? 'squealing' : quiet ? 'quiet enough' : 'too loud', nums: sq ? `wants ${T} dB` : quiet ? `${dB(L, T)} of ${T} dB` : `${dB(L, T)} dB, wants ${T}`, say: sq ? 'squealing' : 'too loud', first: true },
     !live ? { key: 'margin', name: 'MARGIN', ok: false, off: true, word: '', nums: loop.on ? 'the gain is at zero' : 'the loop is off', say: '' }
       : { key: 'margin', name: 'MARGIN', ok: gm > 0, word: gm <= 0 ? 'squealing' : gm < B.stars.gm3 ? 'close to a squeal' : 'safe', nums: gm <= 0 ? 'too much gain for this phase' : spare(gm), say: 'squealing' },
-    { key: 'stars', name: 'FOR 3 STARS', star: true, ok: st === 3, word: st === 3 ? `quiet, with ${B.stars.gm3} dB or more to spare` : `not yet: quiet, ${B.stars.gm3} dB to spare`, nums: '', say: '' },
+    { key: 'stars', name: 'FOR 3 STARS', star: true, ok: st === 3, word: st === 3 ? `quiet, with ${B.stars.gm3} dB or more to spare` : quiet && live && gm > 0 ? `not yet: ${gm.toFixed(1)} dB to spare, wants ${B.stars.gm3}` : `wants it quiet, with ${B.stars.gm3} dB to spare`, nums: '', say: '' },
   ];
 }
 export function loopTip(B: PanelBench, row: number, egg = false): string {
@@ -356,11 +357,14 @@ export function adviseLoop(pm: PanelModel): LoopAdvice | undefined {
   if (lp.on && st >= best.st) return { row: 4, dir: 0, n: 1, text: '', best };
   const safe = (l: Loop) => pm.margin({ ...l, on: true }, pm.plies) > 0, dph = ((((best.phase - lp.phase) % 360) + 540) % 360) - 180, pdir = dph > 0 || dph === -180 ? 1 : -1, pn = Math.abs(dph) / 15;
   const ph1 = { ...lp, phase: ((lp.phase + pdir * 15 + 540) % 360) - 180 }, g1 = { ...lp, gain: gainAt(B.gainMax, 1) };
+  /** How many steps of phase, towards the best, until a loop with this gain does not squeal: the coach asks for no more than that before it goes on. */
+  const until = (l: Loop) => { let k = 1; while (k < pn && !safe({ ...l, phase: ((lp.phase + pdir * 15 * k + 540) % 360) - 180 })) k++; return k; };
   if (!lp.on) {
     if (gj === 0 || safe(lp)) return { row: 2, dir: 0, n: 1, text: 'Switch the patch on', best };
-    return dph ? { row: 1, dir: pdir, n: pn, text: 'With this phase it would squeal as soon as it is switched on: bring the PHASE round first', best } : { row: 0, dir: -1, n: Math.max(1, gj - best.j), text: 'With this much gain it would squeal as soon as it is switched on: lower the GAIN first', best };
+    return dph ? { row: 1, dir: pdir, n: until(lp), text: 'With this phase it would squeal as soon as it is switched on: bring the PHASE round first', best } : { row: 0, dir: -1, n: Math.max(1, gj - best.j), text: 'With this much gain it would squeal as soon as it is switched on: lower the GAIN first', best };
   }
-  if (gj === 0) return safe(g1) || !dph ? { row: 0, dir: 1, n: 1, text: 'Give it a little push, to see the patch bite', best } : { row: 1, dir: pdir, n: pn, text: 'Bring the PHASE round first, towards 180°', best };
+  if (gj === 0) { if (safe(g1) || !dph) return { row: 0, dir: 1, n: 1, text: 'Give it a little push, to see the patch bite', best };
+    return { row: 1, dir: pdir, n: until(g1), text: 'With this PHASE the first step of GAIN would squeal: bring the PHASE round first, towards 180°', best }; }
   if (!safe(lp)) return dph && safe({ ...lp, phase: best.phase }) ? { row: 1, dir: pdir, n: pn, text: 'It squeals because the push comes at the wrong moment: bring the PHASE round', best } : { row: 0, dir: -1, n: 1, text: 'Too much gain: lower it until the squeal stops', best };
   if (dph) return safe(ph1) ? { row: 1, dir: pdir, n: pn, text: `Bring the PHASE round to ${ang(best.phase)}: the margin before a squeal grows on the way`, best } : { row: 0, dir: -1, n: 1, text: 'One step less GAIN first, so the next step of PHASE does not squeal', best };
   return gj < best.j ? { row: 0, dir: 1, n: best.j - gj, text: `Now raise the GAIN until PANEL is at ${B.target} dB or less (the level wobbles on the way)`, best } : { row: 0, dir: -1, n: gj - best.j, text: 'A little less GAIN leaves more margin before a squeal', best };
@@ -396,15 +400,15 @@ export function loopPass(pm: PanelModel): string {
 export function jobCard(part: 'hull' | 'layup' | 'loop', sp: HullSpec, B: PanelBench): Job {
   if (part === 'hull') return { kicker: 'PART 1 OF 3 · THE HULL',
     job: `Make the owner’s cabin quiet: no louder than ${sp.target} dB (decibels: 10 fewer sounds about half as loud) at any engine speed from ${sp.range[0]} to ${sp.range[1]} rpm (turns a minute), adding no more than ${sp.budget} kg.`,
-    how: 'The engine shakes the hull, and each panel of its plating rings at a pitch of its own. Run the engine up to see where the cabin is loud, then fit fixes from the list until the CABIN line stays under the LIMIT.',
+    how: 'The engine shakes the hull, and each panel of its plating rings at a pitch of its own (in Hz: shakes a second). Run the engine up to see where the cabin is loud, then fit fixes from the list until the CABIN line stays under the LIMIT.',
     then: 'Run it up once more to prove it, and go on.',
-    small: `The checklist at the bottom right says in words whether the cabin is quiet enough and where it is loudest; the dashed line on the chart above it is what a run-up would record now, the white one what the last run-up did record. On the plot at the top right each measured panel is a flat line at the pitch it rings at, and the engine’s and propeller’s shakes are slanted rays: a red dot is a panel ringing loud at that speed. Every fix adds weight. Three stars: ${sp.stars.kg3} kg or less added; two: ${sp.stars.kg2} kg or less.`,
+    small: `The checklist at the bottom right says in words whether the cabin is quiet enough and where it is loudest; the dashed line on the chart above it is what a run-up would record now, the white one what the last run-up did record. On the plot at the top right each measured panel is a flat line at the pitch it rings at, and the engine’s and propeller’s shakes are slanted rays: a red dot is a panel ringing at a speed where the cabin is too loud, an amber one a panel ringing loud where the cabin is still under the limit. Every fix adds weight. Three stars: ${sp.stars.kg3} kg or less added; two: ${sp.stars.kg2} kg or less.`,
     src: 'Peter Beck was a project engineer on a yacht in New Plymouth and consulted scientists from Industrial Research about acoustic vibration on it (Metro, 2008). The hull, its panels and every number here are the game’s own.' };
   if (part === 'layup') return { kicker: 'PART 2 OF 3 · THE CARBON PANEL',
     job: 'Build a carbon panel that can be made quiet: a stack of six plies (a ply is one sheet of carbon fibre, all its fibres running one way).',
     how: 'Turn each ply to 0°, 45°, 90° or −45°: the angles decide how stiff the panel is each way, and so the pitches it rings at. The checklist says whether the patch you will fit next can quiet this stack. Keep it symmetric: the bottom half a mirror of the top.',
     then: 'Cure it (bake it hard) and tap it.',
-    small: `OPEN LOOP is the panel’s level with the patch off: the lower the better, and ${OPEN_OK} dB or less is a safe start. The patch takes about 14 dB off it. The ticks on the chart are the pitches this stack will ring at (its modes); a red one sits on the shaker’s hum, and is loud until the patch calms it. The stack takes ${B.plies[0]} to ${B.plies[1]} plies. A stack that is not symmetric would warp as it cures on a real bench; the game does not score that.` };
+    small: `OPEN LOOP is the panel’s level with the patch off: the lower the better, and ${OPEN_OK} dB or less is a safe start. The patch takes about 14 dB off it. The ticks on the chart are the pitches this stack will ring at (its modes); an amber one sits on the shaker’s hum, and is loud until the patch calms it. The stack takes ${B.plies[0]} to ${B.plies[1]} plies. A stack that is not symmetric would warp as it cures on a real bench; the game does not score that.` };
   return { kicker: 'PART 3 OF 3 · THE PATCH',
     job: `Quiet the cured panel to ${B.target} dB or less with the piezo patch (a ceramic wafer that feels the panel move and pushes back), without making it squeal.`,
     how: 'Switch the LOOP on (the patch’s feedback), set the PHASE (when it pushes: its controller answers late, so near 180° works) and raise the GAIN (how hard it pushes) a step at a time. Too much gain and the panel squeals.',

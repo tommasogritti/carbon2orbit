@@ -55,8 +55,9 @@ export function hullPass(s: S): string {
   const sp = s.p.hull, st = hullLook(s.hm), l = s.lighter, go = s.tool === 6 ? 'Space on GO ON ▸' : '↓ to GO ON ▸, then Space,';
   const head = `Passed, with ${s.s1} star${s.s1 === 1 ? '' : 's'}: ${dB(st.db, sp.target)} dB at most, ${Math.round(st.kg)} kg added.`;
   if (s.s1 >= 3) return `${head} ${go} for part two.`;
-  if (l && s.tool !== 6 && s.coach.on) return `For 3 stars (${sp.stars.kg3} kg or less; now ${Math.round(st.kg)}): ${goHull(sp, l, s.sensor, s.tool)} Then run it up again.`;
-  return `${head} ${go} for part two. For 3 stars it wants ${sp.stars.kg3} kg or less: ${l ? `a fix can come off panel ${l.panel + 1} (TAKE OFF), then run it up again` : 'the hints (I) give a lighter fix'}.`;
+  if (l && s.tool !== 6 && s.coach.on) return `For 3 stars (${sp.stars.kg3} kg or less; now ${Math.round(st.kg)}): ${low(goHull(sp, l, s.sensor, s.tool))}${l.panel === s.sensor ? ' Then run it up again.' : ''}`;
+  const how = !l ? 'the hints (I) give a lighter fix' : s.tool === 6 ? `↑, and take a fix off panel ${l.panel + 1}` : `TAKE OFF a fix from panel ${l.panel + 1}, then run it up again`;
+  return `${head} ${go} for part two. Or, for 3 stars (${sp.stars.kg3} kg or less): ${how}.`;
 }
 /** Part one's next step, after what the last change did. */
 function hullSay(s: S): string {
@@ -94,7 +95,7 @@ export const HULL_STEPS: Step<S>[] = [
   { id: 'first', when: (s) => hull(s) && s.runs === 0,
     say: (s) => `The checklist (bottom right) is a prediction: the cabin would be ${low(headline(s.cs) || 'quiet enough')}. Press Enter to run the engine up and measure it.`, target: (s) => onTool(s, 5, false) },
   { id: 'chart', once: true, when: (s) => hull(s) && !s.cs[0]?.ok && !!s.result, until: (_s, poked) => poked, bad: () => true,
-    say: (s) => `Too loud: ${dB(s.result!.db, s.p.hull.target)} dB at ${Math.round(s.result!.rpm)} rpm, and the limit is ${s.p.hull.target}. The red stretch of the line is over the LIMIT. The engine is now held at ${Math.round(s.result!.rpm)} rpm. Press an arrow key.`,
+    say: (s) => `Too loud: ${dB(s.result!.db, s.p.hull.target)} dB at ${Math.round(s.result!.rpm)} rpm, and the limit is ${s.p.hull.target}. The red stretch of the line is over the LIMIT. The engine is now held at ${Math.round(s.result!.rpm)} rpm. Press ↓ to go on to the fixes.`,
     target: () => ({ box: BOX.trace, dim: [BOX.spec, BOX.tools], r: 3 }) },
   { id: 'advise', when: hull, say: hullSay, target: hullAt },
   // ---- part two: what the checklist is, the plies one at a time, the cure
@@ -102,7 +103,7 @@ export const HULL_STEPS: Step<S>[] = [
   { id: 'cure', when: (s) => layup(s) && s.sadv?.kind === 'cure',
     say: (s) => `${note(s) || 'This stack will do: the patch can quiet it, with gain to spare. '}Enter cures it.`, target: (s) => onStack(s, s.pm.plies.length + 1, false) },
   { id: 'stack', once: true, when: (s) => layup(s) && !s.cured && !s.note, until: (_s, poked) => poked,
-    say: (s) => `The checklist (bottom left) predicts what the patch will make of this stack: now, ${low(headline(s.cs) || 'it can be quiet enough')}. Turning plies changes that. Press an arrow key.`, target: () => ({ box: BOX.bchk, dim: [BOX.bspec], r: 3 }) },
+    say: (s) => `The checklist (bottom left) predicts what the patch will make of this stack: now, ${low(headline(s.cs) || 'it can be quiet enough')}. Turning plies changes that. Press ↓ to begin.`, target: () => ({ box: BOX.bchk, dim: [BOX.bspec], r: 3 }) },
   { id: 'lay', when: layup, say: laySay, target: (s) => (s.sadv ? onStack(s, s.sadv.row) : undefined) },
   // ---- part three: the loop on, a little gain, the phase round, the gain up, the sign-off (or back to the stack)
   { id: 'squeal', when: (s) => tuning(s) && s.squealT >= 0, bad: () => true,

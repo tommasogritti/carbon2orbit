@@ -105,7 +105,7 @@ export class ResonanceScene extends Phaser.Scene {
         ['Enter', 'Run the engine up through its speeds and record the cabin'],
         ['Mouse or finger', 'Click a panel to move the accelerometer; click a fix to fit it; click the plot or the trace to hold the engine at that speed'],
       ],
-      note: 'The Campbell plot: frequency up, engine speed along. Each panel you have measured is a flat line at its mode; the engine’s and propeller’s orders are rays from the corner; the generator’s are flat lines. A mode crossing a ray inside the shaded speeds rings there (a circle; filled red when it is loud in the cabin). A stiffener raises a mode, a tile damps it, soft mounts cut what the engine’s orders put into the hull above about 1.4 times their own frequency, but ring where the first order crosses them; the very soft ones carry the generator too, on a raft; and the generator gives the owner’s choice of 50 or 60 Hz power. Each fix adds weight. Three stars: the cabin under the target all the way through, with ' + this.p.hull.stars.kg3 + ' kg or less.',
+      note: 'The Campbell plot: frequency up, engine speed along. Each panel you have measured is a flat line at its mode; the engine’s and propeller’s orders are rays from the corner; the generator’s are flat lines. A mode crossing a ray inside the shaded speeds rings there (a circle: filled red where the cabin is too loud at that speed, amber where the panel is loud but the cabin is under the limit). A stiffener raises a mode, a tile damps it, soft mounts cut what the engine’s orders put into the hull above about 1.4 times their own frequency, but ring where the first order crosses them; the very soft ones carry the generator too, on a raft; and the generator gives the owner’s choice of 50 or 60 Hz power. Each fix adds weight. Three stars: the cabin under the target all the way through, with ' + this.p.hull.stars.kg3 + ' kg or less.',
     };
   }
   /**
@@ -155,7 +155,7 @@ export class ResonanceScene extends Phaser.Scene {
   layupHints() {
     const B = this.p.bench, pm = this.pm, pl = pm.plies, open = pm.level(pm.modes(pl, null)), plan = () => (this.planB ||= pm.plan());
     const sym = pl.every((a, i) => a === pl[pl.length - 1 - i]), onHum = pm.modes(pl, null).some((md) => Math.abs(md.f / B.hum - 1) < 0.08);
-    const notes = [!sym ? 'It is not symmetric, so a real one would warp as it cures: mirror the top half in the bottom half.' : '', pl.length !== 6 ? `It has ${pl.length} plies: six is the sweet spot (thinner is floppy, thicker the patch moves it less).` : '', onHum ? 'A mode sits on the shaker’s hum (the red tick): turn a ply to move it off.' : ''].filter(Boolean).join(' ');
+    const notes = [!sym ? 'It is not symmetric, so a real one would warp as it cures: mirror the top half in the bottom half.' : '', pl.length !== 6 ? `It has ${pl.length} plies: six is the sweet spot (thinner is floppy, thicker the patch moves it less).` : '', onHum ? 'A mode sits on the shaker’s hum (the amber tick): turn a ply to move it off.' : ''].filter(Boolean).join(' ');
     return [
       () => ({ title: 'The open-loop guide', text: `The spectrum’s title is this stack’s level with the loop off: now <b>${open.toFixed(1)} dB</b>. The patch takes about 14 dB off that, and the target is ${B.target}, so the lower it is the easier: green (66 dB or less) is a safe start, and a little over can still make it. ${notes || 'This stack is symmetric, six plies, and clear of the hum: turn plies and watch the number.'}` }),
       () => ({ title: 'Which way to turn them', text: 'A ply along the panel (0°) stiffens it lengthways, across (90°) widthways, ±45° against twisting, and the outer plies count most. Turn the outer plies first: they move the number most. Each change shows at once in the spectrum’s title.' }),
@@ -224,7 +224,7 @@ export class ResonanceScene extends Phaser.Scene {
     this.snd = new Resonators(this.p.hull.sources.length, this.p.hull.panels.length + 1, 0.55);   // the panels, and the engine on its mounts
     // no music in the acts: the level is played by ear
     this.events.once('shutdown', () => { this.snd?.stop(); this.snd2?.stop(); });
-    const plate = who(this, this.def, 4, 7); if (this.hf) this.hf.hud(...plate);   // under the step line
+    const plate = who(this, this.def, 4, 20.5); if (this.hf) this.hf.hud(...plate);   // under the step line, and under two lines of the banner beside it
     this.refresh();
     if (AUTO) { this.say('Surveying the hull', 4); this.planHull(); }
     (window as any).__hull = this;
@@ -377,7 +377,7 @@ export class ResonanceScene extends Phaser.Scene {
   /** Hold the engine at the speed under the pointer, on the plot or the trace (they share the speed axis). */
   drag(x: number, y: number) {
     const sp = this.p.hull, [cx, cy, cw, ch] = BOX.camp, [, ty, , th] = BOX.trace;
-    if (x >= cx && x <= cx + cw && ((y >= cy && y <= cy + ch) || (y >= ty && y <= ty + th))) this.rpm = clamp(this.campX2rpm(x), sp.range[0], sp.range[1]);
+    if (x >= cx && x <= cx + cw && ((y >= cy && y <= cy + ch) || (y >= ty && y <= ty + th))) { this.rpm = clamp(this.campX2rpm(x), sp.range[0], sp.range[1]); this.held2 = 2.5; }   // and for a moment the fixes' line says what a held speed shows
   }
   /** A panel's box on the screen (from its place in the cut-away, in metres). */
   prect(i: number): [number, number, number, number] { const [X, Y, w, h] = this.p.hull.panels[i].at; return [sx(X), sy(Y + h), w * CUT.k, h * CUT.k]; }
@@ -658,13 +658,14 @@ export class ResonanceScene extends Phaser.Scene {
   }
   // ---- the Campbell plot
   cX(rpm: number) { const [cx, , cw] = BOX.camp; return cx + 8 + (rpm / 2000) * (cw - 11); }
-  cY(hz: number) { const [, cy, , ch] = BOX.camp; return cy + ch - 9 - (Math.min(hz, 110) / 110) * (ch - 16); }
+  cY(hz: number) { const [, cy, , ch] = BOX.camp; return cy + ch - 12.5 - (Math.min(hz, 110) / 110) * (ch - 19.5); }
   drawCamp(g: Gfx) {
     const sp = this.p.hull, m = this.hm, [x0, y0, w0, h0] = BOX.camp;
     g.fillStyle(INK, this.x3 ? 0.92 : 0.82).fillRoundedRect(x0, y0, w0, h0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(x0, y0, w0, h0, 2);
-    this.lab(x0 + 2, y0 + 1.4, 'CAMPBELL PLOT', WHITE); this.lab(this.cX(1000), y0 + h0 - 4.0, 'RPM', DIM, 0.5, 0); this.lab(x0 + 2, y0 + 5.6, 'HZ', DIM);
+    this.lab(x0 + 2, y0 + 1.4, 'CAMPBELL PLOT', WHITE); this.lab(x0 + w0 - 1.5, y0 + h0 - 3.6, 'RPM', DIM, 1, 0.5); this.lab(x0 + 2, y0 + 5.6, 'HZ', DIM);
     // what a red dot is: a panel's pitch meeting a shake, loud in the cabin
-    { const yl = y0 + h0 - 4.2; g.fillStyle(0xff4a3a, 0.9).fillCircle(x0 + 4, yl, 1.4); g.lineStyle(0.5, 0xffffff, 1).strokeCircle(x0 + 4, yl, 1.6); this.lab(x0 + 7, yl, 'A PANEL RINGING LOUD', DIM, 0, 0.5); }
+    { const yl = y0 + h0 - 3.6, dotAt = (x: number, col: number) => { g.fillStyle(col, 0.9).fillCircle(x, yl, 1.4); g.lineStyle(0.5, 0xffffff, 1).strokeCircle(x, yl, 1.6); };
+      dotAt(x0 + 4, 0xff4a3a); const l = this.lab(x0 + 6.6, yl, 'A PANEL RINGING: TOO LOUD', DIM, 0, 0.5), x2 = x0 + 6.6 + (l ? l.width : 44) + 4.4; dotAt(x2, 0xffb347); this.lab(x2 + 2.6, yl, 'UNDER THE LIMIT', DIM, 0, 0.5); }
     const X0 = this.cX(0), X1 = this.cX(2000), Y0 = this.cY(0), Y1 = this.cY(110);
     g.fillStyle(0x3a4a66, 0.5).fillRect(this.cX(sp.range[0]), Y1, this.cX(sp.range[1]) - this.cX(sp.range[0]), Y0 - Y1);   // the speeds the engine is run at
     g.lineStyle(0.3, 0xffffff, 0.12); for (let hz = 20; hz <= 100; hz += 20) g.lineBetween(X0, this.cY(hz), X1, this.cY(hz)); for (let r = 500; r <= 2000; r += 500) g.lineBetween(this.cX(r), Y0, this.cX(r), Y1);
@@ -687,7 +688,7 @@ export class ResonanceScene extends Phaser.Scene {
       const yb = this.cY(sp.panels[i].f); if (Math.abs(yb - yT) > 0.3) this.dash(g, X0, yb, X1, yb, col, 0.6, 0.35);
       g.lineStyle(sel ? 1.3 : 0.8, col, 1).lineBetween(X0, y, X1, y); const clash = used.filter((u) => Math.abs(u - y) < 3).length; used.push(y); lab(String(i + 1), X0 + 2.4 + 5 * clash, y - 2.4, hex(col));
       for (const c of m.crossings(i)) { if (!c.inBand) continue; const cx = this.cX(c.rpm), loud = (m.part(i, c.s, c.rpm) * sp.panels[i].cab) > 10 ** ((sp.target - 3 - sp.ref) / 20);
-        if (loud) g.fillStyle(0xff4a3a, 0.9).fillCircle(cx, y, 1.7); g.lineStyle(0.6, loud ? 0xffffff : col, 1).strokeCircle(cx, y, 1.9); }
+        if (loud) g.fillStyle(m.level(c.rpm) > sp.target ? 0xff4a3a : 0xffb347, 0.9).fillCircle(cx, y, 1.7); g.lineStyle(0.6, loud ? 0xffffff : col, 1).strokeCircle(cx, y, 1.9); }   // red where the cabin is over its limit at that speed; amber where the panel is loud and the cabin still under it
       for (const s of sp.sources.filter((q2) => q2.kind === 'gen')) { const r = m.freq(s, 0) / q.f; if (r > 0.9 && r < 1.1 && !(s.kind === 'gen' && sp.mounts[m.fix.mount].raft)) { g.lineStyle(1.6, 0xff4a3a, 0.35 + 0.3 * Math.sin(this.t * 6)).lineBetween(X0, y, X1, y); } }
     }
     // where the engine is now: a white cursor, carried on through the trace below
@@ -717,7 +718,7 @@ export class ResonanceScene extends Phaser.Scene {
     // in words: is one of the shakes on this panel's pitch at this speed? Then it rings, and the red says whether the cabin hears it
     if (!seen) this.lab(x0 + 2, y0 + 6, 'MEASURING ITS PITCH…', DIM);
     else { const on = tones.filter((t) => Math.abs(t.f / mf - 1) < 0.1).sort((a, b) => b.db - a.db)[0], k = this.ring(i), p = `ITS PITCH (${Math.round(mf)} HZ)`;
-      this.lab(x0 + 2, y0 + 6, !on ? `NO SHAKE IS ON ${p} AT THIS SPEED` : k > 0.5 ? `${on.s.id} IS ON ${p}: IT RINGS LOUD` : k > 0.12 ? `${on.s.id} IS ON ${p}: IT RINGS` : `${on.s.id} IS ON ${p}, BUT FAINTLY`, !on ? DIM : k > 0.5 ? RED : k > 0.12 ? AMBER : DIM); }
+      this.lab(x0 + 2, y0 + 6, !on ? `NO SHAKE IS ON ${p} AT THIS SPEED` : k > 0.5 ? `${on.s.id} IS ON ${p}: IT RINGS LOUD` : k > 0.12 ? `${on.s.id} IS ON ${p}: IT RINGS` : `${on.s.id} IS ON ${p}, BUT FAINTLY`, !on ? DIM : k > 0.5 && m.level(this.rpm) > m.sp.target ? RED : k > 0.12 ? AMBER : DIM); }   // red only where the cabin is over its limit at this speed
   }
   // ---- the cabin's level through the run-up, on the plot's speed axis
   drawTrace(g: Gfx) {
@@ -741,7 +742,7 @@ export class ResonanceScene extends Phaser.Scene {
     // of the line that counts now, what is over the limit in red, and TOO LOUD over its highest point
     const cur = run ? this.trace : fresh ? this.last : pred, gap = !run && !fresh;
     g.lineStyle(1.2, 0xff4a3a, 1); for (let k = 1; k < cur.length; k++) if (cur[k] > T0 && cur[k - 1] > T0 && (!gap || k % 2)) g.lineBetween(Xk(k - 1), Y(cur[k - 1]), Xk(k), Y(cur[k]));
-    { let km = 0; cur.forEach((db, k) => { if (db > cur[km]) km = k; }); if (cur.length && cur[km] > T0) tag(this.pen, clamp(Xk(km), X(lo) + 8, X(hi) - 6), Math.max(y0 + 8.4, Y(cur[km]) - 2.8), 'TOO LOUD', RED, 0.5, 0.5); }
+    { let km = 0; cur.forEach((db, k) => { if (db > cur[km]) km = k; }); if (cur.length && cur[km] > T0) { const right = Xk(km) < X(hi) - 20; tag(this.pen, Xk(km) + (right ? 3 : -3), Math.max(y0 + 8.4, Y(cur[km]) - 0.6), 'TOO LOUD', RED, right ? 0 : 1, 0.5); } }   // beside the peak, clear of the cursor that is held on it after a run-up
     g.lineStyle(0.7, 0xffffff, 0.9).lineBetween(X(this.rpm), y0 + 6, X(this.rpm), Y(B0));   // the plot's cursor, carried on
     g.fillStyle(now > T0 ? 0xff7a5c : 0x7fe08a, 1).fillCircle(X(clamp(this.rpm, lo, hi)), Y(now), 1.3);
   }
@@ -768,7 +769,7 @@ export class ResonanceScene extends Phaser.Scene {
       if (sel) { if (!go) g.fillStyle(0x2a3c5a, 0.95).fillRoundedRect(rx, ry, rw, rh, 1.5); g.lineStyle(0.5, 0xffcf6b, 1).strokeRoundedRect(rx, ry, rw, rh, 1.5); }
       this.lab(rx + 2, ym, TOOL_NAMES[k], off ? OFF : sel ? AMBER : WHITE, 0, 0.5); this.lab(rx + rw - 1.5, ym, off ? 'ONCE A RUN-UP HAS PASSED' : keyWords(val[k]), off ? OFF : sel || go ? WHITE : DIM, 1, 0.5);
     }
-    tipLine(g, this.tx.tip, x0 + 2.5, toolRow(TOOL_NAMES.length)[1] + 0.2, w0 - 5, keyWords(hullTip(this.hm, this.tool, i)));   // what the chosen row does
+    tipLine(g, this.tx.tip, x0 + 2.5, toolRow(TOOL_NAMES.length)[1] + 0.2, w0 - 5, keyWords(hullTip(this.hm, this.held2 > 0 && this.sweep < 0 ? 7 : this.tool, i)));   // what the chosen row does (or, while the pointer holds a speed, what that shows)
     void h0;
   }
   // ---- the turn: captions over the shed, then the corridor; no one speaks
@@ -878,13 +879,13 @@ export class ResonanceScene extends Phaser.Scene {
     g.lineStyle(0.5, 0xffffff, 0.5).lineBetween(fx(20), base, fx(600), base);
     for (const f of [50, 100, 200, 400]) this.lab(fx(f), base + 1.0, String(f), DIM, 0.5, 0); this.lab(bx0 + bw0 - 2, base + 1.0, 'HZ', DIM, 1, 0);
     const onHum = (!loop || cure >= 0) && ms.some((md) => Math.abs(md.f / B.hum - 1) < 0.08);   // a mode on the hum is loud until the patch damps it: information, not a rule
-    this.dash(g, fx(B.hum), by0 + 11, fx(B.hum), base, 0xc79bff, 0.6, 0.9); this.lab(fx(B.hum) + 1, by0 + 6.4, onHum ? `HUM ${B.hum} · A MODE ON IT: LOUD` : `HUM ${B.hum}`, onHum ? RED : '#c79bff');
+    this.dash(g, fx(B.hum), by0 + 11, fx(B.hum), base, 0xc79bff, 0.6, 0.9); this.lab(fx(B.hum) + 1, by0 + 6.4, `HUM ${B.hum}`, '#c79bff'); if (onHum) this.lab(fx(B.hum) - 1.5, by0 + 6.4, 'A MODE ON THE HUM: LOUD', AMBER, 1, 0);   // amber, as in the guides: loud until the patch calms it
     if (!loop || cure >= 0) {
       this.lab(bx0 + 2.5, by0 + 1.3, `OPEN LOOP (PATCH OFF): ${open.toFixed(1)} dB`, open <= OPEN_OK ? GREEN : WHITE); this.lab(bx0 + bw0 - 2.5, by0 + 1.3, 'WHERE IT WILL RING', DIM, 1, 0);
       for (const md of pm.modes(pm.plies, null)) { if (md.f < 20 || md.f > 600) continue; const near = Math.abs(md.f / B.hum - 1) < 0.08, x = fx(md.f), hgt = 6 + 16 * clamp(Math.abs(md.w) / Math.abs(ms[0].w || 1), 0, 1);
-        g.lineStyle(near ? 1.4 : 1, near ? 0xff4a3a : 0x7fd4ff, 1).lineBetween(x, base, x, base - hgt); }
+        g.lineStyle(near ? 1.4 : 1, near ? 0xffb347 : 0x7fd4ff, 1).lineBetween(x, base, x, base - hgt); }
     } else {
-      this.lab(bx0 + 2.5, by0 + 1.3, `PANEL NOW: ${L === Infinity ? 'SQUEALING' : dB(L, B.target) + ' dB'}`, L <= B.target ? GREEN : RED); this.lab(bx0 + bw0 - 2.5, by0 + 1.3, 'FAINT DASHES: PATCH OFF', DIM, 1, 0);
+      this.lab(bx0 + 2.5, by0 + 1.3, `PANEL NOW: ${L === Infinity ? 'SQUEALING' : dB(L, B.target) + ' dB'}`, L <= B.target ? GREEN : RED); this.lab(bx0 + bw0 - 9, by0 + 1.3, 'FAINT DASHES: PATCH OFF', DIM, 1, 0);   // clear of the coach's NEXT tab on the patch's first row
       const fs: number[] = []; for (let f = 20; f <= 600; f *= 1.025) fs.push(f);
       const s0 = pm.spectrum(fs, pm.modes(pm.plies, null)), s1 = pm.spectrum(fs, ms.map((m) => ({ ...m, zeta: Math.max(m.zeta, 0.002) })));
       g.lineStyle(0.5, 0xffffff, 0.35); fs.forEach((f, k) => { if (k % 2 === 0 && k + 1 < fs.length) g.lineBetween(fx(f), fy(s0[k]), fx(fs[k + 1]), fy(s0[k + 1])); });
