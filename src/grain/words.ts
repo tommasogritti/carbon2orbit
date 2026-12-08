@@ -152,12 +152,16 @@ function hybridStep(key: (typeof H_KEYS)[number], dir: number): string {
 // ------------------------------------------------------------------ the coach's advice
 /** The row to change next and which way, what that step is in words, and every step of every row that brings the design nearer (`better[row]`: left, right). */
 export interface Advice { row: number; dir: number; step: string; better: [boolean, boolean][] }
-/** Each row's two neighbours are tried and scored by `miss`: a step that lowers it is `better` (a green arrow). The step advised is the first towards `near`, the design that fits with the fewest changes, once the search for it has finished (that way is the shortest, and it ends on a design that also fits if the guess is off); until then, the neighbour with the lowest miss. */
-function advise<D extends Record<string, number>, K extends string & keyof D>(keys: readonly K[], d: D, cand: (k: K, dir: number) => D | undefined, miss: (d: D) => number, near: () => D | undefined, step: (k: K, dir: number) => string, wrap?: K, len = 0): Advice | undefined {
+/** Each row's two neighbours are tried and scored by `miss`: a step that lowers it is `better` (a green arrow). The step advised is one towards `near`, the design that fits with the fewest changes, once the search for it has finished (that way is short, and it ends on a design that also fits if the guess is off); until then, the neighbour with the lowest miss. Of the steps towards `near`, the shape (`wrap`) comes first, since it decides what the other rows are; then the row the player is on (`sel`) until it is where it should be, so the same key is pressed again and the rows are not hopped between; then whichever row's step lowers the miss most, so that the first thing the coach asks for is seen to help. */
+function advise<D extends Record<string, number>, K extends string & keyof D>(keys: readonly K[], d: D, cand: (k: K, dir: number) => D | undefined, miss: (d: D) => number, near: () => D | undefined, step: (k: K, dir: number) => string, sel = -1, wrap?: K, len = 0): Advice | undefined {
   const cur = miss(d), better = keys.map(() => [false, false] as [boolean, boolean]); let best: { row: number; dir: number; s: number } | undefined;
   keys.forEach((k, row) => [-1, 1].forEach((dir, j) => { const c = cand(k, dir); if (!c) return; const s = miss(c); if (s < cur - 1e-6) { better[row][j] = true; if (!best || s < best.s) best = { row, dir, s }; } }));
   const n = near();
-  if (n) for (let row = 0; row < keys.length; row++) { const k = keys[row]; if (n[k] === d[k]) continue; let dir = k === wrap ? ((n[k] - d[k] + len) % len <= len / 2 ? 1 : -1) : n[k] > d[k] ? 1 : -1; if (!cand(k, dir)) { if (k === wrap && cand(k, -dir)) dir = -dir; else continue; } best = { row, dir, s: 0 }; better[row][dir > 0 ? 1 : 0] = true; break; }
+  if (n) {
+    const todo: { row: number; dir: number; s: number }[] = [];
+    for (let row = 0; row < keys.length; row++) { const k = keys[row]; if (n[k] === d[k]) continue; let dir = k === wrap ? ((n[k] - d[k] + len) % len <= len / 2 ? 1 : -1) : n[k] > d[k] ? 1 : -1; let c = cand(k, dir); if (!c) { if (k === wrap && (c = cand(k, -dir))) dir = -dir; else continue; } todo.push({ row, dir, s: miss(c) }); if (k === wrap) break; }
+    if (todo.length) { const p = keys[todo[0].row] === wrap ? todo[0] : todo.find((q) => q.row === sel) || todo.reduce((x, y) => (y.s < x.s - 1e-6 ? y : x)); best = { row: p.row, dir: p.dir, s: 0 }; better[p.row][p.dir > 0 ? 1 : 0] = true; }
+  }
   return best ? { row: best.row, dir: best.dir, step: step(keys[best.row], best.dir), better } : undefined;
 }
 /** The burn rates a design must fit at to be a safe bet: the rate as far as it is known, and, while it is a guess, six tenths of the way to each end of the guess (the rules' own test of a robust design). */
@@ -183,18 +187,18 @@ function nearHybrid(m: HybridModel): HDesign | undefined {
   return m.nearest(m.d)?.d;
 }
 /** The coach's next step for act one's design. `ready`: the search for designs that fit has finished, so the nearest can be asked for. */
-export function adviseSolid(m: SolidModel, ready: boolean): Advice | undefined {
+export function adviseSolid(m: SolidModel, ready: boolean, sel = -1): Advice | undefined {
   const sp = m.sp, d = m.d, a = m.aEst();
   const off = (k: string, q: Design) => { const kk = m.kind(q); return (k === 'points' && (kk === 'tube' || kk === 'rod')) || (k === 'depth' && kk === 'tube'); };
   const cand = (k: (typeof S_KEYS)[number], dir: number) => { if (off(k, d)) return undefined; const n = k === 'core' ? sp.cores.length : sp[k].length, v = k === 'core' ? (d.core + dir + n) % n : clamp(d[k] + dir, 0, n - 1); if (v === d[k]) return undefined; const c = { ...d, [k]: v }; return m.fits(c) ? c : undefined; };
   const miss = (q: Design) => { const tr = m.predict(q, a); return solidMiss(m, tr, m.judge(tr)); };
-  return advise(S_KEYS, d as Design & Record<string, number>, cand as any, miss as any, () => (ready ? (held(m as any, () => nearSolid(m) as any) as any) : undefined), (k, dir) => solidStep(m, k as any, dir), 'core', sp.cores.length);
+  return advise(S_KEYS, d as Design & Record<string, number>, cand as any, miss as any, () => (ready ? (held(m as any, () => nearSolid(m) as any) as any) : undefined), (k, dir) => solidStep(m, k as any, dir), sel, 'core', sp.cores.length);
 }
-export function adviseHybrid(m: HybridModel, ready: boolean): Advice | undefined {
+export function adviseHybrid(m: HybridModel, ready: boolean, sel = -1): Advice | undefined {
   const sp = m.sp, d = m.d, a = m.aEst();
   const cand = (k: (typeof H_KEYS)[number], dir: number) => { const v = clamp(d[k] + dir, 0, sp[k].length - 1); if (v === d[k]) return undefined; const c = { ...d, [k]: v }; return m.fits(c) ? c : undefined; };
   const miss = (q: HDesign) => { const tr = m.fire(q, a); return hybridMiss(m, tr, m.judge(tr)); };
-  return advise(H_KEYS, d as HDesign & Record<string, number>, cand as any, miss as any, () => (ready ? (held(m as any, () => nearHybrid(m) as any) as any) : undefined), (k, dir) => hybridStep(k as any, dir));
+  return advise(H_KEYS, d as HDesign & Record<string, number>, cand as any, miss as any, () => (ready ? (held(m as any, () => nearHybrid(m) as any) as any) : undefined), (k, dir) => hybridStep(k as any, dir), sel);
 }
 
 // ------------------------------------------------------------------ the job cards

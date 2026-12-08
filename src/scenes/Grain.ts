@@ -313,18 +313,18 @@ export class GrainScene extends Phaser.Scene {
     if (this.phase !== 'design') return false;
     const rows = this.rows(); if (!rows[row] || rows[row].act) return false;
     const prevS = mid(this.pred), prevH = mid(this.hpred);
-    if (rows[row].off) { snd.deny(); this.say(`A ${CORE_NAME[this.sm.kind()].toLowerCase()} core has no ${rows[row].name.toLowerCase()} to set`, 3); return false; }
+    if (rows[row].off) { snd.deny(); this.say(`A ${CORE_NAME[this.sm.kind()]} has no ${rows[row].name} to set: ↑ ↓ to another row`, 3); return false; }
     if (this.act === 'solid') {
       const sp = this.p.solid, key = S_KEYS[row], list = key === 'core' ? sp.cores : sp[key], d = { ...this.sm.d };
       const v = key === 'core' ? (d.core + dir + list.length) % list.length : clamp(d[key] + dir, 0, list.length - 1);
       if (v === d[key]) { snd.deny(); return false; }
-      d[key] = v; if (!this.sm.fits(d)) { snd.deny(); this.say(this.sm.kind(d) === 'rod' ? 'No web left: the tube would reach the case' : 'No web left: the points would reach the case', 3); return false; }
+      d[key] = v; if (!this.sm.fits(d)) { snd.deny(); this.say(this.sm.kind(d) === 'rod' ? 'That is as far as it goes: the hole would reach the case, with no fuel left between' : 'That is as far as it goes: the points would reach the case, with no fuel left between', 3); return false; }
       this.sm.d = d;
       this.note = key === 'core' ? `${CORE_NAME[this.sm.kind()]}: ${SHAPE_SAYS[this.sm.shape()]}` : '';
     } else {
       const sp = this.p.hybrid, key = H_KEYS[row], list = sp[key], d = { ...this.hm.d }, v = clamp(d[key] + dir, 0, list.length - 1);
       if (v === d[key]) { snd.deny(); return false; }
-      d[key] = v; if (!this.hm.fits(d)) { snd.deny(); this.say('No room: the ports would run into each other', 3); return false; }
+      d[key] = v; if (!this.hm.fits(d)) { snd.deny(); this.say('That is as far as it goes: the holes would run into each other', 3); return false; }
       this.hm.d = d; this.note = '';
     }
     snd.move(); if (this.showFired || this.coach.on) this.callT = -9; this.showFired = false; this.refresh(); this.moved = true;   // the banner answers a change at once
@@ -347,7 +347,7 @@ export class GrainScene extends Phaser.Scene {
       this.hpredV = m.judge(mid(this.hpred));
       this.hends = m.aKnown ? 2 : (m.judge(this.hpred[0]).ok ? 1 : 0) + (m.judge(this.hpred[2]).ok ? 1 : 0);
       const ok = this.hpredV.ok && m.light(); this.sure = ok && hybridSure(m);
-      this.adv = coach && !this.sure ? adviseHybrid(m, m.search().done) : undefined;
+      this.adv = coach && !this.sure ? adviseHybrid(m, m.search().done, this.row) : undefined;
       if (ok && !m.aKnown && !AUTO && this.phase === 'design') this.once('faintH', `Every line is ticked. How fast the fuel burns back is a guess until a firing measures it: the faint lines are the fastest and slowest it could be${miss(this.hends, '; at one of those extremes this booster fails', '; at those two extremes this booster fails')}. ${this.sure || !this.adv ? 'Enter fires it' : 'A small error and this one would fail'}`, 8);
     } else {
       const m = this.sm, sp = this.p.solid, a = m.aEst();
@@ -356,7 +356,7 @@ export class GrainScene extends Phaser.Scene {
       this.predV = m.judge(one);
       this.ends = m.aKnown ? 2 : (m.judge(this.pred[0]).ok ? 1 : 0) + (m.judge(this.pred[2]).ok ? 1 : 0);
       const ok = this.predV.ok; this.sure = ok && solidSure(m);
-      this.adv = coach && !this.sure ? adviseSolid(m, m.search().done) : undefined;
+      this.adv = coach && !this.sure ? adviseSolid(m, m.search().done, this.row) : undefined;
       if (ok && !m.aKnown && !AUTO && this.phase === 'design') this.once('faint', `It fits. The burn rate is a guess until a firing measures it: the faint lines are the fastest and slowest it could be${miss(this.ends, '; one of them misses the box', '; at those two extremes this grain misses the box')}. ${this.sure || !this.adv ? 'Enter casts it' : 'A small error and this one would miss'}`, 8);
     }
     this.discKey = '';
@@ -388,7 +388,7 @@ export class GrainScene extends Phaser.Scene {
   startCast() {
     if (this.phase !== 'design' || this.act !== 'solid') return;
     this.phase = 'cast'; this.cast = new Cast(CAST); this.armed = false; this.pouring = false; this.bub = []; this.eggSel = false; this.showFired = false; snd.select();
-    this.say('The mix is under vacuum: wait for its bubbles to rise out. Then hold Space to pour a thin stream', 6);
+    this.callT = -9;   // the banner goes straight to what the cast wants now
   }
   /** One step of the cast: `hold` is Space or the pointer held. A press that began before the cast did does not pour. */
   stepCast(dt: number, hold: boolean) {
@@ -400,10 +400,10 @@ export class GrainScene extends Phaser.Scene {
     if (c.rate > c.c.ok + 0.02) this.once('fast' + this.sm.fires, 'Too thick a stream: it is folding air in. Let go until it thins', 3.5, () => snd.deny());
     if (c.done) {
       this.voids = makeVoids(this.sm, this.sm.d, c.trapped, this.seed++); this.sm.weeks += sp.weeks.cycle; this.phase = 'cure'; this.cureT = 0; this.day = 0; snd.select();
-      this.say(c.fault() ? `Cast, but it ${c.fault()}. Curing: ${sp.weeks.cycle} weeks` : `A clean cast. Curing, then to the cell: ${sp.weeks.cycle} weeks`, CURE_S);
+      this.say(c.fault() ? `Air got in: ${c.fault()}. The firing may spike. Curing now: nothing to press` : `A clean cast: no air in it. Curing, ${sp.weeks.cycle} weeks, then it is fired: nothing to press`, CURE_S);
     } else if (c.set) {
       this.sm.weeks += 1; this.phase = 'design'; snd.deny(); this.au?.pump(0); this.au?.pour(0);
-      this.say('The mix set in the pot before the mould was full: scrapped, and a week gone', 5);
+      this.say('The mix set in the pot before the mould was full: scrapped, and a week gone. Enter casts it again: fill the MOULD before POT LIFE reaches the red', 6, true);
     }
   }
   /** The cure: the weeks go by on the wall calendar, a day a tick. */
@@ -480,7 +480,7 @@ export class GrainScene extends Phaser.Scene {
     if (this.fireT < 0) this.fireT = Math.min(0, this.fireT + dt); else if (this.fireT < tr.tb) this.fireT = Math.min(tr.tb, this.fireT + dt * sp.speed); else this.postT += dt;
     const i = this.fireIdx(), on = this.fireT >= 0 && this.fireT < tr.tb;
     if (!on && this.fireT >= tr.tb && tr.end === 'through' && this.boomT < 0) { this.boomT = 0; this.callT = -9; this.au?.jet(); }
-    if (on && this.overT < 0 && tr.P[i] > sp.pLimit) { this.overT = this.fireT; this.au?.over(); this.say('Over the chamber’s limit', 3, true); }
+    if (on && this.overT < 0 && tr.P[i] > sp.pLimit) { this.overT = this.fireT; this.au?.over(); this.say('The pressure is over the chamber’s limit: this firing fails', 3, true); }
     if (on && was >= 0) { const want = sp.flight.mach, i0 = clamp(Math.floor(was / tr.dt), 0, tr.M.length - 1); if (tr.M[i0] < want && tr.M[i] >= want) this.au?.mach(); }
     this.au?.burn(on ? tr.P[i] / sp.pLimit : 0, 1);
     if (this.postT > (tr.end === 'through' ? 2.2 : 1.6)) this.endHFire();

@@ -134,7 +134,7 @@ export function castNow(c: Cast): { word: string; sub: string; col: string; gaug
 export const WATCH = 'Watch, nothing to press: the white line is the real push, the dashed one what the model expected';
 export const WATCH_H = 'Watch, nothing to press: the white lines are the real firing, and the bar at the bottom is the speed the rocket would reach';
 /** A design that fits on the guessed rate: how the two faint lines (the ends of the guess) do. */
-export const fitGuess = (ends: number, fits: string) => (ends === 2 ? `It ${fits}, on the guess and on both faint lines` : ends === 1 ? `It ${fits} on the guess; one of the two faint lines misses` : `It ${fits} on the guess, but both faint lines miss: the firing may fail`);
+export const fitGuess = (ends: number, fits: string) => (ends === 2 ? `It ${fits}, on the guess and on both faint lines` : ends === 1 ? `It ${fits} on the guess; one of the two faint lines misses` : `It ${fits} on the guess, but both faint lines miss, so the firing may fail`);
 const same = (a: object, b: object) => Object.keys(a).every((k) => (a as Record<string, number>)[k] === (b as Record<string, number>)[k]);
 /** What the banner at the top says when nothing else has just been said, and whether it is a warning: the coach's line if it has one; else what the screen is for and what to press, or the verdict in words and the row that answers it. A pass is only spoken of while the design that passed is still the one on the screen. */
 function idleCall(s: GrainScene): readonly [string, boolean] {
@@ -146,7 +146,7 @@ function idleCall(s: GrainScene): readonly [string, boolean] {
     const m = s.sm, tr = s.pred[s.pred.length > 1 ? 1 : 0], v = s.predV!, b = s.best1, head = headline(solidChecks(m, tr, v));
     if (b) return same(m.d, b.d) ? ['It passed: Space on GO ON ▸ for part two, or cast another', false] : [`${v.ok ? 'This one fits too' : head}. GO ON ▸ keeps the pass of week ${b.week}`, false];
     if (s.showFired && s.result) return [s.result, s.resultBad];
-    if (v.ok) return [(m.aKnown ? 'It fits' : fitGuess(s.ends, 'fits')) + ': Enter casts it and fires it', false];
+    if (v.ok) return [(m.aKnown ? 'It fits' : fitGuess(s.ends, 'fits')) + '. Enter casts it and fires it', false];
     return [`${head}. ${solidFix(m, tr, v)}`, v.burst || !v.peakOk];
   }
   if (s.phase === 'fire') return [s.fireT < 0 || s.boomT >= 0 ? '' : WATCH_H, false];
@@ -154,7 +154,7 @@ function idleCall(s: GrainScene): readonly [string, boolean] {
   if (b && same(m.d, b.d)) return [s.s2 === 3 ? 'It passed with three stars: Space on SIGN OFF ▸ ends the level' : 'It passed: Space on SIGN OFF ▸ ends the level, or fire a better one', false];
   if (b) return [`${ok ? 'This one passes too' : head}. SIGN OFF ▸ signs the firing that passed, at Mach ${b.tr.mach.toFixed(2)}`, bad];
   if (s.showFired && s.result) return [s.result, s.resultBad];
-  if (ok) return [(m.aKnown ? 'Every line is ticked' : fitGuess(s.hends, 'passes')) + ': Enter fires it', false];
+  if (ok) return [(m.aKnown ? 'Every line is ticked' : fitGuess(s.hends, 'passes')) + '. Enter fires it', false];
   return [`${head}. ${hybridFix(m, tr, v)}`, bad];
 }
 
@@ -584,10 +584,10 @@ function drawCast(s: GrainScene, g: Gfx, box: Box) {
   const [bx, by, bw] = box, c = s.cast!, C = c.c, x0 = bx + 34, bwid = bw - 38, cure = s.phase === 'cure', now = castNow(c);
   panel(g, box); s.lab(bx + 3, by + 1.8, cure ? 'CURING: NOTHING TO PRESS' : 'FILL THE MOULD, TRAPPING NO AIR', WHITE);
   const bar = (i: number, name: string, v: number, col: number, zone: [number, number, number] | undefined, word: string, wcol: string) => { const y = by + 9 + i * 10.6; s.lab(bx + 3, y + 2.2, name, WHITE, 0, 0.5); g.fillStyle(0x1c2430, 1).fillRect(x0, y, bwid, 4.4); if (zone) g.fillStyle(zone[2], 0.35).fillRect(x0 + bwid * zone[0], y, bwid * (zone[1] - zone[0]), 4.4); g.fillStyle(col, 1).fillRect(x0, y + 0.8, bwid * clamp(v, 0, 1), 2.8); if (!cure) s.lab(x0, y + 4.7, word, wcol); };
-  const gas = c.gas > GAS_OK, thick = c.pot > C.thick, fast = c.rate > C.ok;
+  const gas = c.gas > GAS_OK, thick = c.pot > C.thick, fast = c.rate > C.ok, edge = !fast && c.rate > 0.42;   // `edge`: where the big word says SLOWER
   bar(0, 'BUBBLES', c.gas * (c.poured < 1 ? 1 : 0), gas ? 0xff7a5c : 0x7fe08a, [0, GAS_OK, 0x7fe08a], gas ? (c.poured > 0 ? 'still rising: they go in too' : 'still rising: wait') : 'gone: pour now', gas ? RED : GREEN);
   bar(1, 'POT LIFE', c.pot, thick ? 0xff7a5c : 0xffcf6b, [C.thick, 1, 0xff7a5c], thick ? 'the mix is setting: finish' : 'time left to pour', thick ? RED : DIM);
-  bar(2, 'POUR RATE', c.rate, fast ? 0xff7a5c : 0x7fe08a, [0, C.ok, 0x7fe08a], fast ? 'too thick a stream: let go' : c.rate > 0.02 ? 'a thin stream: good' : 'not pouring', fast ? RED : c.rate > 0.02 ? GREEN : DIM);
+  bar(2, 'POUR RATE', c.rate, fast ? 0xff7a5c : edge ? 0xffcf6b : 0x7fe08a, [0, C.ok, 0x7fe08a], fast ? 'too thick a stream: let go' : edge ? 'nearly too thick: ease off' : c.rate > 0.02 ? 'a thin stream: good' : 'not pouring', fast ? RED : edge ? AMBER : c.rate > 0.02 ? GREEN : DIM);
   bar(3, 'MOULD', c.poured, 0x8d8a90, undefined, `${Math.round(c.poured * 100)} % full`, DIM);
   const y = by + 53, tr = c.trapped;
   s.lab(bx + 3, y, 'AIR TRAPPED', WHITE); mark(g, bx + bw - 5, y + 1.9, tr < C.clean); s.lab(bx + bw - 8, y, tr < C.clean ? 'NONE: GOING WELL' : tr < 0.2 ? 'SOME: IT MAY SPIKE' : 'A LOT: IT MAY SPLIT', tr < C.clean ? GREEN : tr < 0.2 ? AMBER : RED, 1, 0);
