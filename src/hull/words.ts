@@ -12,7 +12,7 @@ export const times = (n: number) => NUM[n] && n > 0 ? NUM[n] : `${n} times`;
 const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** A level in dB beside its limit: to one place, to two when one place would read as the limit itself though it is not. */
 export const dB = (x: number, lim: number) => { if (x === Infinity) return '∞'; const s = x.toFixed(1); return x !== lim && s === lim.toFixed(1) ? x.toFixed(2) : s; };
-const ang = (a: number) => `${a > 0 ? '+' : ''}${a}°`;
+const ang = (a: number) => `${a > 0 ? '+' : a < 0 ? '−' : ''}${Math.abs(a)}°`;
 /** A line of a checklist whose verdict a change turned: `ok`, it is now ticked. `star`: the three-star line. */
 export interface Flip { key: string; ok: boolean; star?: boolean }
 /** What a change did, as a sentence or two, and the lines it turned. */
@@ -45,7 +45,7 @@ export function hullChecks(m: HullModel, st: HullLook = hullLook(m)): Check[] {
 /** A source, as a sentence names it, with its label on the plot. */
 export const srcName = (s: Source) => (s.kind === 'gen' ? `the generator’s hum (${s.id})` : s.kind === 'prop' ? `the propeller’s blades (${s.id})` : s.order === 1 ? `the engine’s once-a-turn shake (${s.id})` : `the engine’s firing (${s.id})`);
 /** A panel, as a sentence names it: its number on the cut-away, and its name. */
-export const panelName = (sp: HullSpec, i: number) => `panel ${i + 1}, the ${sp.panels[i].name.toLowerCase()}`;
+export const panelName = (sp: HullSpec, i: number) => `panel ${i + 1} (the ${sp.panels[i].name.toLowerCase()})`;
 /** What the cabin hears most of at the loudest speed: a panel driven by a source, the engine through its feet, or its own noise through the air. */
 export interface Loud { rpm: number; db: number; kind: 'air' | 'bed' | 'panel'; i: number; src?: Source }
 export function loudest(m: HullModel, fx: HullFix = m.fix): Loud {
@@ -56,6 +56,9 @@ export function loudest(m: HullModel, fx: HullFix = m.fix): Loud {
   }
   return out;
 }
+/** Where the loudest is, as a clause: "panel 5, rung by E3", "E1 through the engine’s feet", "the engine’s own noise" (the plot's legend says what E3 is). */
+export const loudWhere = (l: Loud) => (l.kind === 'panel' ? `panel ${l.i + 1}, rung by ${l.src!.id}` : l.kind === 'bed' ? `${l.src!.id} through the engine’s feet` : 'the engine’s own noise');
+const sameLoud = (a: Loud, b: Loud) => a.kind === b.kind && a.i === b.i && a.src === b.src;
 /** What one panel puts into the cabin at its worst over the run-up's speeds: the source that drives it there, the speed, and the level (dB). */
 export function panelWorst(m: HullModel, i: number, fx: HullFix = m.fix): { src: Source; rpm: number; db: number } {
   const sp = m.sp, [lo, hi] = sp.range; let best = -1, src = sp.sources[0], rpm = lo;
@@ -71,7 +74,7 @@ export function hullDiag(m: HullModel, fx: HullFix = m.fix): string {
   const sp = m.sp, l = loudest(m, fx), mt = sp.mounts[fx.mount];
   if (l.kind === 'air') return 'What is left is the engine’s own noise through the bulkhead, which no fix here touches.';
   if (l.kind === 'bed') return fx.mount === 0 ? `Loudest: ${srcName(l.src!)}, straight through the engine’s feet into the hull.` : `Loudest: the engine rocking on its ${low(mt.name).replace(/ \(.*/, '').replace(/, on a raft/, ' mounts')}, driven by ${srcName(l.src!)}.`;
-  return `Loudest: ${panelName(sp, l.i)}, ringing with ${srcName(l.src!)} ${where(l.src!, l.rpm)}.`;
+  return `Loudest: ${panelName(sp, l.i)}, rung by ${srcName(l.src!)} ${where(l.src!, l.rpm)}.`;
 }
 /** The rows that answer what is loudest: one sentence, naming rows (the standing advice, with the coach off). */
 export function hullFix(m: HullModel, fx: HullFix = m.fix): string {
@@ -85,7 +88,7 @@ export function hullFix(m: HullModel, fx: HullFix = m.fix): string {
 /** What a row of part one does, for the line under the rows. `i`: the panel under the accelerometer. */
 export function hullTip(m: HullModel, row: number, i: number): string {
   const sp = m.sp, pn = sp.panels[i], q = m.panel(i), [lo, hi] = sp.range;
-  if (row === 0) return `STIFFENER: a rib welded to panel ${i + 1} (where the accelerometer is). It lifts the panel’s pitch, now ${Math.round(q.f)} Hz, so it rings at a higher engine speed. +${pn.kg[0]} kg.`;
+  if (row === 0) return `STIFFENER: a rib welded to panel ${i + 1} (where the accelerometer is). It lifts the panel’s pitch, now ${Math.round(q.f)} Hz (shakes a second), so it rings at a higher engine speed. +${pn.kg[0]} kg.`;
   if (row === 1) return `DAMPING TILE: a rubbery tile on panel ${i + 1} (where the accelerometer is). The panel rings at almost the same speed, but less. +${pn.kg[1]} kg.`;
   if (row === 2) return `TAKE OFF: takes one fix off panel ${i + 1}, a tile before a stiffener, and gives its weight back.`;
   if (row === 3) return 'MOUNTS: rubber feet under the engine. Softer ones let less of its own shake (E1, E3) into the hull, but weigh more and boom where E1 meets their pitch.';
@@ -105,13 +108,14 @@ export function hullChange(m: HullModel, was: HullFix, tool: number, i: number):
   else if (tool === 2) head = fx.tile[i] < was.tile[i] ? `A tile off panel ${i + 1}.` : `A stiffener off panel ${i + 1}: its pitch is back to ${f1} Hz.`;
   else if (tool === 3) head = mt.f ? `${mt.name}, ${mt.kg} kg${mt.raft ? ': the generator rides on the raft too' : ''}.` : 'Bolted down again.';
   else head = `Generator at ${sp.gen[fx.gen]} rpm: its hum is now at ${sp.sources.filter((s) => s.kind === 'gen').map((s) => Math.round(m.freq(s, 0, fx))).join(' and ')} Hz.`;
-  let what: string;
+  let what: string; const la = loudest(m, was), lb = loudest(m, fx), moved = !b.ok && (b.rpm !== a.rpm || !sameLoud(la, lb));
   if (b.ok && !a.ok) what = `That should do it: ${dB(b.db, T)} dB at most, under the limit of ${T}.`;
   else if (!b.ok && a.ok) what = `But the cabin is now too loud at ${b.rpm} rpm: ${dB(b.db, T)} dB.`;
-  else if (Math.abs(b.db - a.db) < 0.05 && b.rpm === a.rpm) what = b.ok ? `Still quiet enough: ${dB(b.db, T)} dB at most.` : `The loudest is unchanged: ${dB(b.db, T)} dB at ${b.rpm} rpm.`;
-  else if (b.db < a.db) what = b.ok ? `Quieter still: ${dB(b.db, T)} dB at most.` : `Loudest now: ${dB(b.db, T)} dB at ${b.rpm} rpm, down from ${dB(a.db, T)}${a.rpm !== b.rpm ? ` at ${a.rpm}` : ''}.`;
+  else if (Math.abs(b.db - a.db) < 0.05 && !moved) what = b.ok ? `Still quiet enough: ${dB(b.db, T)} dB at most.` : `The loudest is unchanged: ${dB(b.db, T)} dB at ${b.rpm} rpm, ${loudWhere(lb)}.`;
+  else if (moved) what = `${b.db > a.db ? 'But the' : 'The'} loudest is now at ${b.rpm} rpm${sameLoud(la, lb) ? '' : `, ${loudWhere(lb)}`}: ${dB(b.db, T)} dB (it was ${dB(a.db, T)}${a.rpm !== b.rpm ? ` at ${a.rpm}` : ''}).`;
+  else if (b.db < a.db) what = b.ok ? `Quieter still: ${dB(b.db, T)} dB at most.` : `Loudest now: ${dB(b.db, T)} dB, down from ${dB(a.db, T)}.`;
   else {
-    const l = loudest(m, fx); what = b.ok ? `A little louder, still under the limit: ${dB(b.db, T)} dB at most.` : `But the loudest is now ${dB(b.db, T)} dB at ${b.rpm} rpm, up from ${dB(a.db, T)}.`;
+    const l = lb; what = b.ok ? `A little louder, still under the limit: ${dB(b.db, T)} dB at most.` : `But the loudest is now ${dB(b.db, T)} dB, up from ${dB(a.db, T)}.`;
     if (!b.ok && tool <= 1 && l.kind === 'panel' && l.i === i && l.src!.kind !== 'gen') what += ` Its new pitch meets ${srcName(l.src!)} there.`;
   }
   if (a.ok && b.ok && b.stars === 3 && a.stars < 3) what += ' Light enough for 3 stars now.';
@@ -181,7 +185,7 @@ export function adviseHull(m: HullModel, last?: { tool: number; panel: number })
   for (const c of all.slice(1)) { const l = hullLook(m, c.fx); if (l.db < bl.db - 0.05 || (Math.abs(l.db - bl.db) <= 0.05 && l.over < bl.over)) { best = c; bl = l; } }
   const same = last && all.find((c) => c.tool === last.tool && (c.i < 0 || c.i === last.panel)); if (same) best = same;   // a run of presses that was begun is finished: "twice" is kept
   const { tool, i } = best; let n = 1, why = '', src: Source | undefined, rpm: number | undefined;
-  if (tool === 3) { n = (to.mount - fx.mount + sp.mounts.length) % sp.mounts.length; const l = loudest(m); why = l.src?.kind === 'engine' ? 'softer mounts cut the engine’s own shake at its feet' : sp.mounts[to.mount].raft && l.src?.kind === 'gen' ? 'the raft carries the generator too, and keeps its hum out of the hull' : 'softer mounts let less of the engine’s shake into the hull'; }
+  if (tool === 3) { n = (to.mount - fx.mount + sp.mounts.length) % sp.mounts.length; const l = loudest(m); why = l.src?.kind === 'engine' ? `softer mounts stop ${l.src.id}, the engine’s own shake, at its feet` : sp.mounts[to.mount].raft && l.src?.kind === 'gen' ? 'the raft carries the generator too, and keeps its hum out of the hull' : 'softer mounts let less of the engine’s shake into the hull'; }
   else if (tool === 4) why = 'it moves the generator’s hum to other pitches';
   else {
     const w = panelWorst(m, i); src = w.src; rpm = w.rpm;
@@ -203,6 +207,17 @@ export function lighterHull(m: HullModel): HullAdvice | undefined {
   const sp = m.sp, fx = m.fix; let best: { i: number; kg: number } | undefined;
   for (let i = 0; i < sp.panels.length; i++) { const q = pressed(m, fx, 2, i); if (!q) continue; const l = hullLook(m, q), saved = m.weight(fx) - l.kg; if (l.ok && (!best || saved > best.kg)) best = { i, kg: saved }; }
   return best ? { tool: 2, panel: best.i, n: 1, why: `it still passes without that, ${Math.round(best.kg)} kg lighter` } : undefined;
+}
+/** With the coach off: the next move, by row name (no counts), from the same advice the coach would give. `sensor`: the panel under the accelerometer. */
+export function hullNext(m: HullModel, a: HullAdvice | undefined, sensor: number): string {
+  if (!a) return '';
+  const l = loudest(m), same = l.kind === 'panel' && l.i === a.panel;
+  if (a.tool === 5) return 'Next: RUN UP (Enter) to prove it.';
+  if (a.tool >= 3) return `Next: try ${TOOL_NAMES[a.tool]}: ${a.why}.`;
+  const p = a.panel + 1, mv = a.panel !== sensor ? ': ← → moves the accelerometer there' : '';
+  if (a.tool === 2) return `Next: TAKE OFF a fix from panel ${p}${mv}.`;
+  const by = !a.src || same ? '' : a.src.kind === 'gen' ? `, which ${a.src.id} rings at every speed, the loudest too` : `, which ${a.src.id} rings at ${a.rpm} rpm`;
+  return `Next: a ${TOOL_NAMES[a.tool]} on panel ${p}${same ? ', the loud one' : by}${mv}.`;
 }
 /** A step of part one as keys to press, from where the accelerometer (`sensor`) and the cursor (`tool`) are. `again`: the player has just pressed this very step. */
 export function goHull(sp: HullSpec, a: HullAdvice, sensor: number, tool: number, again = false): string {
@@ -241,7 +256,7 @@ const spare = (gm: number) => (gm === Infinity ? 'no squeal within reach' : `${g
 export function stackChecks(pm: PanelModel, plies: number[] = pm.plies): Check[] {
   const B = pm.b, { best, floor } = bestLoop(pm, plies), T = B.target;
   return [
-    { key: 'patch', name: 'PATCH ON', ok: !!best, word: best ? 'can be quiet enough' : 'stays too loud', nums: best ? `${dB(best.L, T)} dB, of ${T}` : `${dB(floor, T)} dB at best, wants ${T}`, say: 'the patch will not be able to quiet this stack enough', first: true },
+    { key: 'patch', name: 'PATCH ON', ok: !!best, word: best ? 'can be quiet enough' : 'still too loud', nums: best ? `${dB(best.L, T)} dB, of ${T}` : `${dB(floor, T)} dB at best, wants ${T}`, say: 'the patch will not be able to quiet this stack enough', first: true },
     { key: 'stars', name: 'FOR 3 STARS', star: true, ok: best?.st === 3, word: best?.st === 3 ? `with ${spare(best.gm)}` : best ? `not yet: ${best.gm.toFixed(1)} dB to spare, wants ${B.stars.gm3}` : 'not yet: first quiet enough', nums: '', say: '' },
   ];
 }
@@ -284,8 +299,16 @@ export function adviseStack(pm: PanelModel, list: number[][] = goodStacks(pm)): 
   let to = SHEAD.get(pm); const least = Math.min(...list.map(cost));
   if (!to || !list.includes(to) || !diff(to) || cost(to) > least + 1.5) { to = list.reduce((x, y) => (cost(y) < cost(x) - 1e-9 ? y : x)); SHEAD.set(pm, to); }
   const i = to.findIndex((a, k) => a !== pl[k]), k = (ANGLES.indexOf(to[i]) - ANGLES.indexOf(pl[i]) + 4) % 4, all = to.flatMap((a, q) => (a !== pl[q] ? [q + 1] : []));
-  const mirror = pl[n - 1 - i] === to[i] && all.length === 1;
-  return { kind: 'turn', row: i, dir: k === 3 ? -1 : 1, n: k === 3 ? 1 : k, to, text: mirror ? `ply ${i + 1} must mirror ply ${n - i}: turn it to ${ang(to[i])}` : all.length > 1 ? `with plies ${all.slice(0, -1).join(', ')} and ${all[all.length - 1]} at ${[...new Set(all.map((q) => ang(to![q - 1])))].join(' and ')} the patch can quiet this panel` : `turn it to ${ang(to[i])}` };
+  const mirror = pl[n - 1 - i] === to[i] && all.length === 1, plyList = `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`, froms = [...new Set(all.map((q) => ang(pl[q - 1])))], tos = [...new Set(all.map((q) => ang(to![q - 1])))];
+  return { kind: 'turn', row: i, dir: k === 3 ? -1 : 1, n: k === 3 ? 1 : k, to, text: mirror ? `ply ${i + 1} must mirror ply ${n - i}: turn it to ${ang(to[i])}` : all.length > 1 ? `turn plies ${plyList}${froms.length === 1 ? ` from ${froms[0]}` : ''} to ${tos.join(' and ')}: with those the patch can quiet this panel` : `turn ply ${i + 1} to ${ang(to[i])}` };
+}
+/** With the coach off: the layup's next move, by row name. */
+export function stackNext(a: StackAdvice | undefined): string {
+  if (!a) return '';
+  if (a.kind === 'cure') return 'Next: CURE AND TEST (Enter): the patch can quiet this stack.';
+  if (a.kind === 'add') return `Next: ${low(a.text)}: ADD A PLY (Space).`;
+  if (a.kind === 'off') return `Next: ${low(a.text)}: Space on a ply takes it off.`;
+  return `Next: ${a.text} (← → on it).`;
 }
 /** A step of the layup as keys to press, from the row the cursor is on. */
 export function goStack(a: StackAdvice, row: number, again = false): string {
@@ -303,7 +326,7 @@ export function stackFix(pm: PanelModel): string {
   const pl = pm.plies, { best } = bestLoop(pm), sym = symmetric(pl);
   if (best?.st === 3) return sym ? 'This stack will do: the patch can quiet it with gain to spare. Enter cures it' : 'The patch can quiet this stack, but it is not symmetric: mirror the top half in the bottom half, or Enter cures it as it is';
   if (pl.length !== 6) return `${pl.length} plies: six is the sweet spot (${pl.length < 6 ? 'Space on ADD A PLY' : 'Space on a ply takes it off'})`;
-  if (!sym) return 'The stack is not symmetric: turn plies until the bottom half mirrors the top';
+  if (!sym) return 'The stack is not symmetric: turn plies until the bottom half mirrors the top (ply 1 like ply 6, 2 like 5, 3 like 4)';
   return best ? 'The patch can quiet this stack, but with little gain to spare: turn plies (the outer ones count most) and watch the checklist' : 'The patch will not be able to quiet this stack enough: turn plies (the outer ones count most) and watch the checklist';
 }
 
@@ -323,7 +346,7 @@ export function loopChecks(pm: PanelModel, loop: Loop = pm.loop): Check[] {
 export function loopTip(B: PanelBench, row: number, egg = false): string {
   if (egg) return 'The back bench: Space looks at what lies under the cloth.';
   return [`GAIN: how hard the patch pushes back, in ${GAIN_DB} dB steps. More is quieter, until one of the panel’s modes squeals. ← →.`,
-    'PHASE: when the patch pushes. Its controller answers late, so the push must lead: near 180° it calms the panel, far from that it feeds a squeal. ← →.',
+    'PHASE: when the patch pushes (the dial). Its controller answers late, so the push must lead: near 180° it calms the panel. Past +180° it reads −180°, the same point. ← →.',
     'LOOP: switches the patch’s feedback on or off. Off, the panel is as loud as it was when tapped (OPEN LOOP). Space.',
     'RE-LAY THE PANEL: back to the stack, to turn plies and cure again. The loop is switched off; its gain and phase stay. Space.',
     `SIGN IT OFF: ends the level with the panel as it is now. It must be at ${B.target} dB or less. Space or Enter.`][row] || '';
@@ -331,15 +354,16 @@ export function loopTip(B: PanelBench, row: number, egg = false): string {
 /** What a change to the loop did. `was`: the loop before it. `row`: 0 the gain, 1 the phase, 2 the switch. */
 export function loopChange(pm: PanelModel, was: Loop, row: number): Change {
   const B = pm.b, T = B.target, now = pm.loop, L0 = pm.level(pm.modes(pm.plies, was)), L1 = pm.level(), g0 = pm.margin(was, pm.plies), g1 = pm.margin();
-  const head = row === 0 ? `GAIN ${gainName(B, now.gain)}` : row === 1 ? `PHASE ${ang(now.phase)}` : now.on ? 'Loop on' : 'Loop off';
+  const head = row === 0 ? `GAIN ${gainName(B, now.gain)}` : row === 1 ? `PHASE ${ang(now.phase)}${now.phase === -180 && was.phase === 165 ? ' (past +180° it reads −180°, the same point)' : ''}` : now.on ? 'Loop on' : 'Loop off';
   let s: string;
   if (!now.on) s = row === 2 ? `Loop off: the panel is back to ${dB(L1, T)} dB.` : `${head}. Nothing changes yet: the loop is off.`;
   else if (now.gain <= 0) s = `${head}: with the GAIN at zero the patch does not push yet.`;
-  else if (L1 === Infinity) s = `${head}: it squeals. One of the panel’s modes has lost its damping.`;
+  else if (L1 === Infinity) s = `${head}: it squeals. The patch now feeds one of the panel’s modes instead of calming it.`;
   else {
-    const lev = L0 === Infinity ? `${dB(L1, T)} dB, and no squeal` : Math.abs(L1 - L0) < 0.05 ? `${dB(L1, T)} dB, as before` : `${dB(L1, T)} dB, ${L1 < L0 ? 'down' : 'up'} from ${dB(L0, T)}`;
-    const mar = g1 === Infinity ? 'no squeal within reach' : g0 === Infinity || g0 <= 0 || Math.abs(g1 - g0) < 0.05 ? `margin ${g1.toFixed(1)} dB` : `margin ${g1.toFixed(1)} dB, ${g1 > g0 ? 'up' : 'down'} from ${g0.toFixed(1)}`;
-    s = `${head}: ${lev}; ${mar}.`;
+    const d = (x: number, y: number) => (Math.abs(x - y) < 0.05 ? 'as before' : `${x < y ? 'down' : 'up'} ${Math.abs(x - y).toFixed(1)}`);
+    const lev = L0 === Infinity ? `${dB(L1, T)} dB, and no squeal` : `${dB(L1, T)} dB (${d(L1, L0)})`;
+    const mar = g1 === Infinity ? 'no squeal within reach' : g1 < GAIN_DB ? `margin ${g1.toFixed(1)} dB: one more step of GAIN and it squeals` : g0 === Infinity || g0 <= 0 ? `margin ${g1.toFixed(1)} dB` : `margin ${g1.toFixed(1)} dB (${d(g1, g0)})`;
+    s = `${head}: ${lev}, ${mar}.`;
   }
   return { text: s, flips: flipsOf(loopChecks(pm, was), loopChecks(pm, now)) };
 }
@@ -366,8 +390,8 @@ export function adviseLoop(pm: PanelModel): LoopAdvice | undefined {
   if (gj === 0) { if (safe(g1) || !dph) return { row: 0, dir: 1, n: 1, text: 'Give it a little push, to see the patch bite', best };
     return { row: 1, dir: pdir, n: until(g1), text: 'With this PHASE the first step of GAIN would squeal: bring the PHASE round first, towards 180°', best }; }
   if (!safe(lp)) return dph && safe({ ...lp, phase: best.phase }) ? { row: 1, dir: pdir, n: pn, text: 'It squeals because the push comes at the wrong moment: bring the PHASE round', best } : { row: 0, dir: -1, n: 1, text: 'Too much gain: lower it until the squeal stops', best };
-  if (dph) return safe(ph1) ? { row: 1, dir: pdir, n: pn, text: `Bring the PHASE round to ${ang(best.phase)}: the margin before a squeal grows on the way`, best } : { row: 0, dir: -1, n: 1, text: 'One step less GAIN first, so the next step of PHASE does not squeal', best };
-  return gj < best.j ? { row: 0, dir: 1, n: best.j - gj, text: `Now raise the GAIN until PANEL is at ${B.target} dB or less (the level wobbles on the way)`, best } : { row: 0, dir: -1, n: gj - best.j, text: 'A little less GAIN leaves more margin before a squeal', best };
+  if (dph) return safe(ph1) ? { row: 1, dir: pdir, n: pn, text: `Bring the PHASE round to ${best.phase === -180 ? '180° (−180° on the dial)' : ang(best.phase)}: the margin grows on the way`, best } : { row: 0, dir: -1, n: 1, text: 'One step less GAIN first, so the next step of PHASE does not squeal', best };
+  return gj < best.j ? { row: 0, dir: 1, n: best.j - gj, text: `Now raise the GAIN until PANEL reads ${B.target} dB or less`, best } : { row: 0, dir: -1, n: gj - best.j, text: 'A little less GAIN leaves more margin before a squeal', best };
 }
 /** With the coach off: what is wrong with the loop and what answers it, in a sentence. */
 export function loopFix(pm: PanelModel): string {
@@ -378,6 +402,14 @@ export function loopFix(pm: PanelModel): string {
   if (lp.gain <= 0) return 'The GAIN is at zero: → on GAIN makes the patch push';
   if (L === Infinity) return 'Squealing: lower the GAIN, or bring the PHASE round towards 180°';
   return `Too loud: ${dB(L, B.target)} dB, and it wants ${B.target}. More GAIN is quieter until it squeals; a PHASE near 180° leaves the most margin`;
+}
+/** With the coach off: the patch's next move, by row name. */
+export function loopNext(a: LoopAdvice | undefined): string {
+  if (!a) return '';
+  if (a.row === 4) return 'Next: SIGN IT OFF (Enter).';
+  if (a.row === 3) return 'Next: RE-LAY THE PANEL (Space): no gain and phase quiet this stack.';
+  const name = LOOP_ROWS[a.row].replace(' ▸', '');
+  return `Next: ${low(a.text)} (${a.dir === 0 ? `Space on ${name}` : `${a.dir > 0 ? '→' : '←'} on ${name}`}).`;
 }
 /** A step of part three as keys to press, from the row the cursor is on. */
 export function goLoop(a: LoopAdvice, row: number, again = false): string {
@@ -399,14 +431,14 @@ export function loopPass(pm: PanelModel): string {
 /** The card at the start of each part: three short lines in big type, each new word with its meaning in passing. `small` and `src` are for H's card, under "The details". Every number is the level's own. */
 export function jobCard(part: 'hull' | 'layup' | 'loop', sp: HullSpec, B: PanelBench): Job {
   if (part === 'hull') return { kicker: 'PART 1 OF 3 · THE HULL',
-    job: `Make the owner’s cabin quiet: no louder than ${sp.target} dB (decibels: 10 fewer sounds about half as loud) at any engine speed from ${sp.range[0]} to ${sp.range[1]} rpm (turns a minute), adding no more than ${sp.budget} kg.`,
-    how: 'The engine shakes the hull, and each panel of its plating rings at a pitch of its own (in Hz: shakes a second). Run the engine up to see where the cabin is loud, then fit fixes from the list until the CABIN line stays under the LIMIT.',
-    then: 'Run it up once more to prove it, and go on.',
-    small: `The checklist at the bottom right says in words whether the cabin is quiet enough and where it is loudest; the dashed line on the chart above it is what a run-up would record now, the white one what the last run-up did record. On the plot at the top right each measured panel is a flat line at the pitch it rings at, and the engine’s and propeller’s shakes are slanted rays: a red dot is a panel ringing at a speed where the cabin is too loud, an amber one a panel ringing loud where the cabin is still under the limit. Every fix adds weight. Three stars: ${sp.stars.kg3} kg or less added; two: ${sp.stars.kg2} kg or less.`,
+    job: `Make the owner’s cabin quiet: ${sp.target} dB or less at every engine speed from ${sp.range[0]} to ${sp.range[1]} rpm, adding no more than ${sp.budget} kg.`,
+    how: 'Run the engine up to see where the cabin is too loud. Then fit fixes to the panels that ring until the line stays under the LIMIT.',
+    then: 'Run it up again to prove it.',
+    small: `dB (decibels) measure loudness: 10 dB less sounds about half as loud. rpm: the engine’s turns a minute. Hz: shakes a second; each panel rings at a pitch of its own. The checklist at the bottom right says in words whether the cabin is quiet enough and where it is loudest; the dashed line on the chart above it is what a run-up would record now, the white one what the last run-up did record. On the plot at the top right each measured panel is a flat line at the pitch it rings at, and the engine’s and propeller’s shakes are slanted rays: a red dot is a panel ringing at a speed where the cabin is too loud, an amber one a panel ringing loud where the cabin is still under the limit. Every fix adds weight. Three stars: ${sp.stars.kg3} kg or less added; two: ${sp.stars.kg2} kg or less.`,
     src: 'Peter Beck was a project engineer on a yacht in New Plymouth and consulted scientists from Industrial Research about acoustic vibration on it (Metro, 2008). The hull, its panels and every number here are the game’s own.' };
   if (part === 'layup') return { kicker: 'PART 2 OF 3 · THE CARBON PANEL',
     job: 'Build a carbon panel that can be made quiet: a stack of six plies (a ply is one sheet of carbon fibre, all its fibres running one way).',
-    how: 'Turn each ply to 0°, 45°, 90° or −45°: the angles decide how stiff the panel is each way, and so the pitches it rings at. The checklist says whether the patch you will fit next can quiet this stack. Keep it symmetric: the bottom half a mirror of the top.',
+    how: 'Turn each ply to 0°, 45°, 90° or −45°: the angles decide how stiff the panel is each way, and so the pitches it rings at. The checklist says whether the patch you fit next (a wafer that pushes back on the panel’s shaking) can quiet this stack. Keep it symmetric: the bottom half a mirror of the top.',
     then: 'Cure it (bake it hard) and tap it.',
     small: `OPEN LOOP is the panel’s level with the patch off: the lower the better, and ${OPEN_OK} dB or less is a safe start. The patch takes about 14 dB off it. The ticks on the chart are the pitches this stack will ring at (its modes); an amber one sits on the shaker’s hum, and is loud until the patch calms it. The stack takes ${B.plies[0]} to ${B.plies[1]} plies. A stack that is not symmetric would warp as it cures on a real bench; the game does not score that.` };
   return { kicker: 'PART 3 OF 3 · THE PATCH',

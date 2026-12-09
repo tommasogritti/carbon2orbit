@@ -61,6 +61,10 @@ export function hullPass(s: S): string {
 }
 /** Part one's next step, after what the last change did. */
 function hullSay(s: S): string {
+  const sp = s.p.hull, a = s.adv, r = hullSay0(s);
+  return s.movedOnce ? r : r.replace('to put the accelerometer on', 'to put the accelerometer (the sensor at the end of the cable) on');
+}
+function hullSay0(s: S): string {
   const sp = s.p.hull, a = s.adv;
   if (!a) return `${note(s)}${s.fixLine}.`;
   if (a.tool === 5) return `${note(s) || 'It should pass now. '}Enter runs the engine up to prove it.`;
@@ -81,7 +85,7 @@ function laySay(s: S): string {
 function loopSay(s: S): string {
   const a = s.ladv; if (!a) return `${note(s)}${s.fixLine}.`;
   const st = s.pm.stars(), up = a.row === 0 && a.dir > 0;
-  if (s.didRow === a.row && s.row === a.row && a.dir) return `${note(s)}${up && / up from [\d.]+;/.test(s.note) ? 'That wobble is expected. ' : ''}${goLoop(a, s.row, true)}`;
+  if (s.didRow === a.row && s.row === a.row && a.dir) return `${note(s)}${up && /dB \(up [\d.]+\)/.test(s.note) ? 'That wobble is expected. ' : ''}${goLoop(a, s.row, true)}`;
   return `${note(s)}${st > 0 ? `Quiet enough for ${st} star${st === 1 ? '' : 's'} already (Enter would sign it off). For more: ${low(a.text)}` : a.text}. ${goLoop(a, s.row)}`;
 }
 
@@ -93,9 +97,9 @@ export const HULL_STEPS: Step<S>[] = [
   { id: 'goon', when: (s) => hull(s) && s.canGoOn(), say: hullPass,
     target: (s) => (s.s1 < 3 && s.lighter && s.tool !== 6 ? (s.lighter.panel !== s.sensor ? onPanel(s, s.lighter.panel) : onTool(s, 2)) : onTool(s, 6)) },
   { id: 'first', when: (s) => hull(s) && s.runs === 0,
-    say: (s) => `The checklist (bottom right) is a prediction: the cabin would be ${low(headline(s.cs) || 'quiet enough')}. Press Enter to run the engine up and measure it.`, target: (s) => onTool(s, 5, false) },
+    say: (s) => `The checklist (bottom right) is a prediction: the cabin would be ${low(headline(s.cs) || 'quiet enough')} (rpm: the engine’s turns a minute). Press Enter to run the engine up and measure it.`, target: (s) => onTool(s, 5, false) },
   { id: 'chart', once: true, when: (s) => hull(s) && !s.cs[0]?.ok && !!s.result, until: (_s, poked) => poked, bad: () => true,
-    say: (s) => `Too loud: ${dB(s.result!.db, s.p.hull.target)} dB at ${Math.round(s.result!.rpm)} rpm, and the limit is ${s.p.hull.target}. The red stretch of the line is over the LIMIT. The engine is now held at ${Math.round(s.result!.rpm)} rpm. Press ↓ to go on to the fixes.`,
+    say: (s) => `Too loud: ${dB(s.result!.db, s.p.hull.target)} dB at ${Math.round(s.result!.rpm)} rpm, and the limit is ${s.p.hull.target} dB (10 dB less sounds half as loud). The red stretch is over the LIMIT. Press ↓ to go on to the fixes.`,
     target: () => ({ box: BOX.trace, dim: [BOX.spec, BOX.tools], r: 3 }) },
   { id: 'advise', when: hull, say: hullSay, target: hullAt },
   // ---- part two: what the checklist is, the plies one at a time, the cure
@@ -107,7 +111,7 @@ export const HULL_STEPS: Step<S>[] = [
   { id: 'lay', when: layup, say: laySay, target: (s) => (s.sadv ? onStack(s, s.sadv.row) : undefined) },
   // ---- part three: the loop on, a little gain, the phase round, the gain up, the sign-off (or back to the stack)
   { id: 'squeal', when: (s) => tuning(s) && s.squealT >= 0, bad: () => true,
-    say: () => 'Squealing: one of the panel’s modes has lost its damping. The amplifier trips in a moment and switches the loop off; nothing is lost.', target: () => ({ box: BOX.bspec, r: 3 }) },
+    say: () => 'Squealing: the patch is feeding the panel’s own shaking back into it. The amplifier trips (switches itself off) in a moment; nothing is lost.', target: () => ({ box: BOX.bspec, r: 3 }) },
   { id: 'sign', when: (s) => tuning(s) && s.ladv?.row === 4, say: (s) => `${s.passLine}.`, target: (s) => onLoop(s, 4, false) },
   { id: 'relay', when: (s) => tuning(s) && s.ladv?.row === 3, bad: () => true,
     say: (s) => `${note(s)}No gain and phase make this stack quiet enough: ${dB(bestLoop(s.pm).floor, s.p.bench.target)} dB at best, and it wants ${s.p.bench.target}. ${goLoop(s.ladv!, s.row)}`, target: (s) => onLoop(s, 3) },
