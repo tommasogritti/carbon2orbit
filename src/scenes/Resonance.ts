@@ -237,7 +237,7 @@ export class ResonanceScene extends Phaser.Scene {
     const t = this.tx;
     t.call = f(203, 4.5, '', AMBER, 4.2, '600').setOrigin(0.5, 0).setStroke('#000000', 1.3).setWordWrapWidth(186).setAlign('center').setDepth(54);   // clear of the step line and the name plate at the top left, and of the round buttons at the top right; over the coach's dimming
     for (let i = 0; i < 150; i++) this.labels.push(f(0, 0, '', WHITE, 3.1).setPadding(0, 0, 0, 0.8));   // every small word on the screen is one of these, taken afresh each frame (lab); the padding keeps the tails of g, p, q and y, which this small a font's measured height cuts off
-    t.big = f(104, 40, '', WHITE, 8, '700').setOrigin(0.5).setStroke('#000000', 2).setDepth(54);
+    t.big = f(104, 46.5, '', WHITE, 8, '700').setOrigin(0.5).setStroke('#000000', 2).setDepth(54);
     t.cap = f(160, 150, '', WHITE, 5, '600').setOrigin(0.5).setStroke('#000000', 1.6).setWordWrapWidth(280).setAlign('center');
     t.name = f(0, 0, '', WHITE, 3.2).setOrigin(0.5, 1).setStroke('#000000', 1);
     t.tip = f(0, 0, '', '#c9d4e6', 3.1, '600').setWordWrapWidth(90).setLineSpacing(0);
