@@ -20,6 +20,7 @@ import { editLook } from './looks/edit';
 import { diaryLook } from './looks/diary';
 import { eyesLook } from './looks/eyes';
 import { hullLook } from './looks/hull';
+import { grainLook } from './looks/grain';
 import { reentryLook } from './looks/reentry';
 import { catchLook } from './looks/catch';
 import { cislunarLook } from './looks/cislunar';
@@ -273,6 +274,7 @@ export const LOOKS: Record<string, Look> = { listing: listingLook, workshop: wor
   diary: diaryLook,
   eyes: eyesLook,
   hull: hullLook,
+  grain: grainLook,
   reentry: reentryLook,
   catch: catchLook,
   cislunar: cislunarLook,

@@ -1,5 +1,5 @@
 // Builds src/survey/land.json, the real southern tip of the Māhia Peninsula for the open-world telling of
-// "Go Find the Launch Site" (spec §10.29): 6.4 km square, from the hills of Onenui Station down to the headland
+// "Go Find the Launch Site" (spec §10.30): 6.4 km square, from the hills of Onenui Station down to the headland
 // where Launch Complex 1 was later built, with the country round it for the horizon.
 //
 // Sources, fetched once into a cache folder and then read from it:

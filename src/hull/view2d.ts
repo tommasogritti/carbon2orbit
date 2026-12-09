@@ -102,7 +102,7 @@ export function shedBg(c: C2, _sp: HullSpec, hd: boolean) {
   // the lazarette: steering gear over the rudder stock
   rr(c, sx(1.5), sy(2.1), 7, 5, 0.5, '#6a7177'); line(c, sx(2.1), sy(1.45), sx(2.1), sy(1.9), '#4f565b', 0.8);
   // chalk on the plate: the rooms
-  text(c, 'LAZARETTE', sx(2.3), sy(3.8), 2.6, 'rgba(250,250,240,0.75)', 700); text(c, 'ENGINE ROOM', sx(7.6), sy(3.8), 2.6, 'rgba(250,250,240,0.75)', 700); text(c, "OWNER'S CABIN", sx(14.3), sy(3.5), 2.6, 'rgba(250,250,240,0.75)', 700);
+  text(c, 'LAZARETTE (STERN STORE)', sx(2.3), sy(3.8), 2.6, 'rgba(250,250,240,0.75)', 700); text(c, 'ENGINE ROOM', sx(7.6), sy(3.8), 2.6, 'rgba(250,250,240,0.75)', 700); text(c, "OWNER'S CABIN", sx(14.3), sy(3.5), 2.6, 'rgba(250,250,240,0.75)', 700);
   text(c, 'FR 21', sx(10.4), sy(4.0), 1.8, 'rgba(250,250,240,0.6)', 600);
   // a portable lamp on a stand inside, and its pool of light
   line(c, sx(13.2), sy(FLOOR), sx(13.2), sy(2.7), '#2b2e31', 0.5); rr(c, sx(13.2) - 2, sy(2.95), 4, 2.6, 0.4, '#e0b040'); el(c, sx(13.2), sy(2.95) + 1.3, 1.4, 0.9, '#fff4d0');

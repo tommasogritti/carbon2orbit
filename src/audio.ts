@@ -57,7 +57,7 @@ export function musicOut() { const c = ac(); return { ctx: c, bus: musicBus as A
  * keeps every node it makes; `drop(end)` says the note just made is over at `end`; `sweep(now)`, from the scheduler, unplugs what
  * is past (`sweep(Infinity)`: all of it). A finished note left plugged in stays in the mix until the browser collects it, and the
  * audio thread works through every one of them, every 128 samples: with some 330 new nodes a second the open ride's score broke
- * up after ten to thirty seconds and then stopped the sound altogether (spec §10.29, 9 Dec 2026).
+ * up after ten to thirty seconds and then stopped the sound altogether (spec §10.30, 9 Dec 2026).
  */
 export function perNote(ctx: AudioContext) {
   const bag: AudioNode[] = []; let trash: [number, AudioNode[]][] = [];

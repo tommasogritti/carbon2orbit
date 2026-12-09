@@ -43,7 +43,7 @@ export function patchImg(id: string) {
 }
 export const W = 320;
 export const H = 180;
-export const SCENE_FOR: Record<string, string> = { platform: 'Platform', launch: 'Launch', hotfire: 'Hotfire', 'heli-catch': 'Heli', 'orbit-raise': 'OrbitRaise', sprint: 'Sprint', 'fault-finder': 'FaultFinder', splashdown: 'Splashdown', cruise: 'Cruise', 'countdown-race': 'CountdownRace', ride: 'Ride', 'orbit-ops': 'OrbitOps', 'dual-count': 'DualCount', 'arc-lab': 'ArcLab', 'edit-bay': 'EditBay', 'slot-finder': 'SlotFinder', 'hat-trick': 'HatTrick', 'fit-out': 'FitOut', sandbar: 'Sandbar', 'chill-down': 'ChillDown', descent: 'Descent', catch: 'Catch', drive: 'Drive', whiteboard: 'Whiteboard', 'road-trip': 'RoadTrip', pursuit: 'Pursuit', eyes: 'Eyes', resonance: 'Resonance', survey: 'Survey' };
+export const SCENE_FOR: Record<string, string> = { platform: 'Platform', launch: 'Launch', hotfire: 'Hotfire', 'heli-catch': 'Heli', 'orbit-raise': 'OrbitRaise', sprint: 'Sprint', 'fault-finder': 'FaultFinder', splashdown: 'Splashdown', cruise: 'Cruise', 'countdown-race': 'CountdownRace', ride: 'Ride', 'orbit-ops': 'OrbitOps', 'dual-count': 'DualCount', 'arc-lab': 'ArcLab', 'edit-bay': 'EditBay', 'slot-finder': 'SlotFinder', 'hat-trick': 'HatTrick', 'fit-out': 'FitOut', sandbar: 'Sandbar', 'chill-down': 'ChillDown', descent: 'Descent', catch: 'Catch', drive: 'Drive', whiteboard: 'Whiteboard', 'road-trip': 'RoadTrip', pursuit: 'Pursuit', eyes: 'Eyes', resonance: 'Resonance', grain: 'Grain', survey: 'Survey' };
 export const FONT = UI;
 
 export const plain = (s: string) => s;
@@ -125,6 +125,7 @@ export function initInput(game: Phaser.Game) {
     if (e.code === 'KeyT' && !e.repeat) track();
     if (e.code === 'KeyG' && !e.repeat && !overlayOpen()) { toggleGfx(game); e.preventDefault(); return; }
     if (e.code === 'KeyH' && !e.repeat && helpOpen) { overlayConfirm(); e.preventDefault(); return; } // H closes the panel it opened
+    if (e.code === 'KeyI' && !e.repeat && hintSc) { showHint(game); e.preventDefault(); return; } // I, with a hint up, shows the next
     if (!e.repeat && !overlayOpen() && hotkeys[e.code]) { hotkeys[e.code]!(); e.preventDefault(); return; }
     const k = MAP[e.code];
     if (!k) return;
@@ -299,7 +300,7 @@ const runAverage = () => (run.frames > 30 ? run.steps / run.frames : 1);
  * What the keys do, per scene. A scene whose controls depend on the level (or the phase) defines `help()` instead and
  * returns the same shape; every new mechanic must provide one or the other.
  */
-export interface Help { title: string; rows: [keys: string, does: string][]; note?: string }
+export interface Help { title: string; rows: [keys: string, does: string][]; note?: string; /** HTML shown before the keys (a level's job card, scenes/guide.ts), and extra buttons beside Back to the game. */ lead?: string; btns?: Btn[] }
 export const CONTROLS: Record<string, Help> = {
   Map: { title: 'World map', rows: [['← ↑ ↓ →', 'Walk to the nearest level in that direction'], ['Enter', 'Open the level, card or person you are standing on'], ['N', 'Walk straight to the next level to play'], ['P', 'Free play: pick any level, card or person from a list. Nothing is scored'], ['L', 'Your score and the leaderboard'], ['C', 'Who made the game, and its source']], note: 'Greyed-out levels open once every earlier level on the story path is finished, or at once in free play.' },
   Platform: { title: 'Platform level', rows: [['← →', 'Run'], ['Space', 'Jump: hold for a higher jump. Land on a troublemaker to see it off'], ['Space (jet pack)', 'Hold to fly while the jet pack lasts'], ['Space (gumboots)', 'Press again in mid-air for a second jump']], note: 'Collect every part, then reach the goal. Bubbles are power-ups; the timer bar shows how long one lasts.' },
@@ -309,6 +310,8 @@ export const CONTROLS: Record<string, Help> = {
   Sprint: { title: 'Rocket bike sprint', rows: [['Space', 'Hold to open the peroxide valve'], ['← →', 'Tap to keep the balance needle centred']], note: 'The faster you go, the more it wobbles. Stay upright to the flag.' },
 };
 let helpOpen = false;
+/** The scene whose hint card is up (it is paused), or undefined. */
+let hintSc: any;
 const kbd = (s: string) => s.replace(/(←|→|↑|↓|Space|Enter|Esc|\b[A-Z]\b)/g, '<kbd>$1</kbd>');
 /** Ask before leaving a level for the map: the run so far is not saved. */
 export function leaveLevel(game: Phaser.Game) {
@@ -324,13 +327,14 @@ export function leaveLevel(game: Phaser.Game) {
  * in the scene's own currency), or undefined when there is none left.
  */
 export function showHint(game: Phaser.Game) {
-  if (overlayOpen()) return;
-  const sc = game.scene.getScenes(true)[0] as any;
+  if (hintSc && !overlayOpen()) hintSc = undefined;
+  if (overlayOpen() && !hintSc) return;
+  const again = !!hintSc, sc = hintSc || (game.scene.getScenes(true)[0] as any);   // the hint card is up: I, or the button, shows the next one in its place
   if (!sc || typeof sc.hint !== 'function') return;
   const h: { title: string; text: string; cost?: string } | undefined = sc.hint();
-  sc.scene.pause(); snd.select();
+  if (!again) sc.scene.pause(); hintSc = sc; snd.select();
   showCard(`<div class="kicker">HINT · GAME PAUSED</div><h1>${h ? h.title : 'No more hints'}</h1><p>${h ? h.text : 'That is everything the hints can tell you here.'}</p>${h?.cost ? `<p class="src">${h.cost}</p>` : ''}`,
-    [{ label: 'Back to the game', fn: () => sc.scene.resume() }]);
+    [{ label: 'Back to the game', fn: () => { hintSc = undefined; sc.scene.resume(); } }]);
 }
 /** Pause whatever is running and show its controls. */
 export function showHelp(game: Phaser.Game) {
@@ -340,8 +344,9 @@ export function showHelp(game: Phaser.Game) {
   if (!h) return;
   const rows: [string, string][] = [...h.rows, ['+ −', 'Game speed in a level: faster scores more, slower scores less'], ['H', 'Show or hide this panel'], ['M', 'Sound on or off'], ['T', 'Next soundtrack: four to choose from'], ['Esc', 'In a level: back to the map (asks first)'], ...((sc.hint ? [['I', 'A hint for where you are now']] : []) as [string, string][]), ['G', 'Graphics: SD (standard, for slower computers), HD (high) or XG (3D in the levels that have it)'], ...(DEV ? [['K', 'Developer mode: skip this level'] as [string, string]] : [])];
   sc.scene.pause(); helpOpen = true; snd.select();
-  showCard(`<div class="kicker">CONTROLS · GAME PAUSED</div><h1>${h.title}</h1><table class="keys">${rows.map(([k, t]) => `<tr><td>${kbd(k)}</td><td>${t}</td></tr>`).join('')}</table>${h.note ? `<p class="how">${h.note}</p>` : ''}<p class="src">Arrows also work as W A S D, Space as Z, Enter as X.</p>`,
-    [{ label: 'Back to the game', fn: () => { helpOpen = false; sc.scene.resume(); } }]);
+  const back = () => { helpOpen = false; sc.scene.resume(); };
+  showCard(`<div class="kicker">CONTROLS · GAME PAUSED</div>${h.lead || ''}<h1>${h.title}</h1><table class="keys">${rows.map(([k, t]) => `<tr><td>${kbd(k)}</td><td>${t}</td></tr>`).join('')}</table>${h.note ? `<p class="how">${h.note}</p>` : ''}<p class="src">Arrows also work as W A S D, Space as Z, Enter as X.</p>`,
+    [{ label: 'Back to the game', fn: back }, ...(h.btns || []).map((b) => ({ ...b, fn: () => { back(); b.fn(); } }))]);
 }
 
 export const KIND_LABEL: Record<string, string> = { platform: 'PLATFORM', launch: 'LAUNCH CONTROL', minigame: 'MINI-GAME', card: 'STORY CARD', person: 'PERSON' };

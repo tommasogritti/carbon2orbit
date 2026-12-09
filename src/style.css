@@ -17,6 +17,11 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
 .card .fact { border-left: 4px solid #f2b632; padding: 6px 10px; background: #1c2235; font-size: 14px; }
 .card .fact b { color: #f2b632; }
 .card .how { font-size: 13px; color: #9fd6a8; }
+/* a level's job card (scenes/guide.ts): three short lines in big type, each under its small heading */
+.card .job p { font-size: 22px; line-height: 1.28; margin: 0 0 14px; color: #fff; }
+.card .job b { display: block; font-family: "Chakra Petch", system-ui, sans-serif; font-size: 13px; letter-spacing: 1.5px; color: #f2b632; margin-bottom: 2px; }
+.card .job ~ h1 { font-size: 20px; margin-top: 14px; }
+@media (max-height: 520px) { .card .job p { font-size: 15px; line-height: 1.22; margin-bottom: 5px; } .card .job b { font-size: 11px; margin-bottom: 0; } .card .job ~ .how { font-size: 11px; line-height: 1.3; margin-bottom: 4px; } .card .job ~ .src { display: none; } .card .job ~ .btns { margin-top: 6px; } }
 .card .src { font-size: 12px; color: #8d97b0; }
 .card .src a { color: #7fb4ff; margin-right: 10px; }
 .card .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
@@ -138,3 +143,10 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
 /* the footer keeps one line, so About and Credits stay reachable: the licence line (also on the About card) goes first, then on a phone the switches (free play is the ☰ corner button) */
 @media (max-width: 1080px) { footer .lic { display: none; } }
 @media (max-width: 720px) { #free, #dev { display: none; } }
+/* A phone on its side (the stage under 420 px high): the column of round buttons closes up, so its last two, ⌂ and the hint, stay on the stage. Nothing here applies at any taller size. */
+@media (max-height: 441px) {
+  #mute, #help, #full, #track, #gfx, #home, #hint, #pick { width: 32px; height: 32px; font-size: 15px; }
+  #gfx { font-size: 11px; }
+  #speed { width: 32px; } #speed button { height: 21px; font-size: 15px; } #speed span { padding: 1px 0; }
+  #mute { top: 4px; } #help { top: 39px; } #full { top: 74px; } #track { top: 109px; } #gfx { top: 144px; } #speed { top: 179px; } #home, #pick { top: 251px; } #hint { top: 286px; }
+}
