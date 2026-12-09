@@ -257,7 +257,7 @@ export class ResonanceScene extends Phaser.Scene {
   /** With the coach off, a result or a change is followed by what to try next, by row name (the coach's own advice, without its counts). */
   next(s: string) { return this.nextLine ? `${s} ${this.nextLine}` : s; }
   /** The first time a squeal is named with the coach off: what one is. */
-  squealWord() { if (this.said.has('sq-word')) return ''; this.said.add('sq-word'); return ' (A squeal: the patch fed the panel’s own shaking back into it, and it howled.)'; }
+  squealWord() { if (this.said.has('sq-word')) return ''; this.said.add('sq-word'); return ' (The patch fed the panel’s shaking back into it.)'; }
   /** The checklist, the standing sentences and the coach's advice, from the state as it is now (worked out when the state changes, not each frame). */
   refresh() {
     const on = this.coach.on;
@@ -268,7 +268,7 @@ export class ResonanceScene extends Phaser.Scene {
       this.nextLine = on || AUTO ? '' : st.ok ? 'Next: RUN UP (Enter) to prove it.' : hullNext(m, adviseHull(m), this.sensor);
     } else if (this.act === 'bench') {
       const pm = this.pm;
-      if (this.stage === 'layup') { this.cs = stackChecks(pm); this.fixLine = stackFix(pm); this.sadv = on ? adviseStack(pm) : undefined; this.nextLine = on || AUTO ? '' : stackNext(adviseStack(pm)); }
+      if (this.stage === 'layup') { this.cs = stackChecks(pm); this.sadv = on ? adviseStack(pm) : undefined; this.nextLine = on || AUTO ? '' : stackNext(adviseStack(pm)); this.fixLine = this.nextLine && adviseStack(pm)?.kind !== 'cure' ? `${stackFix(pm, true)}. ${this.nextLine.replace(/\.$/, '')}` : stackFix(pm); }
       else { this.cs = loopChecks(pm); this.fixLine = loopFix(pm); this.passLine = pm.level() <= this.p.bench.target ? loopPass(pm) : ''; this.ladv = on ? adviseLoop(pm) : undefined; this.nextLine = on || AUTO ? '' : loopNext(adviseLoop(pm)); }
     }
   }
@@ -450,7 +450,7 @@ export class ResonanceScene extends Phaser.Scene {
     const sq = this.stage === 'loop' ? pm.squeal() : undefined;
     if (sq) { if (this.squealT < 0) { this.squealT = 0; snd.alarm(); } this.squealT += dt;
       if (this.squealT > 1.4) { pm.loop.on = false; this.squealT = -1; this.tripped++; snd.powerdown(); this.didRow = -1;
-        this.note = `The amplifier tripped (switched itself off): the ${Math.round(sq.f)} Hz mode squealed.`; this.refresh();
+        this.note = `The amplifier tripped (cut out): the ${Math.round(sq.f)} Hz mode squealed.`; this.refresh();
         if (this.coach.on) this.callT = -9; else { const a = adviseLoop(pm), fix = a?.row === 1 ? 'bring the PHASE round (← → on PHASE)' : 'lower the GAIN (← on GAIN)'; this.say(`${this.note}${this.squealWord()} Next: ${fix}, then LOOP back on (Space).`, 8, true); } } }
     else this.squealT = -1;
     if (this.signT >= 0) { this.signT += dt; if (this.signT > (AUTO ? 0.8 : 2.2)) this.end(); }
@@ -684,7 +684,7 @@ export class ResonanceScene extends Phaser.Scene {
     for (const r of [1000, 2000]) lab(String(r), this.cX(r) - (r === 2000 ? 3 : 0), Y0 + 2.6, DIM); lab('RPM', this.cX(1500), Y0 + 2.6, DIM);
     // the generator's lines (dotted), and the mounts' own frequency (dashed, amber)
     for (const s of sp.sources.filter((q) => q.kind === 'gen')) { const y = this.cY(m.freq(s, 0)); this.dash(g, X0, y, X1, y, SRC_COL.gen, 0.8, 0.9, 0.7); lab(`${s.id} ${Math.round(m.freq(s, 0))}`, X1 - 7, y - 2.4, hex(SRC_COL.gen)); }
-    const mf = m.mountMode(); if (mf) { const y = this.cY(mf); this.dash(g, X0, y, X1, y, MOUNT_COL, 0.7, 0.7); lab(`ENGINE BOUNCES ON ITS MOUNTS: ${mf} HZ`, X1 - 0.5, y - 2.4, hex(MOUNT_COL), 1); }
+    const mf = m.mountMode(); if (mf) { const y = this.cY(mf); this.dash(g, X0, y, X1, y, MOUNT_COL, 0.7, 0.7); lab(`ENGINE BOUNCES ON MOUNTS ${mf} HZ`, X1 - 0.5, y + 2.2, hex(MOUNT_COL), 1); }   // under its line: the speeds above 1000 rpm are clear there
     // the rays: the engine's orders solid, the propeller's blade rate in long dashes
     for (const s of sp.sources.filter((q) => q.kind !== 'gen')) { const r1 = Math.min(2000, (110 * 60) / s.order), xe = this.cX(r1), ye = this.cY(m.freq(s, r1));
       if (s.kind === 'engine') g.lineStyle(0.8, SRC_COL.engine, 0.8).lineBetween(X0, Y0, xe, ye); else this.dash(g, X0, Y0, xe, ye, SRC_COL.prop, 0.8, 0.9, 4.2);

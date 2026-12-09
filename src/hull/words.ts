@@ -214,9 +214,9 @@ export function hullNext(m: HullModel, a: HullAdvice | undefined, sensor: number
   const l = loudest(m), same = l.kind === 'panel' && l.i === a.panel;
   if (a.tool === 5) return 'Next: RUN UP (Enter) to prove it.';
   if (a.tool >= 3) return `Next: try ${TOOL_NAMES[a.tool]}: ${a.why}.`;
-  const p = a.panel + 1, mv = a.panel !== sensor ? ': ← → moves the accelerometer there' : '';
+  const p = a.panel + 1, mv = a.panel !== sensor ? ' (← → to it)' : '';
   if (a.tool === 2) return `Next: TAKE OFF a fix from panel ${p}${mv}.`;
-  const by = !a.src || same ? '' : a.src.kind === 'gen' ? `, which ${a.src.id} rings at every speed, the loudest too` : `, which ${a.src.id} rings at ${a.rpm} rpm`;
+  const by = !a.src || same ? '' : a.src.kind === 'gen' ? `, rung by ${a.src.id} at every speed` : `, rung by ${a.src.id} at ${a.rpm} rpm`;
   return `Next: a ${TOOL_NAMES[a.tool]} on panel ${p}${same ? ', the loud one' : by}${mv}.`;
 }
 /** A step of part one as keys to press, from where the accelerometer (`sensor`) and the cursor (`tool`) are. `again`: the player has just pressed this very step. */
@@ -321,9 +321,10 @@ export function goStack(a: StackAdvice, row: number, again = false): string {
   return `${move ? `${move}ply ${a.row + 1}, then ${k}` : `Press ${k} on ply ${a.row + 1}`}${a.n > 1 ? ', ' + times(a.n) : ''}.`;
 }
 
-/** With the coach off: what is wrong with the stack and what answers it, in a sentence. */
-export function stackFix(pm: PanelModel): string {
-  const pl = pm.plies, { best } = bestLoop(pm), sym = symmetric(pl);
+/** With the coach off: what is wrong with the stack and what answers it, in a sentence. `short`: only what is wrong (the next move follows it). */
+export function stackFix(pm: PanelModel, short = false): string {
+  const pl = pm.plies, { best, floor } = bestLoop(pm), sym = symmetric(pl), T = pm.b.target;
+  if (short && best?.st !== 3) return pl.length !== 6 ? `${pl.length} plies` : !sym ? 'The stack is not symmetric' : best ? 'The patch can quiet this stack, but with little gain to spare' : `The patch can get this stack to ${dB(floor, T)} dB at best, and PATCH ON wants ${T}`;
   if (best?.st === 3) return sym ? 'This stack will do: the patch can quiet it with gain to spare. Enter cures it' : 'The patch can quiet this stack, but it is not symmetric: mirror the top half in the bottom half, or Enter cures it as it is';
   if (pl.length !== 6) return `${pl.length} plies: six is the sweet spot (${pl.length < 6 ? 'Space on ADD A PLY' : 'Space on a ply takes it off'})`;
   if (!sym) return 'The stack is not symmetric: turn plies until the bottom half mirrors the top (ply 1 like ply 6, 2 like 5, 3 like 4)';
