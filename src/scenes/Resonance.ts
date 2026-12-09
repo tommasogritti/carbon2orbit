@@ -253,7 +253,7 @@ export class ResonanceScene extends Phaser.Scene {
   /** With the coach on, its line answers a key at once. */
   touch() { if (this.coach.on) this.callT = -9; }
   /** After a change: what it did (the banner leads with it; with the coach off it is the banner for a while), the lines of the checklist it turned (they flash), and the advice from the new state. */
-  changed(ch: Change) { this.note = ch.text; for (const f of ch.flips) this.flash[f.key] = { t: this.t, ok: f.ok, star: f.star }; this.refresh(); if (this.coach.on) this.callT = -9; else this.say(this.next(ch.text), 6); }
+  changed(ch: Change) { this.note = ch.text; for (const f of ch.flips) this.flash[f.key] = { t: this.t, ok: f.ok, star: f.star }; this.refresh(); if (this.coach.on) this.callT = -9; else this.say(ch.says ? ch.text : this.next(ch.text), 6); }
   /** With the coach off, a result or a change is followed by what to try next, by row name (the coach's own advice, without its counts). */
   next(s: string) { return this.nextLine ? `${s} ${this.nextLine}` : s; }
   /** The first time a squeal is named with the coach off: what one is. */
@@ -265,11 +265,11 @@ export class ResonanceScene extends Phaser.Scene {
       const m = this.hm, st = hullLook(m); this.cs = hullChecks(m, st); this.diagLine = hullDiag(m); this.fixLine = `${this.diagLine} ${hullFix(m)}`;
       this.lighter = st.ok && st.stars < 3 ? lighterHull(m) : undefined;
       this.adv = !on ? undefined : st.ok ? (this.lead3() && this.lighter ? this.lighter : { tool: 5, panel: -1, n: 1, why: '' }) : adviseHull(m, this.did);
-      this.nextLine = on || AUTO ? '' : st.ok ? 'Next: RUN UP (Enter) to prove it.' : hullNext(m, adviseHull(m), this.sensor);
+      this.nextLine = on || AUTO ? '' : st.ok ? 'Next: RUN UP (Enter) to prove it.' : hullNext(m, adviseHull(m), this.sensor, this.did);
     } else if (this.act === 'bench') {
       const pm = this.pm;
-      if (this.stage === 'layup') { this.cs = stackChecks(pm); this.sadv = on ? adviseStack(pm) : undefined; this.nextLine = on || AUTO ? '' : stackNext(adviseStack(pm)); this.fixLine = this.nextLine && adviseStack(pm)?.kind !== 'cure' ? `${stackFix(pm, true)}. ${this.nextLine.replace(/\.$/, '')}` : stackFix(pm); }
-      else { this.cs = loopChecks(pm); this.fixLine = loopFix(pm); this.passLine = pm.level() <= this.p.bench.target ? loopPass(pm) : ''; this.ladv = on ? adviseLoop(pm) : undefined; this.nextLine = on || AUTO ? '' : loopNext(adviseLoop(pm)); }
+      if (this.stage === 'layup') { this.cs = stackChecks(pm); this.sadv = on ? adviseStack(pm) : undefined; this.nextLine = on || AUTO ? '' : stackNext(adviseStack(pm), this.didRow); this.fixLine = this.nextLine && adviseStack(pm)?.kind !== 'cure' ? `${stackFix(pm, true)}. ${this.nextLine.replace(/\.$/, '')}` : stackFix(pm); }
+      else { this.cs = loopChecks(pm); this.fixLine = loopFix(pm); this.passLine = pm.level() <= this.p.bench.target ? loopPass(pm) : ''; this.ladv = on ? adviseLoop(pm) : undefined; this.nextLine = on || AUTO ? '' : loopNext(adviseLoop(pm), this.didRow, this.p.bench.target); }
     }
   }
   /** A run-up has passed with fewer than three stars: the coach then leads the way to three. */
@@ -683,12 +683,14 @@ export class ResonanceScene extends Phaser.Scene {
     for (const hz of [50, 100]) lab(String(hz), X0 - 1.2, this.cY(hz), DIM, 1);
     for (const r of [1000, 2000]) lab(String(r), this.cX(r) - (r === 2000 ? 3 : 0), Y0 + 2.6, DIM); lab('RPM', this.cX(1500), Y0 + 2.6, DIM);
     // the generator's lines (dotted), and the mounts' own frequency (dashed, amber)
-    for (const s of sp.sources.filter((q) => q.kind === 'gen')) { const y = this.cY(m.freq(s, 0)); this.dash(g, X0, y, X1, y, SRC_COL.gen, 0.8, 0.9, 0.7); lab(`${s.id} ${Math.round(m.freq(s, 0))}`, X1 - 7, y - 2.4, hex(SRC_COL.gen)); }
-    const mf = m.mountMode(); if (mf) { const y = this.cY(mf); this.dash(g, X0, y, X1, y, MOUNT_COL, 0.7, 0.7); lab(`ENGINE BOUNCES ON MOUNTS ${mf} HZ`, X1 - 0.5, y + 2.2, hex(MOUNT_COL), 1); }   // under its line: the speeds above 1000 rpm are clear there
+    // the lines' names in one column at the right edge, each on a backing and kept 3.4 units from the next (drawn after the lines)
+    const names: { s: string; y: number; col: string }[] = [];
+    for (const s of sp.sources.filter((q) => q.kind === 'gen')) { const y = this.cY(m.freq(s, 0)); this.dash(g, X0, y, X1, y, SRC_COL.gen, 0.8, 0.9, 0.7); names.push({ s: `${s.id} ${Math.round(m.freq(s, 0))}`, y, col: hex(SRC_COL.gen) }); }   // short, so it stays right of 1800 rpm, clear of the dots in the band
+    const mf = m.mountMode(); if (mf) { const y = this.cY(mf); this.dash(g, X0, y, X1, y, MOUNT_COL, 0.7, 0.7); names.push({ s: `ENGINE BOUNCES ON MOUNTS ${mf} HZ`, y, col: hex(MOUNT_COL) }); }
     // the rays: the engine's orders solid, the propeller's blade rate in long dashes
     for (const s of sp.sources.filter((q) => q.kind !== 'gen')) { const r1 = Math.min(2000, (110 * 60) / s.order), xe = this.cX(r1), ye = this.cY(m.freq(s, r1));
       if (s.kind === 'engine') g.lineStyle(0.8, SRC_COL.engine, 0.8).lineBetween(X0, Y0, xe, ye); else this.dash(g, X0, Y0, xe, ye, SRC_COL.prop, 0.8, 0.9, 4.2);
-      lab(s.id, xe + (r1 < 2000 ? 0 : -2), ye - 2.4, hex(SRC_COL[s.kind])); }
+      if (r1 < 2000) lab(s.id, xe, ye - 2.4, hex(SRC_COL[s.kind])); else names.push({ s: s.id, y: ye, col: hex(SRC_COL[s.kind]) }); }
     // the measured panels' modes (a fix moves the line over 0.4 s; the bare mode stays as a faint dashed ghost), and where they meet a ray in the band
     const used: number[] = [];   // labels' heights so far: a label within 3 units of another moves 5 units right per clash
     for (const i of this.measured) {
@@ -703,6 +705,8 @@ export class ResonanceScene extends Phaser.Scene {
     // where the engine is now: a white cursor, carried on through the trace below
     g.lineStyle(0.7, 0xffffff, 0.9).lineBetween(this.cX(this.rpm), Y0, this.cX(this.rpm), Y1);
     lab(`${Math.round(this.rpm)}`, this.cX(this.rpm), Y1 - 2.4, WHITE);
+    { names.sort((a, b) => b.y - a.y); let floor = Y0 - 1.6; const ys = names.map((n) => { const y = Math.min(n.y - 1.9, floor); floor = y - 3.4; return y; });
+      names.forEach((n, k) => tag(this.pen, X1 - 1.8, ys[k], n.s, n.col, 1, 0.5, 0x0b0f16)); }   // last, over the lines and the cursor
   }
   dash(g: Gfx, x0: number, y0: number, x1: number, y1: number, col: number, w: number, a: number, seg = 2.4) { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.floor(L / seg)); g.lineStyle(w, col, a); for (let i = 0; i < n; i += 2) { const k0 = i / n, k1 = Math.min(1, (i + 1) / n); g.lineBetween(x0 + (x1 - x0) * k0, y0 + (y1 - y0) * k0, x0 + (x1 - x0) * k1, y0 + (y1 - y0) * k1); } }
   // ---- the accelerometer's spectrum
@@ -718,8 +722,9 @@ export class ResonanceScene extends Phaser.Scene {
     for (let f = 2; f <= 110; f += 1) { const n = (Math.sin(f * 7.1 + this.t * 13) + Math.sin(f * 3.3 - this.t * 9)) * (1 - settle) * 4; const y = Y(m.panelFloor(i, f) + n); if (f === 2) g.moveTo(X(f), y); else g.lineTo(X(f), y); }
     g.strokePath();
     // the tones: a spike at each source's frequency now, as tall as this panel answers it
-    const lab = (s: string, x: number, y: number, col: string, oy = 1) => this.lab(x, y, s, col, 0.5, oy), tones = m.panelTones(i, this.rpm);
-    for (const t of tones) { if (t.f > 110) continue; const x = X(t.f), y = Y(t.db + 8); if (t.s.kind === 'prop') this.dash(g, x, Y(20), x, y, SRC_COL.prop, 1, 0.95, 1.6); else if (t.s.kind === 'gen') this.dash(g, x, Y(20), x, y, SRC_COL.gen, 1, 0.95, 0.8); else g.lineStyle(1, SRC_COL.engine, 0.9).lineBetween(x, Y(20), x, y); lab(t.s.id, x, y - 0.4, hex(SRC_COL[t.s.kind])); }
+    const lab = (s: string, x: number, y: number, col: string, oy = 1) => this.lab(x, y, s, col, 0.5, oy), tones = m.panelTones(i, this.rpm), placed: [number, number][] = [];
+    for (const t of tones.slice().sort((a, b) => b.db - a.db)) { if (t.f > 110) continue; const x = X(t.f), y0t = Y(t.db + 8); let y = y0t; const spikes = tones.filter((o) => o !== t && o.f <= 110).map((o) => [X(o.f), Y(o.db + 8)] as const);
+      while (y > y0 + 12 && (placed.some(([px, py]) => Math.abs(px - x) < 5 && Math.abs(py - y) < 3.2) || spikes.some(([sx2, top]) => Math.abs(sx2 - x) < 2.5 && y > top - 0.5))) y -= 3.2; placed.push([x, y]); if (t.s.kind === 'prop') this.dash(g, x, Y(20), x, y0t, SRC_COL.prop, 1, 0.95, 1.6); else if (t.s.kind === 'gen') this.dash(g, x, Y(20), x, y0t, SRC_COL.gen, 1, 0.95, 0.8); else g.lineStyle(1, SRC_COL.engine, 0.9).lineBetween(x, Y(20), x, y0t); lab(t.s.id, x, y - 0.4, hex(SRC_COL[t.s.kind])); }   // a label that would sit on another's goes up a line
     // the axis: 50 and 100 Hz, and the panel's mode (once measured) under it
     const mf = seen ? m.panel(i).f : -99;
     if (mf > 0) { const col = PANEL_COL[i % PANEL_COL.length]; this.dash(g, X(mf), y0 + 12, X(mf), Y(20), col, 0.6, 0.8); lab(`${Math.round(mf)} HZ`, X(mf), Y(20) + 0.8, hex(col), 0); }

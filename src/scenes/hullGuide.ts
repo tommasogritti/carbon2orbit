@@ -85,7 +85,7 @@ function laySay(s: S): string {
 function loopSay(s: S): string {
   const a = s.ladv; if (!a) return `${note(s)}${s.fixLine}.`;
   const st = s.pm.stars(), up = a.row === 0 && a.dir > 0;
-  if (s.didRow === a.row && s.row === a.row && a.dir) return `${note(s)}${up && /dB \(up [\d.]+\)/.test(s.note) ? 'That wobble is expected. ' : ''}${goLoop(a, s.row, true)}`;
+  if (s.didRow === a.row && s.row === a.row && a.dir) return `${note(s)}${up && /dB \(up [\d.]+\)/.test(s.note) && !/keep raising/.test(s.note) ? 'That wobble is expected. ' : ''}${goLoop(a, s.row, true)}`;
   return `${note(s)}${st > 0 ? `Quiet enough for ${st} star${st === 1 ? '' : 's'} already (Enter would sign it off). For more: ${low(a.text)}` : a.text}. ${goLoop(a, s.row)}`;
 }
 
