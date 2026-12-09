@@ -251,7 +251,7 @@ export class GrainScene extends Phaser.Scene {
     this.hud = this.add.graphics().setDepth(50);
     const t = this.tx;
     t.call = f(208, 4.5, '', AMBER, 4.6, '600').setOrigin(0.5, 0).setStroke('#000000', 1.4).setWordWrapWidth(196).setAlign('center').setDepth(54);   // clear of the step line and the name plate at the top left; over the coach's dimming
-    for (let i = 0; i < 96; i++) this.labels.push(f(0, 0, '', WHITE, 3.1));
+    for (let i = 0; i < 96; i++) this.labels.push(f(0, 0, '', WHITE, 3.1).setPadding(0, 0, 0, 0.8));   // the padding keeps the tails of g, p, q and y, which this small a font's measured height cuts off
     t.big = f(214, 60, '', WHITE, 8, '700').setOrigin(0.5).setStroke('#000000', 2).setDepth(54);
     t.tip = f(0, 0, '', '#c9d4e6', 3.1, '600').setWordWrapWidth(82).setLineSpacing(0);
     this.dim = this.add.graphics().setDepth(53);
