@@ -1,32 +1,31 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save } from '../core';
+import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save, overlayOpen } from '../core';
+import type { Help } from '../core';
 import { snd, music, stopLoops } from '../audio';
 import type { LevelDef } from '../content';
 import { D, drawPeter, drawPeterBack } from '../art';
 import { hifi, HiFi, texAt } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
-import { HullModel, HullSpec, HullFix, Loop, PanelModel, PanelBench, Source, ANGLES, transmit, GAIN_STEPS, GAIN_DB, gainAt, gainStep, copyFix, clamp } from '../hull/model';
+import { HullModel, HullSpec, HullFix, Loop, PanelModel, PanelBench, Source, ANGLES, GAIN_STEPS, GAIN_DB, gainAt, gainStep, copyFix, clamp } from '../hull/model';
 import { shedBg, turnBg, benchBg, engineArt, poolsArt, shadeArt, ENGINE_BOX, sx, sy, CUT, FLOOR, PLATE } from '../hull/view2d';
 import { Resonators } from '../hull/sound';
 import { PointerTool } from './pointer';
 import { Hull3D } from './hull3d';
+import { AMBER, DIM, GREEN, RED, WHITE, OFF, Coach, mark, tag, stepLine, checkLine, flashLine, headline, tipLine, drawFocus, keyWords, dot, jobHtml, jobDetails, showJob } from './guide';
+import type { Pen, Line, Check } from './guide';
+import { BOX, toolRow, stackRow, loopRow, toolAt, stackAt, loopAt, stackBox, nextTab, HULL_STEPS, hullPass } from './hullGuide';
+import { TOOL_NAMES, hullLook, hullChecks, hullDiag, hullFix, hullTip, hullChange, adviseHull, lighterHull, loudest, loudWhere, hullNext, stackNext, loopNext, dB, stackChecks, stackTip, stackChange, adviseStack, stackFix, symmetric, openLoop, OPEN_OK, bestLoop, loopChecks, loopTip, loopChange, adviseLoop, loopFix, loopPass, jobCard } from '../hull/words';
+import type { Change, HullAdvice, StackAdvice, LoopAdvice } from '../hull/words';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 type Gfx = Phaser.GameObjects.Graphics; type Txt = Phaser.GameObjects.Text; type Img = Phaser.GameObjects.Image;
-const AMBER = '#ffcf6b', DIM = '#9fb0c8', GREEN = '#7fe08a', RED = '#ff7a5c', INK = 0x0a0e14;
-/** The HUD's boxes, in screen units: act one's Campbell plot, spectrum, cabin trace and tools; act two's stack, spectrum and loop. */
-const BOX = {
-  camp: [212, 15, 104, 84], spec: [5, 113, 101, 62], trace: [212, 101, 104, 36], tools: [110, 113, 98, 62],   // the trace sits under the plot, on its speed axis
-  stack: [5, 15, 92, 160], bspec: [104, 124, 104, 52], loop: [212, 124, 104, 52],
-} as const;
+const INK = 0x0a0e14;
 /** The sources are told apart by line style, not hue (the hues are the panels'): the engine solid, the propeller long dashes, the generator dotted. */
 const SRC_COL: Record<string, number> = { engine: 0xf2f4f8, prop: 0xf2f4f8, gen: 0x9aa6b8 };
 const MOUNT_COL = 0xffcf6b;
 const PANEL_COL = [0x7fd4ff, 0xffd166, 0xff8a5c, 0x8fe388, 0xe59bff, 0x6fe3d0, 0xffa0b4, 0xb0c4ff];
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
-const TOOLS = ['STIFFENER', 'DAMPING TILE', 'TAKE OFF', 'MOUNTS', 'GENERATOR', 'RUN UP', 'GO ON ▸'] as const;   // GO ON shows once a run-up has passed
-const ROW = 7.4;   // the tools' row pitch
 /** Where the rocket casing stands on the back bench, in act two's screen units (2D; XG asks Hull3D): the egg. */
 const CASING = { x: 300, y: 68, r: 11 };
 const SWEEP = 9;   // seconds for a run-up through the band
@@ -51,10 +50,14 @@ export interface ResonanceParams { theme?: string; hull: HullSpec; bench: PanelB
 export class ResonanceScene extends Phaser.Scene {
   def!: LevelDef; p!: ResonanceParams; hm!: HullModel; pm!: PanelModel;
   hf?: HiFi; x3?: Hull3D; ptr?: PointerTool; snd?: Resonators; snd2?: Resonators;
-  act: 'hull' | 'turn' | 'bench' = 'hull'; t = 0; ended = false; coach = 0; said = new Set<string>(); call = ''; callT = -9;
-  bg: Img[] = []; world!: Gfx; hud!: Gfx; tx: Record<string, Txt> = {}; peter!: Img; labels: Txt[] = []; toolTx: Txt[] = []; rowTx: Txt[] = [];
+  act: 'hull' | 'turn' | 'bench' = 'hull'; t = 0; ended = false; said = new Set<string>(); call = ''; callT = -9; callBad = false;
+  bg: Img[] = []; world!: Gfx; hud!: Gfx; dim!: Gfx; pen!: Pen; tx: Record<string, Txt> = {}; peter!: Img; labels: Txt[] = []; li = 0;
+  // the guide (scenes/guide.ts, hullGuide.ts; spec §10.28): the coach and its line now; the advice it reads for each part, and after a pass with fewer than three stars the fix that can come off; what the last change did, and the press it was;
+  // the checklist of the part in hand and its lines that have just turned; the standing sentences; a job card waiting to be shown; a run-up's verdict in a word; the fixes the last run-up measured
+  coach!: Coach<ResonanceScene>; cl?: Line; adv?: HullAdvice; lighter?: HullAdvice; sadv?: StackAdvice; ladv?: LoopAdvice; note = ''; did?: { tool: number; panel: number }; didRow = -1;
+  cs: Check[] = []; flash: Record<string, { t: number; ok: boolean; star?: boolean }> = {}; fixLine = ''; nextLine = ''; diagLine = ''; passLine = ''; jobDue = false; stamp: [string, string] = ['', WHITE]; stampT = -9; ranFix = ''; everOn = false;
   // act one
-  sensor = 0; sxNow = 0; sensAt: [number, number] = [0, 0]; measured: number[] = []; dwell = 0; tool = 0; rpm = 700; sweep = -1; trace: number[] = []; last: number[] = []; runs = 0; result?: { db: number; rpm: number }; s1 = 0; held2 = 0;
+  sensor = 0; movedOnce = false; sxNow = 0; sensAt: [number, number] = [0, 0]; measured: number[] = []; dwell = 0; tool = 0; rpm = 700; sweep = -1; trace: number[] = []; last: number[] = []; runs = 0; result?: { db: number; rpm: number }; s1 = 0; held2 = 0;
   // the turn
   turnT = 0;
   // act two
@@ -68,7 +71,20 @@ export class ResonanceScene extends Phaser.Scene {
   hints: Record<string, number> = {}; planH?: HullFix; planB?: { plies: number[]; loop: Loop };
   constructor() { super('Resonance'); }
 
-  help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
+  /** The controls panel (H or the ? button): the job card of the part in hand first, with its details (the limits, what the stars want), then the keys; and a button to turn the coach on or off. */
+  help(): Help {
+    const h: Help = this.helpKeys();
+    if (this.act !== 'turn' && this.signT < 0) {
+      const j = jobCard(this.part(), this.p.hull, this.p.bench); h.lead = jobHtml(j) + jobDetails(j);
+      h.btns = [{ label: this.coach.on ? 'Turn the coach off' : 'Turn the coach on', alt: true, fn: () => this.setCoach(!this.coach.on) }];
+    }
+    return h;
+  }
+  /** Which of the level's three parts is in hand. */
+  part(): 'hull' | 'layup' | 'loop' { return this.act === 'bench' ? this.stage : 'hull'; }
+  /** The coach: a white outline on the thing to use next, and what to do next in the banner. On for a first play. */
+  setCoach(on: boolean) { this.coach.on = on; this.refresh(); this.callT = -9; }
+  helpKeys(): Help {
     if (this.act === 'bench') return {
       title: 'Quiet the panel',
       rows: [
@@ -89,7 +105,7 @@ export class ResonanceScene extends Phaser.Scene {
         ['Enter', 'Run the engine up through its speeds and record the cabin'],
         ['Mouse or finger', 'Click a panel to move the accelerometer; click a fix to fit it; click the plot or the trace to hold the engine at that speed'],
       ],
-      note: 'The Campbell plot: frequency up, engine speed along. Each panel you have measured is a flat line at its mode; the engine’s and propeller’s orders are rays from the corner; the generator’s are flat lines. A mode crossing a ray inside the shaded speeds rings there (a circle; filled red when it is loud in the cabin). A stiffener raises a mode, a tile damps it, soft mounts cut what the engine’s orders put into the hull above about 1.4 times their own frequency, but ring where the first order crosses them; the very soft ones carry the generator too, on a raft; and the generator gives the owner’s choice of 50 or 60 Hz power. Each fix adds weight. Three stars: the cabin under the target all the way through, with ' + this.p.hull.stars.kg3 + ' kg or less.',
+      note: 'The Campbell plot: frequency up, engine speed along. Each panel you have measured is a flat line at its mode; the engine’s and propeller’s orders are rays from the corner; the generator’s are flat lines. A mode crossing a ray inside the shaded speeds rings there (a circle: filled red where the cabin is too loud at that speed, amber where the panel is loud but the cabin is under the limit). A stiffener raises a mode, a tile damps it, soft mounts cut what the engine’s orders put into the hull above about 1.4 times their own frequency, but ring where the first order crosses them; the very soft ones carry the generator too, on a raft; and the generator gives the owner’s choice of 50 or 60 Hz power. Each fix adds weight. Three stars: the cabin under the target all the way through, with ' + this.p.hull.stars.kg3 + ' kg or less.',
     };
   }
   /**
@@ -108,22 +124,15 @@ export class ResonanceScene extends Phaser.Scene {
   hullHints() {
     const sp = this.p.hull, m = this.hm, fx = m.fix, r = m.worst(), w = m.weight(), mt = sp.mounts[fx.mount];
     const srcName = (s: Source) => s.kind === 'gen' ? 'the generator' : s.kind === 'prop' ? 'the propeller’s blades' : s.order === 1 ? 'the engine’s once-a-turn shake' : 'the engine’s firing, three times a turn';
-    // what is loudest at the loudest speed: a panel driven by a source, the engine through its feet, or its airborne noise
-    let best = 0, what = '';
-    const consider = (e: number, s: string) => { if (e > best) { best = e; what = s; } };
-    consider((sp.air * (r.rpm / sp.rpm[1]) ** 1.5) ** 2, 'air');
-    for (const s of sp.sources) {
-      sp.panels.forEach((_, i) => consider((m.part(i, s, r.rpm) * sp.panels[i].cab) ** 2, `${i}|${s.id}`));
-      if (s.kind === 'engine') consider((m.force(s, r.rpm) * transmit(m.freq(s, r.rpm), mt) * m.bedNow()) ** 2, `bed|${s.id}`);
-    }
+    // what is loudest at the loudest speed (words.ts, which the banner reads too): a panel driven by a source, the engine through its feet, or its airborne noise
+    const lo = loudest(m), src = lo.src;
     let diag: string;
-    const [a, b] = what.split('|'), src = sp.sources.find((s) => s.id === b);
-    if (what === 'air') diag = 'Most of what is left is the engine’s own noise through the bulkhead, which no fix here touches: you are close to as quiet as it gets.';
-    else if (a === 'bed') diag = fx.mount === 0
+    if (lo.kind === 'air') diag = 'Most of what is left is the engine’s own noise through the bulkhead, which no fix here touches: you are close to as quiet as it gets.';
+    else if (lo.kind === 'bed') diag = fx.mount === 0
       ? `Most of it is ${srcName(src!)} at ${Math.round(m.freq(src!, r.rpm))} Hz, coming straight through the engine’s feet into the hull. Bolted down, only a stiffer seat (stiffeners on the floors under the engine) and a lot of weight help: try MOUNTS.`
       : `Most of it is the engine rocking on its ${mt.name.toLowerCase()}, driven by ${srcName(src!)} near their own ${mt.f} Hz: softer mounts move that boom below the band, firmer ones shake less but isolate less.`;
     else {
-      const i = +a, pn = sp.panels[i], q = m.panel(i), f = m.freq(src!, r.rpm), seen = this.measured.includes(i);
+      const i = lo.i, pn = sp.panels[i], q = m.panel(i), f = m.freq(src!, r.rpm), seen = this.measured.includes(i);
       diag = `Most of it is the <b>${pn.name.toLowerCase()}</b>${seen ? `, its mode at ${Math.round(q.f)} Hz,` : ' (not measured yet: move the accelerometer onto it)'} ringing with ${srcName(src!)} at ${Math.round(f)} Hz.`;
       if (src!.kind === 'gen') diag += ` That is the generator, so the engine’s speed does not move it: run the generator at the other speed, or put it on the raft with the engine (the very soft mounts).`;
       else if (src!.kind === 'engine' && fx.mount === 0) diag += ' It is the engine’s own shake, and bolted down the hull takes all of it: mounts would cut it.';
@@ -146,7 +155,7 @@ export class ResonanceScene extends Phaser.Scene {
   layupHints() {
     const B = this.p.bench, pm = this.pm, pl = pm.plies, open = pm.level(pm.modes(pl, null)), plan = () => (this.planB ||= pm.plan());
     const sym = pl.every((a, i) => a === pl[pl.length - 1 - i]), onHum = pm.modes(pl, null).some((md) => Math.abs(md.f / B.hum - 1) < 0.08);
-    const notes = [!sym ? 'It is not symmetric, so a real one would warp as it cures: mirror the top half in the bottom half.' : '', pl.length !== 6 ? `It has ${pl.length} plies: six is the sweet spot (thinner is floppy, thicker the patch moves it less).` : '', onHum ? 'A mode sits on the shaker’s hum (the red tick): turn a ply to move it off.' : ''].filter(Boolean).join(' ');
+    const notes = [!sym ? 'It is not symmetric, so a real one would warp as it cures: mirror the top half in the bottom half.' : '', pl.length !== 6 ? `It has ${pl.length} plies: six is the sweet spot (thinner is floppy, thicker the patch moves it less).` : '', onHum ? 'A mode sits on the shaker’s hum (the amber tick): turn a ply to move it off.' : ''].filter(Boolean).join(' ');
     return [
       () => ({ title: 'The open-loop guide', text: `The spectrum’s title is this stack’s level with the loop off: now <b>${open.toFixed(1)} dB</b>. The patch takes about 14 dB off that, and the target is ${B.target}, so the lower it is the easier: green (66 dB or less) is a safe start, and a little over can still make it. ${notes || 'This stack is symmetric, six plies, and clear of the hum: turn plies and watch the number.'}` }),
       () => ({ title: 'Which way to turn them', text: 'A ply along the panel (0°) stiffens it lengthways, across (90°) widthways, ±45° against twisting, and the outer plies count most. Turn the outer plies first: they move the number most. Each change shows at once in the spectrum’s title.' }),
@@ -155,12 +164,7 @@ export class ResonanceScene extends Phaser.Scene {
   }
   loopHints() {
     const B = this.p.bench, pm = this.pm, lp = pm.loop, L = pm.level(), gm = pm.margin();
-    // the best the cured stack can do on the knob's grid: three stars if it can, then the widest margin
-    let bestK = -1e9, best: { phase: number; j: number; st: number; gm: number; L: number } | undefined;
-    for (let ph = -180; ph < 180; ph += 15) for (let j = 1; j <= GAIN_STEPS; j++) {
-      const l = { gain: gainAt(B.gainMax, j), phase: ph, on: true }, st = pm.stars(pm.plies, l); if (!st) continue;
-      const g = pm.margin(l), k = st * 1000 + Math.min(g, 30) * 10; if (k > bestK) { bestK = k; best = { phase: ph, j, st, gm: g, L: pm.level(pm.modes(pm.plies, l)) }; }
-    }
+    const { best } = bestLoop(pm);   // the best the cured stack can do on the knobs' grid (words.ts): three stars if it can, then the widest margin
     const now = !lp.on ? 'The loop is off: choose LOOP and press Space to turn it on.' : L === Infinity ? 'It is squealing.' : `With the loop on it is at <b>${L.toFixed(1)} dB</b> (target ${B.target}), gain margin ${gm === Infinity ? 'unlimited' : gm.toFixed(1) + ' dB'} (three stars want ${B.stars.gm3}).`;
     return [
       () => ({ title: 'Lead the controller', text: `${now} The controller is late, so the patch’s push arrives turned round: set the phase past +90° towards 180° (−180° is the same), and the low modes gain damping. Then raise the gain a step at a time: each step is quieter, until a mode squeals.` }),
@@ -171,10 +175,13 @@ export class ResonanceScene extends Phaser.Scene {
   }
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as ResonanceParams; this.hints = {}; this.planH = undefined; this.planB = undefined;
-    Object.assign(this, { act: 'hull', t: 0, ended: false, coach: AUTO || save.done[d.def.id] ? 0 : 1, said: new Set(), call: '', callT: -9, bg: [], tx: {}, labels: [], toolTx: [], rowTx: [],
-      sensor: 3, measured: [], dwell: 0, tool: 0, rpm: d.def.params.hull.range[0], sweep: -1, trace: [], last: [], runs: 0, result: undefined, s1: 0, held2: 0, turnT: 0,
+    Object.assign(this, { act: 'hull', t: 0, ended: false, said: new Set(), call: '', callT: -9, callBad: false, bg: [], tx: {}, labels: [], li: 0,
+      sensor: 3, movedOnce: false, measured: [], dwell: 0, tool: 0, rpm: d.def.params.hull.range[0], sweep: -1, trace: [], last: [], runs: 0, result: undefined, s1: 0, held2: 0, turnT: 0,
       stage: 'layup', row: 0, cured: null, squealT: -1, tripped: 0, s2: 0, signT: -1, cureT: -1, queue: [], botT: 0, x3: undefined, hf: undefined,
-      eggFound: false, eggSel: false, passed: '', modeY: [], dtNow: 0, engImg: undefined, pools: [], glow: undefined });
+      eggFound: false, eggSel: false, passed: '', modeY: [], dtNow: 0, engImg: undefined, pools: [], glow: undefined,
+      cl: undefined, adv: undefined, lighter: undefined, sadv: undefined, ladv: undefined, note: '', did: undefined, didRow: -1, cs: [], flash: {}, fixLine: '', nextLine: '', diagLine: '', passLine: '',
+      jobDue: !AUTO, stamp: ['', WHITE], stampT: -9, ranFix: '', everOn: false });
+    this.coach = new Coach<ResonanceScene>(HULL_STEPS); this.coach.on = !(AUTO || save.done[d.def.id]);   // the coach: on for a first play, off for the bot and a replay
   }
   create() {
     cam(this); stopLoops(); this.cameras.main.setBackgroundColor('#0b0d12');
@@ -217,52 +224,84 @@ export class ResonanceScene extends Phaser.Scene {
     this.snd = new Resonators(this.p.hull.sources.length, this.p.hull.panels.length + 1, 0.55);   // the panels, and the engine on its mounts
     // no music in the acts: the level is played by ear
     this.events.once('shutdown', () => { this.snd?.stop(); this.snd2?.stop(); });
-    const plate = who(this, this.def, 4, 4); if (this.hf) this.hf.hud(...plate);
-    this.say(AUTO ? 'Surveying the hull' : 'Enter runs the engine up through its speeds: watch the cabin’s level', 99);
-    if (AUTO) this.planHull();
+    const plate = who(this, this.def, 4, 20.5); if (this.hf) this.hf.hud(...plate);   // under the step line, and under two lines of the banner beside it
+    this.refresh();
+    if (AUTO) { this.say('Surveying the hull', 4); this.planHull(); }
     (window as any).__hull = this;
   }
 
   // ------------------------------------------------------------------ the HUD
   buildHud() {
-    const f = (x: number, y: number, s: string, col = '#ffffff', size = 3.6, wt = '700') => T(this, x, y, s, col, size, wt).setDepth(52);
+    const f = (x: number, y: number, s: string, col = WHITE, size = 3.1, wt = '700') => T(this, x, y, s, col, size, wt).setDepth(52);
     this.hud = this.add.graphics().setDepth(50);
     const t = this.tx;
-    t.call = f(208, 4.5, '', AMBER, 4.6, '600').setOrigin(0.5, 0).setStroke('#000000', 1.4).setWordWrapWidth(196).setAlign('center');   // clear of the name plate at the top left
-    t.campT = f(BOX.camp[0] + 2, BOX.camp[1] + 1.5, 'CAMPBELL PLOT', '#ffffff', 3.2); t.campX = f(this.cX(1000), BOX.camp[1] + BOX.camp[3] - 4.0, 'RPM', DIM, 3.0).setOrigin(0.5, 0); t.campY = f(BOX.camp[0] + 2, BOX.camp[1] + 6, 'HZ', DIM, 3.0);
-    t.specT = f(BOX.spec[0] + 2, BOX.spec[1] + 1.5, '', '#ffffff', 3.0); t.specX = f(BOX.spec[0] + BOX.spec[2] - 2, BOX.spec[1] + BOX.spec[3] - 4.0, 'HZ', DIM, 3.0).setOrigin(1, 0);
-    t.trT = f(BOX.trace[0] + 2, BOX.trace[1] + 1.2, '', '#ffffff', 3.0); t.trX = f(this.cX(1000), BOX.trace[1] + BOX.trace[3] - 4.0, 'RPM', DIM, 3.0).setOrigin(0.5, 0);
-    t.trTarget = f(0, 0, 'TARGET', GREEN, 3.0).setOrigin(1, 1);
-    t.weight = f(BOX.tools[0] + 2, BOX.tools[1] + BOX.tools[3] - 7.6, '', '#ffffff', 3.0);
-    for (let i = 0; i < 8; i++) this.toolTx.push(f(0, 0, '', '#ffffff', 3.2));
-    for (let i = 0; i < 64; i++) this.rowTx.push(f(0, 0, '', '#ffffff', 3.2));
-    for (let i = 0; i < 70; i++) this.labels.push(f(0, 0, '', '#ffffff', 3.0).setOrigin(0.5, 0.5));
-    t.big = f(160, 80, '', '#ffffff', 8, '700').setOrigin(0.5).setStroke('#000000', 2);
-    t.cap = f(160, 150, '', '#ffffff', 5, '600').setOrigin(0.5).setStroke('#000000', 1.6).setWordWrapWidth(280).setAlign('center');
-    t.name = f(0, 0, '', '#ffffff', 3.2).setOrigin(0.5, 1).setStroke('#000000', 1);
+    t.call = f(203, 4.5, '', AMBER, 4.2, '600').setOrigin(0.5, 0).setStroke('#000000', 1.3).setWordWrapWidth(186).setAlign('center').setDepth(54);   // clear of the step line and the name plate at the top left, and of the round buttons at the top right; over the coach's dimming
+    for (let i = 0; i < 150; i++) this.labels.push(f(0, 0, '', WHITE, 3.1).setPadding(0, 0, 0, 0.8));   // every small word on the screen is one of these, taken afresh each frame (lab); the padding keeps the tails of g, p, q and y, which this small a font's measured height cuts off
+    t.big = f(104, 46.5, '', WHITE, 8, '700').setOrigin(0.5).setStroke('#000000', 2).setDepth(54);
+    t.cap = f(160, 150, '', WHITE, 5, '600').setOrigin(0.5).setStroke('#000000', 1.6).setWordWrapWidth(280).setAlign('center');
+    t.name = f(0, 0, '', WHITE, 3.2).setOrigin(0.5, 1).setStroke('#000000', 1);
+    t.tip = f(0, 0, '', '#c9d4e6', 3.1, '600').setWordWrapWidth(90).setLineSpacing(0);
+    t.next = f(0, 0, 'NEXT', '#10151d', 3.1).setDepth(54);
+    this.dim = this.add.graphics().setDepth(53);   // over the HUD's words: the coach's dimming, its outline and its NEXT tab
+    this.pen = { g: this.hud, lab: (x, y, s, col, ox, oy) => this.lab(x, y, s, col, ox, oy) };
   }
-  hudList() { return [this.hud, ...Object.values(this.tx), ...this.toolTx, ...this.rowTx, ...this.labels]; }
-  say(s: string, hold = 4) { this.call = s; this.callT = this.t + hold; }
+  hudList() { return [this.hud, this.dim, ...Object.values(this.tx), ...this.labels]; }
+  say(s: string, hold = 4, bad = false) { this.call = s; this.callT = this.t + hold; this.callBad = bad; }
   once(key: string, s: string, hold = 4.5, sound?: () => void) { if (this.said.has(key)) return; this.said.add(key); this.say(s, hold); sound?.(); }
+  /** A label from the pool, for this frame (its colour is set only when it changes: a text is drawn again each time it is). */
+  lab(x: number, y: number, s: string, col = WHITE, ox = 0, oy = 0): Txt | undefined { const l = this.labels[this.li++]; if (!l) return undefined; if (l.text !== s) l.setText(s); if (l.style.color !== col) l.setColor(col); l.setOrigin(ox, oy).setPosition(x, y).setVisible(true); return l; }
+  /** With the coach on, its line answers a key at once. */
+  touch() { if (this.coach.on) this.callT = -9; }
+  /** After a change: what it did (the banner leads with it; with the coach off it is the banner for a while), the lines of the checklist it turned (they flash), and the advice from the new state. */
+  changed(ch: Change) { this.note = ch.text; for (const f of ch.flips) this.flash[f.key] = { t: this.t, ok: f.ok, star: f.star }; this.refresh(); if (this.coach.on) this.callT = -9; else this.say(ch.says ? ch.text : this.next(ch.text), 6); }
+  /** With the coach off, a result or a change is followed by what to try next, by row name (the coach's own advice, without its counts). */
+  next(s: string) { return this.nextLine ? `${s} ${this.nextLine}` : s; }
+  /** The first time a squeal is named with the coach off: what one is. */
+  squealWord() { if (this.said.has('sq-word')) return ''; this.said.add('sq-word'); return ' (The patch fed the panel’s shaking back into it.)'; }
+  /** The checklist, the standing sentences and the coach's advice, from the state as it is now (worked out when the state changes, not each frame). */
+  refresh() {
+    const on = this.coach.on;
+    if (this.act === 'hull') {
+      const m = this.hm, st = hullLook(m); this.cs = hullChecks(m, st); this.diagLine = hullDiag(m); this.fixLine = `${this.diagLine} ${hullFix(m)}`;
+      this.lighter = st.ok && st.stars < 3 ? lighterHull(m) : undefined;
+      this.adv = !on ? undefined : st.ok ? (this.lead3() && this.lighter ? this.lighter : { tool: 5, panel: -1, n: 1, why: '' }) : adviseHull(m, this.did);
+      this.nextLine = on || AUTO ? '' : st.ok ? 'Next: RUN UP (Enter) to prove it.' : hullNext(m, adviseHull(m), this.sensor, this.did);
+    } else if (this.act === 'bench') {
+      const pm = this.pm;
+      if (this.stage === 'layup') { this.cs = stackChecks(pm); this.sadv = on ? adviseStack(pm) : undefined; this.nextLine = on || AUTO ? '' : stackNext(adviseStack(pm), this.didRow); this.fixLine = this.nextLine && adviseStack(pm)?.kind !== 'cure' ? `${stackFix(pm, true)}. ${this.nextLine.replace(/\.$/, '')}` : stackFix(pm); }
+      else { this.cs = loopChecks(pm); this.fixLine = loopFix(pm); this.passLine = pm.level() <= this.p.bench.target ? loopPass(pm) : ''; this.ladv = on ? adviseLoop(pm) : undefined; this.nextLine = on || AUTO ? '' : loopNext(adviseLoop(pm), this.didRow, this.p.bench.target); }
+    }
+  }
+  /** A run-up has passed with fewer than three stars: the coach then leads the way to three. */
+  lead3() { return this.s1 > 0 && this.s1 < 3 && this.passed !== ''; }
+  /** The cure's second or so, between the layup and the patch: nothing to press. */
+  curing() { return this.act === 'bench' && this.stage === 'loop' && this.cureT >= 0 && this.cureT < 0.9; }
+  /** The stack's box now: it grows with the plies, and while laying up it holds the line that says what the chosen row does. */
+  stackBox() { const lay = this.stage === 'layup'; return stackBox(this.pm.plies.length + (lay ? 2 : 1), lay); }
+  /** Is the checklist what the last run-up measured (nothing has changed since), and not a prediction? */
+  measuredNow() { return this.sweep < 0 && this.ranFix !== '' && this.ranFix === JSON.stringify(this.hm.fix); }
 
   // ------------------------------------------------------------------ the loop
   update(_t: number, dms: number) {
     if (this.ended) return;
     const dt = Math.min(0.05, dms / 1000); this.t += dt; this.dtNow = dt;
     const ix = (just('right') ? 1 : 0) - (just('left') ? 1 : 0), iy = (just('down') ? 1 : 0) - (just('up') ? 1 : 0), ptr = this.ptr!;
-    ptr.keys(ix, iy); const tap = ptr.tap();
+    ptr.keys(ix, iy); const tp = ptr.tap(), tap = !AUTO && tp, a = !AUTO && just('a'), b = !AUTO && just('b');
+    if (!AUTO && (ix || iy || tap || a || b)) { this.coach.poke(); if (this.coach.on) this.callT = Math.min(this.callT, this.t); }   // a key: the coach's line answers it at once
     if (AUTO) this.bot(dt);
-    if (this.act === 'hull') this.stepHull(dt, AUTO ? 0 : ix, AUTO ? 0 : iy, !AUTO && just('a'), !AUTO && just('b'), AUTO ? false : tap);
-    else if (this.act === 'turn') this.stepTurn(dt, !AUTO && (just('a') || just('b') || tap));
-    else this.stepBench(dt, AUTO ? 0 : ix, AUTO ? 0 : iy, !AUTO && just('a'), !AUTO && just('b'), AUTO ? false : tap);
+    if (this.act === 'hull') this.stepHull(dt, AUTO ? 0 : ix, AUTO ? 0 : iy, a, b, tap);
+    else if (this.act === 'turn') this.stepTurn(dt, a || b || tap);
+    else this.stepBench(dt, AUTO ? 0 : ix, AUTO ? 0 : iy, a, b, tap);
     this.draw();
+    // the job card of the part in hand, once its screen has been drawn behind it
+    if (this.jobDue && !this.ended && this.act !== 'turn' && !overlayOpen()) { this.jobDue = false; showJob(this, jobCard(this.part(), this.p.hull, this.p.bench)); }
   }
 
   // ------------------------------------------------------------------ act one: the hull
   /** Move the accelerometer by one panel, or to panel i. */
   moveSensor(d: number, to?: number) {
     const n = this.p.hull.panels.length, i = to ?? (this.sensor + d + n) % n;
-    if (i === this.sensor) return; this.sensor = i; this.dwell = 0; snd.move();
+    if (i === this.sensor) return; this.sensor = i; if (!AUTO) this.movedOnce = true; this.dwell = 0; snd.move(); this.note = ''; this.did = undefined; this.touch();
   }
   /** Fit the chosen fix (or change mounts, generator; run up; or go on, once a run-up has passed). */
   useTool(k = this.tool) {
@@ -272,28 +311,25 @@ export class ResonanceScene extends Phaser.Scene {
     const next = copyFix(fx);
     if (k === 0 || k === 1) {
       const key = k === 0 ? 'stiff' : 'tile';
-      if (next[key][i] >= pn.max) { snd.deny(); return void this.say(`No room for another ${k === 0 ? 'stiffener' : 'tile'} on the ${pn.name.toLowerCase()}`, 3); }
+      if (next[key][i] >= pn.max) { snd.deny(); return void this.say(`No room for another ${k === 0 ? 'stiffener' : 'tile'} on panel ${i + 1}, the ${pn.name.toLowerCase()}`, 3, true); }
       next[key][i]++;
     } else if (k === 2) {
-      if (next.tile[i] > 0) next.tile[i]--; else if (next.stiff[i] > 0) next.stiff[i]--; else { snd.deny(); return void this.say(`Nothing fitted on the ${pn.name.toLowerCase()}`, 3); }
+      if (next.tile[i] > 0) next.tile[i]--; else if (next.stiff[i] > 0) next.stiff[i]--; else { snd.deny(); return void this.say(`Nothing fitted on panel ${i + 1}, the ${pn.name.toLowerCase()}`, 3, true); }
     } else if (k === 3) next.mount = (fx.mount + 1) % sp.mounts.length;
     else if (k === 4) next.gen = 1 - fx.gen;
     else return void this.runUp();
     const w = this.hm.weight(next);
-    if (w > sp.budget + 1e-9) { snd.deny(); return void this.say(`Over the owner’s budget: ${Math.round(w)} of ${sp.budget} kg`, 3.5); }
+    if (w > sp.budget + 1e-9) { snd.deny(); return void this.say(`Over the owner’s budget: that would make ${Math.round(w)} of ${sp.budget} kg`, 3.5, true); }
     this.hm.fix = next; snd.select();
-    if (k === 3) { const mt = sp.mounts[next.mount]; this.say(`${mt.name}${mt.f ? `: the engine now rides at ${mt.f} Hz${mt.raft ? ', and the generator with it' : ''}` : ''}`, 3.5); }
-    if (k === 4) this.say(`Generator at ${sp.gen[next.gen]} rpm (${next.gen ? 60 : 50} Hz)`, 3);
-    if (this.coach === 4 && k <= 4) { this.coach = 5; this.say('Now Enter: run it up again and see what changed', 5); }
+    this.did = { tool: k, panel: k <= 2 ? i : -1 }; this.changed(hullChange(this.hm, fx, k, i));   // what it did, in the banner; the checklist is a prediction until the next run-up
   }
   /** A run-up has passed and nothing has changed since: the player may go on. */
   canGoOn() { return this.sweep < 0 && this.passed !== '' && this.passed === JSON.stringify(this.hm.fix); }
   /** How many tool rows show: GO ON only once it can be used. */
-  nTools() { return this.canGoOn() ? TOOLS.length : TOOLS.length - 1; }
+  nTools() { return this.canGoOn() ? TOOL_NAMES.length : TOOL_NAMES.length - 1; }
   runUp() {
     if (this.sweep >= 0) return;
-    this.sweep = 0; this.trace = []; this.result = undefined; snd.select(); this.runs++;
-    this.say(`Running up: ${this.p.hull.range[0]} to ${this.p.hull.range[1]} rpm`, SWEEP);
+    this.sweep = 0; this.trace = []; this.result = undefined; snd.select(); this.runs++; this.note = ''; this.did = undefined; this.callT = -9;
   }
   stepHull(dt: number, ix: number, iy: number, a: boolean, b: boolean, tap: boolean) {
     const sp = this.p.hull, ptr = this.ptr!, [lo, hi] = sp.range;
@@ -307,51 +343,46 @@ export class ResonanceScene extends Phaser.Scene {
     // the sensor settles, then the panel's mode is known
     this.sxNow += (this.sensor - this.sxNow) * Math.min(1, dt * 8);
     this.dwell += dt;
-    if (this.dwell > 1.1 && !this.measured.includes(this.sensor)) {
-      this.measured.push(this.sensor); snd.tick();
-      if (this.coach === 2) { this.coach = 3; this.say(`Its mode, ${Math.round(this.hm.panel(this.sensor).f)} Hz, is a line on the plot now. Where it crosses a ray inside the shaded speeds, it rings`, 6); }
-    }
+    if (this.dwell > 1.1 && !this.measured.includes(this.sensor)) { this.measured.push(this.sensor); snd.tick(); }
     // the run-up
     if (this.sweep >= 0) {
       this.sweep += dt; const k = clamp(this.sweep / SWEEP, 0, 1); this.rpm = lo + (hi - lo) * k;
       const bin = Math.round(k * 110); while (this.trace.length <= bin) this.trace.push(this.hm.level(lo + (hi - lo) * (this.trace.length / 110)));
       if (k >= 1) this.endRun();
     } else if (this.held2 > 0) { this.held2 -= dt; }
-    // the coach, on a first play: each step waits for the player
-    if (this.coach === 1 && this.runs > 0 && this.sweep < 0) { this.coach = 2; this.say('Those peaks are resonances. Move the accelerometer ← → onto a panel to measure its mode', 7); }
-    if (this.coach === 3 && this.t > this.callT) { this.coach = 4; this.say('Choose a fix with ↑ ↓ and fit it with Space: a stiffener moves a mode up, a tile damps it', 7); }
     this.soundHull();
   }
   endRun() {
-    const sp = this.p.hull; this.sweep = -1; this.last = this.trace.slice();
+    const sp = this.p.hull; this.sweep = -1; this.last = this.trace.slice(); this.ranFix = JSON.stringify(this.hm.fix);
     const r = (this.result = this.hm.worst()), w = this.hm.weight();
     this.rpm = r.rpm;   // the engine is held where it was loudest, so the spectrum shows what rings there
+    this.did = undefined; this.stampT = this.t + 3.2;
     if (r.db <= sp.target + 1e-9 && w <= sp.budget) {
-      this.s1 = this.hm.stars(); this.passed = JSON.stringify(this.hm.fix); this.tool = 6; snd.power();
-      // it never moves on by itself (only the bot does): GO ON, or lighten it and run up again
-      this.say(`Under ${sp.target} dB all the way, with ${Math.round(w)} kg added. ${this.s1 === 3 ? 'Space: GO ON ▸' : `Three stars want ${sp.stars.kg3} kg or less: lighten it and run up again, or GO ON ▸`}`, 7);
+      // it never moves on by itself (only the bot does): GO ON, or lighten it and run up again; the banner says which key (hullGuide's hullPass)
+      this.s1 = this.hm.stars(); this.passed = this.ranFix; this.tool = 6; snd.power(); this.stamp = ['QUIET ENOUGH', GREEN]; this.note = '';
       if (AUTO) this.time.delayedCall(600, () => this.toTurn());
     } else {
-      snd.dud(); this.passed = '';
-      let peaks = 0; this.last.forEach((db, k) => { if (db > sp.target && !(k && this.last[k - 1] > sp.target)) peaks++; });   // the headline barely moves per fix: the count of peaks does
-      let s = `Loudest ${r.db.toFixed(0)} dB at ${Math.round(r.rpm)} rpm; peaks over the ${sp.target} dB target: ${peaks}. The engine is held there`;
-      // the engine's own orders reach the hull through its feet: bolted down, only a stiffer seat and a lot of weight get there
-      if (this.runs >= 2 && this.hm.fix.mount === 0 && !this.said.has('mounts')) { this.said.add('mounts'); s = `${r.db.toFixed(0)} dB, ${peaks} peak${peaks === 1 ? '' : 's'} over. The engine’s own orders come in through its feet: try MOUNTS`; this.tool = 3; }
-      this.say(s, 7);
+      snd.dud(); this.passed = ''; this.stamp = ['TOO LOUD', RED];
+      const first = !this.said.has('fail1'); this.said.add('fail1');   // the coach says the first miss itself, with the chart (its step `chart`)
+      this.note = this.coach.on && first ? '' : `Too loud: ${dB(r.db, sp.target)} dB at ${Math.round(r.rpm)} rpm (the limit is ${sp.target}), ${loudWhere(loudest(this.hm))}.`;
+      if (!this.coach.on) this.say(this.next(this.note), 7, true);
+      // the engine's own orders reach the hull through its feet: after a second failed run-up bolted down, the cursor goes to MOUNTS
+      if (this.runs >= 2 && this.hm.fix.mount === 0 && !this.said.has('mounts')) { this.said.add('mounts'); this.tool = 3; }
     }
+    this.refresh(); this.touch();
   }
   click(x: number, y: number) {
     const sp = this.p.hull;
     // a panel in the cut-away
     for (let i = 0; i < sp.panels.length; i++) { const [px, py, pw, ph] = this.prect(i); if (x >= px - 2 && x <= px + pw + 2 && y >= py - 2 && y <= py + ph + 2) return void this.moveSensor(0, i); }
-    // a tool (GO ON among them, once a run-up has passed)
-    const [tx, ty, tw] = BOX.tools; for (let k = 0; k < this.nTools(); k++) { const ry = ty + 2 + k * ROW; if (x >= tx && x <= tx + tw && y >= ry && y < ry + ROW) { this.tool = k; return void this.useTool(k); } }
+    // a fix (GO ON among them, once a run-up has passed)
+    const k = toolAt(x, y, this.nTools()); if (k >= 0) { this.tool = k; return void this.useTool(k); }
     this.drag(x, y);
   }
   /** Hold the engine at the speed under the pointer, on the plot or the trace (they share the speed axis). */
   drag(x: number, y: number) {
     const sp = this.p.hull, [cx, cy, cw, ch] = BOX.camp, [, ty, , th] = BOX.trace;
-    if (x >= cx && x <= cx + cw && ((y >= cy && y <= cy + ch) || (y >= ty && y <= ty + th))) this.rpm = clamp(this.campX2rpm(x), sp.range[0], sp.range[1]);
+    if (x >= cx && x <= cx + cw && ((y >= cy && y <= cy + ch) || (y >= ty && y <= ty + th))) { this.rpm = clamp(this.campX2rpm(x), sp.range[0], sp.range[1]); this.held2 = 2.5; }   // and for a moment the fixes' line says what a held speed shows
   }
   /** A panel's box on the screen (from its place in the cut-away, in metres). */
   prect(i: number): [number, number, number, number] { const [X, Y, w, h] = this.p.hull.panels[i].at; return [sx(X), sy(Y + h), w * CUT.k, h * CUT.k]; }
@@ -394,15 +425,17 @@ export class ResonanceScene extends Phaser.Scene {
     this.x3?.dim(0);
     this.snd2 = new Resonators(1, 9, 0.5);
     if (this.hf) this.hf.tag({ bench: this.bg[2] });
-    this.say(AUTO ? 'Laying up the panel' : this.coach ? 'A carbon panel to quiet. Each ply’s angle sets its stiffness: ← → turns the chosen ply, Enter cures and taps it' : 'Lay the panel up, cure and tap it, then quiet it with the patch', AUTO ? 3 : 8);
-    if (AUTO) this.planBench();
+    this.note = ''; this.did = undefined; this.didRow = -1; this.refresh(); this.callT = -9;
+    if (AUTO) { this.say('Laying up the panel', 3); this.planBench(); } else this.jobDue = true;   // part two's job card says where this is and what to do
   }
 
   // ------------------------------------------------------------------ act two: the bench
   rows(): string[] { return this.stage === 'layup' ? [...this.pm.plies.map((_, i) => 'ply' + i), 'add', 'cure'] : ['gain', 'phase', 'loop', 'relay', 'sign']; }
   stepBench(dt: number, ix: number, iy: number, a: boolean, b: boolean, tap: boolean) {
-    const B = this.p.bench, pm = this.pm, rows = this.rows();
-    if (this.cureT >= 0) this.cureT += dt;
+    const pm = this.pm, rows = this.rows();
+    if (this.cureT >= 0) { const was = this.cureT; this.cureT += dt;
+      // out of the oven: with the coach off, what the tap found; and, the first time, part three's job card
+      if (was < 0.9 && this.cureT >= 0.9 && this.stage === 'loop') { if (!this.coach.on && this.note) this.say(this.next(this.note), 6); if (!AUTO && !this.said.has('job3')) { this.said.add('job3'); this.jobDue = true; } } }
     // the rocket casing on the back bench (the egg): → from the last row looks over at it, Space there finds it
     if (this.eggSel) { if (a) this.findEgg(); if (ix < 0 || iy || b) { this.eggSel = false; snd.move(); } ix = 0; iy = 0; a = false; b = false; }
     else if (ix > 0 && this.row === rows.length - 1) { this.eggSel = true; snd.move(); ix = 0; }
@@ -415,54 +448,56 @@ export class ResonanceScene extends Phaser.Scene {
     this.row = clamp(this.row, 0, this.rows().length - 1);
     // a squeal grows until the amplifier trips
     const sq = this.stage === 'loop' ? pm.squeal() : undefined;
-    if (sq) { if (this.squealT < 0) { this.squealT = 0; snd.alarm(); if (this.coach) this.once('squeal', 'Squeal: that mode has lost its damping. Change the phase, or lower the gain', 6); } this.squealT += dt;
-      if (this.squealT > 1.4) { pm.loop.on = false; this.squealT = -1; this.tripped++; snd.powerdown(); this.say(`The amplifier tripped: the ${Math.round(sq.f)} Hz mode squealed. Loop off`, 5); } }
+    if (sq) { if (this.squealT < 0) { this.squealT = 0; snd.alarm(); } this.squealT += dt;
+      if (this.squealT > 1.4) { pm.loop.on = false; this.squealT = -1; this.tripped++; snd.powerdown(); this.didRow = -1;
+        this.note = `The amplifier tripped (cut out): the ${Math.round(sq.f)} Hz mode squealed.`; this.refresh();
+        if (this.coach.on) this.callT = -9; else { const a = adviseLoop(pm), fix = a?.row === 1 ? 'bring the PHASE round (← → on PHASE)' : 'lower the GAIN (← on GAIN)'; this.say(`${this.note}${this.squealWord()} Next: ${fix}, then LOOP back on (Space).`, 8, true); } } }
     else this.squealT = -1;
     if (this.signT >= 0) { this.signT += dt; if (this.signT > (AUTO ? 0.8 : 2.2)) this.end(); }
     this.soundBench(sq?.f);
-    void B;
   }
   adjust(d: number) {
     const pm = this.pm, B = this.p.bench, r = this.rows()[this.row];
     if (this.stage === 'layup') {
       if (!r.startsWith('ply')) return;
-      const i = +r.slice(3), k = ANGLES.indexOf(pm.plies[i]); pm.plies[i] = ANGLES[(k + d + 4) % 4]; snd.move();
-    } else if (r === 'gain') { pm.loop.gain = gainAt(B.gainMax, clamp(gainStep(B.gainMax, pm.loop.gain) + d, 0, GAIN_STEPS)); snd.tick(); }   // the knob turns in 1.5 dB steps
-    else if (r === 'phase') { pm.loop.phase = ((pm.loop.phase + d * 15 + 540) % 360) - 180; snd.tick(); }
+      const i = +r.slice(3), k = ANGLES.indexOf(pm.plies[i]), was = pm.plies.slice(); pm.plies[i] = ANGLES[(k + d + 4) % 4]; snd.move();
+      this.didRow = this.row; this.changed(stackChange(pm, was, i));
+    } else if (r === 'gain' || r === 'phase') {
+      const was = { ...pm.loop };
+      if (r === 'gain') pm.loop.gain = gainAt(B.gainMax, clamp(gainStep(B.gainMax, pm.loop.gain) + d, 0, GAIN_STEPS));   // the knob turns in 1.5 dB steps
+      else pm.loop.phase = ((pm.loop.phase + d * 15 + 540) % 360) - 180;
+      snd.tick(); this.didRow = this.row; this.changed(loopChange(pm, was, r === 'gain' ? 0 : 1));
+    }
   }
   press() {
     const pm = this.pm, B = this.p.bench, r = this.rows()[this.row];
     if (this.stage === 'layup') {
-      if (r === 'add') { if (pm.plies.length >= B.plies[1]) { snd.deny(); return void this.say(`${B.plies[1]} plies is as thick as this panel goes`, 3); } pm.plies.push(0); snd.select(); }
+      const was = pm.plies.slice();
+      if (r === 'add') { if (pm.plies.length >= B.plies[1]) { snd.deny(); return void this.say(`${B.plies[1]} plies is as thick as this panel goes`, 3, true); } pm.plies.push(0); snd.select(); this.didRow = -1; this.changed(stackChange(pm, was, 'add')); }
       else if (r === 'cure') this.cure();
-      else { if (pm.plies.length <= B.plies[0]) { snd.deny(); return void this.say(`It needs at least ${B.plies[0]} plies`, 3); } pm.plies.splice(+r.slice(3), 1); snd.select(); this.row = Math.min(this.row, pm.plies.length - 1); }
+      else { if (pm.plies.length <= B.plies[0]) { snd.deny(); return void this.say(`It needs at least ${B.plies[0]} plies`, 3, true); } pm.plies.splice(+r.slice(3), 1); snd.select(); this.row = Math.min(this.row, pm.plies.length - 1); this.didRow = -1; this.changed(stackChange(pm, was, 'off')); }
     } else if (r === 'gain' || r === 'phase') this.adjust(1);
-    else if (r === 'loop') { pm.loop.on = !pm.loop.on; snd.select(); if (pm.loop.on && this.coach) this.once('loopon', 'Loop on. The controller is late, so lead it: try phases past +90° towards 180°. Then find the gain: too little does nothing, too much eats the margin', 8); }
-    else if (r === 'relay') { this.stage = 'layup'; this.row = pm.plies.length + 1; pm.loop.on = false; snd.select(); }
+    else if (r === 'loop') { const was = { ...pm.loop }; pm.loop.on = !pm.loop.on; if (pm.loop.on) this.everOn = true; snd.select(); this.didRow = this.row; this.changed(loopChange(pm, was, 2)); }
+    else if (r === 'relay') { this.stage = 'layup'; this.row = pm.plies.length + 1; pm.loop.on = false; snd.select(); this.note = ''; this.didRow = -1; this.refresh(); this.callT = -9; }
     else if (r === 'sign') this.signOff();
   }
   cure() {
     if (this.stage !== 'layup') return;
     this.cured = this.pm.plies.slice(); this.stage = 'loop'; this.row = 0; this.cureT = 0; this.eggSel = false; snd.pickup();   // bagged, into the oven, out (0.8 s)
-    const ms = this.pm.modes(this.pm.plies, null);
-    if (this.pm.plies.length <= 4) this.once('floppy', 'Four plies is too floppy: re-lay it and add plies', 6);
-    else this.say(`Cured and tapped: its first modes are ${ms.slice(0, 3).map((m) => Math.round(m.f)).join(', ')} Hz. The dashed line is the shaker’s hum`, 6);
-    if (this.coach) this.time.delayedCall(6200, () => { if (this.stage === 'loop') this.once('loop', 'Now the patch: ↑ ↓ to LOOP, Space turns it on; then the gain and the phase', 6); });
+    const ms = this.pm.modes(this.pm.plies, null).slice(0, 3).map((m) => Math.round(m.f));
+    // what the tap found leads the patch's first line (and is the banner for a while with the coach off)
+    this.note = `Cured and tapped: it rings at ${ms.slice(0, -1).join(', ')} and ${ms[ms.length - 1]} Hz, and higher.`; this.didRow = -1; this.refresh(); this.callT = -9;
   }
   signOff() {
-    const pm = this.pm, B = this.p.bench, L = pm.level();
+    const pm = this.pm, B = this.p.bench, L = pm.level(), gm = pm.margin();
     if (this.signT >= 0) return;
-    if (this.stage !== 'loop') return void this.say('Cure and test it first (Enter)', 3);
-    if (!(L <= B.target)) { snd.deny(); return void this.say(`${L === Infinity ? 'It is squealing' : `${L.toFixed(1)} dB`}: over the ${B.target} dB target`, 4); }
+    if (this.stage !== 'loop') return void this.say('Cure and test it first (Enter)', 3, true);
+    if (!(L <= B.target)) { snd.deny(); return void this.say(this.next(L === Infinity ? 'It is squealing: it cannot be signed off.' : `Too loud to sign off: ${dB(L, B.target)} dB, and it wants ${B.target}.`), 6, true); }
     this.s2 = pm.stars(); this.signT = 0; snd.power();
-    this.say(`Signed off: ${L.toFixed(1)} dB, ${pm.plies.length} plies, gain margin ${pm.margin() === Infinity ? 'unlimited' : pm.margin().toFixed(1) + ' dB'}`, 6);
+    this.say(`Signed off: ${dB(L, B.target)} dB, ${pm.plies.length} plies, ${gm === Infinity ? 'no squeal within reach' : gm.toFixed(1) + ' dB of gain to spare'}: ${this.s2} star${this.s2 === 1 ? '' : 's'} for the panel`, 6);
   }
-  rowAt(x: number, y: number) {
-    const [bx, by, bw] = BOX.stack, n = this.rows().length;
-    if (this.stage === 'layup') { if (x < bx || x > bx + bw) return -1; for (let i = 0; i < n; i++) { const ry = this.rowY(i); if (y >= ry - 0.5 && y < ry + 7.5) return i; } return -1; }
-    const [lx, ly, lw] = BOX.loop; if (x < lx || x > lx + lw) return -1; for (let i = 0; i < n; i++) { const ry = ly + 9 + i * 8.2; if (y >= ry && y < ry + 8.2) return i; } return -1;
-  }
-  rowY(i: number) { return BOX.stack[1] + 12 + i * 8.2; }
+  /** The row under a point (the rows' rectangles are hullGuide's). */
+  rowAt(x: number, y: number) { return this.stage === 'layup' ? stackAt(x, y, this.rows().length) : loopAt(x, y); }
   /** The rocket casing on the back bench, on the screen: the 2D bench's, or where the 3D bench puts it. */
   casingAt() { return this.x3?.casing() ?? CASING; }
   findEgg() {
@@ -519,26 +554,57 @@ export class ResonanceScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ drawing
   draw() {
-    const g = this.hud, w = this.world; g.clear(); w.clear(); this.glow?.clear();
+    const g = this.hud, w = this.world, tx = this.tx, story = this.act === 'turn'; g.clear(); w.clear(); this.dim.clear(); this.glow?.clear(); this.li = 0;
     for (const l of this.labels) l.setVisible(false);
-    for (const l of this.toolTx) l.setVisible(false);
-    for (const l of this.rowTx) l.setVisible(false);
-    const tx = this.tx; for (const k of Object.keys(tx)) if (k !== 'call') tx[k].setVisible(false);
-    if (this.t > this.callT) this.call = this.idleCall();
-    tx.call.setText(this.call).setVisible(this.act !== 'turn');
-    if (this.call && this.act !== 'turn') { const b = tx.call.getBounds(); g.fillStyle(INK, 0.6).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }   // a backing, so it reads on the clerestory
-    if (this.act === 'hull') { this.drawCut(w); this.drawCamp(g); this.drawSpec(g); this.drawTrace(g); this.drawTools(g); }
-    else if (this.act === 'turn') this.drawTurn(g, w);
+    for (const k of Object.keys(tx)) tx[k].setVisible(false);
+    // the banner: what was last said, for as long as it holds; then the coach's line, or with the coach off what the screen is for and what is wrong
+    this.cl = story ? undefined : this.coach.now(this);
+    if (this.t > this.callT) { const [c, bad] = this.idleCall(); this.call = c; this.callBad = bad; }
+    if (this.call && !story && !this.jobDue) { const col = this.callBad ? RED : AMBER; tx.call.setText(keyWords(dot(this.call))); if (tx.call.style.color !== col) tx.call.setColor(col); tx.call.setVisible(true);
+      const b = tx.call.getBounds(); g.fillStyle(INK, 0.72).fillRoundedRect(b.x - 2.5, b.y - 1, b.width + 5, b.height + 2, 2.5); }   // a backing, so it reads on the clerestory
+    this.drawSteps();
+    if (this.act === 'hull') { this.drawCut(w); this.drawCamp(g); this.drawSpec(g); this.drawTrace(g); this.drawChecks(g); this.drawTools(g); }
+    else if (story) this.drawTurn(g, w);
     else this.drawBench(g, w);
-    this.peter.setVisible(this.act !== 'bench').setDepth(this.act === 'turn' && this.turnT > 3.4 ? 31 : 11);
-    this.hf?.set({ act: this.act === 'hull' || (this.act === 'turn' && this.turnT < 3.4) ? 0 : this.act === 'turn' ? 1 : 2, ring: this.act === 'hull' ? Math.max(...this.p.hull.panels.map((_, i) => this.ring(i))) : 0 });
+    // a run-up's verdict in a word, for a few seconds after it
+    if (this.t < this.stampT && this.act === 'hull') { if (tx.big.style.color !== this.stamp[1]) tx.big.setColor(this.stamp[1]); tx.big.setText(this.stamp[0]).setVisible(true); }
+    // the coach's outline on the one thing it speaks of, and NEXT on it when that is not where the cursor is; only while the banner names it
+    const f = this.cl?.focus;
+    if (f && !this.jobDue && (!f.name || this.call.includes(f.name))) {
+      drawFocus(this.dim, this.t, f);
+      if (f.tag) { const [x, y, ox] = nextTab(f), l = tx.next.setOrigin(ox, 0.5).setPosition(x - (ox - 0.5) * 1.8, y).setVisible(true); this.dim.fillStyle(0xffffff, 0.95).fillRoundedRect(x - ox * (l.width + 1.8), y - 2.3, l.width + 1.8, 4.6, 1.1); }
+    }
+    this.peter.setVisible(this.act !== 'bench').setDepth(story && this.turnT > 3.4 ? 31 : 11);
+    this.hf?.set({ act: this.act === 'hull' || (story && this.turnT < 3.4) ? 0 : story ? 1 : 2, ring: this.act === 'hull' ? Math.max(...this.p.hull.panels.map((_, i) => this.ring(i))) : 0 });
     this.x3?.set(this);
   }
-  idleCall() {
-    if (this.act === 'hull') { if (this.sweep >= 0) return `Running up · ${Math.round(this.rpm)} rpm`; if (this.canGoOn()) return 'Passed: GO ON ▸ with Space, or lighten it and run up again'; return this.measured.length < 2 ? 'Move the accelerometer ← → to measure the panels; Enter runs the engine up' : 'Fit fixes where a mode meets a ray inside the shaded speeds; Enter runs up'; }
-    if (this.act === 'bench') return this.stage === 'layup' ? 'Lay it up: ← → turns a ply · the open-loop level is your guide · Enter cures and taps it' : 'The patch: GAIN and PHASE with ← →, the loop with Space · Enter signs it off';
-    return '';
+  /** The step line along the top: which part of the level this is, and where in it the player is. */
+  drawSteps() {
+    const p = this.pen;
+    if (this.act !== 'bench') stepLine(p, 4, 1, 'PART 1 OF 3', ['RUN UP', 'FIX', 'PROVE IT', 'GO ON'], this.act === 'turn' ? 4 : this.runs === 0 || (this.runs === 1 && this.sweep >= 0) ? 0 : this.canGoOn() ? 3 : this.cs[0]?.ok ? 2 : 1);
+    else if (this.stage === 'layup' || this.curing()) stepLine(p, 4, 1, 'PART 2 OF 3', ['LAY UP', 'CURE'], this.curing() ? 2 : this.cs[0]?.ok ? 1 : 0);
+    else stepLine(p, 4, 1, 'PART 3 OF 3', ['SWITCH ON', 'TUNE', 'SIGN OFF'], this.signT >= 0 ? 3 : !this.everOn ? 0 : this.cs[0]?.ok ? 2 : 1);
   }
+  /** What the banner says when nothing else has just been said, and whether it is a warning: the coach's line if it has one; else what there is to press, or what is wrong in words and the rows that answer it. */
+  idleCall(): readonly [string, boolean] {
+    if (this.cl) return [this.cl.text, this.cl.bad];
+    if (this.act === 'hull') {
+      if (this.sweep >= 0) return [`Running up: ${Math.round(this.rpm)} rpm. Nothing to press: watch the orange line against the green LIMIT`, false];
+      if (this.canGoOn()) return [hullPass(this), false];
+      if (AUTO) return ['Surveying the hull', false];
+      if (this.runs === 0) return ['Enter runs the engine up and records the cabin. ← → move the accelerometer; ↑ ↓ choose a fix and Space fits it', false];
+      if (this.cs[0]?.ok && this.cs[1]?.ok) return ['It should pass now: Enter runs the engine up to prove it', false];
+      return [`${headline(this.cs)}. ${this.fixLine}`, false];
+    }
+    if (this.act === 'bench') {
+      if (this.curing()) return ['Curing: bagged, baked hard, then tapped. Nothing to press', false];
+      if (this.signT >= 0 || AUTO) return ['', false];
+      return [this.fixLine, this.stage === 'loop' && this.squealT >= 0];
+    }
+    return ['', false];
+  }
+  /** The checklist's lines from a place down, each flashing once when its verdict has just turned. */
+  checks(g: Gfx, x: number, y: number, w: number) { this.cs.forEach((c, i) => { const yy = y + i * 5.3, fl = this.flash[c.key]; if (fl) flashLine(g, x - 1, yy, w + 2, fl.ok ? 0x7fe08a : fl.star ? 0xffcf6b : 0xff7a5c, this.t - fl.t); checkLine(this.pen, x, yy, w, c); }); }
   /** How hard panel i rings now (0..1, for its colour). */
   ring(i: number) { let e = 0; for (const s of this.p.hull.sources) e += (this.hm.part(i, s, this.rpm) * this.p.hull.panels[i].cab) ** 2; const db = 10 * Math.log10(e + 1e-12) + this.p.hull.ref; return clamp((db - (this.p.hull.target - 14)) / 22, 0, 1); }
   /** SD and HD: the propeller turning under the stern (two or three blades seen side on, foreshortened), and the exhaust's shimmer. */
@@ -569,14 +635,14 @@ export class ResonanceScene extends Phaser.Scene {
       // the fixes on it: stiffeners as bars across, tiles as dark patches (in XG the 3D set draws them on the panel itself)
       if (!this.x3) for (let s = 0; s < fx.stiff[i]; s++) { if (ww > hh) { const xx = x + (ww * (s + 1)) / (fx.stiff[i] + 1); w.fillStyle(0xdfe6ea, 1).fillRect(xx - 0.7, y - 0.5, 1.4, hh + 1); } else { const yy = y + (hh * (s + 1)) / (fx.stiff[i] + 1); w.fillStyle(0xdfe6ea, 1).fillRect(x - 0.5, yy - 0.7, ww + 1, 1.4); } }
       if (!this.x3) for (let s = 0; s < fx.tile[i]; s++) { const tw2 = Math.min(ww * 0.28, 9), th2 = Math.min(hh * 0.6, 6); const xx = x + ww * (0.12 + 0.3 * s), yy = y + hh * 0.2; w.fillStyle(0x1b1d21, 0.95).fillRect(xx, yy, ww > hh ? tw2 : ww * 0.7, ww > hh ? th2 : Math.min(hh * 0.2, 8)); }
-      const L = this.labels[i]; L.setText(String(i + 1)).setPosition(x + 3, y + 2.8).setColor(hex(col)).setVisible(true);
+      this.lab(x + 3, y + 2.8, String(i + 1), hex(col), 0.5, 0.5);
     });
     // the mounts under the engine (6 × 3 units, rubber), and what they are, on the engine
     const mt = sp.mounts[fx.mount];
     if (fx.mount > 0 && !this.x3) for (const X of [6.2, 8.6]) { const x = sx(X), y = sy(FLOOR);   // a resilient mount (R5a): a steel flange with its ears, black rubber, a painted cap
       w.fillStyle(0x5a6066, 1).fillRect(x - 3.4, y - 0.8, 6.8, 0.8); w.fillStyle(0x16171a, 1).fillRect(x - 2.2, y - 1.8, 4.4, 1.0);
       w.fillStyle(0x2d5a86, 1).fillPoints([{ x: x - 2.8, y: y - 1.7 }, { x: x + 2.8, y: y - 1.7 }, { x: x + 2, y: y - 3.2 }, { x: x - 2, y: y - 3.2 }], true); w.fillStyle(0x4a7cae, 1).fillRect(x - 2, y - 3.2, 4, 0.4); }
-    if (fx.mount > 0) { const L = this.labels[16]; L.setText(`${mt.raft ? 'RAFT' : mt.id.toUpperCase()} ${mt.f} HZ`).setPosition(sx(7.45), sy(2.4)).setColor('#ffffff').setOrigin(0.5, 0.5).setStroke('#000000', 1).setVisible(true); }
+    if (fx.mount > 0) tag(this.pen, sx(7.45), sy(2.4), `${mt.raft ? 'RAFT' : mt.id.toUpperCase()} ${mt.f} HZ`, WHITE, 0.5, 0.5);
     // the accelerometer (a small cube) on its panel, its slack cable to the analyser on its trolley, and Peter beside it
     const i0 = Math.floor(this.sxNow), i1 = Math.min(i0 + 1, sp.panels.length - 1), f = this.sxNow - i0, [ax, ay, aw, ah] = this.prect(i0), [bx, by, bw, bh] = this.prect(i1);
     const cx = (ax + aw / 2) * (1 - f) + (bx + bw / 2) * f, cy = (ay + ah / 2) * (1 - f) + (by + bh / 2) * f;
@@ -594,29 +660,37 @@ export class ResonanceScene extends Phaser.Scene {
     w.fillStyle(0x7fd4ff, 0.6 + 0.4 * Math.sin(this.t * 6)).fillCircle(cx, cy - 0.6, 0.3);
     this.peter.setPosition(px, py).setFlipX(px > cx);
     const pn = sp.panels[this.sensor], [nx, ny, nw] = this.prect(this.sensor);
-    this.tx.name.setText(pn.name.toUpperCase()).setPosition(clamp(nx + nw / 2, 30, 180), Math.max(36, ny - 1.5)).setVisible(true);
+    const nm = this.tx.name.setText(pn.name.toUpperCase()).setPosition(clamp(nx + nw / 2, 30, 180), Math.max(36, ny - 1.5)).setVisible(true);
+    w.fillStyle(0x10151d, 0.85).fillRoundedRect(nm.x - nm.width / 2 - 1.2, nm.y - nm.height - 0.2, nm.width + 2.4, nm.height + 0.4, 1);   // a backing, so it reads over the panels' outlines and the chalk
   }
   // ---- the Campbell plot
   cX(rpm: number) { const [cx, , cw] = BOX.camp; return cx + 8 + (rpm / 2000) * (cw - 11); }
-  cY(hz: number) { const [, cy, , ch] = BOX.camp; return cy + ch - 9 - (Math.min(hz, 110) / 110) * (ch - 16); }
+  cY(hz: number) { const [, cy, , ch] = BOX.camp; return cy + ch - 16.5 - (Math.min(hz, 110) / 110) * (ch - 26); }
   drawCamp(g: Gfx) {
-    const sp = this.p.hull, m = this.hm, [x0, y0, w0, h0] = BOX.camp, tx = this.tx; let li = 24;   // labels: 0-7 panels, 8-15 tools, 16 the mounts' tag, 24-47 the plot, 48-63 the spectrum, 64-69 the trace
+    const sp = this.p.hull, m = this.hm, [x0, y0, w0, h0] = BOX.camp;
     g.fillStyle(INK, this.x3 ? 0.92 : 0.82).fillRoundedRect(x0, y0, w0, h0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(x0, y0, w0, h0, 2);
-    tx.campT.setVisible(true); tx.campX.setVisible(true); tx.campY.setVisible(true);
+    this.lab(x0 + 2, y0 + 1.4, 'CAMPBELL PLOT', WHITE); this.lab(x0 + w0 - 6, y0 + 1.4, 'WHICH SPEED RINGS WHICH PANEL', DIM, 1, 0); this.lab(x0 + 2, y0 + 6.2, 'HZ', DIM);
+    // the legend: what the dots are (a panel's pitch meeting a shake), and what the lines are
+    { let yl = y0 + h0 - 7.4, x = x0 + 4; const dotAt = (col: number) => { if (col) g.fillStyle(col, 0.9).fillCircle(x, yl, 1.4); g.lineStyle(0.5, col ? 0xffffff : 0x9aa4b4, 1).strokeCircle(x, yl, 1.6); };
+      const say = (s: string, col = DIM) => { const l = this.lab(x, yl, s, col, 0, 0.5); x += (l ? l.width : s.length * 1.6) + 3.4; };
+      dotAt(0xff4a3a); x += 2.6; say('RINGS: CABIN TOO LOUD'); dotAt(0xffb347); x += 2.6; say('LOUD, UNDER LIMIT'); dotAt(0); x += 2.6; say('FAINT');
+      yl = y0 + h0 - 3.4; x = x0 + 2; say('1–6: PANELS'); say('E1 E3: ENGINE', hex(SRC_COL.engine)); say('P: PROPELLER', hex(SRC_COL.prop)); say('G: GENERATOR', hex(SRC_COL.gen)); }
     const X0 = this.cX(0), X1 = this.cX(2000), Y0 = this.cY(0), Y1 = this.cY(110);
     g.fillStyle(0x3a4a66, 0.5).fillRect(this.cX(sp.range[0]), Y1, this.cX(sp.range[1]) - this.cX(sp.range[0]), Y0 - Y1);   // the speeds the engine is run at
     g.lineStyle(0.3, 0xffffff, 0.12); for (let hz = 20; hz <= 100; hz += 20) g.lineBetween(X0, this.cY(hz), X1, this.cY(hz)); for (let r = 500; r <= 2000; r += 500) g.lineBetween(this.cX(r), Y0, this.cX(r), Y1);
     g.lineStyle(0.5, 0xffffff, 0.5).lineBetween(X0, Y0, X1, Y0).lineBetween(X0, Y0, X0, Y1);
-    const lab = (s: string, x: number, y: number, col: string, ox = 0.5) => { const L = li < 48 ? this.labels[li++] : undefined; if (L) L.setText(s).setPosition(x, y).setColor(col).setOrigin(ox, 0.5).setVisible(true); };
+    const lab = (s: string, x: number, y: number, col: string, ox = 0.5) => this.lab(x, y, s, col, ox, 0.5);
     for (const hz of [50, 100]) lab(String(hz), X0 - 1.2, this.cY(hz), DIM, 1);
-    for (const r of [1000, 2000]) lab(String(r), this.cX(r) - (r === 2000 ? 3 : 0), Y0 + 2.6, DIM);
+    for (const r of [1000, 2000]) lab(String(r), this.cX(r) - (r === 2000 ? 3 : 0), Y0 + 2.6, DIM); lab('RPM', this.cX(1500), Y0 + 2.6, DIM);
     // the generator's lines (dotted), and the mounts' own frequency (dashed, amber)
-    for (const s of sp.sources.filter((q) => q.kind === 'gen')) { const y = this.cY(m.freq(s, 0)); this.dash(g, X0, y, X1, y, SRC_COL.gen, 0.8, 0.9, 0.7); lab(`${s.id} ${Math.round(m.freq(s, 0))}`, X1 - 7, y - 2.4, hex(SRC_COL.gen)); }
-    const mf = m.mountMode(); if (mf) { const y = this.cY(mf); this.dash(g, X0, y, X1, y, MOUNT_COL, 0.7, 0.7); lab(`MOUNTS ${mf}`, X1 - 10, y - 2.4, hex(MOUNT_COL)); }
+    // the lines' names in one column at the right edge, each on a backing and kept 3.4 units from the next (drawn after the lines)
+    const names: { s: string; y: number; col: string }[] = [];
+    for (const s of sp.sources.filter((q) => q.kind === 'gen')) { const y = this.cY(m.freq(s, 0)); this.dash(g, X0, y, X1, y, SRC_COL.gen, 0.8, 0.9, 0.7); names.push({ s: `${s.id} ${Math.round(m.freq(s, 0))}`, y, col: hex(SRC_COL.gen) }); }   // short, so it stays right of 1800 rpm, clear of the dots in the band
+    const mf = m.mountMode(); if (mf) { const y = this.cY(mf); this.dash(g, X0, y, X1, y, MOUNT_COL, 0.7, 0.7); names.push({ s: `ENGINE BOUNCES ON MOUNTS ${mf} HZ`, y, col: hex(MOUNT_COL) }); }
     // the rays: the engine's orders solid, the propeller's blade rate in long dashes
     for (const s of sp.sources.filter((q) => q.kind !== 'gen')) { const r1 = Math.min(2000, (110 * 60) / s.order), xe = this.cX(r1), ye = this.cY(m.freq(s, r1));
       if (s.kind === 'engine') g.lineStyle(0.8, SRC_COL.engine, 0.8).lineBetween(X0, Y0, xe, ye); else this.dash(g, X0, Y0, xe, ye, SRC_COL.prop, 0.8, 0.9, 4.2);
-      lab(s.id, xe + (r1 < 2000 ? 0 : -2), ye - 2.4, hex(SRC_COL[s.kind])); }
+      if (r1 < 2000) lab(s.id, xe, ye - 2.4, hex(SRC_COL[s.kind])); else names.push({ s: s.id, y: ye, col: hex(SRC_COL[s.kind]) }); }
     // the measured panels' modes (a fix moves the line over 0.4 s; the bare mode stays as a faint dashed ghost), and where they meet a ray in the band
     const used: number[] = [];   // labels' heights so far: a label within 3 units of another moves 5 units right per clash
     for (const i of this.measured) {
@@ -625,69 +699,92 @@ export class ResonanceScene extends Phaser.Scene {
       const yb = this.cY(sp.panels[i].f); if (Math.abs(yb - yT) > 0.3) this.dash(g, X0, yb, X1, yb, col, 0.6, 0.35);
       g.lineStyle(sel ? 1.3 : 0.8, col, 1).lineBetween(X0, y, X1, y); const clash = used.filter((u) => Math.abs(u - y) < 3).length; used.push(y); lab(String(i + 1), X0 + 2.4 + 5 * clash, y - 2.4, hex(col));
       for (const c of m.crossings(i)) { if (!c.inBand) continue; const cx = this.cX(c.rpm), loud = (m.part(i, c.s, c.rpm) * sp.panels[i].cab) > 10 ** ((sp.target - 3 - sp.ref) / 20);
-        if (loud) g.fillStyle(0xff4a3a, 0.9).fillCircle(cx, y, 1.7); g.lineStyle(0.6, loud ? 0xffffff : col, 1).strokeCircle(cx, y, 1.9); }
+        if (loud) g.fillStyle(m.level(c.rpm) > sp.target ? 0xff4a3a : 0xffb347, 0.9).fillCircle(cx, y, 1.7); g.lineStyle(0.6, loud ? 0xffffff : col, 1).strokeCircle(cx, y, 1.9); }   // red where the cabin is over its limit at that speed; amber where the panel is loud and the cabin still under it
       for (const s of sp.sources.filter((q2) => q2.kind === 'gen')) { const r = m.freq(s, 0) / q.f; if (r > 0.9 && r < 1.1 && !(s.kind === 'gen' && sp.mounts[m.fix.mount].raft)) { g.lineStyle(1.6, 0xff4a3a, 0.35 + 0.3 * Math.sin(this.t * 6)).lineBetween(X0, y, X1, y); } }
     }
     // where the engine is now: a white cursor, carried on through the trace below
     g.lineStyle(0.7, 0xffffff, 0.9).lineBetween(this.cX(this.rpm), Y0, this.cX(this.rpm), Y1);
-    lab(`${Math.round(this.rpm)}`, this.cX(this.rpm), Y1 - 2.4, '#ffffff');
+    lab(`${Math.round(this.rpm)}`, this.cX(this.rpm), Y1 - 2.4, WHITE);
+    { names.sort((a, b) => b.y - a.y); let floor = Y0 - 1.6; const ys = names.map((n) => { const y = Math.min(n.y - 1.9, floor); floor = y - 3.4; return y; });
+      names.forEach((n, k) => tag(this.pen, X1 - 1.8, ys[k], n.s, n.col, 1, 0.5, 0x0b0f16)); }   // last, over the lines and the cursor
   }
   dash(g: Gfx, x0: number, y0: number, x1: number, y1: number, col: number, w: number, a: number, seg = 2.4) { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.floor(L / seg)); g.lineStyle(w, col, a); for (let i = 0; i < n; i += 2) { const k0 = i / n, k1 = Math.min(1, (i + 1) / n); g.lineBetween(x0 + (x1 - x0) * k0, y0 + (y1 - y0) * k0, x0 + (x1 - x0) * k1, y0 + (y1 - y0) * k1); } }
   // ---- the accelerometer's spectrum
   drawSpec(g: Gfx) {
-    const m = this.hm, i = this.sensor, [x0, y0, w0, h0] = BOX.spec, settle = clamp(this.dwell / 1.1, 0, 1);
+    const m = this.hm, i = this.sensor, [x0, y0, w0, h0] = BOX.spec, settle = clamp(this.dwell / 1.1, 0, 1), seen = this.measured.includes(i);
     g.fillStyle(INK, this.x3 ? 0.92 : 0.82).fillRoundedRect(x0, y0, w0, h0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(x0, y0, w0, h0, 2);
-    this.tx.specT.setText(`ACCELEROMETER · ${i + 1} · ${Math.round(this.rpm)} RPM`).setVisible(true); this.tx.specX.setVisible(true);
-    const X = (f: number) => x0 + 4 + (f / 110) * (w0 - 8), Y = (db: number) => y0 + h0 - 8 - clamp((db - 20) / 70, 0, 1) * (h0 - 17);
-    g.lineStyle(0.3, 0xffffff, 0.12); for (let f = 20; f <= 100; f += 20) g.lineBetween(X(f), y0 + 8, X(f), Y(20));
+    this.lab(x0 + 2, y0 + 1.4, `ACCELEROMETER ON PANEL ${i + 1} · ${Math.round(this.rpm)} RPM`, WHITE); this.lab(x0 + w0 - 2, y0 + h0 - 4.0, 'HZ', DIM, 1, 0);
+    const X = (f: number) => x0 + 4 + (f / 110) * (w0 - 8), Y = (db: number) => y0 + h0 - 8 - clamp((db - 20) / 70, 0, 1) * (h0 - 21);
+    g.lineStyle(0.3, 0xffffff, 0.12); for (let f = 20; f <= 100; f += 20) g.lineBetween(X(f), y0 + 12, X(f), Y(20));
     g.lineStyle(0.5, 0xffffff, 0.5).lineBetween(X(0), Y(20), X(110), Y(20));
     // the floor: the sea and flow shake it everywhere, so its mode shows as a hump (averaged in as the sensor settles)
     g.lineStyle(0.8, 0x5fe07a, 0.9); g.beginPath();
     for (let f = 2; f <= 110; f += 1) { const n = (Math.sin(f * 7.1 + this.t * 13) + Math.sin(f * 3.3 - this.t * 9)) * (1 - settle) * 4; const y = Y(m.panelFloor(i, f) + n); if (f === 2) g.moveTo(X(f), y); else g.lineTo(X(f), y); }
     g.strokePath();
     // the tones: a spike at each source's frequency now, as tall as this panel answers it
-    let li = 0; const lab = (s: string, x: number, y: number, col: string, oy = 1) => { const L = this.labels[48 + li++]; if (L && li <= 16) L.setText(s).setPosition(x, y).setColor(col).setOrigin(0.5, oy).setVisible(true); };
-    for (const t of m.panelTones(i, this.rpm)) { if (t.f > 110) continue; const x = X(t.f), y = Y(t.db + 8); if (t.s.kind === 'prop') this.dash(g, x, Y(20), x, y, SRC_COL.prop, 1, 0.95, 1.6); else if (t.s.kind === 'gen') this.dash(g, x, Y(20), x, y, SRC_COL.gen, 1, 0.95, 0.8); else g.lineStyle(1, SRC_COL.engine, 0.9).lineBetween(x, Y(20), x, y); lab(t.s.id, x, y - 0.4, hex(SRC_COL[t.s.kind])); }
+    const lab = (s: string, x: number, y: number, col: string, oy = 1) => this.lab(x, y, s, col, 0.5, oy), tones = m.panelTones(i, this.rpm), placed: [number, number][] = [];
+    for (const t of tones.slice().sort((a, b) => b.db - a.db)) { if (t.f > 110) continue; const x = X(t.f), y0t = Y(t.db + 8); let y = y0t; const spikes = tones.filter((o) => o !== t && o.f <= 110).map((o) => [X(o.f), Y(o.db + 8)] as const);
+      while (y > y0 + 12 && (placed.some(([px, py]) => Math.abs(px - x) < 5 && Math.abs(py - y) < 3.2) || spikes.some(([sx2, top]) => Math.abs(sx2 - x) < 2.5 && y > top - 0.5))) y -= 3.2; placed.push([x, y]); if (t.s.kind === 'prop') this.dash(g, x, Y(20), x, y0t, SRC_COL.prop, 1, 0.95, 1.6); else if (t.s.kind === 'gen') this.dash(g, x, Y(20), x, y0t, SRC_COL.gen, 1, 0.95, 0.8); else g.lineStyle(1, SRC_COL.engine, 0.9).lineBetween(x, Y(20), x, y0t); lab(t.s.id, x, y - 0.4, hex(SRC_COL[t.s.kind])); }   // a label that would sit on another's goes up a line
     // the axis: 50 and 100 Hz, and the panel's mode (once measured) under it
-    const mf = this.measured.includes(i) ? m.panel(i).f : -99;
-    if (mf > 0) { const col = PANEL_COL[i % PANEL_COL.length]; this.dash(g, X(mf), y0 + 8, X(mf), Y(20), col, 0.6, 0.8); lab(`${Math.round(mf)} HZ`, X(mf), Y(20) + 0.8, hex(col), 0); }
+    const mf = seen ? m.panel(i).f : -99;
+    if (mf > 0) { const col = PANEL_COL[i % PANEL_COL.length]; this.dash(g, X(mf), y0 + 12, X(mf), Y(20), col, 0.6, 0.8); lab(`${Math.round(mf)} HZ`, X(mf), Y(20) + 0.8, hex(col), 0); }
     for (const f of [50, 100]) if (Math.abs(X(f) - X(mf)) > 10) lab(String(f), X(f), Y(20) + 0.8, DIM, 0);
+    // in words: is one of the shakes on this panel's pitch at this speed? Then it rings, and the red says whether the cabin hears it
+    if (!seen) this.lab(x0 + 2, y0 + 6, 'MEASURING ITS PITCH…', DIM);
+    else { const on = tones.filter((t) => Math.abs(t.f / mf - 1) < 0.1).sort((a, b) => b.db - a.db)[0], k = this.ring(i), p = `ITS PITCH (${Math.round(mf)} HZ)`;
+      this.lab(x0 + 2, y0 + 6, !on ? `NO SHAKE IS ON ${p} AT THIS SPEED` : k > 0.5 ? `${on.s.id} IS ON ${p}: IT RINGS LOUD` : k > 0.12 ? `${on.s.id} IS ON ${p}: IT RINGS` : `${on.s.id} IS ON ${p}, BUT FAINTLY`, !on ? DIM : k > 0.5 && m.level(this.rpm) > m.sp.target ? RED : k > 0.12 ? AMBER : DIM); }   // red only where the cabin is over its limit at this speed
   }
   // ---- the cabin's level through the run-up, on the plot's speed axis
   drawTrace(g: Gfx) {
-    const sp = this.p.hull, [x0, y0, w0, h0] = BOX.trace, [lo, hi] = sp.range, tx = this.tx;
+    const sp = this.p.hull, [x0, y0, w0, h0] = BOX.trace, [lo, hi] = sp.range, T0 = sp.target, B0 = T0 - 12, run = this.sweep >= 0, fresh = this.measuredNow(), pred = hullLook(this.hm).trace;
     g.fillStyle(INK, this.x3 ? 0.92 : 0.82).fillRoundedRect(x0, y0, w0, h0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(x0, y0, w0, h0, 2);
-    const X = (r: number) => this.cX(r), Y = (db: number) => y0 + h0 - 7 - clamp((db - (sp.target - 16)) / 32, 0, 1) * (h0 - 13);
+    const X = (r: number) => this.cX(r), Y = (db: number) => y0 + h0 - 7 - clamp((db - B0) / 34, 0, 1) * (h0 - 15), Xk = (k: number) => X(lo + ((hi - lo) * k) / 110);
     const now = this.hm.level(this.rpm);
-    tx.trT.setText(`CABIN ${now.toFixed(0)} DB`).setColor(now > sp.target ? RED : GREEN).setVisible(true); tx.trX.setVisible(true).setPosition(x0 + w0 - 1, y0 + h0 - 4.0).setOrigin(1, 0);
-    g.lineStyle(0.6, 0x7fe08a, 0.9).lineBetween(X(lo), Y(sp.target), X(hi), Y(sp.target)); tx.trTarget.setText(`TARGET ${sp.target}`).setPosition(x0 + w0 - 2, Y(sp.target) - 0.4).setVisible(true);
-    g.lineStyle(0.5, 0xffffff, 0.5).lineBetween(X(lo), Y(sp.target - 16), X(hi), Y(sp.target - 16));
-    let li = 64; for (const r of [700, 1250, 1800]) { g.lineStyle(0.5, 0xffffff, 0.6).lineBetween(X(r), Y(sp.target - 16), X(r), Y(sp.target - 16) + 1.2); const L = this.labels[li++]; L.setText(String(r)).setPosition(X(r), Y(sp.target - 16) + 3.2).setColor(DIM).setOrigin(0.5, 0.5).setVisible(true); }
-    const plot = (tr: number[], col: number, a: number, w: number) => { if (tr.length < 2) return; g.lineStyle(w, col, a); g.beginPath(); tr.forEach((db, k) => { const x = X(lo + ((hi - lo) * k) / 110), y = Y(db); if (k) g.lineTo(x, y); else g.moveTo(x, y); }); g.strokePath(); };
-    plot(this.last, 0xffffff, this.sweep >= 0 ? 0.25 : 0.85, 0.7);
-    if (this.sweep >= 0) plot(this.trace, 0xffb347, 1, 1);
-    // what is over the target in the last run, in red
-    if (this.sweep < 0 && this.last.length) { g.lineStyle(1.2, 0xff4a3a, 1); this.last.forEach((db, k) => { if (k && db > sp.target && this.last[k - 1] > sp.target) g.lineBetween(X(lo + ((hi - lo) * (k - 1)) / 110), Y(this.last[k - 1]), X(lo + ((hi - lo) * k) / 110), Y(db)); }); }
-    g.lineStyle(0.7, 0xffffff, 0.9).lineBetween(X(this.rpm), y0 + 1, X(this.rpm), Y(sp.target - 16));   // the plot's cursor, carried on
-    g.fillStyle(now > sp.target ? 0xff7a5c : 0x7fe08a, 1).fillCircle(X(clamp(this.rpm, lo, hi)), Y(now), 1.3);
+    this.lab(x0 + 2, y0 + 1.3, `CABIN AT ${Math.round(this.rpm)} RPM: ${dB(now, T0)} dB`, now > T0 ? RED : GREEN); this.lab(x0 + w0 - 2, y0 + 1.3, keyWords('DRAG: HOLD A SPEED'), '#6c7a90', 1, 0);
+    // the limit, named; and what the lines are
+    g.lineStyle(0.6, 0x7fe08a, 0.9).lineBetween(X(lo), Y(T0), X(hi), Y(T0)); this.lab(X(lo) - 1.5, Y(T0), `LIMIT ${T0} dB`, GREEN, 1, 0.5);
+    { const ly = y0 + h0 - 11.6; g.lineStyle(0.7, 0xffffff, 0.9).lineBetween(x0 + 2.5, ly, x0 + 8, ly); this.lab(x0 + 9.5, ly, 'MEASURED', this.last.length ? DIM : OFF, 0, 0.5);
+      this.dash(g, x0 + 2.5, ly + 4.6, x0 + 8.4, ly + 4.6, 0x9fd0ff, 0.7, 1, 1.2); this.lab(x0 + 9.5, ly + 4.6, 'PREDICTED', DIM, 0, 0.5); }
+    g.lineStyle(0.5, 0xffffff, 0.5).lineBetween(X(lo), Y(B0), X(hi), Y(B0));
+    for (const r of [lo, (lo + hi) / 2, hi]) { g.lineStyle(0.5, 0xffffff, 0.6).lineBetween(X(r), Y(B0), X(r), Y(B0) + 1.2); this.lab(X(r), Y(B0) + 3.2, String(r), DIM, 0.5, 0.5); }
+    this.lab(x0 + w0 - 1, y0 + h0 - 4.0, 'RPM', DIM, 1, 0);
+    // the last run-up (white); what a run-up would record now (dashed), when the fixes have changed since it; the run-up in hand (orange)
+    const plot = (tr: number[], col: number, a: number, wd: number, gap = false) => { g.lineStyle(wd, col, a); for (let k = 1; k < tr.length; k++) if (!gap || k % 2) g.lineBetween(Xk(k - 1), Y(tr[k - 1]), Xk(k), Y(tr[k])); };
+    plot(this.last, 0xffffff, run || !fresh ? 0.3 : 0.9, 0.7);
+    if (!run && !fresh) plot(pred, 0x9fd0ff, 1, 0.8, true);
+    if (run) plot(this.trace, 0xffb347, 1, 1);
+    // of the line that counts now, what is over the limit in red, and TOO LOUD over its highest point
+    const cur = run ? this.trace : fresh ? this.last : pred, gap = !run && !fresh;
+    g.lineStyle(1.2, 0xff4a3a, 1); for (let k = 1; k < cur.length; k++) if (cur[k] > T0 && cur[k - 1] > T0 && (!gap || k % 2)) g.lineBetween(Xk(k - 1), Y(cur[k - 1]), Xk(k), Y(cur[k]));
+    { let km = 0; cur.forEach((db, k) => { if (db > cur[km]) km = k; }); if (cur.length && cur[km] > T0) { const right = Xk(km) < X(hi) - 20; tag(this.pen, Xk(km) + (right ? 3 : -3), Math.max(y0 + 8.4, Y(cur[km]) - 0.6), 'TOO LOUD', RED, right ? 0 : 1, 0.5); } }   // beside the peak, clear of the cursor that is held on it after a run-up
+    g.lineStyle(0.7, 0xffffff, 0.9).lineBetween(X(this.rpm), y0 + 6, X(this.rpm), Y(B0));   // the plot's cursor, carried on
+    g.fillStyle(now > T0 ? 0xff7a5c : 0x7fe08a, 1).fillCircle(X(clamp(this.rpm, lo, hi)), Y(now), 1.3);
+  }
+  // ---- the checklist: the cabin and the weight in words, a prediction until a run-up has measured these fixes
+  drawChecks(g: Gfx) {
+    const sp = this.p.hull, [x0, y0, w0, h0] = BOX.chk, w = this.hm.weight();
+    g.fillStyle(INK, this.x3 ? 0.92 : 0.82).fillRoundedRect(x0, y0, w0, h0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(x0, y0, w0, h0, 2);
+    this.lab(x0 + 2, y0 + 1.3, this.sweep >= 0 ? 'CHECKLIST · THIS RUN-UP IS MEASURING IT' : this.measuredNow() ? 'CHECKLIST · AS THE LAST RUN-UP MEASURED IT' : 'CHECKLIST · PREDICTED (THE DASHED LINE)', DIM);
+    this.checks(g, x0 + 2.5, y0 + 6.4, w0 - 5);
+    // the weight added, a bar against the owner's budget, with a tick at what three stars allow
+    const by = y0 + h0 - 4.4, wl = this.lab(x0 + 2.5, by + 0.9, 'WEIGHT ADDED', DIM, 0, 0.5), bx = x0 + 4.5 + (wl ? wl.width : 20), bw = x0 + w0 - 3 - bx;
+    g.fillStyle(0x2a3040, 1).fillRect(bx, by, bw, 1.8); g.fillStyle(w > sp.stars.kg3 ? 0xffb347 : 0x7fe08a, 1).fillRect(bx, by, (bw * Math.min(w, sp.budget)) / sp.budget, 1.8);
+    g.fillStyle(0xffffff, 0.9).fillRect(bx + (bw * sp.stars.kg3) / sp.budget - 0.3, by - 0.8, 0.6, 3.4); this.lab(bx + (bw * sp.stars.kg3) / sp.budget + 1, by - 2.2, `${sp.stars.kg3} KG: 3 STARS`, DIM, 0, 0.5); this.lab(x0 + w0 - 3, by - 2.2, `${sp.budget}`, DIM, 1, 0.5);
   }
   drawTools(g: Gfx) {
-    const sp = this.p.hull, fx = this.hm.fix, [x0, y0, w0, h0] = BOX.tools, i = this.sensor, pn = sp.panels[i], mt = sp.mounts[fx.mount];
+    const sp = this.p.hull, fx = this.hm.fix, [x0, y0, w0, h0] = BOX.tools, i = this.sensor, pn = sp.panels[i], mt = sp.mounts[fx.mount], n = this.nTools();
     g.fillStyle(INK, this.x3 ? 0.92 : 0.82).fillRoundedRect(x0, y0, w0, h0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(x0, y0, w0, h0, 2);
-    const val = [`+${pn.kg[0]} KG · ${fx.stiff[i]}/${pn.max}`, `+${pn.kg[1]} KG · ${fx.tile[i]}/${pn.max}`, fx.tile[i] || fx.stiff[i] ? 'FROM THIS PANEL' : '—', mt.f ? `${mt.raft ? 'RAFT' : mt.id.toUpperCase()} ${mt.f} HZ · ${mt.kg} KG` : 'BOLTED DOWN', `${sp.gen[fx.gen]} RPM · ${fx.gen ? 60 : 50} HZ`, this.sweep >= 0 ? 'RUNNING…' : 'ENTER', 'SPACE'];
-    for (let k = 0; k < this.nTools(); k++) {
-      const ry = y0 + 2 + k * ROW, sel = k === this.tool, go = k === 6;
-      if (go) g.fillStyle(0x2f7a3e, 0.95).fillRoundedRect(x0 + 1.5, ry, w0 - 3, ROW - 0.4, 1.5);
-      if (sel) { if (!go) g.fillStyle(0x2a3c5a, 0.95).fillRoundedRect(x0 + 1.5, ry, w0 - 3, ROW - 0.4, 1.5); g.lineStyle(0.5, 0xffcf6b, 1).strokeRoundedRect(x0 + 1.5, ry, w0 - 3, ROW - 0.4, 1.5); }
-      this.toolTx[k].setText(`${TOOLS[k]}  `).setPosition(x0 + 3.5, ry + 1.8).setColor(sel ? AMBER : '#ffffff').setFontSize(3.0).setVisible(true);
-      const L = this.labels[k + 8]; L.setText(val[k]).setPosition(x0 + w0 - 3, ry + 3.6).setOrigin(1, 0.5).setColor(sel ? '#ffffff' : DIM).setVisible(true);
+    this.lab(x0 + 2.5, y0 + 1.3, 'FIXES', WHITE); this.lab(x0 + w0 - 2.5, y0 + 1.3, keyWords('↑ ↓ choose · Space uses it'), DIM, 1, 0);
+    const val = [`PANEL ${i + 1}: ${fx.stiff[i]} OF ${pn.max} FITTED · +${pn.kg[0]} KG`, `PANEL ${i + 1}: ${fx.tile[i]} OF ${pn.max} FITTED · +${pn.kg[1]} KG`, fx.tile[i] || fx.stiff[i] ? `FROM PANEL ${i + 1}` : `NOTHING ON PANEL ${i + 1}`, mt.f ? `${mt.raft ? 'RAFT' : mt.id.toUpperCase()} ${mt.f} HZ · ${mt.kg} KG` : 'BOLTED DOWN', `${sp.gen[fx.gen]} RPM · ${fx.gen ? 60 : 50} HZ`, this.sweep >= 0 ? 'RUNNING…' : 'Enter', 'Space'];
+    // seven rows always, so nothing moves when GO ON comes: until a run-up has passed it is there in grey, saying so
+    for (let k = 0; k < TOOL_NAMES.length; k++) {
+      const [rx, ry, rw, rh] = toolRow(k), sel = k === this.tool, go = k === 6, off = k >= n, ym = ry + rh / 2;
+      if (go && !off) g.fillStyle(0x2f7a3e, 0.95).fillRoundedRect(rx, ry, rw, rh, 1.5);
+      if (sel) { if (!go) g.fillStyle(0x2a3c5a, 0.95).fillRoundedRect(rx, ry, rw, rh, 1.5); g.lineStyle(0.5, 0xffcf6b, 1).strokeRoundedRect(rx, ry, rw, rh, 1.5); }
+      this.lab(rx + 2, ym, TOOL_NAMES[k], off ? OFF : sel ? AMBER : WHITE, 0, 0.5); this.lab(rx + rw - 1.5, ym, off ? 'ONCE A RUN-UP HAS PASSED' : keyWords(val[k]), off ? OFF : sel || go ? WHITE : DIM, 1, 0.5);
     }
-    // the weight: a bar against the owner's budget, a tick at three stars, and the three-star weight beside it
-    const w = this.hm.weight(), [bx, by, bw] = [x0 + 3, y0 + h0 - 3.2, w0 - 6];
-    g.fillStyle(0x2a3040, 1).fillRect(bx, by, bw, 1.8); g.fillStyle(w > sp.stars.kg3 ? 0xffb347 : 0x7fe08a, 1).fillRect(bx, by, (bw * w) / sp.budget, 1.8);
-    g.fillStyle(0xffffff, 0.9).fillRect(bx + (bw * sp.stars.kg3) / sp.budget - 0.3, by - 0.8, 0.6, 3.4);
-    this.tx.weight.setText(`ADDED ${Math.round(w)} / ${sp.budget} KG`).setVisible(true);
-    const S = this.labels[15]; S.setText(`★★★ ≤ ${sp.stars.kg3} KG`).setPosition(x0 + w0 - 3, y0 + h0 - 6.0).setOrigin(1, 0.5).setColor(w <= sp.stars.kg3 ? GREEN : DIM).setVisible(true);
+    tipLine(g, this.tx.tip, x0 + 2.5, toolRow(TOOL_NAMES.length)[1] + 0.2, w0 - 5, keyWords(hullTip(this.hm, this.held2 > 0 && this.sweep < 0 ? 7 : this.tool, i)));   // what the chosen row does (or, while the pointer holds a speed, what that shows)
+    void h0;
   }
   // ---- the turn: captions over the shed, then the corridor; no one speaks
   drawTurn(g: Gfx, w: Gfx) {
@@ -705,7 +802,7 @@ export class ResonanceScene extends Phaser.Scene {
     if (t > 3.4) { this.peter.setTexture('hull_peter_big').setDisplaySize(13.4 * 3.6, 19 * 3.6).setPosition(158, 152).setFlipX(false); w.setDepth(30.5); w.fillStyle(0x000000, 0.3).fillEllipse(158, 152, 26, 4); }   // from behind, turned to the board
     else { w.setDepth(10); if (!this.x3) this.drawProp(w, 0); }
     if (t > 4) { const k = 0.5 + 0.5 * Math.sin(t * 5); g.lineStyle(1, 0xffcf6b, 0.5 + 0.5 * k).strokeRect(213, 46, 44, 58); }
-    if (t > 1.2) { const L = this.labels[0]; L.setText('Space ▸').setPosition(306, 172).setColor(DIM).setOrigin(1, 0.5).setVisible(true); }
+    if (t > 1.2) this.lab(306, 172, keyWords('SPACE OR A CLICK: GO ON'), DIM, 1, 0.5);
   }
   // ---- act two
   drawBench(g: Gfx, w: Gfx) {
@@ -738,62 +835,96 @@ export class ResonanceScene extends Phaser.Scene {
         w.fillStyle(0xe6e2d6, 1).fillRect(px0 - 5, py0 - 3.5, 10, 7); w.fillStyle(0xb8bcc0, 1).fillRect(px0 - 4.1, py0 - 2.6, 8.2, 5.2); w.fillStyle(0xdfe3e6, 1).fillRect(px0 - 4.1, py0 - 2.6, 8.2, 1.2);
         w.fillStyle(0xf4f6f8, 1).fillCircle(px0 + 3.2, py0 - 1, 0.7).fillCircle(px0 + 3.2, py0 + 1, 0.7); w.lineStyle(0.4, 0x6f6a5c, 1).strokeRect(px0 - 5, py0 - 3.5, 10, 7);
         w.lineStyle(0.8, 0x9aa1a6, 1).strokeRect(x, y, pw, ph);
+        tag(this.pen, x + pw / 2, y + ph + 3.2, 'THE STREAKS: HOW HARD THE PANEL SHAKES', DIM, 0.5, 0.5);
       }
     } else if (cure >= 0) g.fillStyle(0xff7a2a, 0.18 * Math.sin(Math.PI * cure)).fillRect(0, 0, 320, 180);   // XG: the oven's glow
     // the casing on the back bench: a glint now and then; a ring round it when the keys have it
     const cs = this.casingAt();
     if (this.eggSel) { g.lineStyle(0.8, 0xffcf6b, 0.6 + 0.4 * Math.sin(this.t * 6)).strokeCircle(cs.x, cs.y, cs.r); }
     else if (!this.eggFound && this.t % 6 < 0.35) { const k = Math.sin(((this.t % 6) / 0.35) * Math.PI); g.lineStyle(0.4, 0xffffff, 0.8 * k).lineBetween(cs.x - 2 * k, cs.y - 5, cs.x + 2 * k, cs.y - 5).lineBetween(cs.x, cs.y - 5 - 2 * k, cs.x, cs.y - 5 + 2 * k); }
-    // the stack
-    const [sx0, sy0, sw] = BOX.stack, sh = this.rowY(pm.plies.length + 2) - sy0 + 2;   // the box grows with the stack
+    // the stack: its rows (their rectangles are hullGuide's), whether it is symmetric and which plies break the mirror, and under the rows what the chosen one does
+    const [sx0, sy0, sw, sh] = this.stackBox(), n = pm.plies.length, sym = symmetric(pm.plies), lay = this.stage === 'layup';
     g.fillStyle(INK, this.x3 ? 0.92 : 0.86).fillRoundedRect(sx0, sy0, sw, sh, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(sx0, sy0, sw, sh, 2);
-    let ri = 0; const rt = (s: string, x: number, y: number, col: string, size = 3.0) => { const T2 = this.rowTx[ri++]; if (T2) T2.setText(s).setPosition(x, y).setColor(col).setFontSize(size).setVisible(true); };
-    rt(`LAYUP · ${pm.plies.length} PLIES · ${pm.weight().toFixed(2)} KG`, sx0 + 2.5, sy0 + 2, '#ffffff', 3.0);
+    this.lab(sx0 + 2.5, sy0 + 1.5, `${lay ? 'LAYUP' : 'CURED'} · ${n} PLIES`, WHITE); this.lab(sx0 + sw - 2.5, sy0 + 1.5, sym ? 'SYMMETRIC' : 'NOT SYMMETRIC', sym ? GREEN : AMBER, 1, 0);
     pm.plies.forEach((a, i) => {
-      const y = this.rowY(i), sel = this.stage === 'layup' && this.row === i && !this.eggSel;
-      g.fillStyle(sel ? 0x2a3c5a : 0x1a1e26, 0.95).fillRect(sx0 + 2, y, sw - 4, 7.2); if (sel) g.lineStyle(0.5, 0xffcf6b, 1).strokeRect(sx0 + 2, y, sw - 4, 7.2);
+      const [rx, y, rw, rh] = stackRow(i), sel = lay && this.row === i && !this.eggSel, ym = y + rh / 2;
+      g.fillStyle(sel ? 0x2a3c5a : 0x1a1e26, 0.95).fillRect(rx, y, rw, rh); if (sel) g.lineStyle(0.5, 0xffcf6b, 1).strokeRect(rx, y, rw, rh);
       // the ply's fibres, at its angle, in a little window
-      const bx = sx0 + 4, by = y + 0.6, bw = 18, bh = 6, an = (a * Math.PI) / 180; g.fillStyle(0x101114, 1).fillRect(bx, by, bw, bh); g.lineStyle(0.3, 0x8a929c, 1);
+      const bx = rx + 2, by = y + 0.6, bw = 18, bh = rh - 1.2, an = (a * Math.PI) / 180; g.fillStyle(0x101114, 1).fillRect(bx, by, bw, bh); g.lineStyle(0.3, 0x8a929c, 1);
       for (let s = -14; s <= 14; s += 1.6) { const cx = bx + bw / 2 - Math.sin(an) * s, cy = by + bh / 2 + Math.cos(an) * s, c = this.clipSeg(cx - Math.cos(an) * 30, cy - Math.sin(an) * 30, cx + Math.cos(an) * 30, cy + Math.sin(an) * 30, bx, by, bw, bh); if (c) g.lineBetween(c[0], c[1], c[2], c[3]); }
-      rt(`${i + 1}`, sx0 + 24, y + 1.6, DIM); rt(`${a > 0 ? '+' : ''}${a}°`, sx0 + 31, y + 1.6, sel ? AMBER : '#ffffff'); if (sel) rt('◂ ▸ · SPACE: OFF', sx0 + 45, y + 1.6, DIM, 3.0);
+      this.lab(rx + 22, ym, `${i + 1}`, DIM, 0, 0.5); this.lab(rx + 27, ym, `${a > 0 ? '+' : a < 0 ? '−' : ''}${Math.abs(a)}°`, sel ? AMBER : WHITE, 0, 0.5); if (sel) this.lab(rx + 40, ym, '◂ ▸', DIM, 0, 0.5);
+      if (a !== pm.plies[n - 1 - i]) this.lab(rx + rw - 1.5, ym, `NOT LIKE PLY ${n - i}`, AMBER, 1, 0.5);
     });
-    if (this.stage === 'layup') {
-      for (const [k, name] of [[pm.plies.length, '+ ADD A PLY'], [pm.plies.length + 1, 'CURE AND TEST ▸']] as [number, string][]) { const y = this.rowY(k), sel = this.row === k && !this.eggSel; g.fillStyle(sel ? 0x2a3c5a : 0x1a1e26, 0.95).fillRect(sx0 + 2, y, sw - 4, 7.2); if (sel) g.lineStyle(0.5, 0xffcf6b, 1).strokeRect(sx0 + 2, y, sw - 4, 7.2); rt(name, sx0 + 5, y + 1.6, sel ? AMBER : '#ffffff'); }
-    } else rt(`CURED · TOP PLY IS 1`, sx0 + 5, this.rowY(pm.plies.length) + 1.6, DIM);
-    // the spectrum: laying up, the modes it will have and its level with the loop off (the guide to three stars); cured, open-loop dashed and as it is now solid
+    if (lay) {
+      for (const [k, name] of [[n, '+ ADD A PLY'], [n + 1, 'CURE AND TEST ▸']] as [number, string][]) { const [rx, y, rw, rh] = stackRow(k), sel = this.row === k && !this.eggSel;
+        g.fillStyle(sel ? 0x2a3c5a : 0x1a1e26, 0.95).fillRect(rx, y, rw, rh); if (sel) g.lineStyle(0.5, 0xffcf6b, 1).strokeRect(rx, y, rw, rh); this.lab(rx + 3, y + rh / 2, name, sel ? AMBER : WHITE, 0, 0.5); this.lab(rx + rw - 1.5, y + rh / 2, keyWords(k === n ? 'Space' : 'Enter'), DIM, 1, 0.5); }
+      const r = this.rows()[this.row]; tipLine(g, this.tx.tip, sx0 + 2.5, stackRow(n + 2)[1] + 0.2, sw - 5, keyWords(stackTip(B, this.eggSel ? 'egg' : r === 'add' ? 'add' : r === 'cure' ? 'cure' : 'ply', this.row)));
+    } else this.lab(sx0 + 4.5, stackRow(n)[1] + 3.2, 'TOP PLY IS 1 · RE-LAY TO CHANGE IT', DIM, 0, 0.5);
+    // the checklist. Laying up it is a prediction (can the patch quiet this stack?), with the guides under it, which are not rules; cured, it is the panel now, with its level against the limit and its margin as bars
+    const [cx0, cy0, cw0, ch0] = BOX.bchk;
+    g.fillStyle(INK, this.x3 ? 0.92 : 0.86).fillRoundedRect(cx0, cy0, cw0, ch0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(cx0, cy0, cw0, ch0, 2);
+    this.lab(cx0 + 2, cy0 + 1.3, lay ? 'CHECKLIST · PREDICTED FOR THIS STACK' : 'CHECKLIST · THE PANEL NOW', DIM);
+    this.checks(g, cx0 + 2.5, cy0 + 6.4, cw0 - 5);
+    const open = openLoop(pm);
+    if (lay) {
+      const hum = pm.modes(pm.plies, null).some((md) => Math.abs(md.f / B.hum - 1) < 0.08), y1 = cy0 + 18.6;
+      g.lineStyle(0.3, 0x3a4658, 1).lineBetween(cx0 + 2.5, y1 - 0.9, cx0 + cw0 - 2.5, y1 - 0.9); this.lab(cx0 + 2.5, y1, 'GUIDES: NOT SCORED, BUT EACH ONE HELPS', '#6c7a90');
+      const guide = (k: number, ok: boolean, a: string, b: string) => { const y = y1 + 5 + k * 5.3; if (ok) mark(g, cx0 + 4.4, y + 1.9, true); else g.fillStyle(0xffcf6b, 1).fillCircle(cx0 + 4.4, y + 1.9, 0.9); this.lab(cx0 + 7.5, y, a, ok ? WHITE : AMBER); this.lab(cx0 + cw0 - 2.5, y, b, DIM, 1, 0); };
+      guide(0, open <= OPEN_OK, `OPEN LOOP ${open.toFixed(1)} dB`, `${OPEN_OK} or less is a safe start`);
+      guide(1, sym, sym ? 'SYMMETRIC' : 'NOT SYMMETRIC', 'or a real panel warps');
+      guide(2, n === 6, `${n} PLIES`, 'six is the sweet spot');
+      guide(3, !hum, hum ? 'A MODE ON THE HUM' : 'NO MODE ON THE HUM', hum ? 'loud until the patch calms it' : '');
+    } else {
+      const T0 = B.target, gm = pm.margin(), live = pm.loop.on && pm.loop.gain > 0, y1 = cy0 + 24.2, bx = cx0 + 20, bw = cw0 - 24, d0 = T0 - 6, px = (db: number) => bx + bw * clamp((db - d0) / 26, 0, 1);
+      g.lineStyle(0.3, 0x3a4658, 1).lineBetween(cx0 + 2.5, y1 - 1.2, cx0 + cw0 - 2.5, y1 - 1.2);
+      // the level: green up to the limit, red past it; the panel now (the white mark), and with the patch off (the faint one)
+      this.lab(cx0 + 2.5, y1, 'LEVEL', DIM); g.fillStyle(0x1f4a2c, 1).fillRect(bx, y1 + 0.5, px(T0) - bx, 2.8); g.fillStyle(0x4a2420, 1).fillRect(px(T0), y1 + 0.5, bx + bw - px(T0), 2.8);
+      g.fillStyle(0xffffff, 0.45).fillRect(px(open) - 0.3, y1, 0.6, 3.8); { const x = px(L === Infinity ? 999 : L); g.fillStyle(L <= T0 ? 0x7fe08a : 0xff7a5c, 1).fillRect(x - 0.7, y1 - 0.4, 1.4, 4.6); }
+      this.lab(px(T0), y1 + 4.3, `LIMIT ${T0}`, GREEN, 0.5, 0); this.lab(Math.min(px(open), cx0 + cw0 - 10), y1 + 4.3, 'PATCH OFF', '#6c7a90', 0.5, 0);
+      // the margin: the gain there is to spare before a squeal, with a tick at what three stars want
+      const y2 = y1 + 11.4, mx = (db: number) => bx + bw * clamp(db / 12, 0, 1);
+      this.lab(cx0 + 2.5, y2, 'MARGIN', DIM); g.fillStyle(0x2a3040, 1).fillRect(bx, y2 + 0.5, bw, 2.8);
+      if (live && gm > 0) g.fillStyle(gm >= B.stars.gm3 ? 0x7fe08a : 0xffb347, 1).fillRect(bx, y2 + 0.5, mx(gm) - bx, 2.8);
+      g.fillStyle(0xffffff, 0.9).fillRect(mx(B.stars.gm3) - 0.3, y2 - 0.3, 0.6, 4.4); this.lab(mx(B.stars.gm3) + 1.2, y2 + 4.3, `3 STARS: ${B.stars.gm3} dB OR MORE`, DIM, 0, 0); this.lab(bx, y2 + 4.3, 'SQUEAL', '#6c7a90', 0, 0);
+    }
+    // the spectrum: laying up, the pitches the stack will ring at and its level with the patch off; cured, the patch off (faint dashes) and the panel as it is now
     const [bx0, by0, bw0, bh0] = BOX.bspec;
     g.fillStyle(INK, this.x3 ? 0.92 : 0.86).fillRoundedRect(bx0, by0, bw0, bh0, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(bx0, by0, bw0, bh0, 2);
-    const fx = (f: number) => bx0 + 4 + (Math.log(f / 20) / Math.log(30)) * (bw0 - 8), base = by0 + bh0 - 6.5, fy = (db: number) => base - clamp((db - (B.ref - 70)) / 80, 0, 1) * (bh0 - 15);
+    const fx = (f: number) => bx0 + 4 + (Math.log(f / 20) / Math.log(30)) * (bw0 - 8), base = by0 + bh0 - 6.5, fy = (db: number) => base - clamp((db - (B.ref - 70)) / 80, 0, 1) * (bh0 - 19);
     g.lineStyle(0.5, 0xffffff, 0.5).lineBetween(fx(20), base, fx(600), base);
-    for (const f of [50, 100, 200, 400]) rt(String(f), fx(f) - 2, base + 1.0, DIM, 3.0);
-    this.dash(g, fx(B.hum), by0 + 8, fx(B.hum), base, 0xc79bff, 0.6, 0.9); rt(`HUM ${B.hum}`, fx(B.hum) + 1, by0 + 7.5, '#c79bff', 3.0);
+    for (const f of [50, 100, 200, 400]) this.lab(fx(f), base + 1.0, String(f), DIM, 0.5, 0); this.lab(bx0 + bw0 - 2, base + 1.0, 'HZ', DIM, 1, 0);
+    const onHum = (!loop || cure >= 0) && ms.some((md) => Math.abs(md.f / B.hum - 1) < 0.08);   // a mode on the hum is loud until the patch damps it: information, not a rule
+    this.dash(g, fx(B.hum), by0 + 11, fx(B.hum), base, 0xc79bff, 0.6, 0.9); this.lab(fx(B.hum) + 1, by0 + 6.4, `SHAKER’S HUM ${B.hum}`, '#c79bff'); if (onHum) this.lab(fx(B.hum) - 1.5, by0 + 6.4, 'A MODE ON THE HUM: LOUD', AMBER, 1, 0);   // amber, as in the guides: loud until the patch calms it
     if (!loop || cure >= 0) {
-      const open = pm.level(pm.modes(pm.plies, null));   // a mode on the hum is loud until the patch damps it: the red tick is information, not a rule
-      rt(`OPEN LOOP ${open.toFixed(1)} DB · PATCH TAKES ~14`, bx0 + 2.5, by0 + 2, open <= 66 ? GREEN : '#ffffff');
+      this.lab(bx0 + 2.5, by0 + 1.3, `OPEN LOOP (PATCH OFF): ${open.toFixed(1)} dB`, open <= OPEN_OK ? GREEN : WHITE); this.lab(bx0 + bw0 - 2.5, by0 + 1.3, 'WHERE IT WILL RING', DIM, 1, 0);
       for (const md of pm.modes(pm.plies, null)) { if (md.f < 20 || md.f > 600) continue; const near = Math.abs(md.f / B.hum - 1) < 0.08, x = fx(md.f), hgt = 6 + 16 * clamp(Math.abs(md.w) / Math.abs(ms[0].w || 1), 0, 1);
-        g.lineStyle(near ? 1.4 : 1, near ? 0xff4a3a : 0x7fd4ff, 1).lineBetween(x, base, x, base - hgt); }
+        g.lineStyle(near ? 1.4 : 1, near ? 0xffb347 : 0x7fd4ff, 1).lineBetween(x, base, x, base - hgt); }
     } else {
-      rt(`PANEL ${L === Infinity ? 'SQUEAL' : L.toFixed(1) + ' DB'} · TARGET ${B.target}`, bx0 + 2.5, by0 + 2, L <= B.target ? GREEN : RED);
+      this.lab(bx0 + 2.5, by0 + 1.3, `PANEL NOW: ${L === Infinity ? 'SQUEALING' : dB(L, B.target) + ' dB'}`, L <= B.target ? GREEN : RED); this.lab(bx0 + bw0 - 9, by0 + 1.3, 'FAINT DASHES: PATCH OFF', DIM, 1, 0);   // clear of the coach's NEXT tab on the patch's first row
       const fs: number[] = []; for (let f = 20; f <= 600; f *= 1.025) fs.push(f);
       const s0 = pm.spectrum(fs, pm.modes(pm.plies, null)), s1 = pm.spectrum(fs, ms.map((m) => ({ ...m, zeta: Math.max(m.zeta, 0.002) })));
       g.lineStyle(0.5, 0xffffff, 0.35); fs.forEach((f, k) => { if (k % 2 === 0 && k + 1 < fs.length) g.lineBetween(fx(f), fy(s0[k]), fx(fs[k + 1]), fy(s0[k + 1])); });
       g.lineStyle(0.9, this.squealT >= 0 ? 0xff5a3a : 0x5fe07a, 1); g.beginPath(); fs.forEach((f, k) => (k ? g.lineTo(fx(f), fy(s1[k])) : g.moveTo(fx(f), fy(s1[k])))); g.strokePath();
-      if (this.squealT >= 0) { const sq = pm.squeal(); if (sq) { const x = fx(clamp(sq.f, 20, 600)); g.lineStyle(1.6, 0xff3a2a, 0.6 + 0.4 * Math.sin(this.t * 30)).lineBetween(x, by0 + 8, x, base); } }
+      if (this.squealT >= 0) { const sq = pm.squeal(); if (sq) { const x = fx(clamp(sq.f, 20, 600)); g.lineStyle(1.6, 0xff3a2a, 0.6 + 0.4 * Math.sin(this.t * 30)).lineBetween(x, by0 + 11, x, base); tag(this.pen, clamp(x + 2.5, bx0 + 4, bx0 + bw0 - 18), by0 + 13, 'SQUEAL', RED, 0, 0.5); } }
     }
-    // the loop: only once the panel is cured
+    // the patch's rows: only once the panel is cured. SIGN IT OFF turns green when the panel can be signed off
     if (!loop) return;
     const [lx, ly, lw, lh] = BOX.loop;
     g.fillStyle(INK, this.x3 ? 0.92 : 0.86).fillRoundedRect(lx, ly, lw, lh, 2); g.lineStyle(0.5, 0xd8e0f0, 0.3).strokeRoundedRect(lx, ly, lw, lh, 2);
-    const gm = pm.margin();
-    rt(`PIEZO LOOP · MARGIN ${!pm.loop.on ? '—' : gm === Infinity ? 'ANY GAIN' : gm.toFixed(1) + ' DB'}`, lx + 2.5, ly + 2, !pm.loop.on ? DIM : gm >= B.stars.gm3 ? GREEN : gm > 0 ? AMBER : RED);
-    const gj = gainStep(B.gainMax, pm.loop.gain), items = [`GAIN  ${gj ? '+' + (gj * GAIN_DB).toFixed(1) + ' DB' : 'ZERO'}`, `PHASE  ${pm.loop.phase > 0 ? '+' : ''}${pm.loop.phase}°`, `LOOP  ${pm.loop.on ? 'ON' : 'OFF'}`, 'RE-LAY THE PANEL', 'SIGN IT OFF ▸'];
-    items.forEach((s, k) => {
-      const y = ly + 9 + k * 8.2, sel = this.row === k && !this.eggSel;
-      if (sel) { g.fillStyle(0x2a3c5a, 0.95).fillRoundedRect(lx + 1.5, y, lw - 3, 7.8, 1.5); g.lineStyle(0.5, 0xffcf6b, 1).strokeRoundedRect(lx + 1.5, y, lw - 3, 7.8, 1.5); }
-      rt(s, lx + 4, y + 1.9, sel ? AMBER : '#ffffff');
-      if (k === 0) { g.fillStyle(0x2a3040, 1).fillRect(lx + 50, y + 3, lw - 56, 2); g.fillStyle(0x7fd4ff, 1).fillRect(lx + 50, y + 3, ((lw - 56) * gj) / GAIN_STEPS, 2); }
-      if (k === 1) { const cx = lx + lw - 10, cy = y + 4, a = (pm.loop.phase * Math.PI) / 180; g.lineStyle(0.4, 0xffffff, 0.4).strokeCircle(cx, cy, 3.4); g.lineStyle(0.9, 0x7fd4ff, 1).lineBetween(cx, cy, cx + Math.cos(a) * 3.4, cy - Math.sin(a) * 3.4); }
+    this.lab(lx + 2.5, ly + 1.3, 'THE PATCH', WHITE); this.lab(lx + lw - 2.5, ly + 1.3, keyWords('↑ ↓ choose · ← → change'), DIM, 1, 0);
+    const gj = gainStep(B.gainMax, pm.loop.gain), items: [string, string][] = [['GAIN', gj ? '+' + (gj * GAIN_DB).toFixed(1) + ' dB' : 'ZERO'], ['PHASE', `${pm.loop.phase > 0 ? '+' : pm.loop.phase < 0 ? '−' : ''}${Math.abs(pm.loop.phase)}°`], ['LOOP', pm.loop.on ? 'ON' : 'OFF'], ['RE-LAY THE PANEL', 'Space'], ['SIGN IT OFF ▸', 'Enter']];
+    items.forEach(([name, v], k) => {
+      const [rx, y, rw, rh] = loopRow(k), sel = this.row === k && !this.eggSel, ym = y + rh / 2, go = k === 4 && L <= B.target;
+      if (go) g.fillStyle(0x2f7a3e, 0.95).fillRoundedRect(rx, y, rw, rh, 1.5);
+      if (sel) { if (!go) g.fillStyle(0x2a3c5a, 0.95).fillRoundedRect(rx, y, rw, rh, 1.5); g.lineStyle(0.5, 0xffcf6b, 1).strokeRoundedRect(rx, y, rw, rh, 1.5); }
+      this.lab(rx + 2.5, ym, name, sel ? AMBER : WHITE, 0, 0.5);
+      if (k < 3) this.lab(rx + 22, ym, v, k === 2 ? (pm.loop.on ? GREEN : DIM) : WHITE, 0, 0.5); else this.lab(rx + rw - 2, ym, keyWords(v), sel || go ? WHITE : DIM, 1, 0.5);
+      if (k === 0) { g.fillStyle(0x2a3040, 1).fillRect(rx + 48.5, ym - 1, rw - 53, 2); g.fillStyle(0x7fd4ff, 1).fillRect(rx + 48.5, ym - 1, ((rw - 53) * gj) / GAIN_STEPS, 2); }
+      if (k === 1) { const cx = rx + rw - 8.5, a = (pm.loop.phase * Math.PI) / 180; g.lineStyle(0.4, 0xffffff, 0.4).strokeCircle(cx, ym, 3.1); g.lineStyle(0.9, 0x7fd4ff, 1).lineBetween(cx, ym, cx + Math.cos(a) * 3.1, ym - Math.sin(a) * 3.1); }
+      if (k === 2) this.lab(rx + rw - 2, ym, keyWords('Space'), sel ? WHITE : DIM, 1, 0.5);
     });
+    tipLine(g, this.tx.tip, lx + 2.5, loopRow(items.length)[1] + 0.2, lw - 5, keyWords(loopTip(B, this.row, this.eggSel)));   // what the chosen row does
+    void lh;
   }
   /** A segment clipped to a box (Liang–Barsky), or null. */
   clipSeg(x1: number, y1: number, x2: number, y2: number, bx: number, by: number, bw: number, bh: number): [number, number, number, number] | null {

@@ -63,6 +63,8 @@ const RULES: Record<Mechanic, Rule> = {
   eyes: { hd: true, xg: true },
   // a look in 2D (the shed, the corridor and the bench), and in XG the hull and the bench in 3D under the HUD
   resonance: { hd: true, xg: true },
+  // a look in 2D (the lab, the test cell and the stand), and in XG all three in 3D under the HUD and the grain's section
+  grain: { hd: true, xg: true },
 };
 
 /** The graphics of one act. */

@@ -10,6 +10,7 @@ import { platIndoor } from './platformIndoor';
 import { PURSUIT } from './pursuit';
 import { EYES } from './eyes';
 import { HULL } from './hull';
+import { GRAIN } from './grain';
 import { FITOUT } from './fitout';
 
 export type V3 = [number, number, number];
@@ -66,6 +67,8 @@ export interface Frame {
     plate: [number, number, number, number]; // the bench: the top ply's angle (rad), how hard it rings 0..1, the squeal 0..1, the plies
     patch: [number, number, number, number]; // the patch (u, v), 1 with the loop on, its gain 0..1
   };
+  /** The grey bar (scenes/grain3d.ts): the lab, the test cell or the stand, each from a camera that never moves. Its own program (gfx3d/grain.ts), which says what each number is. */
+  grain?: { k: [number, number, number, number]; s: [number, number, number, number]; a: [number, number, number, number]; b: [number, number, number, number]; c: [number, number, number, number]; d?: [number, number, number, number] };
   /** A helicopter: where it is, its axes (nose, up, starboard), where its hook hangs, and the rotor's angle. */
   heli?: { pos: V3; m: number[]; hook: V3; rotor: number };
   /** The drogue still flying above the main chute, 0 to 1. */
@@ -305,6 +308,8 @@ export class Engine {
   fitout() { if (!this.progs.fitout) this.progs.fitout = this.program(FITOUT, 'fitout'); }
   /** Build the hull level's program (once; it throws if it does not compile). */
   hull() { if (!this.progs.hull) this.progs.hull = this.program(HULL, 'hull'); }
+  /** Build the grey bar's program (once; it throws if it does not compile). */
+  grain() { if (!this.progs.grain) this.progs.grain = this.program(GRAIN, 'grain'); }
   /** Hand the eyes level its land. */
   setEyes(d: EyesTex) {
     const gl = this.gl; this.eyes(); this.eu = d;
@@ -433,6 +438,10 @@ export class Engine {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],
       uHullK: [hl.k[0], this.quality, hl.k[2], hl.k[3]], uHullC: hl.c, uPanR: hl.rect, uPanK: hl.ring, uSens: hl.sens, uFix: hl.fix, uPlate: hl.plate, uPatch: hl.patch,
     }); }
+    else if (f.grain && this.progs.grain) { const gr = f.grain; this.use('grain', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],
+      uGrK: [gr.k[0], this.quality, gr.k[2], gr.k[3]], uGrS: gr.s, uGrA: gr.a, uGrB: gr.b, uGrC: gr.c, uGrD: gr.d || [0, 0, 0, 0],
+    }); }
     else if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 3, uSite: [0, 0, 0, -1], uTilt: 0, uPlume: [0, 0, 0, 0], uS1: [1e6, 0, 0], uKick: [0, -1], uPad: [0, 0, 0],
@@ -460,7 +469,7 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull || f.fitout ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull || f.grain || f.fitout ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
       uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0] });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }

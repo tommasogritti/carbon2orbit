@@ -4,7 +4,7 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance';
+  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain';
   parent?: string; // bonus nodes only: the map node they branch from
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
   status: 'flown' | 'in-progress' | 'announced';
@@ -213,6 +213,35 @@ export const LEVELS: LevelDef[] = [
     fact: 'In August 2007 Rocket Lab unveiled a 5.5-metre mock-up of Ātea-1 at its base in Parnell, in rooms rented from Industrial Research, where Beck used to work, and said it hoped to fly six of them in September 2008. Its NZ$99,000 grant from the Foundation for Research, Science and Technology that year was, the foundation said, the first it had made to a space project since it was set up in 1990. Ātea-1 flew on 30 November 2009.',
     after: '',
     sources: [METRO_2008, NZH_2013, WP + 'Rocket_Lab', WP + 'Peter_Beck'],
+  },
+  {
+    id: 'grey-bar', kind: 'minigame', mechanic: 'grain', status: 'flown', role: 'Founder · Rocket Lab, 2008',
+    title: 'The Grey Bar', date: '2008–2009', place: 'Auckland', map: { x: 149, y: 211 },
+    intro: 'Early 2008. In a laboratory adjoining Rocket Lab’s quarters in Parnell, kept in a safe, is a little bar of solid rocket fuel made to Peter Beck’s own recipe: bendy, mouse-grey, and three months’ work, Metro reported that April. It is an oxidiser, a metal powder and a rubbery binder, similar, he noted, to what the space shuttle’s solid boosters burn. He went into it knowing no chemistry, and credits chemists down the end of the hallway for their help; he handles it in plastic gloves, because it is toxic. A solid motor cannot be throttled: how hard it pushes, second by second, is decided before it is lit, by the shape of the hole down the middle of its fuel. That is the first thing to do here: shape it, cast it, and read the test stand’s trace. The second is another machine altogether: the hybrid booster of the Ātea-1 that flew in 2009, sized on a stand in a quarry.',
+    how: 'Two jobs. First shape the hole down a small test motor’s fuel until its push fits the green box, then cast it and fire it. Then size the hybrid booster so that the rocket it pushes reaches Mach 5. ↑ ↓ choose a row, ← → change it, Enter casts or fires, and hold Space to pour. A card at the start of each part says what to do; H shows it again, and I gives a hint, free.',
+    fact: 'Of the technology developed for Ātea-1, the Science Learning Hub wrote that computer modelling is used to design an engine with the exact thrust required, before it is built and tested. It also listed a carbon-fibre composite structure, and carbon pressure vessels with no liner for the high-pressure gases.',
+    after: 'Ātea-1 flew from Great Mercury Island on 30 November 2009: 15 cm across, 60 kg at launch by the Science Learning Hub’s account, a carbon-fibre composite structure, burning a hybrid of a liquid oxidiser and a solid fuel. Senior engineer Nikhil Raghu had worked on it with Peter Beck for three years, the NZ Herald reported that October. Its upper section had no engine: it coasted on after the booster fell away. When the booster was recovered its metal fins had melted, which put it over 600 °C and so at almost Mach 5 (Otago Daily Times, December 2009). The hybrid’s emissions are non-toxic, by the Herald’s report, and Beck contrasted them with competitors’ solid fuels; no source read for this level says that this is why the rocket that flew burned a hybrid, or what became of the grey bar’s fuel. Everything you do here is the game’s own: the test motor, the casting, the cell, the stand, the booster’s settings, the weeks and every number were chosen to play well, and none is a recipe.',
+    egg: 'The rocket pack on the shelf next door, among his earlier machines: in his Fisher & Paykel years in Dunedin, by Metro’s account in 2008, he tried it on roller blades in the firm’s car park, and fell over.',
+    sources: [METRO_2008, 'https://www.sciencelearn.org.nz/videos/175-new-zealand-s-first-space-rocket', 'https://www.sciencelearn.org.nz/resources/386-new-zealand-s-first-space-launch', 'https://www.odt.co.nz/news/dunedin/fisher-and-paykel-fuelled-flames-novice-rocket-maker', 'https://www.nzherald.co.nz/nz/space-race-comes-closer-to-home/SKQB6NCW7E73URRKPUPFNAWFTM/'],
+    params: {
+      // every number is the game's own (spec §10.29): tuned with recordings/tune/r2s.mjs and r2h2.mjs
+      solid: {
+        rc: 0.03, cores: ['tube', 'star', 'slots', 'rod'], bore: [0.010, 0.012, 0.014, 0.016, 0.018, 0.020, 0.022], points: [4, 5, 6, 7, 8], depth: [0.2, 0.35, 0.5, 0.65, 0.8],
+        length: [0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24], throat: [0.009, 0.010, 0.011, 0.012, 0.013, 0.014, 0.015, 0.016, 0.017, 0.018], slot: 0.0015, rodBore: 1.9,
+        rho: 1700, cstar: 1500, cf: 1.45, n: 0.35, a: 2.713e-5 * 1.06, aGuess: 2.713e-5, aBand: [0.92, 1.1],
+        pAmb: 1e5, pLimit: 5e6, pBurst: 6.5e6, band: { t0: 0.3, t1: 2.0, lo: 520, hi: 800, end: 3.0 }, impulse: 1500,
+        weeks: { first: 1, cycle: 2, budget: 13, s3: 7, s2: 11 }, start: { core: 0, bore: 6, points: 0, depth: 0, length: 1, throat: 4 },
+      },
+      hybrid: {
+        rg: 0.07, ports: [1, 3, 4], ring: [0, 0.24, 0.32], port: [0.016, 0.020, 0.024, 0.028, 0.032, 0.036, 0.040], length: [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+        inj: [2.0e-5, 2.6e-5, 3.2e-5, 3.8e-5, 4.4e-5, 5.0e-5, 5.6e-5, 6.2e-5, 7.0e-5], ox: [16, 18, 20, 22, 24, 26, 28, 30, 32, 34],
+        rhoF: 930, rhoOx: 750, a: 7.8e-5, aGuess: 7.8e-5 / 1.08, aBand: [0.9, 1.18], n: 0.62,
+        p0: 6e6, blow: 0.45, cstar: 1670, of: 4.0, lean: 0.8, rich: 1.5, cf: 1.45, throat: 0.048,
+        pLimit: 4e6, dpMin: 0.15, wMin: 0.003,
+        mass: { launch: 60, dart: 7, fixed: 5, tank: 0.14, case: 2.5 }, flight: { cd: 0.3, d: 0.15, mach: 5 },
+        stars: { sliver3: 0.12, ox3: 0.03, light3: 53, fires3: 3, fires2: 5 }, speed: 2.5, start: { ports: 1, port: 1, length: 2, inj: 3, ox: 4 },
+      },
+    },
   },
   {
     id: 'atea-1', kind: 'launch', mechanic: 'launch', status: 'flown', role: 'Founder · Rocket Lab, 2009',

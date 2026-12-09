@@ -25,6 +25,7 @@ const PLAY = {
   'road-trip': 'Mini-game: a road trip across the United States',
   eyes: 'Mini-game: a camera under a parachute over a scrub fire',
   resonance: 'Mini-game: find and quiet a resonance, in a yacht’s hull and a carbon panel',
+  grain: 'Mini-game: shape a rocket motor’s thrust curve by its fuel grain, cast it and fire it',
 };
 // a level whose scene opens with a part of its own before the mechanic's play (in the same kind of play): the label it gets instead
 const OPENS = { whiteboard: (p) => (p?.walk ? 'Mini-game: a walk across the bay, then a lesson on the whiteboard' : undefined) };
