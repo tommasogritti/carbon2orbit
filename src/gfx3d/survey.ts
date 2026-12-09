@@ -300,13 +300,29 @@ float cloudShade(vec3 pk){   // (one look, where the cloud is thickest: with the
 }
 /** The cloud's shadow on the ground. With the sun low its light comes in under the cloud from far off, so the cloud only dapples it. */
 float cloudLit(vec3 pk){ return mix(1.0, cloudShade(pk), 0.3 + 0.7 * smoothstep(0.04, 0.3, uSun.y)); }
-/** The sky's light on a surface: blue from above, the land's own from below; dimmer and warmer as the sun goes down. */
+/** The sky's light on a surface: blue from above, the land's own from below; dimmer and warmer as the sun goes down. And with the
+ *  sun low, what a wall sees is mostly the horizon round about it: the glow where the sun is going down, and dusk, violet, opposite. */
 vec3 skyAmb(vec3 N){
-  float k = N.y * 0.5 + 0.5, day = smoothstep(0.03, 0.45, uSun.y);
+  float k = N.y * 0.5 + 0.5, day = smoothstep(0.03, 0.45, uSun.y), hl = length(N.xz);
   vec3 up = mix(vec3(0.25, 0.27, 0.37), vec3(0.2, 0.31, 0.52), day), low = mix(vec3(0.12, 0.11, 0.08), vec3(0.11, 0.14, 0.08), day);
-  return (mix(low, up, k) + gSunA * vec3(0.13, 0.12, 0.1) * max(dot(N, uSun), 0.0) * 0.5) * SUN * 0.12 * gDay * mix(1.5, 1.0, day);
+  float w = hl > 1e-4 ? 0.5 + 0.5 * dot(N.xz / hl, normalize(uSun.xz + 1e-5)) : 0.5;
+  vec3 hue = sqrt(gSunA / max(max(gSunA.r, gSunA.g), 1e-5)), ring = mix(vec3(0.13, 0.13, 0.24), hue * vec3(0.5, 0.42, 0.3), w * w);   // (the glow is the sun's own colour, less deep: it has come a shorter way through the air)
+  return (mix(mix(low, up, k), ring, hl * 0.6 * (1.0 - day)) + gSunA * vec3(0.13, 0.12, 0.1) * max(dot(N, uSun), 0.0) * 0.5) * SUN * 0.12 * gDay * mix(1.5, 1.0, day);
 }
+/** How much of a low sun behind a thing shows round its edge, where its surface turns away from the eye and the light coming past
+ *  catches the fuzz and the dust on it: nothing unless the eye looks towards the sun. */
+float rimK(vec3 N, vec3 V, vec3 rd){ float e = 1.0 - max(dot(N, V), 0.0); return e * e * e * sq(sq(max(dot(rd, uSun), 0.0))); }
 vec3 gFlame = vec3(0.0);   // the rocket's flame on what is being lit (set round the lighting of a point)
+float gRimSh = 0.0;        // the sun on the bike and its rider before their own shade (a rim catches it past the edge)
+float gGu = 0.0;           // how hard a gust is laying the grass over where the ray met the ground (landMat)
+vec3 gLampP = vec3(0.0), gLampF = vec3(0.0, 0.0, 1.0); float gLampK = 0.0;   // the bike's headlamp: where it is, which way it points, how much it shows against the day (main)
+/** The headlamp's light on a surface at p facing N: a beam some fifteen degrees wide, that reaches thirty-odd metres. */
+vec3 lampE(vec3 p, vec3 N){
+  if (gLampK <= 0.0) return vec3(0.0);
+  vec3 d = gLampP - p; float r2 = dot(d, d); if (r2 > 1300.0) return vec3(0.0);
+  d *= inversesqrt(r2); float c = max(-dot(d, gLampF), 0.0);
+  return vec3(1.0, 0.86, 0.62) * gLampK * 2.2 * pow(c, 24.0) * max(dot(N, d), 0.0) / (r2 + 0.3) * (1.0 - smoothstep(700.0, 1300.0, r2));
+}
 vec3 lit(vec3 alb, vec3 N, vec3 V, float rough, float spec, float sh, float ao){
   vec3 sc = sunCol(); float nl = max(dot(N, uSun), 0.0), nv = max(dot(N, V), 0.03);
   vec3 H = normalize(uSun + V); float nh = max(dot(N, H), 0.0);
@@ -320,13 +336,14 @@ struct Gnd { vec3 alb; float rough, spec, grass, ao, cliff, turf, tuft, sw; };
 /** How tall the grass stands where the ground is g (m). */
 float swardH(Gnd g){ return (0.052 + 2.0 * g.sw) * (0.3 + 0.7 * g.turf); }
 /** A blade of grass in the light: its lit face, the sun through it when that is behind, a sheen along it; dark at its foot. */
-vec3 bladeLit(Bl b, Gnd g, vec3 rd, float hs, float sh){
+vec3 bladeLit(Bl b, Gnd g, vec3 rd, float hs, float sh, float wpx){
   vec3 V = -rd, Nb = dot(b.N, rd) > 0.0 ? -b.N : b.N; float ndl = dot(Nb, uSun);
   float deep = exp(-3.2 * (1.0 - b.sig) * hs / max(uSun.y, 0.07));                 // its neighbours' shade: at evening only the tips stand in the sun
   deep = mix(deep, 1.0, sq(max(dot(V, uSun), 0.0)));                                 // (looking down the light, what is seen is what the sun sees)
   bool stalk = b.r > 1.5; if (stalk) b.r -= 2.0;
   vec3 alb = g.alb * mix(vec3(0.56, 0.72, 0.44), vec3(1.2, 1.15, 0.96), b.s) * (0.72 + 0.56 * b.r) * mix(vec3(0.88, 1.08, 0.86), vec3(1.12, 0.96, 0.84), fract(b.r * 3.7));   // each its own green, or its own straw
-  alb = mix(alb, vec3(0.27, 0.225, 0.12) * (0.75 + 0.5 * b.r), 0.75 * step(fract(b.r * 7.13), 0.09));   // one in eleven is last year's, dead and straw-pale
+  float dead = step(fract(b.r * 7.13), 0.09) * mix(0.5, 1.0, sh * deep), fk = smoothstep(0.006, 0.02, wpx);   // one in eleven is last year's, dead and straw-pale (in the shade it stands out less;
+  alb = mix(alb, vec3(0.27, 0.225, 0.12) * (0.75 + 0.5 * b.r), 0.75 * mix(dead, 0.07, fk));                     // and once a blade is narrower than a pixel only their share of the colour is left, not a speckle)
   if (stalk) alb = mix(vec3(0.2, 0.18, 0.1), vec3(0.33, 0.28, 0.17), smoothstep(0.6, 0.8, b.s)) * (0.8 + 0.4 * b.r);
   alb = mix(vec3(lumi(alb)), alb, 0.9);
   alb *= 1.0 - 0.14 * smoothstep(0.35, 0.0, abs(b.v));                                 // the midrib
@@ -414,7 +431,7 @@ Gnd landMat(vec3 p, vec3 rd, inout vec3 N, float t, float foot, vec4 L, float k)
   past = mix(past, vec3(0.15, 0.185, 0.07), 0.4 * smoothstep(0.35, 0.65, v3));                  // paddocks grazed harder or left longer
   past *= (0.82 + 0.36 * v3) * (0.88 + 0.24 * mix(0.5, v4, md)) * (0.84 + 0.32 * n2(p.xz / 31.0 + 0.9));
   past = mix(past, vec3(0.07, 0.125, 0.04) * (0.8 + 0.4 * v4), 0.38 * smoothstep(0.5, 0.72, n2(p.xz / 3.1 + 0.4) * 0.7 + 0.3 * v4) * md);   // clover and new growth among the dry, in patches a stride or two across
-  float gu = gustAt(p.xz); past *= 1.0 + 0.22 * gu * (0.6 + 0.4 * dry);                          // the wind laying the grass over shows paler
+  float gu = gustAt(p.xz); past *= 1.0 + 0.22 * gu * (0.6 + 0.4 * dry); gGu = gu;               // the wind laying the grass over shows paler
   // terracettes: the stock's tracks, stepping every steep face along its contours
   float tk = smoothstep(0.06, 0.16, slope) * (1.0 - smoothstep(0.3, 0.42, slope)) * (1.0 - smoothstep(0.05, 0.22, foot)) * smoothstep(0.3, 0.6, v2 + 0.3 * v3);
   if (tk > 0.01) { float tr = sin((hh + n2(p.xz / 61.0) * 1.1) * TAU / 0.6);
@@ -517,7 +534,11 @@ Gnd landMat(vec3 p, vec3 rd, inout vec3 N, float t, float foot, vec4 L, float k)
       g.alb = mix(g.alb, earth, ew * 0.9); g.cliff *= 1.0 - ew; g.turf = mix(g.turf, 0.45, ew); g.rough = mix(g.rough, 0.9, ew); } }
   if (uPadW.x < 1e5) { vec3 q = padP(p); float ap = max(abs(q.x + 30.0) - 62.0, abs(q.z + 6.0) - 40.0);
     if (ap < 12.0) { float gr = 1.0 - smoothstep(0.0, 12.0, ap + (v4 - 0.5) * 8.0), con = 1.0 - smoothstep(-0.3, 0.3, max(abs(q.x) - 11.0, abs(q.z) - 11.0));
-      g.alb = mix(g.alb, mix(vec3(0.25, 0.215, 0.17) * (0.8 + 0.4 * v4), vec3(0.37, 0.35, 0.32) * (0.85 + 0.2 * n2(p.xz / 5.0)), con), gr); g.grass *= 1.0 - gr; g.turf *= 1.0 - gr; g.rough = mix(g.rough, 0.8, gr); } }
+      vec3 cc = vec3(0.37, 0.35, 0.32) * (0.85 + 0.2 * n2(p.xz / 5.0));
+      if (con > 0.0) { vec2 jq = abs(fract(q.xz / 4.0) - 0.5) * 4.0; float jt = 1.0 - smoothstep(0.012, 0.03 + foot, min(jq.x, jq.y));   // the slab: cut in bays four metres square,
+        float st = smoothstep(0.52, 0.8, n2(q.xz / 2.3 + 0.7) * 0.6 + n2g(q.xz / 0.9) * 0.4), bay = hash12(floor(q.xz / 4.0) + 0.3);    // each poured a little lighter or darker, weathered in stains where the rain stands and the plant has stood
+        cc *= (0.92 + 0.16 * bay) * (1.0 - 0.35 * jt) * mix(vec3(1.0), vec3(0.8, 0.76, 0.7), st); }
+      g.alb = mix(g.alb, mix(vec3(0.25, 0.215, 0.17) * (0.8 + 0.4 * v4), cc, con), gr); g.grass *= 1.0 - gr; g.turf *= 1.0 - gr; g.rough = mix(g.rough, 0.8, gr); } }
   return g;
 }
 // ---------------------------------------------------------------- where the tyres have been
@@ -545,7 +566,8 @@ float tyreMark(vec3 p, float foot, inout vec3 N, inout Gnd g){
     g.alb = mix(g.alb, soil, k * 0.94); g.ao *= 1.0 - 0.3 * k * (1.0 - crumb); }
   if (lay > 0.01) {                                                                                            // grass laid along the wheel's way: each blade a pale streak with its face to the sky
     vec2 q = p.xz - 6.0 * floor(p.xz / 6.0 + 0.5); float stk = n2(vec2(dot(q, vec2(-dir.y, dir.x)) / 0.08, dot(q, dir) / 1.4));
-    g.alb = mix(g.alb, mix(g.alb * vec3(1.25, 1.2, 0.9), vec3(0.34, 0.3, 0.16), 0.2 + 0.4 * stk * stk) * (0.6 + 0.75 * stk) * (0.85 + 0.3 * n), min(lay, 1.0) * 0.9);   // (and the straw of its stems, which the standing grass hides)
+    vec3 lf = mix(g.alb, vec3(lumi(g.alb)) * vec3(1.12, 1.0, 0.76), 0.8) * 1.15;                                 // (laid flat a blade shows its pale back: less green than it stood, and the track a lighter way through the grass, not a green one)
+    g.alb = mix(g.alb, mix(lf, vec3(0.3, 0.27, 0.17), 0.2 + 0.4 * stk * stk) * (0.6 + 0.75 * stk) * (0.85 + 0.3 * n), min(lay, 1.0) * 0.9);   // (and the straw of its stems, which the standing grass hides)
     N = normalize(N + vec3(-dir.y, 0.0, dir.x) * (stk - 0.5) * 0.35 * lay * (1.0 - smoothstep(0.012, 0.04, foot))); }
   g.rough = mix(g.rough, 0.6, 0.5 * pr * bare); g.spec = mix(g.spec, 0.2, 0.5 * pr * bare);
   g.turf *= 1.0 - 0.9 * torn; g.grass *= 1.0 - torn; g.sw *= 1.0 - 0.85 * pr; g.ao *= 1.0 - 0.25 * pr; g.tuft *= 1.0 - 0.55 * lay;
@@ -577,11 +599,13 @@ vec4 padCloud(vec3 ro, vec3 rd, float tHit, float jit){
     float heap = textureLod(uN3, vec3(q.x, 0.37, q.z) * 0.055 + 0.11, 0.0).r;                      // each billow a dome of its own height
     float u = r / Rs, top = Hs * (0.22 + 1.7 * smoothstep(0.28, 0.72, heap) + 0.4 * big) * mix(0.45, 1.0, smoothstep(0.1, 0.6, u)) * sqrt(max(1.0 - u * u * u * u, 0.0));
     float shape = (1.0 - smoothstep(0.6, 1.0, u + (big - 0.5) * 0.45)) * (1.0 - smoothstep(top * 0.25, top, x.y)) * smoothstep(2.0, 8.0, r);
-    float d = smoothstep(0.34 + 0.4 * thin, 0.5 + 0.4 * thin, shape * (0.34 + 1.0 * mid) - (1.0 - fine) * 0.24) * smoothstep(0.0, 1.0, age) * 0.42;
+    float hy = clamp(x.y / max(top, 0.1), 0.0, 1.0);                                                 // (how far up its own billow: the tops are torn into wisps by the air they climb into)
+    float d = smoothstep(0.34 + 0.4 * thin, 0.5 + 0.4 * thin, shape * (0.34 + 1.0 * mid) - (1.0 - fine) * (0.24 + 0.3 * smoothstep(0.35, 1.0, hy)) - 0.12 * smoothstep(0.5, 1.0, hy) * (1.0 - mid)) * smoothstep(0.0, 1.0, age) * 0.42;
     if (d < 1e-3) continue;
     float sh = textureLod(uN3, (q + uSun * 5.0) * 0.07 + 0.3, 0.0).g, lit = clamp(0.3 + (mid - sh) * 3.2 + 0.6 * clamp(x.y / max(top, 0.1), 0.0, 1.0), 0.06, 1.25);
     vec3 lum = sunC * (0.11 + 0.06 * hg(mu, 0.4)) * lit * smoothstep(-0.03, 0.05, uSun.y) + vec3(0.21, 0.29, 0.44) * SUN * 0.08 * gDay
-             + lampsE(pm - uVeh.xyz, normalize(vec3(0.0, 3.0, 0.0) - x)) * mix(0.35, 0.06, smoothstep(8.0, 20.0, r)) + lampsE(pm - uVeh.xyz, vec3(0.0, 1.0, 0.0)) * 0.02 + floods(pm, vec3(0.0, 1.0, 0.0)) * 0.05;
+             + lampsE(pm - uVeh.xyz, normalize(vec3(0.0, 3.0, 0.0) - x)) * mix(0.35, 0.06, smoothstep(8.0, 20.0, r)) * (1.0 + 1.6 * exp(-x.y / 3.0) * (1.0 - smoothstep(4.0, 16.0, r)))   // (the flame's light deep in its foot)
+             + lampsE(pm - uVeh.xyz, vec3(0.0, 1.0, 0.0)) * 0.02 + floods(pm, vec3(0.0, 1.0, 0.0)) * 0.05;
     float Ts = exp(-d * dt); L += T * lum * (1.0 - Ts); T *= Ts;
   }
   return vec4(L, 1.0 - T);
@@ -595,9 +619,10 @@ vec4 clodsAt(vec3 ro, vec3 rd, float tHit, float footK){
   for (int i = 0; i < 64; i++) { if (i >= nC) break; vec4 c = uClod[i];
     vec3 s = uClodV[i].xyz, w0 = ro - c.xyz; float aa = dot(s, s), sb = dot(s, rd), dd = dot(s, w0), ee = dot(rd, w0);
     float k = clamp((dd - ee * sb) / max(aa - sb * sb, 1e-6), 0.0, 1.0), t = sb * k - ee; if (t < 0.05 || t > best) continue;
-    vec3 off = ro + rd * t - c.xyz - s * k; float d = length(off), a = clamp((c.w - d) / (footK * t) + 0.5, 0.0, 1.0); if (a <= 0.0) continue;
+    vec3 off = ro + rd * t - c.xyz - s * k; float d = length(off), a = uClodV[i].w >= 5.0 ? sq(clamp(1.0 - d / c.w, 0.0, 1.0)) * fract(uClodV[i].w) * 0.55 * smoothstep(0.25, 0.65, textureLod(uN3, off / c.w * 0.45 + float(i) * 0.137, 0.0).r) :clamp((c.w - d) / (footK * t) + 0.5, 0.0, 1.0); if (a <= 0.0) continue;   // (a puff of dust where one came down has no edge)
     best = t; cov = a; kind = uClodV[i].w; N = normalize(off - rd * sqrt(max(c.w * c.w - d * d, 1e-8))); }
   if (cov <= 0.0) return vec4(0.0);
+  if (kind >= 5.0) { vec3 col = vec3(0.5, 0.44, 0.33) / PI * (sunCol() * sunAt(ro + rd * best, 1.2) * (0.3 + 0.3 * min(hg(dot(rd, uSun), 0.7), 10.0)) + skyAmb(vec3(0.0, 1.0, 0.0)) * 2.5); return vec4(col * cov, cov); }   // the puff, lit as the trail is
   float f = fract(kind), thru = 0.0;
   vec3 alb = vec3(0.33, 0.29, 0.21) * (0.8 + 0.4 * f);
   if (kind < 1.0) { float g = smoothstep(-0.7, 0.6, dot(N, normalize(vec3(sin(f * 50.0), 0.4 + cos(f * 31.0), sin(f * 17.0)))) + sin(dot(N, vec3(7.0, 5.0, 9.0)) + f * 40.0) * 0.5); alb = mix(vec3(0.07, 0.05, 0.03), vec3(0.11, 0.15, 0.04), g); thru = 0.3 * g; }   // a sod: earth one side, grass the other
@@ -611,21 +636,24 @@ vec4 clodsAt(vec3 ro, vec3 rd, float tHit, float footK){
 /** Dust thrown up behind the back wheel on dry ground: a trail that hangs in the low sun and drifts downwind. */
 vec4 dustVol(vec3 ro, vec3 rd, float tHit, float jit){
   if (uRide.z < 0.01 || uBike.x > 1e5) return vec4(0.0);
-  vec2 fw = vec2(sin(uBike.w), -cos(uBike.w)); vec3 c = uBike.xyz + vec3(-fw.x, 0.0, -fw.y) * 6.5 + vec3(0.0, 1.0, 0.0);
-  vec2 b = sphere(ro, rd, c, 8.0); if (b.y < 0.0 || b.x > tHit) return vec4(0.0);
-  float t0 = max(b.x, 0.0), t1 = min(b.y, tHit), dt = (t1 - t0) / 10.0; float T = 1.0; vec3 L = vec3(0.0);
-  vec3 sc = sunCol(), amb = skyAmb(vec3(0.0, 1.0, 0.0));
-  for (int i = 0; i < 10; i++) {
+  vec2 fw = vec2(sin(uBike.w), -cos(uBike.w)); vec3 c = uBike.xyz + vec3(-fw.x, 0.0, -fw.y) * 9.0 + vec3(0.0, 1.3, 0.0);
+  vec2 b = sphere(ro, rd, c, 11.0); if (b.y < 0.0 || b.x > tHit) return vec4(0.0);
+  int ns = 6 + int(uLandK.z * 4.0 + 0.5); float t0 = max(b.x, 0.0), t1 = min(b.y, tHit), dt = (t1 - t0) / float(ns); float T = 1.0; vec3 L = vec3(0.0);
+  // the trail stands up in the low sun, so it takes its light full on where the flat ground takes a glancing share of it; and fine
+  // grains throw most of it on forwards, so with the sun behind it the dust is lit gold (one look at the sun, from the trail's middle)
+  float mu = dot(rd, uSun), ph = 0.35 + 0.3 * hg(mu, 0.25) + 0.35 * min(hg(mu, 0.78), 14.0);
+  vec3 sc = sunCol() * sunAt(c, 1.2) * smoothstep(-0.02, 0.03, uSun.y), amb = skyAmb(vec3(0.0, 1.0, 0.0));
+  vec3 col = vec3(0.6, 0.52, 0.4) * (sc * ph * 0.3 + amb * 2.5) / PI;
+  for (int i = 0; i < 10; i++) { if (i >= ns) break;
     float tt = t0 + dt * (float(i) + jit); vec3 p = ro + rd * tt, q = p - uBike.xyz; float along = -dot(q.xz, fw) - 0.6, side = dot(q.xz, vec2(-fw.y, fw.x)); if (along < 0.0) continue;
     float w = 0.3 + along * 0.2, hgt = 0.22 + along * 0.13, y = p.y - gH(p.xz); if (y < 0.0) continue;
     side -= dot(WIND, vec2(-fw.y, fw.x)) * uLandK.w * 0.3 * along;                                               // it rises as it trails and the wind takes it aside: the ground it came from shows again under it
-    float shape = exp(-sq(side / w)) * exp(-sq((y - min(0.3 * along, 1.5)) / hgt)) * smoothstep(0.1, 1.7, along) * exp(-along / 5.5) * smoothstep(0.6, 5.0, tt);
+    float shape = exp(-sq(side / w)) * exp(-sq((y - min(0.3 * along, 2.0)) / hgt)) * smoothstep(0.1, 1.7, along) * exp(-along / 9.0) * smoothstep(0.6, 5.0, tt);
     if (shape * uRide.z < 0.004) continue;                                                                       // (outside the trail, which is most of the ball: the noise is not read)
     float n = textureLod(uN3, p * 0.2 + vec3(0.0, uTime * 0.05, uTime * 0.12), 0.0).r * 0.7 + textureLod(uN3, p * 0.6 - uTime * 0.07, 0.0).g * 0.3;
     float dens = shape * smoothstep(0.3, 0.75, n) * uRide.z * 0.7;
     if (dens < 0.002) continue;
-    float a = 1.0 - exp(-dens * dt);
-    vec3 col = vec3(0.6, 0.52, 0.4) * (sc * (0.3 + 0.5 * hg(dot(rd, uSun), 0.55)) * max(uSun.y + 0.05, 0.05) + amb * 2.5) / PI;
+    float a = min(1.0 - exp(-dens * dt), 0.55);                                                                  // (no one look may hide all behind it: fewer looks would make it a wall)
     L += T * col * a; T *= 1.0 - a; if (T < 0.05) break;
   }
   return vec4(L, 1.0 - T);
@@ -637,7 +665,7 @@ vec3 seaCol(vec3 ro, vec3 rd, float t, float jit){
   float bed = gH(p.xz), depth = max(-bed, 0.0), cd = k > 0.0 ? mix(-400.0, L.g, k) : -400.0;
   vec3 pk = rd * t * 0.001; float cs = cloudLit(pk), foot = t * (2.0 * uTan / uRes.y) / max(-rd.y, 0.04);
   // the waves are the library's swell and chop
-  float unres; vec2 gs = waveSlope(p.xz, foot, unres);
+  float unres; vec2 gs = waveSlope(p.xz + (vec2(jit, fract(jit * 7.31 + 0.37)) - 0.5) * foot, foot, unres);   // (looked up somewhere else in the pixel each frame: far off, where the swell's lines are finer than a pixel, they would band)
   vec3 N = normalize(vec3(-gs.x, 1.0, -gs.y)); float rough = sqrt(1.3 * sqrt(unres) + 0.012), foam = 0.0;
   if (foot < 60.0) { float kk = 1.0 - smoothstep(1.5, 60.0, foot);
     vec2 mi = (textureLod(uN2, p.xz / 7.0 + uTime * vec2(0.03, 0.02), 0.0).rg - 0.5) * 0.09 * kk; N = normalize(N + vec3(mi.x, 0.0, mi.y));
@@ -645,12 +673,13 @@ vec3 seaCol(vec3 ro, vec3 rd, float t, float jit){
     foam = smoothstep(0.40, 0.5, caps) * smoothstep(0.3, 0.7, textureLod(uN2, p.xz / 9.0, lc + 1.8).r) * 0.5 * kk; }                               // whitecaps: the evening's breeze
   // a sea the wind has roughened never mirrors the horizon: seen low, its facets lean towards the eye and show the sky higher up,
   // and the water's own blue comes through
-  float nv = max(dot(N, V), 0.02), F = min(0.02 + 0.98 * pow(1.0 - nv, 5.0) * (1.0 - rough * 1.1), 0.6);
-  vec3 R = reflect(rd, N); R.y = abs(R.y) + 0.1 + 0.4 * rough; R = normalize(R);
+  // (far off, though, it is near enough a mirror of the sky low down: the sunset's own colours, which is what carries it over the sea)
+  float nv = max(dot(N, V), 0.02), F = min(0.02 + 0.98 * pow(1.0 - nv, 5.0) * (1.0 - rough * 0.85), mix(0.6, 0.85, smoothstep(2.0, 12.0, foot)));
+  vec3 R = reflect(rd, N); R.y = abs(R.y) + 0.01 + 0.12 * rough; R = normalize(R);
   vec3 sky = skyAt(vec3(0.0, 1.0, 0.0), R) * mix(0.6, 1.0, cs), sc = sunCol(); float mus = max(uSun.y, 0.0);
-  vec3 H = normalize(uSun + V); float nh = max(dot(N, H), 0.0), a2 = rough * rough; a2 *= a2;
-  float D = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-  vec3 spec = sc * min(D, 400.0) * 0.25 / max(nv, 0.12) * (0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0)) * cs * sqrt(mus) * 0.55;
+  vec3 H = normalize(uSun + V); float nh = max(dot(N, H), 0.0), a2 = rough * rough, a3 = 0.015; a2 *= a2;
+  float D = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0)), D3 = a3 / (PI * pow(nh * nh * (a3 - 1.0) + 1.0, 2.0));   // and round the sun's own image a broad lobe (roughness 0.35): its path, every facet too small to see that tips towards it
+  vec3 spec = sc * (min(D, 400.0) * sqrt(mus) * 0.55 + D3 * 0.05 * smoothstep(-0.01, 0.03, uSun.y)) * 0.25 / max(nv, 0.12) * (0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0)) * cs;
   vec3 E = sc * mus * cs + vec3(0.16, 0.27, 0.5) * SUN * 0.12 * gDay + gFlame;
   vec3 wc = mix(vec3(0.008, 0.034, 0.078), vec3(0.012, 0.052, 0.086), n2g(p.xz / 9100.0));
   // over the shelf the bed shows: pale sand and rock through green water, and the bed itself at the very edge
@@ -692,6 +721,8 @@ void main(){
   float tHit = min(tG, tS); int what = tHit > 1e8 ? 0 : (tS < tG ? 2 : 1);
   float tB = 1e9, mB = 0.0;
   if (uBike.x < 1e5) { riderPose(); vec4 bb = bikeBall(); vec2 b = sphere(ro, rd, bb.xyz, bb.w);
+    gLampK = uRide.x < 1.5 ? smoothstep(0.052, 0.009, uSun.y) : 0.0;                                   // (it is on all the time, and shows once the sun is under three degrees; not with the bike on its side)
+    if (gLampK > 0.0) { gLampP = uBike.xyz + (vec3(0.0, 0.905, 0.6) - gBO) * gBM; gLampF = normalize(vec3(sin(uBikeK.w) * 0.6, -0.1, 1.0) * gBM); }
     if (b.y > 0.0 && b.x < tHit) { vec3 lo = bikeLocal(ro), ld = gBM * rd; float t = max(b.x, 0.0); for (int i = 0; i < 110; i++) { vec2 d = bikeSD(lo + ld * t); if (d.x < 0.0005 * t + 0.0006) { tB = t; mB = d.y; break; } t += d.x * 0.92; if (t > b.y) break; } }
     // (and the rider, where a spill has thrown him)
     if (uRide.x > 1.5) { b = sphere(ro, rd, uFall.xyz, 1.5);
@@ -728,6 +759,7 @@ void main(){
   vec3 p = ro + rd * tHit, V = -rd, col; float depth = 3000.0, foot = tHit * footK;
   vec3 pk = rd * tHit * 0.001;
   if (uVeh.w > 0.5 && what != 0) gFlame = (lampsE(p - uVeh.xyz, vec3(0.0, 1.0, 0.0)) + floods(p, vec3(0.0, 1.0, 0.0))) * (what == 7 ? 0.0 : 1.0);
+  if (gLampK > 0.0 && what != 0 && what != 2 && what != 3) { vec3 d = normalize(gLampP - p); gFlame += lampE(p, d) * (0.35 + 0.4 * max(d.y, 0.0)); }   // the headlamp ahead (grass, sheep, scrub: what it lights stands up into the beam)
   if (what == 0) {
     // ---- the sky: the sun's disc, the stars once it is down
     col = vec3(0.0); float sd = dot(rd, uSun); col += vec3(1.0, 0.96, 0.9) * SUN * 220.0 * smoothstep(0.99994, 0.99998, sd);
@@ -756,7 +788,7 @@ void main(){
     float rel = g.turf * (1.0 - smoothstep(9.0, 24.0, tHit)), bk = g.turf * (1.0 - smoothstep(BLADE0, BLADE1, tHit));
     if (bk > jit2 + 0.001) {   // the grass close to, blade by blade (further off one pixel in so many, and none past BLADE1: the sward below takes over)
       Bl b;
-      if (blades(p, rd, Ng, hs, grassLean(p.xz) * hs, foot, jit, 0.0, b)) col = bladeLit(b, g, rd, hs, sh);
+      if (blades(p, rd, Ng, hs, grassLean(p.xz) * hs, foot, jit, 0.0, b)) col = bladeLit(b, g, rd, hs, sh, foot);
       else col = lit(g.alb * mix(vec3(0.5, 0.56, 0.4), vec3(0.95, 0.97, 0.8), lay), N, V, mix(0.95, 0.5, lay), mix(0.02, 0.3, lay), sh * mix(exp(-3.2 * hs * (1.0 - 0.8 * lay) / max(uSun.y, 0.07)), 1.0, 0.6 * sq(max(dot(V, uSun), 0.0))), g.ao * mix(0.45, 0.75, lay));   // between the blades: thatch and earth, in their shade; in a tyre's track, the grass it laid flat
     } else {
       if (rel > 0.02) {   // a little further: tufts that hide one another, their tips in the sun and their feet in their own shade
@@ -768,8 +800,10 @@ void main(){
       col = lit(g.alb, N, V, g.rough, g.spec, sh * min(g.tuft, 1.3), g.ao);
       if (g.turf > 0.01) {   // grass stands up: its blades take the low sun full on where flat ground takes little of it, and let it through when it is behind them
         vec3 sc = sunCol(); float graze = 1.0 - max(dot(N, V), 0.0), side = sqrt(max(1.0 - uSun.y * uSun.y, 0.0)), mu = max(dot(rd, uSun), 0.0), k = sh * g.turf * g.tuft * smoothstep(-0.02, 0.05, uSun.y);
-        col += g.alb / PI * sc * k * side * (0.08 + 0.2 * graze * graze);
-        col += g.alb * vec3(1.3, 1.1, 0.42) / PI * sc * k * 1.5 * mu * mu * graze;
+        float hv = dot(normalize(V.xz + 1e-5), normalize(uSun.xz + 1e-5));                                           // the sun behind the eye (1), beside it (0), in front of it (-1)
+        col += g.alb / PI * sc * k * side * (0.08 + 0.2 * graze * graze) * (1.0 + 1.3 * sq(max(hv, 0.0))) * (1.0 - 0.6 * max(-hv, 0.0));   // with the sun behind the eye the faces of the blades turned to it are the ones the sun is on, as the blades close to show; with it ahead, their backs
+        col += g.alb * vec3(1.3, 1.1, 0.42) / PI * sc * k * 1.5 * mu * mu * graze * (1.0 + 0.7 * gGu);              // (more where a gust lays it over and turns more of each blade to the sun)
+        col += sc * k * 0.035 * gGu * pow(mu, 6.0) * graze;                                                               // and the sheen on blades a gust has laid flat, which the sun skims: the wind's waves, out to the far paddocks
       }
     }
     col += g.alb / PI * sunCol() * sh * sqrt(max(1.0 - uSun.y * uSun.y, 0.0)) * 0.3 * (1.0 - g.turf) * (1.0 - g.cliff) * smoothstep(-0.02, 0.05, uSun.y);   // bare ground is rough: its grains take a low sun that its plane would not
@@ -794,7 +828,7 @@ void main(){
     vec3 Nl = normalize(e.xyy * bodySD(q + e.xyy).x + e.yyx * bodySD(q + e.yyx).x + e.yxy * bodySD(q + e.yxy).x + e.xxx * bodySD(q + e.xxx).x);
     vec3 N = gMan ? Nl * gRM : Nl * gBM;
     float ao = clamp(0.3 + 9.0 * bodySD(q + Nl * 0.07).x, 0.25, 1.0) * (gMan ? 0.9 : 0.6 + 0.4 * smoothstep(0.0, 0.9, q.y));
-    float sh = sunAt(p + N * 0.05, 3.0) * cloudLit(pk) * propShade(p, vec2(1e9));
+    float sh = sunAt(p + N * 0.05, 3.0) * cloudLit(pk) * propShade(p, vec2(1e9)); gRimSh = sh;
     { float t = 0.03, s = 1.0; gLite = true; vec3 lo = q + Nl * 0.008, ls = (gMan ? gRM : gBM) * uSun; for (int i = 0; i < 14; i++) { float d = bodySD(lo + ls * t).x; s = min(s, 14.0 * d / t); t += clamp(d, 0.02, 0.3); if (s < 0.03 || t > 2.6) break; } gLite = false; sh *= clamp(s, 0.0, 1.0); }
     col = shadeBike(q, Nl, N, rd, mB, sh, ao);
     depth = -tHit;
@@ -817,6 +851,7 @@ void main(){
     else if (mM < 20.5) alb *= 0.75 + 0.25 * textureLod(uN3, qm * vec3(9.0, 1.5, 9.0), 0.0).g;                 // a pole that has been in the back of a ute: scuffed
     col = lit(alb, N, V, tape ? 0.45 : mM > 24.5 ? 0.1 : 0.6, tape ? 0.3 : mM > 24.5 ? 0.9 : 0.15, sh, 1.0);
     if (tape) col += alb / PI * sunCol() * sh * (0.25 + 0.75 * max(-dot(N, uSun), 0.0));                                                                              // tape: the sun comes through it
+    col += mix(alb, vec3(0.34, 0.31, 0.27), 0.4) / PI * sunCol() * sh * rimK(N, V, rd) * 1.4;                                                                    // its edge against a low sun
     depth = tHit < 60.0 ? -tHit : tHit * 0.001;
   } else if (what == 6) {
     // ---- the launch pad of the flash-forward, as it stood in May 2017: the mount, the strongback, the hangar
@@ -859,7 +894,7 @@ void main(){
     float tT = tufts(ro, rd, Ng, tG, tHit, footK, jit);
     if (tT > 0.0) { col = propCol(ro + rd * tT, rd, pk); depth = -tT; }
     else if (g.turf * (1.0 - smoothstep(BLADE0, BLADE1, tHit)) > jit2 + 0.001) { float hs = swardH(g); Bl b;
-      if (blades(pg, rd, Ng, hs, grassLean(pg.xz) * hs, fg, jit, tG - tHit, b)) col = bladeLit(b, g, rd, hs, sunAt(pg + vec3(0.0, 0.06, 0.0), 1.2) * cloudLit(pk) * bikeShadow(pg + Ng * 0.03)); }
+      if (blades(pg, rd, Ng, hs, grassLean(pg.xz) * hs, fg, jit, tG - tHit, b)) col = bladeLit(b, g, rd, hs, sunAt(pg + vec3(0.0, 0.06, 0.0), 1.2) * cloudLit(pk) * bikeShadow(pg + Ng * 0.03), fg); }
   }
   // ---- survey marks far off: the sun on the tape, a spark that can be seen from a ridge away
   vec3 glare = vec3(0.0);
@@ -904,7 +939,15 @@ void main(){
     }
     col = col * Tr + L * mix(1.0, vis, 0.85 * uSky.y);
     if (hazy) col = mix(col, hc, hz);
+    // and under it the evening's mist off the sea: thick in the last twenty metres over the water and the flats (six kilometres
+    // through it hides all), gone a little higher, so the far shore and the low ground fade into gold and the hills stand clear
+    if (hazy) { float tm = min(tEnd * 1000.0, 16000.0), od2 = 0.0, hl = length(rd.xz);
+      for (int i = 0; i < 4; i++) { float t = tm * (float(i) + jit2) / 4.0, h = ro.y + rd.y * t + sq(t * hl) * 7.86e-8; od2 += exp(-max(h, 0.0) / 20.0) * tm * 0.25; }   // (evenly: a ray going down to the sea meets most of it at its far end)
+      float mist = (1.0 - exp(-od2 * 5e-4)) * 0.85;
+      col = mix(col, hc * 0.85 + sunCol() * (0.01 + 0.08 * pow(max(mu, 0.0), 4.0)), mist); }
   }
+  // the glare round the sun, in the air and the lens, over all that stands in front of it
+  { float mu = max(dot(rd, uSun), 0.0); if (mu > 0.5) col += sunCol() * (0.02 * pow(mu, 32.0) + 0.004 * pow(mu, 4.0)) * sunAt(ro, 0.5); }
   // ---- what stands close in the air, over all of that (it is this side of the sky's haze, even where the sky is behind it): the
   // marks' sparks and the lamps, the dust behind the wheel, the rocket's flame and the cloud it raises
   col += glare;

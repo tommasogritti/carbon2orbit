@@ -356,7 +356,7 @@ vec3 propCol(vec3 p, vec3 rd, vec3 pk){
     float ao = mix(0.4, 1.0, smoothstep(0.0, 0.9, y)) * (0.55 + 0.45 * smoothstep(0.3, 0.6, fis));
     if (m > 54.5) { alb = m > 55.5 ? vec3(0.045, 0.035, 0.03) : gPk < 2.5 ? vec3(0.085, 0.055, 0.04) : vec3(0.3, 0.26, 0.15); ao = 1.0; }
     else N = normalize(N + vec3(-N.z, 0.0, N.x) * (fis - 0.5) * 1.3 + vec3(0.0, 1.0, 0.0) * (fine - 0.5) * 0.5);
-    return lit(alb, N, V, 0.9, 0.03, sh, ao);
+    return lit(alb, N, V, 0.9, 0.03, sh, ao) + mix(alb, vec3(0.3, 0.28, 0.24), 0.3) / PI * sunCol() * sh * rimK(gPN, V, rd) * 1.4;   // (and its edge against a low sun)
   }
   if (m < 54.5 || m > 58.5) {
     float x = gPl.x, v = gPl.y, r = gPl.z, R = gPR; vec3 q = gPq; if (dot(N, rd) > 0.0) N = -N; float ndl = dot(N, uSun);
@@ -392,6 +392,7 @@ vec3 propCol(vec3 p, vec3 rd, vec3 pk){
     float occ = exp(-3.0 * thick), ao = core ? 0.14 : mix(0.25, 1.0, dep * dep) * mix(0.55, 1.0, smoothstep(-0.4, 0.5, q.y / R));
     if (core) alb *= 0.45; else alb *= 0.72 + 0.4 * rr;
     vec3 col = lit(alb, N, V, 0.7, 0.12, sh * occ * step(0.0, ndl), ao);
+    col += alb * vec3(1.2, 1.1, 0.5) / PI * sunCol() * sh * mix(occ, 1.0, 0.5) * rimK(normalize(q), V, rd) * 1.3 * dep;                              // the crown's outline against a low sun: the sprays round its edge, lit through
     return col + alb * vec3(1.2, 1.1, 0.4) / PI * sunCol() * sh * mix(occ, 1.0, 0.2) * max(-ndl, 0.0) * (0.6 + 0.8 * sq(max(dot(rd, uSun), 0.0)));   // and the sun through the leaves
   }
   // rock: pale mudstone in thin beds, lichen in rounds on what faces the sky, moss and damp at its foot

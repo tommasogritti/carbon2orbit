@@ -283,13 +283,14 @@ vec3 shadeBike(vec3 q, vec3 Nl, vec3 N, vec3 rd, float m, float sh, float ao){
   float n = textureLod(uN3, qn * 2.0, 0.0).r, n2b = textureLod(uN3, qn * 7.0 + 0.3, 0.0).g, cake = wa < 8.0 ? smoothstep(0.4, 0.62, textureLod(uN3, qn * 0.55 + 0.11, 0.0).b) : 0.0;
   float mud = smoothstep(0.42, 0.72, n * 0.6 + n2b * 0.5) * smoothstep(0.95, 0.25, q.y);                 // dry mud, thrown up from below
   vec3 dust = vec3(0.3, 0.255, 0.17);
+  float wpx = length(q - (gMan ? manLocal(uCam) : bikeLocal(uCam))) * 2.0 * uTan / uRes.y;                // a pixel's width there (m): each weave and rib fades out before a pixel is half its period, or it beats into moire
   if (m < 1.5) { alb = mix(vec3(0.02), dust * 0.75, 0.1 * smoothstep(0.3, 0.7, n2b) + 0.03 + 0.5 * cake); rough = 0.92; }                       // tyres, dusty, mud caked on them in places
   else if (m < 2.5) { alb = vec3(0.0); F0 = vec3(0.56, 0.57, 0.58); rough = 0.24 + 0.2 * mud; metal = 1.0;
     if (cake > 0.0) { alb = dust * cake; metal = 1.0 - 0.9 * cake; rough = mix(rough, 0.85, cake); }                                                // (a rim with mud dried on part of it)
     if (wa < 8.0 && wl > 0.17 && abs(wa) < 0.11) { alb = vec3(0.72, 0.52, 0.03); F0 = vec3(0.04); metal = 0.0; rough = 0.5; } }
   else if (m < 3.5) { alb = mix(vec3(0.46, 0.028, 0.022), dust, 0.75 * mud); F0 = vec3(0.045); rough = mix(0.22, 0.8, mud);                  // the red guards and tank, scratched
     alb *= 0.9 + 0.2 * n2b; }
-  else if (m < 4.5) { alb = vec3(0.024) * (0.8 + 0.4 * smoothstep(-0.5, 0.5, sin(q.z * 190.0))); rough = 0.55; F0 = vec3(0.05); }               // the seat, ribbed vinyl
+  else if (m < 4.5) { alb = vec3(0.024) * (0.8 + 0.4 * mix(0.5, smoothstep(-0.5, 0.5, sin(q.z * 190.0)), 1.0 - smoothstep(0.008, 0.016, wpx))); rough = 0.55; F0 = vec3(0.05); }               // the seat, ribbed vinyl
   else if (m < 5.5) { alb = mix(vec3(0.0), dust, 0.5 * mud); F0 = vec3(0.42, 0.42, 0.43); rough = 0.5 + 0.2 * n; metal = 1.0 - 0.5 * mud; }
   else if (m < 6.5) { alb = mix(vec3(0.62, 0.61, 0.57), dust, 0.6 * mud); rough = 0.45; }
   else if (m < 7.5) { alb = vec3(0.028); rough = 0.75; }
@@ -299,7 +300,7 @@ vec3 shadeBike(vec3 q, vec3 Nl, vec3 N, vec3 rd, float m, float sh, float ao){
     alb = mix(vec3(0.014, 0.017, 0.026), vec3(0.05, 0.085, 0.16), ck * 0.5) * (0.9 + 0.2 * n);
     alb *= 1.0 - 0.35 * max(smoothstep(0.44, 0.5, abs(fract(u * 2.0) - 0.5)), smoothstep(0.44, 0.5, abs(fract(v * 2.0) - 0.5))) * 0.4;
     alb = mix(alb, dust * 0.5, 0.12 * smoothstep(0.5, 0.8, n2b)); rough = 0.95; F0 = vec3(0.02); }
-  else if (m < 11.5) { alb = vec3(0.115, 0.155, 0.235) * (0.9 + 0.2 * n) * (0.94 + 0.06 * sin((q.y + q.z) * 1300.0));          // jeans, worn pale over the knees and thighs
+  else if (m < 11.5) { alb = vec3(0.115, 0.155, 0.235) * (0.9 + 0.2 * n) * (0.94 + 0.06 * sin((q.y + q.z) * 1300.0) * (1.0 - smoothstep(0.0008, 0.0016, wpx)));   // jeans, worn pale over the knees and thighs
     alb = mix(alb, vec3(0.24, 0.29, 0.37), 0.55 * smoothstep(0.1, 0.9, Nl.y * 0.5 + Nl.z * 0.6) * smoothstep(0.55, 0.8, q.y)); alb = mix(alb, dust * 0.7, 0.45 * mud); rough = 0.9; F0 = vec3(0.03); }
   else if (m < 12.5) { vec3 hl = q - gHead; hl.xz = rot(-gTurn) * hl.xz; alb = vec3(0.6, 0.6, 0.57); rough = 0.16; F0 = vec3(0.05);
     if (abs(hl.x) < 0.03 && hl.y > -0.02 && hl.z < 0.11) alb = vec3(0.46, 0.028, 0.022);                                                           // a stripe over the crown, the bike's red
@@ -307,7 +308,7 @@ vec3 shadeBike(vec3 q, vec3 Nl, vec3 N, vec3 rd, float m, float sh, float ao){
     alb *= 0.92 + 0.16 * n2b; }
   else if (m < 13.5) { alb = vec3(0.01); F0 = vec3(0.3, 0.22, 0.12); rough = 0.06; metal = 0.6; }                                                 // the lens: tinted, and it mirrors the evening
   else if (m < 14.5) { alb = vec3(0.16, 0.115, 0.06) * (0.7 + 0.5 * n); rough = 0.7; }                                                            // leather work gloves
-  else if (m < 15.5) { alb = vec3(0.2, 0.18, 0.1) * (0.88 + 0.24 * n) * (0.93 + 0.07 * sin(q.y * 420.0)); rough = 0.92; F0 = vec3(0.02); }           // canvas, sun-faded
+  else if (m < 15.5) { alb = vec3(0.2, 0.18, 0.1) * (0.88 + 0.24 * n) * (0.93 + 0.07 * sin(q.y * 420.0) * (1.0 - smoothstep(0.0037, 0.0075, wpx))); rough = 0.92; F0 = vec3(0.02); }           // canvas, sun-faded
   else if (m < 16.5) { alb = vec3(0.085, 0.052, 0.028) * (0.75 + 0.5 * n); rough = 0.6; }                                                         // leather
   else if (m < 17.5) { alb = vec3(0.58, 0.56, 0.5); rough = 0.5; }
   else if (m < 18.5) { alb = vec3(0.4, 0.012, 0.01); rough = 0.2; F0 = vec3(0.06); }
@@ -318,6 +319,9 @@ vec3 shadeBike(vec3 q, vec3 Nl, vec3 N, vec3 rd, float m, float sh, float ao){
   else if (m < 27.5) { alb = vec3(0.0); F0 = vec3(0.9); rough = 0.03; metal = 1.0; }
   else if (m < 28.5) { alb = mix(vec3(0.14, 0.085, 0.04) * (0.7 + 0.5 * n), dust, 0.55 * smoothstep(0.35, 0.7, n2b)); rough = 0.7; }               // boots, dusty
   else { alb = vec3(0.02); rough = 0.7; }
+  // the weave close to: a twill in the wool, the canvas's plain weave (a seam down the jeans' outer side was tried: from the side it striped the whole thigh)
+  if (m > 9.5 && m < 10.5) alb *= 1.0 + 0.16 * (1.0 - smoothstep(0.00025, 0.0005, wpx)) * sin((q.x * 0.6 + q.y + q.z * 0.5) * 4700.0);
+  else if (m > 14.5 && m < 15.5) alb *= 1.0 + 0.1 * (1.0 - smoothstep(0.0006, 0.0012, wpx)) * sin(q.x * 2600.0) * sin(q.y * 2600.0);
   // cloth and canvas crease; cast metal is a little pebbled
   if ((m > 9.5 && m < 11.5) || (m > 14.5 && m < 15.5)) { vec3 e = vec3(0.012, 0.0, 0.0); float c0 = textureLod(uN3, q * 3.1 + 0.2, 0.0).b;
     vec3 gr = vec3(textureLod(uN3, (q + e.xyy) * 3.1 + 0.2, 0.0).b, textureLod(uN3, (q + e.yxy) * 3.1 + 0.2, 0.0).b, textureLod(uN3, (q + e.yyx) * 3.1 + 0.2, 0.0).b) - c0;
@@ -325,7 +329,13 @@ vec3 shadeBike(vec3 q, vec3 Nl, vec3 N, vec3 rd, float m, float sh, float ao){
   // into the world's frame
   vec3 Nw = gMan ? Nl * gRM : Nl * gBM;
   vec3 col = pbr(alb, F0, rough, metal, Nw, V, sh, ao);
-  if (m > 17.5 && m < 18.5) col += vec3(0.5, 0.01, 0.005) * 0.6;                                          // the tail lamp, lit
+  float coat = m > 11.5 && m < 12.5 && rough < 0.5 ? 1.0 : m > 2.5 && m < 3.5 ? 1.0 - mud : 0.0;            // the helmet's gloss and the tank's paint: a clear skin over the colour, which mirrors the evening sharply
+  if (coat > 0.0) { vec3 H = normalize(uSun + V); float nv = max(dot(Nw, V), 0.0), Fc = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+    col += coat * Fc * (envAt(reflect(rd, Nw), 0.03) * ao + sunCol() * min(ggx(max(dot(Nw, H), 0.0), 0.05), 400.0) * 0.25 * max(dot(Nw, uSun), 0.0) * sh / max(nv, 0.2)) * 0.6; }
+  bool worn = gMan || (m > 9.5 && m < 16.5) || m > 27.5;                                                   // (what he wears: wool, denim, canvas, leather)
+  col += mix(alb + F0 * metal, vec3(0.3, 0.28, 0.25), 0.3) / PI * sunCol() * gRimSh * rimK(Nw, V, rd) * (worn ? 1.3 : 0.5);   // the low sun behind him: his outline lit, the fuzz of the wool and the dust on everything, which let it past the edge
+  if (m > 17.5 && m < 18.5) col += vec3(0.5, 0.01, 0.005) * (0.6 + 2.4 * gLampK);                        // the tail lamp, lit (it shows more as the light goes)
+  if (m > 8.5 && m < 9.5) col += vec3(1.0, 0.88, 0.66) * gLampK * 7.0 * smoothstep(0.2, 0.8, dot(V, gLampF));   // the headlamp, seen from in front
   return col;
 }
 `;

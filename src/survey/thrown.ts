@@ -131,6 +131,8 @@ export class Spill {
 
 /** How many lumps the picture can show at once (gfx3d/survey.ts: uClod). */
 export const CLODS = 64;
+/** How long the puff of dust lasts where a lump of earth comes down (s). */
+const PUFF = 0.55;
 /** How likely each kind of thing is to be thrown: turf, earth, stone, sand, and loose blades of grass (or leaves). */
 export type Soil = [turf: number, earth: number, stone: number, sand: number, blade: number];
 /** The turf, the earth, the stones and the grass a tyre throws up: each on a path of its own until it meets the ground again. */
@@ -165,8 +167,16 @@ export class Roost {
     const p = this.pos, w = this.tail, v = this.v, tu = this.turn, SHUT = 0.011; let n = 0, cx = 0, cy = 0, cz = 0;
     for (let i = 0; i < CLODS; i++) {
       const a = i * 4, q = i * 3; if (!p[a + 3]) continue;
+      if (w[a + 3] >= 5) {   // a puff of dust where one came down: it spreads, lifts a little and thins away (kind 5, the fraction what is left of it)
+        const u = (this.age[i] += dt) / PUFF; if (u >= 1) { p[a + 3] = 0; continue; }
+        p[a + 1] += 0.3 * dt; p[a + 3] = 0.05 + 0.3 * Math.sqrt(u); w[a] = w[a + 1] = w[a + 2] = 0; w[a + 3] = 5 + 0.999 * (1 - u);
+        this.at.set(p.subarray(a, a + 4), n * 4); this.was.set(w.subarray(a, a + 4), n * 4); n++; cx += p[a]; cy += p[a + 1]; cz += p[a + 2]; continue;
+      }
       const k = Math.exp(-dt * this.drag[i]); v[q + 1] = (v[q + 1] - G * dt) * (tu[q + 2] ? k : 1); v[q] *= k; v[q + 2] *= k; p[a] += v[q] * dt; p[a + 1] += v[q + 1] * dt; p[a + 2] += v[q + 2] * dt;
-      if ((this.age[i] += dt) > 1.4 || (v[q + 1] < 0 && p[a + 1] < heightAt(L, p[a], p[a + 2]) + 0.01)) { p[a + 3] = 0; continue; }
+      if ((this.age[i] += dt) > 1.4 || (v[q + 1] < 0 && p[a + 1] < heightAt(L, p[a], p[a + 2]) + 0.01)) {
+        const kd = Math.floor(w[a + 3]);
+        if (this.age[i] <= 1.4 && kd !== 2 && kd !== 4 && p[a + 3] > 0.014) { w[a + 3] = 5.999; this.age[i] = 0; p[a + 1] = heightAt(L, p[a], p[a + 2]) + 0.03; p[a + 3] = 0.05; continue; }   // earth, turf, sand: they land in a puff (stones and blades do not)
+        p[a + 3] = 0; continue; }
       w[a] = (view[0] - v[q]) * SHUT; w[a + 1] = (view[1] - v[q + 1]) * SHUT; w[a + 2] = (view[2] - v[q + 2]) * SHUT;
       if (tu[q + 2]) { const ph = (tu[q] += tu[q + 1] * dt), len = tu[q + 2], up = Math.sin(ph * 0.7 + i); w[a] += Math.cos(ph) * len * (1 - 0.5 * up * up); w[a + 1] += up * len * 0.7; w[a + 2] += Math.sin(ph) * len * (1 - 0.5 * up * up); }   // a blade of grass: it has a length, and turns over as it falls
       this.at.set(p.subarray(a, a + 4), n * 4); this.was.set(w.subarray(a, a + 4), n * 4); n++; cx += p[a]; cy += p[a + 1]; cz += p[a + 2];

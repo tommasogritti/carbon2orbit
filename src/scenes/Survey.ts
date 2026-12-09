@@ -346,12 +346,16 @@ export class SurveyScene extends Phaser.Scene {
     const near = bike[0] > 1e5 ? [] : m.sheep.map((s) => ({ s, d: Math.hypot(s.x - camP[0], s.z - camP[2]) })).filter((q) => q.d < 320).sort((a, b) => a.d - b.d).slice(0, 12);
     for (let i = 0; i < 12; i++) { const q = near[i]; sh.set(q ? [q.s.x, q.s.z, q.s.hd + (q.s.run > 0 ? 100 : 0), q.s.step] : [1e6, 0, 0, 0], i * 4); this.sheepY[i] = q ? heightAt(L, q.s.x, q.s.z) : 0; }
     const low = sstep(9, 0, el), night = sstep(-2, -14, el);
+    // the lens's focus: in the shots that are composed, on what the eye is on, and what stands nearer or further soft (the stake
+    // close to, with the country it looks out on behind it; the rider going over; the rocket on its pad, the grass at the crane's foot)
+    const fd = Math.hypot(look[0] - camP[0], look[1] - camP[1], look[2] - camP[2]);
+    const dof = this.fin >= 0 ? 2.6 * (1 - sstep(1.6, 2.8, this.fin)) + 1.2 * sstep(9.8, 11.5, this.fin) : sp ? 2.2 : 0;
     return {
       time: this.t, cam: camP, look, fov, roll, shake, alt: 0, travel: [12 + drift, 7 + drift * 0.45 + this.t * 0.004], drop: 0, speed: [0, 0],
       sun, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 0, 0, 0], ship: null,
       exposure: mix(mix(0.36, 0.7, low), 5.5, night) * (1 - 0.94 * dip), flash,
-      grade: [0.26, 1.1, 1, 0.38], tone: [[0.93, 0.985, 1.1, 0.012 + 0.03 * low * (1 - night)], [1.07, 0.985, 0.87, 0.7]],   // cool shadows lifted as the sun goes down, warm lights
-      lens: [this.fin >= 0 ? 0 : 0.2 * sstep(8, VMAX, Math.abs(m.v)), 8, 0, 0],
+      grade: [0.26, 1.1, 1, 0.38], tone: [[0.93, 0.985, 1.1, 0.004 + 0.01 * low * (1 - night)], [1.07, 0.985, 0.87, 0.7]],   // cool shadows, lifted a little as the sun goes down (the sky's light from the side does the rest), warm lights
+      lens: [this.fin >= 0 ? 0 : 0.2 * sstep(8, VMAX, Math.abs(m.v)), fd, dof, 0],
       survey: {
         bike, box: marksOn ? this.crate : undefined, bikeK: sp ? [sp.lean, sp.pitch, (m.spin + sp.spin) % TAU, m.steer] : [m.lean, this.pose.pitch, m.spin % TAU, m.steer], tyre: bike[0] > 1e5 || sp ? [1e6, 0, 1e6, 0] : [this.pose.on[0] ? this.pose.at[0] : 1e6, this.pose.at[1], this.pose.on[1] ? this.pose.at[2] : 1e6, this.pose.at[3]], track: this.track ? [1 / (TN * TC), this.track.cx, this.track.cz, (TN * TC) / 2] : [1, 0, 0, 0], ride: [sp ? 2 : 1, m.stand, m.dust * (0.4 + 0.6 * this.loose), sp ? sp.wheel : m.v], fall: sp && [sp.man[0], sp.man[1], sp.man[2], sp.yaw], fallK: sp && [sp.flip, sp.roll, sp.wave, sp.lie], clods: this.fin < 0 ? this.roost : undefined, marks, sheep: sh, sheepY: this.sheepY, shade, pad, veh, plume, smoke, tilt, frost: 0.5,
         sky: [0.75, 0.8, stars, turn], wx: [0.3, 1, 0.12, 0], wxh: [7, 0.85, 0, 0], wind: 0.8,
