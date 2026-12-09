@@ -819,13 +819,13 @@ void main(){
       col += vec3(1.0, 0.86, 0.66) * SUN * 60.0 * (1.0 - smoothstep(0.78, 1.0, r2)) * (1.0 - 0.55 * (1.0 - sqrt(max(1.0 - r2, 0.0)))); }
     if (uSky.z > 0.0) { vec3 sr = rd; sr.xy = rot(uSky.w) * sr.xy; col += stars(normalize(vec3(sr.x, sr.y, sr.z))) * 1.6 * uSky.z; }
   } else if (what == 2) {
-    col = seaCol(ro, rd, tHit, jit); depth = tHit * 0.001;
+    col = seaCol(ro, rd, tHit, jit); depth = tHit < 60.0 ? -tHit : tHit * 0.001;
   } else if (what == 1) {
     // ---- the land
     float k = inLand(p.xz); vec4 L = landAt(p.xz);
     vec3 N = landN(p.xz, clamp(foot * 1.5, 0.7, 40.0)), Ng = N;
     float tT = -1.0; if (tHit < mix(TUFT0, TUFT1, jit2) * gTF) { gTuftB = max(L.b, 0.0) * k; tT = tufts(ro, rd, Ng, tHit, 1e9, footK, jit); }
-    if (tT > 0.0) { col = propCol(ro + rd * tT, rd, pk); depth = -tT; } else {
+    if (tT > 0.0) { col = propCol(ro + rd * tT, rd, pk); depth = tT < 60.0 ? -tT : tT * 0.001; } else {
     Gnd g = landMat(p, rd, N, tHit, foot, L, k);
     float hs = swardH(g), lay = tHit < 70.0 ? tyreMark(p, foot, N, g) : 0.0;
     float sh = sunAt(p + vec3(0.0, 0.06, 0.0), 1.2); if (sh > 0.01) sh *= cloudLit(pk);
@@ -888,7 +888,7 @@ void main(){
     float sh = sunAt(p + N * 0.05, 3.0) * cloudLit(pk) * propShade(p, vec2(1e9)); gRimSh = sh;
     { float t = 0.03, s = 1.0; gLite = true; vec3 lo = q + Nl * 0.008, ls = (gMan ? gRM : gBM) * uSun; for (int i = 0; i < 14; i++) { float d = bodySD(lo + ls * t).x; s = min(s, 14.0 * d / t); t += clamp(d, 0.02, 0.3); if (s < 0.03 || t > 2.6) break; } gLite = false; sh *= clamp(s, 0.0, 1.0); }
     col = shadeBike(q, Nl, N, rd, mB, sh, ao);
-    depth = -tHit;
+    depth = tHit * 0.001;   // (a body that goes on its own: nothing else nearer than 60 m is above zero, so TAA and the lens know it and take its going off, uVehD)
   } else if (what == 4) {
     vec4 s = uSheep[iE]; float gy = uSheepY[iE / 4][iE % 4]; vec2 e = vec2(0.004, 0.0); gFleece = tHit < 16.0;
     vec3 N = normalize(vec3(sheepSD(p + e.xyy, s, gy).x - sheepSD(p - e.xyy, s, gy).x, sheepSD(p + e.yxy, s, gy).x - sheepSD(p - e.yxy, s, gy).x, sheepSD(p + e.yyx, s, gy).x - sheepSD(p - e.yyx, s, gy).x));
@@ -924,7 +924,7 @@ void main(){
     gFlame = lampsE(p - uVeh.xyz, N) + floods(p, N);
     col = lit(alb, N, V, rough, spec, sh, clamp(0.35 + 1.6 * mapPad(q + vec3(0.0, 0.3, 0.0)).x, 0.3, 1.0));
     if (mP < 1.5) col += alb / PI * sunCol() * sh * 0.2 * smoothstep(0.7, 0.95, N.y) * smoothstep(-0.02, 0.05, uSun.y);
-    depth = tHit * 0.001;
+    depth = tHit < 60.0 ? -tHit : tHit * 0.001;
   } else if (what == 9) {
     col = propCol(p, rd, pk); depth = tHit < 60.0 ? -tHit : tHit * 0.001;
   } else if (what == 8) {
@@ -941,7 +941,7 @@ void main(){
     depth = tHit < 60.0 ? -tHit : tHit * 0.001;
   } else {
     // ---- the rocket: the library's own stack and its own shading
-    col = shadeVeh(p - uVeh.xyz, rd, mV); depth = tHit * 0.001;
+    col = shadeVeh(p - uVeh.xyz, rd, mV); depth = tHit < 60.0 ? -tHit : tHit * 0.001;
     if (uVeh.w > 1.01) { vec3 q = p - uVeh.xyz; vec3 Nv = normalize(vec3(q.x, 0.0, q.z) + 1e-4); col += (vec3(0.05) + 0.3 * pow(1.0 - abs(dot(Nv, V)), 3.0)) / PI * floods(p, Nv); }   // carbon under the floodlights: black, with a sheen along its edges
   }
   // ---- the grass in front of whatever stands in it: a wheel, a hoof, a pole's foot
@@ -949,7 +949,7 @@ void main(){
     vec3 pg = ro + rd * tG; float kg = inLand(pg.xz), fg = tG * footK; vec3 Ng = landN(pg.xz, clamp(fg * 1.5, 0.7, 40.0)), Nm = Ng;
     Gnd g = landMat(pg, rd, Nm, tG, fg, landAt(pg.xz), kg);
     float tT = tufts(ro, rd, Ng, tG, tHit, footK, jit);
-    if (tT > 0.0) { col = propCol(ro + rd * tT, rd, pk); depth = -tT; }
+    if (tT > 0.0) { col = propCol(ro + rd * tT, rd, pk); depth = tT < 60.0 ? -tT : tT * 0.001; }
     else if (g.turf * (1.0 - smoothstep(BLADE0, BLADE1, tHit)) > jit2 + 0.001) { float hs = swardH(g); Bl b;
       if (blades(pg, rd, Ng, hs, grassLean(pg.xz) * hs, fg, jit, tG - tHit, b)) col = bladeLit(b, g, rd, hs, sunAt(pg + vec3(0.0, 0.06, 0.0), 1.2) * cloudLit(pk) * bikeShadow(pg + Ng * 0.03), fg); }
   }

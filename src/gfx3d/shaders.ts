@@ -1105,22 +1105,32 @@ export const TAA = `#version 300 es
 precision highp float;
 in vec2 vUV; out vec4 o;
 uniform sampler2D uCur, uHist; uniform vec2 uCurRes, uJit; uniform mat3 uCamM, uPrevM; uniform vec3 uCamD, uWorldD; uniform float uTan, uAspect, uReset;
+uniform vec4 uVehD;   // a body that goes through the world on its own (the survey's bike and rider): how far it went since the last frame (m), and w 1 when its pixels nearer than 60 m carry their distance in km in alpha, as far ones do (nothing else near is above zero then: the survey's other pixels nearer than 60 m carry -t)
+bool onVeh(float a){ return uVehD.w > 0.5 && a > 0.0 && a < 0.06; }
+bool near(float a){ return a < 0.0 || onVeh(a); }   // a vehicle, or anything near in the survey
+float nearD(float a){ return onVeh(a) ? a * 1000.0 : -a; }   // how far such a pixel is (m)
 vec3 tm(vec3 c){ return c / (1.0 + max(c.r, max(c.g, c.b))); }
 vec3 itm(vec3 c){ return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-4); }
 void main(){
   vec2 uv = vUV - uJit / uCurRes, px = 1.0 / uCurRes;
   vec4 c4 = texture(uCur, uv); vec3 c = tm(c4.rgb);
-  vec3 m1 = c, m2 = c * c; float dn = texture(uCur, (floor(uv * uCurRes) + 0.5) * px).a;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec4 s = texture(uCur, uv + vec2(float(x), float(y)) * px); vec3 t = tm(s.rgb); m1 += t; m2 += t * t; if (s.a < 0.0 && (dn >= 0.0 || s.a > dn)) dn = s.a; }
+  vec3 m1 = c, m2 = c * c; float dn = texture(uCur, (floor(uv * uCurRes) + 0.5) * px).a, dc = dn, nv = onVeh(dn) ? 1.0 : 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec4 s = texture(uCur, uv + vec2(float(x), float(y)) * px); vec3 t = tm(s.rgb); m1 += t; m2 += t * t; nv += onVeh(s.a) ? 1.0 : 0.0; if (near(s.a) && (onVeh(dc) || !onVeh(s.a)) && (!near(dn) || nearD(s.a) < nearD(dn))) dn = s.a; }   // (the nearest depth about, but the ground beside the bike keeps its own: it does not go with the bike)
   m1 /= 9.0; vec3 sg = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
   vec3 dir = normalize(uCamM * vec3((vUV * 2.0 - 1.0) * vec2(uAspect, 1.0) * uTan, 1.0));
-  vec3 P = dn < 0.0 ? dir * (-dn) + uCamD : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD;
+  // where the point was a frame ago, seen from the camera then: the bike's own going taken off, so its history is its own and not
+  // the stretch of it a static point would have been (at 16 m/s from the furthest camera that was some twenty pixels: the rider smeared)
+  vec3 P = near(dn) ? dir * nearD(dn) + uCamD - (onVeh(dn) ? uVehD.xyz : vec3(0.0)) : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD;
   vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5;
   float w = 0.1;
+  // on the bike's outline the bike holds still on the screen while the ground slides by under it: a pixel there gets back a blend
+  // of bike and of ground from somewhere else, which came through the clamp as dark specks along its edges. There the frame itself
+  // counts for half and the clamp is tighter (only where uVehD.w is 1: nothing else is a body)
+  bool edge = nv > 0.5 && nv < 8.5; if (edge) w = 0.5;
   if (uReset > 0.5 || pl.z <= 0.0 || any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0)))) w = 1.0;
-  vec4 h4 = texture(uHist, puv); if ((h4.a < 0.0) != (dn < 0.0)) w = 1.0;   // a vehicle's history over the ground, or the ground's over a vehicle: start afresh
+  vec4 h4 = texture(uHist, puv); if (near(h4.a) != near(dn)) w = 1.0;   // a vehicle's history over the ground, or the ground's over a vehicle: start afresh
   vec3 h = tm(h4.rgb);
-  h = clamp(h, m1 - sg * 1.35 - 0.002, m1 + sg * 1.35 + 0.002);
+  float gk = edge ? 0.9 : 1.35; h = clamp(h, m1 - sg * gk - 0.002, m1 + sg * gk + 0.002);
   o = vec4(itm(mix(h, c, w)), texture(uCur, (floor(uv * uCurRes) + 0.5) * px).a);   // the depth rides along in alpha: the drive's reflections read it next frame
 }`;
 
@@ -1156,6 +1166,8 @@ uniform vec4 uGrade;   // vignette, saturation, split tone, sharpening (the driv
 uniform float uRain;   // rain falling past the camera, 0..1 (only the drive has any)
 uniform vec4 uToneS, uToneH;   // the drive's grade: shadow tint and lift, highlight tint and the bloom's share (zero elsewhere: the defaults)
 uniform sampler2D uDepth; uniform mat3 uCamM, uPrevM; uniform vec3 uCamD, uWorldD; uniform float uTan;
+uniform vec4 uVehD;   // (as in TAA)
+bool onVeh(float a){ return uVehD.w > 0.5 && a > 0.0 && a < 0.06; }
 uniform vec4 uLens;            // the drive's lens: motion blur (the share of a frame), focus distance (m), depth-of-field strength (zero elsewhere); w 1: a flat lens, no barrel or fringing (the whiteboard, whose board must sit under the scene's ink)
 float distAt(vec2 u){ float dn = texture(uDepth, u).a; return dn < 0.0 ? -dn : dn >= 2950.0 ? 1e7 : dn * 1000.0; }
 float cocAt(float d){ return clamp(abs(1.0 / max(d, 0.05) - 1.0 / uLens.y) * uLens.z, 0.0, 1.0) * 5.0; }   // the circle of confusion grows with the difference in dioptres from the focus
@@ -1175,7 +1187,7 @@ void main(){
       col = acc / ws; } }
   if (uLens.x > 0.0) {                                                         // motion blur: along the pixel's own motion since the last frame; the truck, moving with the camera, stays sharp
     float dn = texture(uDepth, uv).a; vec3 dir = normalize(uCamM * vec3((uv * 2.0 - 1.0) * vec2(uAspect, 1.0) * uTan, 1.0));
-    vec3 P = dn < 0.0 ? dir * (-dn) + uCamD : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD;
+    vec3 P = dn < 0.0 ? dir * (-dn) + uCamD : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD - (onVeh(dn) ? uVehD.xyz : vec3(0.0));   // (the survey's bike, which the camera follows, stays sharp too)
     vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5, vel = (uv - puv) * uLens.x;
     float L = length(vel * vec2(uAspect, 1.0)); vel *= min(1.0, 0.03 / max(L, 1e-5));
     if (L > 0.0012 && pl.z > 0.0) { vec3 acc = col; for (int i = 1; i < 7; i++) acc += texture(uTex, uv - vel * (float(i) / 6.0 - 0.5)).rgb; col = acc / 7.0; } }

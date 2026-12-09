@@ -195,7 +195,7 @@ export class Engine {
   private progs: Record<string, Prog> = {};
   private n3!: WebGLTexture; private wx!: WebGLTexture; private n2!: WebGLTexture;
   private sceneT?: Target; private hist: Target[] = []; private bloom: Target[] = [];
-  private frame = 0; private prev?: { m: number[]; cam: V3; eye?: V3; tan?: number }; private reset = true; private last = -1;
+  private frame = 0; private prev?: { m: number[]; cam: V3; eye?: V3; tan?: number }; private prevBike?: V3; private reset = true; private last = -1;
   private timer: any; private query: WebGLQuery | null = null; private pending: WebGLQuery | null = null;
   /** Share of the canvas's pixels the scene is ray-marched at; the engine moves it to hold the frame time. */
   scale = 0.72; gpuMs = 0; quality = 1; lost = false;
@@ -570,8 +570,13 @@ export class Engine {
     // gather it at full size over time
     this.last = f.time;
     const camD = sub(f.cam, pv.cam), worldD: V3 = [camD[0] + f.speed[0] * 1000 * dt, camD[1] - f.drop * dt, camD[2] + f.speed[1] * 1000 * dt];
-    this.use('taa', { uCur: [st.tex, 0], uHist: [h0.tex, 1], uCurRes: [st.w, st.h], uJit: jit, uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uAspect: W / H, uReset: this.reset ? 1 : 0 });
-    this.draw(h1); this.prev = { m, cam: f.cam, eye, tan }; this.reset = false;
+    // the survey's bike goes through the world with the camera after it: how far it went since the last frame drawn, so TAA and the
+    // lens take that off its pixels (none after a cut, or a jump of more than 4 m: it was put somewhere new)
+    const sb = f.survey && f.survey.bike[0] < 1e5 ? f.survey.bike : undefined, pb = this.prevBike;
+    let vehD = [0, 0, 0, f.survey ? 1 : 0];
+    if (sb && pb && !this.reset) { const d = [sb[0] - pb[0], sb[1] - pb[1], sb[2] - pb[2]]; if (Math.hypot(d[0], d[1], d[2]) < 4) vehD = [d[0], d[1], d[2], 1]; }
+    this.use('taa', { uCur: [st.tex, 0], uHist: [h0.tex, 1], uCurRes: [st.w, st.h], uJit: jit, uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uAspect: W / H, uReset: this.reset ? 1 : 0, uVehD: vehD });
+    this.draw(h1); this.prev = { m, cam: f.cam, eye, tan }; this.prevBike = sb ? [sb[0], sb[1], sb[2]] : undefined; this.reset = false;
     // bloom: down the chain and back up
     let src = h1;
     this.bloom.forEach((b, i) => { this.use('down', { uTex: [src.tex, 0], uPx: [1 / src.w, 1 / src.h], uFirst: i ? 0 : 1, uKnee: 1.1 / Math.max(f.exposure, 0.01) }); this.draw(b); src = b; });
@@ -579,7 +584,7 @@ export class Engine {
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
     this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull || f.grain || f.fitout || f.survey ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
-      uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0] });
+      uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0], uVehD: vehD });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }
     else if (this.pending && gl.getQueryParameter(this.pending, gl.QUERY_RESULT_AVAILABLE)) {
