@@ -4,7 +4,7 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance';
+  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'survey';
   parent?: string; // bonus nodes only: the map node they branch from
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
   status: 'flown' | 'in-progress' | 'announced';
@@ -289,21 +289,40 @@ export const LEVELS: LevelDef[] = [
     sources: [WP + 'Rocket_Lab_Electron', WP + 'Rocket_Lab'],
   },
   {
-    id: 'find-the-launch-site', kind: 'minigame', mechanic: 'ride', status: 'flown', hero: 'shaun', role: 'Engineer · site hunting', unlocks: 'first-hundred',
+    id: 'find-the-launch-site', kind: 'minigame', mechanic: 'survey', status: 'flown', hero: 'shaun', role: 'Engineer · site hunting', unlocks: 'first-hundred',
     title: 'Go Find the Launch Site', date: 'about 2015', place: 'Māhia Peninsula', map: { x: 226, y: 224 },
     intro: 'Rocket Lab has a rocket on the drawing board and nowhere to launch it. One contender, in the South Island, already has power and roads. The job of finding something better goes to a young engineer on a team of fewer than fifteen, Shaun D’Mello, and the people around him: “Pete just told me to go find the launch site,” he recalled years later. A map, some trajectory analysis, helicopter rides and long road trips lead them to the far end of the Māhia Peninsula, where there is, in Rocket Lab’s words, “open ocean to the north, south and east”, and no road at all. The last leg, from the top of the farm to where a pad might go, is 45 minutes by dirt bike. This level is his.',
-    how: 'You play Shaun D’Mello, on a trail bike. → throttle, ← brake, Space hops. In the air, ← → tip the bike so both wheels meet the slope: land it on its nose or its tail and you are off. Hop the stumps and the gullies. Sheep will not move for a bike at speed, so slow to a crawl or hop them. Mud drags unless you carry speed into it. Ride through all five survey flags and reach the stake where the land ends. Three stars for a clean run inside 50 seconds. One bubble holds knobbly tyres, which ignore mud and bite for a higher hop, and a blueprint hangs just too high for an ordinary one.',
+    how: 'You play Shaun D’Mello, on a trail bike, free to ride anywhere over the real ground of the peninsula’s tip. ↑ throttle, ↓ brake, ← → steer, Space hops, Enter changes the camera. Five survey marks stand on the way south: ride to each (the strip along the top of the screen points at them, and names the nearest), then go on to the site, the last level ground before the headland falls away to the point, where a surveyor’s tripod is standing: stop beside it and press Space to drive in the stake. Keep back from the cliff edges and out of the sea; slow down near sheep, which run from the bike but not always in time; and mind the wet gully floors, where the wheels bog down. The scrub in the gullies is too thick to ride through, and a tree or a rock stops the bike, or throws you off if you hit it fast; the smaller plants (shrubs, flax, toetoe, tussock) give way and only slow you. The humps and banks with bare, worn tops throw the bike into the air when it is going fast, and a hop at the crest throws it further. Three stars for no spills inside 6 minutes. A set of knobbly tyres, an old shipping container and a blueprint are out there for whoever leaves the straight line.',
     fact: 'What he was looking for was empty sea. A rocket drops its stages, and if it fails itself, downrange, so every direction that is clear of land and people is another set of orbits a pad can reach. In D’Mello’s words, they “ran the trajectories and determined there is no better place in all of New Zealand or the majority of the planet”.',
-    after: 'Rocket Lab’s account is that once the site was chosen it went from permits to construction in two to three weeks, and that early operations ran from shipping containers. In November 2015 the company named Māhia as its main launch site (the consents, and the launch rate they allowed, are the next chapter’s part of that decision), and Launch Complex 1 opened there in September 2016. Shaun D’Mello, who joined in 2014, ran the launch control team for Electron’s first flight in 2017 and is now Vice President, Neutron. (The account does not say who rode: the game puts him on the bike, and the ride, its sheep and its gullies are the game’s own picture of those 45 minutes.)',
+    after: 'Rocket Lab’s account is that once the site was chosen it went from permits to construction in two to three weeks, and that early operations ran from shipping containers. In November 2015 the company named Māhia as its main launch site (the consents, and the launch rate they allowed, are the next chapter’s part of that decision), and Launch Complex 1 opened there in September 2016. Shaun D’Mello, who joined in 2014, ran the launch control team for Electron’s first flight in 2017 and is now Vice President, Neutron. Electron’s first flight, “It’s a Test”, lifted off from there at 4:20 pm on 25 May 2017, New Zealand time. (The account does not say who rode: the game puts him on the bike, and the ride, its marks, its sheep and its evening are the game’s own picture of those 45 minutes. In 3D the ground is the real one: its heights are from Land Information New Zealand’s 8 m elevation model, its coast, cliffs, bush and reefs from OpenStreetMap, and the last shot’s sun stands where it stood at that lift-off; the humps and banks with worn tops are the game’s, put there to jump off.)',
     egg: 'A shipping container: Rocket Lab’s account says early operations at Māhia ran from them. From the same account: Rocket Lab’s mission tracker was built with room for only two digits, and before launch 100 someone had to go back in and add a third.',
-    sources: [RL + 'updates/trust-me-its-gonna-take-off-inside-electrons-first-100-launches/', RL + 'about/team/', WP + 'Rocket_Lab_Launch_Complex_1'],
+    sources: [RL + 'updates/trust-me-its-gonna-take-off-inside-electrons-first-100-launches/', RL + 'about/team/', WP + 'Rocket_Lab_Launch_Complex_1', WP + 'List_of_Electron_launches', 'https://www.opentopodata.org/datasets/nzdem/', 'https://www.openstreetmap.org/copyright'],
     params: {
-      theme: 'farm', par: 50, flagWord: 'SURVEY',
-      terrain: [[0, 130], [150, 130], [330, 112], [470, 134], [620, 120], [760, 100], [860, 126], [1000, 132], [1120, 112], [1180, 112], [1300, 130], [1460, 138], [1640, 116], [1760, 96], [1880, 120], [2020, 134], [2160, 118], [2220, 118], [2380, 134], [2560, 126], [2700, 92], [2840, 116], [3000, 128], [3200, 110], [3400, 110]],
-      gaps: [[1182, 1226], [2222, 2268]],
-      zones: [['mob', 400, 26], ['block', 700, 14], ['bog', 880, 90], ['mob', 1500, 26], ['block', 1690, 14], ['bog', 1900, 100], ['bog', 2400, 110], ['mob', 2900, 26]],
-      flags: [[250, 'North-east: open sea'], [1040, 'East: open ocean'], [1700, 'South: open ocean'], [2600, 'No road. Bring one'], [3250, 'Room for a pad']],
-      egg: [2245, 26], secret: [2545, 49], powerups: [['K', 2340, 24]],
+      // In XG the level is the open ride (src/scenes/Survey.ts, spec §10.29): metres east and south of where the pad was later
+      // built, on the land of src/survey/land.json. SD and HD play the side-on ride below.
+      fallback: 'ride', par: 360, start: [480, -2960, 140],
+      // The marks stand where the sea shows: on the hilltop, on the knoll over the eastern cliffs, on the south-east rim, on the
+      // western rim (into the sun), and on the flat ground by the site.
+      marks: [[710, -2740, 'North-east: open sea'], [1080, -1490, 'East: open ocean'], [495, -830, 'South: open ocean'], [-70, -900, 'No road. Bring one'], [150, -350, 'Room for a pad']],
+      story: {
+        site: 'THE SITE',
+        lines: [['The stake goes in on the last level ground', 'Open ocean on three sides'], ['November 2015: Māhia is named the launch site', 'Launch Complex 1 opens here in September 2016'], ['25 May 2017, 4:20 pm', 'Electron’s first flight: “It’s a Test”']],
+        title: 'The stake is in',
+        end: 'South of it the headland falls away to the point, and past that there is nothing but ocean. On 25 May 2017 Electron’s first flight left from this spot.',
+      },
+      shot: { pad: 2.264, cam: [129, 14, 77], fov: 38 },   // the pad's buildings run north-east along the spur, as the real ones do; the camera hangs off the south-east side, looking past the rocket into the low sun over Hawke Bay
+      site: [0, 0], egg: [540, -1840], secret: [-30, -1145], powerups: [['K', 880, -2320]],
+      secretHint: 'A blueprint is lying somewhere in this level, off the straight line between two marks.',   // (in the open ride it needs no power-up, only a detour)
+      flocks: [[640, -2800, 9], [1040, -1720, 8], [800, -1290, 9], [300, -860, 8], [140, -160, 6]],
+      walkHow: 'You play Shaun D’Mello, on a trail bike. → throttle, ← brake, Space hops. In the air, ← → tip the bike so both wheels meet the slope: land it on its nose or its tail and you are off. Hop the stumps and the gullies. Sheep will not move for a bike at speed, so slow to a crawl or hop them. Mud drags unless you carry speed into it. Ride through all five survey flags and reach the stake where the land ends. Three stars for a clean run inside 50 seconds. One bubble holds knobbly tyres, which ignore mud and bite for a higher hop, and a blueprint hangs just too high for an ordinary one.',
+      walk: {
+        theme: 'farm', par: 50, flagWord: 'SURVEY',
+        terrain: [[0, 130], [150, 130], [330, 112], [470, 134], [620, 120], [760, 100], [860, 126], [1000, 132], [1120, 112], [1180, 112], [1300, 130], [1460, 138], [1640, 116], [1760, 96], [1880, 120], [2020, 134], [2160, 118], [2220, 118], [2380, 134], [2560, 126], [2700, 92], [2840, 116], [3000, 128], [3200, 110], [3400, 110]],
+        gaps: [[1182, 1226], [2222, 2268]],
+        zones: [['mob', 400, 26], ['block', 700, 14], ['bog', 880, 90], ['mob', 1500, 26], ['block', 1690, 14], ['bog', 1900, 100], ['bog', 2400, 110], ['mob', 2900, 26]],
+        flags: [[250, 'North-east: open sea'], [1040, 'East: open ocean'], [1700, 'South: open ocean'], [2600, 'No road. Bring one'], [3250, 'Room for a pad']],
+        egg: [2245, 26], secret: [2545, 49], powerups: [['K', 2340, 24]],
+      },
     },
   },
   {

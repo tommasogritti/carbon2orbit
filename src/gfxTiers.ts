@@ -56,7 +56,7 @@ const RULES: Record<Mechanic, Rule> = {
   launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
   'orbit-ops': { hd: true, xg: true }, whiteboard: { hd: true, xg: (a) => !!WHITEBOARD_3D[a.params?.theme] },
   // a level of its own in 3D
-  descent: told3d, catch: told3d, drive: told3d,
+  descent: told3d, catch: told3d, drive: told3d, survey: told3d,
   // the plain instruments in SD and HD; in XG the two spacecraft over the Earth, with the instruments over them
   pursuit: { hd: false, xg: true },
   // a look in 2D, and in XG the whole level drawn in 3D under the HUD

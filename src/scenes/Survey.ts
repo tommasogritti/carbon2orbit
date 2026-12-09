@@ -1,0 +1,355 @@
+import Phaser from 'phaser';
+import { W, H, T, held, just, finish, cam, xgOn, who, overlayOpen, SCENE_FOR } from '../core';
+import { snd, music, stopLoops, loop, Loop } from '../audio';
+import type { LevelDef } from '../content';
+import { can3d, getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
+import { buildLand, heightAt, at, type Land, type Raw } from '../survey/land';
+import { Survey, Bot, VMAX, type Params, type Input, clearOf } from '../survey/model';
+import { Track, seat, TN, TC, type Seat } from '../survey/track';
+import { Spill, Roost, type Soil } from '../survey/thrown';
+import { RideScore } from '../survey/score';
+import { BikeSound } from '../survey/engine';
+
+const AUTO = new URLSearchParams(location.search).has('auto');
+const RAD = Math.PI / 180, TAU = Math.PI * 2, clamp = Phaser.Math.Clamp;
+const sstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const wrap = (a: number) => Phaser.Math.Angle.Wrap(a);
+/** A direction from a compass bearing and a height over the horizon, in the world's axes (x east, y up, z south). */
+const sky = (az: number, el: number): V3 => [Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), -Math.cos(az * RAD) * Math.cos(el * RAD)];
+const AMBER = '#ffcf6b', DIM = '#c9d2e4';
+/** The ride's light is the game's own (the account gives no day): sunset on a midsummer evening, the sun going down over Hawke
+ *  Bay on the bearing it sets on here in December, from under four degrees up to the horizon by the time the par is up. It keeps
+ *  to that bearing, so the land's shadows are worked out for it once (Engine.setSurveySun). The last shot's is the real one: 4:20 pm on 25 May 2017, 37 minutes before
+ *  sunset, the sun under 6° up in the west-north-west (worked out from the date, the hour and the place). */
+const RIDE_SUN = { az: 241, el0: 3.4, el1: 1.1 }, TEST_SUN = { az: 303, el: 5.7 };
+/** The lands a level can be set on (`params.data`): each a data set made by scripts/survey-data.mjs, and whose it is (shown while it loads, and in the help). */
+const DATA: Record<string, { load: () => Promise<{ default: unknown }>; credit: string }> = {
+  mahia: { load: () => import('../survey/land.json'), credit: 'Ground: LINZ, NZ 8 m DEM (CC BY 4.0) · Map: © OpenStreetMap contributors (ODbL)' },
+};
+/** The last shot, where a level does not say: the pad's heading, the camera's place from the site, its field of view. Ignition comes GO seconds after the stake. */
+const SHOT = { pad: 0.75, cam: [129, 14, 77] as [number, number, number], fov: 38 }, GO = 16.4;
+const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
+const MOUNT = 8.7;   // from the pad's deck up to the rocket's origin (the middle of stage one), as in the launch levels
+
+/**
+ * "Go Find the Launch Site" in XG: the open ride. The rules are src/survey/model.ts on the land of src/survey/land.ts; the
+ * picture is the 3D renderer's (gfx3d/survey.ts), under Phaser's clear canvas, which keeps the HUD. In SD and HD the level is
+ * the side-on ride (Ride.ts), which this scene hands over to with the level's `walk` params.
+ *
+ * After the stake goes in, one continuous shot: the camera cranes back off the headland, a night and a winter's day run past
+ * in a few seconds while the pad that was built there stands up, and Electron's first flight leaves from the spot.
+ */
+export class SurveyScene extends Phaser.Scene {
+  def!: LevelDef; p!: Params; m!: Survey; bot?: Bot; land!: Land; eng!: Engine; box?: HTMLDivElement; bg0: any;
+  ok = false; off = false; frames = 0; t = 0; ended = false; fin = -1; finCam?: { pos: V3; look: V3 }; go = -1; skip = false; run = 0;
+  peg?: V3;   // the stake, where it went in: beside the bike
+  camHd = 0; camY = 0; camMode = 0; camPos: V3 = [0, 0, 0]; camLook: V3 = [0, 0, 0]; fov = 62; f?: Frame;
+  marks = new Float32Array(28); sheep = new Float32Array(48); sheepY = new Float32Array(12);
+  crate?: [number, number, number, number];   // the old shipping container (the easter egg): the middle of its floor and its heading
+  // the bike as the picture stands it, on its two tyres (survey/track.ts), and the marks they leave
+  pose: Seat = { y: 0, pitch: 0, at: [0, 0, 0, 0], on: [true, true] }; seatK = 1; track?: Track; tyre0?: [number, number, number, number]; ran = [0, 0]; thump = 0; loose = 0;
+  // what is thrown (survey/thrown.ts): the turf and stones behind the back tyre, and in a spill the bike and its rider; `eye` is what the camera follows
+  roost = new Roost(); spill?: Spill; tear = 0; soil: Soil = [1, 0, 0, 0, 0]; eye: V3 = [0, 0, 0]; blink = 0;
+  eng1?: Loop; sea?: Loop; rumble?: Loop; baaT = 4; score?: RideScore;
+  hud!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; capT = 0; big!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text;
+  info!: Phaser.GameObjects.Text; spd!: Phaser.GameObjects.Text; pts: Phaser.GameObjects.Text[] = []; tags: Phaser.GameObjects.Text[] = []; icons: Phaser.GameObjects.Image[] = [];
+  constructor() { super('Survey'); }
+  init(d: { def: LevelDef }) {
+    this.def = d.def; this.p = d.def.params as Params; this.ok = false; this.off = false; this.frames = 0; this.t = 0; this.ended = false; this.fin = -1; this.finCam = undefined; this.go = -1; this.skip = false; this.crate = undefined; this.peg = undefined;
+    this.camMode = 0; this.pts = []; this.tags = []; this.icons = []; this.capT = 0; this.baaT = 4; this.bot = undefined; this.box = undefined; this.track = undefined; this.tyre0 = undefined; this.seatK = 1; this.ran = [0, 0]; this.thump = 0; this.loose = 0;
+    this.roost = new Roost(); this.spill = undefined; this.tear = 0; this.blink = 0; this.score = undefined;
+  }
+  help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
+    return { title: 'The open ride', rows: [['↑', 'Throttle'], ['↓', 'Brake'], ['← →', 'Steer'], ['Space', 'Hop; at the site, stopped, drive in the stake'], ['Humps', 'The humps and banks with bare, worn tops throw the bike into the air when it is going fast. A hop at the crest throws it further: too far, and it comes down too hard'], ['Enter', 'Change the camera'], ['Pick-up', 'Knobbly tyres: the wet gully floors cannot hold you, and they bite for a higher hop. They last 40 seconds.']],
+      note: `Ride to every survey mark, in any order, then to the site, where a tripod stands. Keep back from the cliff edges. The scrub in the gullies is too thick to ride through, and a tree or a rock stops the bike, or throws you if you hit it fast; shrubs, flax and toetoe give way and slow you. Three stars for no spills inside ${Math.round(this.p.par / 60)} minutes: the sun is on the horizon when the time is up.\n${(DATA[this.p.data || 'mahia'] || DATA.mahia).credit}` };
+  }
+  create() {
+    const fb = SCENE_FOR[this.def.params?.fallback as string] as string | undefined, fdef = { ...this.def, params: this.def.params?.walk, how: this.def.params?.walkHow || this.def.how };
+    if (!xgOn() || !can3d()) { if (fb) return void this.scene.start(fb, { def: fdef }); }
+    cam(this); stopLoops(); this.cameras.main.setBackgroundColor('#05070a');
+    // (a level left and started again while this one loads must not find it finishing behind its back)
+    const data = DATA[this.p.data || 'mahia'] || DATA.mahia, run = ++this.run, stale = () => run !== this.run || !this.scene.isActive();
+    const wait = [T(this, W / 2, H / 2, 'Walking the peninsula’s tip…', '#8fa3c8', 7, '600').setOrigin(0.5), T(this, W / 2, H - 10, data.credit, '#5d6c8a', 4.2, '600').setOrigin(0.5)];
+    this.time.delayedCall(60, async () => {
+      try {
+        this.eng = getEngine(); this.eng.surveyStart();   // the picture's program compiles while the land is fetched and laid out
+        const raw = (await data.load()).default as unknown as Raw; if (stale()) return;
+        this.land = buildLand(raw, clearOf(this.p));
+        while (!this.eng.surveyReady()) { await new Promise((r) => setTimeout(r, 40)); if (stale()) return; }
+        this.eng.setSurvey(this.land); this.eng.setSurveySun([Math.sin(RIDE_SUN.az * RAD), -Math.cos(RIDE_SUN.az * RAD)]);
+      } catch (e) { console.error(e); if (stale()) return; if (fb) return void this.scene.start(fb, { def: fdef }); throw e; }
+      if (stale()) return;
+      wait.forEach((w) => w.destroy()); this.begin();
+    });
+  }
+  begin() {
+    const m = (this.m = new Survey(this.land, this.p)); if (AUTO) this.bot = new Bot(m);
+    this.eng.setSurveyProps(m.props);
+    this.track = new Track(m.x, m.z); this.eng.setSurveyTrack(TN, this.track.buf, this.track.patches()); this.wheels(0, { thr: 0, brake: 0, steer: 0, hop: false, act: false });
+    this.camHd = m.hd; this.camY = m.y; this.eye = [m.x, m.y, m.z]; this.mount();
+    if (this.p.egg) { const [ex, ez] = this.p.egg, hd = 0.62, c = Math.cos(hd), s = Math.sin(hd); let y = 1e9;   // it sits on its lowest corner, the rest dug in
+      for (const [dx, dz] of [[-3, -1.2], [3, -1.2], [-3, 1.2], [3, 1.2], [0, 0]]) y = Math.min(y, heightAt(this.land, ex + dx * c + dz * s, ez - dx * s + dz * c));
+      this.crate = [ex, y - 0.08, ez, hd]; }
+    // the HUD: who is riding; the marks, the clock and the spills; a strip of bearings; the speed
+    who(this, this.def, 4, 4);
+    this.hud = this.add.graphics();
+    this.info = T(this, W - 5, 5, '', '#ffffff', 6.2, '700').setOrigin(1, 0).setAlign('right');
+    this.spd = T(this, 6, H - 15, '', '#ffffff', 9, '700');
+    this.cap = T(this, W / 2, 34, '', AMBER, 7.4, '700').setOrigin(0.5).setAlign('center').setShadow(0, 0.6, '#000000', 2.5);
+    this.big = T(this, W / 2, H - 46, '', '#ffffff', 10.5, '700').setOrigin(0.5).setAlign('center').setShadow(0, 0.7, '#000000', 3).setAlpha(0);
+    this.sub = T(this, W / 2, H - 31, '', '#ffe98a', 6.4, '600').setOrigin(0.5).setAlign('center').setShadow(0, 0.6, '#000000', 2.5).setAlpha(0);
+    for (const c of ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']) this.pts.push(T(this, 0, 0, c, c.length === 1 ? '#ffffff' : DIM, c.length === 1 ? 5.4 : 4.4, '700').setOrigin(0.5, 0));
+    for (let i = 0; i < 6; i++) this.tags.push(T(this, 0, 0, '', i < 5 ? AMBER : '#ffffff', 4.6, '700').setOrigin(0.5, 1).setShadow(0, 0.5, '#000000', 2));
+    const icon = (key: string) => this.add.image(0, 0, this.textures.exists(key) ? key : '__DEFAULT').setVisible(false);
+    this.icons = [icon('secret'), ...(this.p.powerups || []).map(([c]) => icon('pw_' + c))];
+    this.eng1 = new BikeSound(); this.eng1.set(0, 0); this.sea = loop('sea'); this.sea.set(0.25); music.stop(0.3); this.score = new RideScore(); this.score.start();
+    this.say(`${COUNT[m.found.length] || m.found.length} survey mark${m.found.length === 1 ? '' : 's'}, then the stake at the site`, 6);
+    (window as any).__survey = this;   // for checking it by hand: the rules (m), the engine's timings (eng), shot()
+    this.ok = true;
+  }
+  /** Lay the 3D canvas under Phaser's, and draw it after each of Phaser's frames. */
+  mount() {
+    const box = (this.box = document.createElement('div')); box.id = 'gfx3d';
+    box.style.cssText = 'position:absolute;z-index:-1;pointer-events:none;overflow:hidden;background:#000';
+    this.eng.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; box.appendChild(this.eng.canvas);
+    document.getElementById('stage')!.appendChild(box); this.fit(); this.eng.cut(); this.eng.setPatch(null);
+    const r = this.game.renderer as any; this.bg0 = r.config?.backgroundColor; if (r.config) r.config.backgroundColor = new Phaser.Display.Color(0, 0, 0, 0);
+    this.cameras.main.setBackgroundColor('rgba(0,0,0,0)'); this.game.canvas.style.background = 'transparent';
+    const draw = () => this.present();
+    this.game.events.on('postrender', draw);
+    this.events.once('shutdown', () => {
+      this.game.events.off('postrender', draw); box.remove(); this.off = true; this.eng1?.stop(); this.sea?.stop(); this.rumble?.stop(); this.score?.stop(0.4); this.score = undefined;
+      if (r.config && this.bg0) r.config.backgroundColor = this.bg0; this.game.canvas.style.background = '';
+    });
+  }
+  fit() {
+    const box = this.box!, r = this.game.canvas.getBoundingClientRect(), s = document.getElementById('stage')!.getBoundingClientRect();
+    const key = `${r.left - s.left}|${r.top - s.top}|${r.width}|${r.height}`;
+    if (box.dataset.k === key) return;
+    box.dataset.k = key; Object.assign(box.style, { left: r.left - s.left + 'px', top: r.top - s.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), k = Math.min(1, 2560 / Math.max(1, r.width * dpr));
+    this.eng.resize(Math.max(320, r.width * dpr * k), Math.max(180, r.height * dpr * k));
+  }
+  present() {
+    if (this.off || !this.ok) return;
+    if (this.eng.lost) { this.off = true; return void this.scene.restart({ def: this.def }); }   // the graphics card dropped the picture: the level starts again on a new one
+    this.fit();
+    if (overlayOpen() && this.frames > 40) return;   // a card is over the level: the picture stands still under it
+    this.f = this.frame(); this.eng.render(this.f); this.frames++;
+  }
+  /** The two canvases as one picture (for checking by hand). */
+  shot(): Promise<string> {
+    return new Promise((done) => (this.game.renderer as any).snapshot((img: HTMLImageElement) => {
+      const c = document.createElement('canvas'); c.width = this.eng.canvas.width; c.height = this.eng.canvas.height; const g = c.getContext('2d')!;
+      this.eng.render(this.f || this.frame()); g.drawImage(this.eng.canvas, 0, 0); g.drawImage(img, 0, 0, c.width, c.height); done(c.toDataURL('image/jpeg', 0.92));
+    }));
+  }
+  say(text: string, secs = 4) { this.cap.setText(text); this.capT = secs; }
+
+  update(_time: number, delta: number) {
+    if (!this.ok || this.ended) return;
+    const dt = Math.min(delta / 1000, 0.05), m = this.m; this.t += dt;
+    if (this.fin >= 0) return void this.finale(dt);
+    const inp: Input = this.bot ? this.bot.step(dt) : { thr: held('up') ? 1 : 0, brake: held('down') ? 1 : 0, steer: (held('right') ? 1 : 0) - (held('left') ? 1 : 0), hop: just('a'), act: just('a') };
+    if (just('b')) { this.camMode = (this.camMode + 1) % 3; snd.move(); }
+    m.step(dt, inp);
+    for (const e of m.ev.splice(0)) this.event(e);
+    const sp = m.stun > 0 ? this.spill : undefined;
+    if (sp) { sp.step(dt); for (const e of sp.ev.splice(0)) if (e === 'thud') snd.thud(); else snd.bikeKnock(); }
+    this.wheels(dt, inp); this.throw(dt, inp); this.blink = Math.max(0, this.blink - dt / 0.35);
+    // the camera: behind the bike and a little above, swinging round after it, never under the ground. In a spill it stays back
+    // where it was, steps aside to see past what was hit, and closes in on the rider as he goes
+    const [back, up, ahead] = this.camMode === 0 ? [5.4, 2.0, 5] : this.camMode === 1 ? [10.5, 4.4, 8] : [3.3, 1.55, 9], e = this.eye;
+    if (sp) { const k = Math.min(1, dt * 3), to = [m.x + Math.cos(m.hd) * sp.side * 1.8, 0, m.z + Math.sin(m.hd) * sp.side * 1.8]; to[1] = heightAt(this.land, to[0], to[2]); for (let i = 0; i < 3; i++) e[i] += (to[i] - e[i]) * k; }
+    else { e[0] = m.x; e[1] = m.y; e[2] = m.z; }
+    this.camHd += wrap(m.hd - this.camHd) * Math.min(1, dt * (sp ? 0.6 : 3.4));
+    this.camY += (e[1] - this.camY) * Math.min(1, dt * 7);
+    const fx = Math.sin(this.camHd), fz = -Math.cos(this.camHd), bx = Math.sin(m.hd), bz = -Math.cos(m.hd);
+    const px = e[0] - fx * back, pz = e[2] - fz * back, py = Math.max(this.camY + up, heightAt(this.land, px, pz) + 1.15, heightAt(this.land, e[0] - fx * back * 0.5, e[2] - fz * back * 0.5) + 1.0);
+    this.camPos = [px, py, pz];
+    if (sp) { const k = Math.min(1, dt * 7), to = [mix(sp.bike[0], sp.man[0], 0.7), mix(sp.bike[1] + 0.6, sp.man[1], 0.7), mix(sp.bike[2], sp.man[2], 0.7)]; this.camLook = this.camLook.map((c, i) => c + (to[i] - c) * k) as V3; }
+    else this.camLook = [m.x + bx * ahead, m.y + 1.45 + ahead * Math.tan(m.pitch) * 0.5, m.z + bz * ahead];
+    this.fov += ((sp ? 43 : mix(60, 65, sstep(8, VMAX, Math.abs(m.v)))) - this.fov) * Math.min(1, dt * (sp ? 2.5 : 9));
+    // sound: the engine by the throttle and the speed (its revs run away when the back wheel is in the air; a spill stops it); the
+    // score, which follows the ride; the sea; the odd sheep
+    this.eng1?.set(m.stun > 0 ? -1 : (m.air ? 1 : 0) + inp.thr, Math.abs(m.v) / VMAX);
+    this.score?.set({ heat: clamp(Math.abs(m.v) / 22, 0, 1), found: m.nFound, marks: m.found.length, down: m.stun > 0, staked: this.fin >= 0 });   // the stake can go in earlier in this frame
+    if ((this.baaT -= dt) < 0) { this.baaT = 5 + 7 * Math.random(); if (m.sheep.some((s) => Math.hypot(s.x - m.x, s.z - m.z) < 60)) snd.baa(); }
+    if ((this.capT -= dt) < 0) this.cap.setText('');
+    this.drawHud();
+  }
+  event(e: string) {
+    const m = this.m, [k, v] = e.split(':');
+    if (k === 'mark') { snd.pickup(); const left = m.found.length - m.nFound; this.say(`SURVEY ${m.nFound}/${m.found.length} · ${this.p.marks[+v][2]}` + (left ? '' : '\nNow to the site: stop by the tripod and press Space'), left ? 4 : 7); }
+    else if (k === 'spill') { this.fall(v); this.say({ sea: 'Into the sea!', cliff: 'Over the edge!', hard: 'Came down too hard', sheep: 'Into the mob! Slow right down near stock', tree: 'Into a tree!', rock: 'Onto a rock!', scrub: 'Into the scrub! It is too thick to ride through' }[v] || 'Off!', 3); }
+    else if (k === 'wall') { snd.land(); this.say('The scrub is too thick to ride through: go round', 3); }
+    else if (k === 'bump') { snd.land(); this.say({ rock: 'A rock: go round it', tree: 'A tree: go round it' }[v] || 'Go round it', 2); }
+    else if (k === 'back') { this.spill = undefined; this.roost.clear(); this.blink = 1; this.camHd = m.hd; this.camY = m.y; this.fov = 60; this.eng.cut(); }   // up again, where the bike last stood safe: the picture blinks across the jump
+    else if (k === 'hop') snd.bikeHop();
+    else if (k === 'land') { snd.bikeLand(clamp(+v / 11, 0, 1)); this.thump = 0.22; if (m.airT >= 0.8 && this.capT <= 0) this.say(`${m.airT.toFixed(1)} s in the air`, 1.6); const hx = Math.sin(m.hd), hz = -Math.cos(m.hd); this.roost.burst(18, this.pose.at[0], m.y, this.pose.at[1], -hx, -hz, 2.5 + 0.3 * +v, [hx * m.v, 0, hz * m.v], this.soil); }
+    else if (k === 'egg') { snd.egg(); this.say('Easter egg!', 3); } else if (k === 'secret') { snd.secret(); this.say('Blueprint found! Secret unlocked', 3); }
+    else if (k === 'power') { snd.power(); this.say('KNOBBLY TYRES', 3); } else if (k === 'powerOff') snd.powerEnd();
+    else if (k === 'stake') { snd.secret(); this.time.delayedCall(500, () => snd.land()); this.fin = 0; this.finCam = { pos: [...this.camPos], look: [...this.camLook] }; this.cap.setText(''); this.eng1?.set(0, 0); this.score?.set({ heat: 0, found: m.nFound, marks: m.found.length, down: false, staked: true }); this.roost.clear();
+      const c = Math.cos(m.hd), s = Math.sin(m.hd), x = m.x + c * 1.25 + s * 0.5, z = m.z + s * 1.25 - c * 0.5; this.peg = [x, heightAt(this.land, x, z), z]; }   // the stake goes in beside the bike, a little ahead of it
+  }
+  /** A spill: the bike goes over and its rider is thrown (survey/thrown.ts), with the sound of what it went into and a burst of the ground it tore up. */
+  fall(why: string) {
+    const m = this.m, [v0, vy] = m.fell, hx = Math.sin(m.hd), hz = -Math.cos(m.hd);
+    this.spill = new Spill(this.land, { x: m.x, y: this.pose.y, z: m.z, hd: m.hd, lean: m.lean, pitch: this.pose.pitch, v: v0, vy, why, hitAt: m.hitAt });
+    snd.bikeCrash(why, Math.abs(v0));
+    this.roost.burst(why === 'sea' ? 0 : 30, m.x + hx * 0.6, m.y, m.z + hz * 0.6, hx, hz, 3 + 0.2 * Math.abs(v0), [hx * v0 * 0.3, 0, hz * v0 * 0.3], why === 'scrub' || why === 'tree' ? [0.3, 0.2, 0, 0, 1] : this.soil);
+  }
+  /** What the back tyre throws up behind it: more under power, on loose ground, in a skid and through leaves; sand by the shore, earth where it is wet, turf and the odd stone elsewhere. */
+  throw(dt: number, inp: Input) {
+    const m = this.m, L = this.land, v = Math.abs(m.v), hx = Math.sin(m.hd), hz = -Math.cos(m.hd), carry: V3 = [hx * m.v, m.air ? m.vy : 0, hz * m.v];
+    if (this.pose.on[0] && m.stun <= 0 && !m.air && v > 1.5) {
+      const [, coast, , wet, worn] = at(L, m.x, m.z), sand = clamp(1 - coast / 30, 0, 1), sgn = m.v < 0 ? 1 : -1;
+      this.soil = [0.3 * (1 - sand) * (1 - 0.5 * wet) * (1 - 0.8 * worn), 0.22 * (1 - sand) + 0.4 * wet + 0.5 * worn, 0.14 * (1 - sand) + 0.1 * worn, 1.2 * sand, 0.55 * (1 - sand) * (1 - worn) + 0.9 * m.bush];
+      const k = Math.min(1, clamp((v - 2.5) / 10, 0, 1) * (0.3 + 0.7 * inp.thr) * (0.5 + 0.5 * this.loose) + 1.2 * this.tear + 0.7 * m.bush * clamp(v / 8, 0, 1));
+      this.roost.spray(dt, 95 * k, this.pose.at[0], heightAt(L, this.pose.at[0], this.pose.at[1]), this.pose.at[1], hx * sgn, hz * sgn, 2.6 + 0.14 * v + 3 * this.tear, carry, this.soil);
+    }
+    this.roost.step(dt, L, carry);
+  }
+  /** Stand the bike on its two tyres, and let them mark the ground they roll over: pressed where they ran, torn where they slid or spun. */
+  wheels(dt: number, inp: Input) {
+    const m = this.m, L = this.land, tr = this.track!, down = !m.air && m.stun <= 0;
+    this.seatK = down && this.seatK > 0.99 ? 1 : this.seatK + ((down ? 1 : 0) - this.seatK) * Math.min(1, dt * 18);
+    const s = seat(L, m.x, m.z, m.hd, m.lean, m.steer);   // in the air the bike is the rules' own; it comes down onto its tyres
+    const p = (this.pose = this.seatK >= 1 ? s : seat(L, m.x, m.z, m.hd, m.lean, m.steer, [mix(m.y, s.y, this.seatK), mix(m.pitch, s.pitch, this.seatK)]));
+    tr.move(m.x, m.z); this.thump = Math.max(0, this.thump - dt);
+    const a = this.tyre0, b = p.at, v = Math.abs(m.v); let tear = 0; this.tear = 0;
+    if (a && m.stun <= 0 && Math.hypot(b[0] - a[0], b[1] - a[1]) < 3) {
+      // the back tyre drives and does most of the braking: it tears the turf pulling away, pulled up hard, laid over in a turn, and in a bog
+      const hard = clamp(1 - v / 9, 0, 1) * inp.thr * 0.8, stop = inp.brake && v > 1.5 ? clamp(v / 8, 0.35, 1) : 0, turn = clamp((Math.abs(m.lean) - 0.3) / 0.3, 0, 1) * 0.6;
+      const press = this.thump > 0 ? 1 : 0.86 - 0.14 * clamp(v / 25, 0, 1), skid = [Math.max(hard, stop, turn, m.bog * 0.5), Math.max(stop * 0.5, turn * 0.7)];
+      for (let i = 0; i < 2; i++) { const d = Math.hypot(b[i * 2] - a[i * 2], b[i * 2 + 1] - a[i * 2 + 1]);
+        if (p.on[i] && d > 1e-4) tr.roll(a[i * 2], a[i * 2 + 1], b[i * 2], b[i * 2 + 1], i ? 0.042 : 0.052, press * (i ? 0.8 : 1), skid[i], this.ran[i]);
+        this.ran[i] += d; }
+      tear = this.tear = skid[0];
+    }
+    // dust comes off sand and off turf the tyre is tearing; grass that is only rolled over gives little
+    this.loose += (Math.max(tear, clamp(1 - at(L, m.x, m.z)[1] / 30, 0, 1)) - this.loose) * Math.min(1, dt * 5);
+    this.tyre0 = [...b];
+    const ch = tr.patches(); if (ch.length) this.eng.setSurveyTrack(TN, tr.buf, ch);
+  }
+  /** Where a point of the world falls on the screen (game units), and how far in front of the camera it is. */
+  project(x: number, y: number, z: number): [number, number, number] {
+    const c = this.camPos, f = norm([this.camLook[0] - c[0], this.camLook[1] - c[1], this.camLook[2] - c[2]]), r = norm([-f[2], 0, f[0]]), u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const d = [x - c[0], y - c[1], z - c[2]], zf = d[0] * f[0] + d[1] * f[1] + d[2] * f[2], k = H / 2 / Math.tan((this.fov * RAD) / 2) / Math.max(zf, 0.01);
+    return [W / 2 + (d[0] * r[0] + d[2] * r[2]) * k, H / 2 - (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) * k, zf];
+  }
+  drawHud() {
+    const m = this.m, g = this.hud, p = this.p; g.clear();
+    const secs = Math.floor(m.t), left = p.par - m.t;
+    this.info.setText(`SURVEY ${m.nFound}/${m.found.length}\n${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} / ${Math.floor(p.par / 60)}:${String(p.par % 60).padStart(2, '0')}${m.crashes ? `\n${m.crashes} spill${m.crashes > 1 ? 's' : ''}` : ''}`);
+    this.info.setColor(left < 0 ? '#ff9a7a' : left < 30 ? AMBER : '#ffffff');
+    this.spd.setText(`${Math.round(Math.abs(m.v) * 3.6)} km/h${m.power ? `   KNOBBLY ${Math.ceil(m.powerT)}` : ''}${m.bog ? '   BOGGED' : ''}`);
+    // the strip of bearings: 120° of the horizon, the marks still to find and the site on it
+    const cx = W / 2, y0 = 6, half = 62, span = 60 * RAD, hd = this.camHd;
+    g.fillStyle(0x05070a, 0.42).fillRoundedRect(cx - half - 4, y0 - 2, half * 2 + 8, 15, 2.5);
+    g.lineStyle(0.5, 0xffffff, 0.75);
+    for (let a = 0; a < 360; a += 15) { const d = wrap(a * RAD - hd); if (Math.abs(d) > span) continue; const x = cx + (d / span) * half; g.lineBetween(x, y0, x, y0 + (a % 45 ? 1.6 : 3)); }
+    this.pts.forEach((t, i) => { const d = wrap(i * 45 * RAD - hd); t.setVisible(Math.abs(d) < span * 0.97).setPosition(cx + (d / span) * half, y0 + 3.4); });
+    g.fillStyle(0xffffff, 1).fillTriangle(cx - 1.8, y0 - 2.4, cx + 1.8, y0 - 2.4, cx, y0 + 0.4);
+    const goal = (i: number): [number, number, boolean] => (i < 5 ? (p.marks[i] ? [p.marks[i][0], p.marks[i][1], !m.found[i]] : [0, 0, false]) : [p.site[0], p.site[1], m.allFound]);
+    let near = -1, nd = 1e9;   // the nearest mark still to find stands out from the rest
+    for (let i = 0; i < 5; i++) { const [gx, gz, on] = goal(i), d = Math.hypot(gx - m.x, gz - m.z); if (on && d < nd) { nd = d; near = i; } }
+    for (let i = 0; i < 6; i++) {
+      const [gx, gz, on] = goal(i), tag = this.tags[i]; if (!on) { tag.setVisible(false); continue; }
+      const dist = Math.hypot(gx - m.x, gz - m.z), d = clamp(wrap(Math.atan2(gx - m.x, -(gz - m.z)) - hd), -span, span), x = cx + (d / span) * half, col = i < 5 ? 0xffcf6b : 0xffffff, lead = i === near || i === 5, s = lead ? 1.15 : 0.7;
+      g.fillStyle(col, lead ? 1 : 0.6).fillTriangle(x - 2 * s, y0 + 12.8, x + 2 * s, y0 + 12.8, x, y0 + 12.8 - 3 * s);
+      // and over the place itself, when it is in front and not yet close (the site's stays until the tripod is at hand)
+      const gy = heightAt(this.land, gx, gz), [sx, sy, zf] = this.project(gx, gy + 4.2, gz), show = zf > (i < 5 ? 35 : 8) && sx > 8 && sx < W - 8 && sy > 26 && sy < H - 8;
+      tag.setVisible(show);
+      if (show) { const far = dist < 1000 ? Math.round(dist / 10) * 10 + ' m' : (dist / 1000).toFixed(1) + ' km';
+        tag.setText(i < 5 ? (lead ? `NEAREST · ${far}` : far) : `${p.story.site} · ${far}`).setAlpha(lead ? 1 : 0.62).setPosition(sx, sy - 3.5); g.fillStyle(col, lead ? 0.95 : 0.55).fillTriangle(sx - 1.7, sy - 2.6, sx + 1.7, sy - 2.6, sx, sy); }
+    }
+    // the blueprint and the tyres: they hang in the air where they are, as in the side-on ride
+    const float: [number, number, boolean][] = [[p.secret?.[0] ?? 0, p.secret?.[1] ?? 0, !!p.secret && !m.secret], ...(p.powerups || []).map(([, x, z], i): [number, number, boolean] => [x, z, !m.got[i]])];
+    this.icons.forEach((im, i) => { const [x, z, on] = float[i]; if (!on) return void im.setVisible(false);
+      const [sx, sy, zf] = this.project(x, heightAt(this.land, x, z) + 2.2 + 0.25 * Math.sin(this.t * 2 + i), z), s = clamp(34 / Math.max(zf, 1), 0.07, 1.1);
+      im.setVisible(zf > 2 && zf < 700 && sx > -20 && sx < W + 20).setPosition(sx, sy).setScale(s / 4); });
+    if (m.allFound && m.nearSite() && Math.abs(m.v) < 5 && this.capT < 0) this.say('Space: drive in the stake', 0.3);
+  }
+
+  /** The last shot: the stake, the years run past, the first lift-off. */
+  finale(dt: number) {
+    const t = (this.fin += dt), st = this.p.story;
+    if (!this.skip && t > 1 && (just('a') || just('b'))) this.skip = true;
+    this.hud.clear(); this.info.setText(''); this.spd.setText(''); this.tags.forEach((o) => o.setVisible(false)); this.pts.forEach((o) => o.setVisible(false)); this.icons.forEach((o) => o.setVisible(false));
+    const line = (a: number, b: number, big: string, sub: string) => { if (t >= a && t < b) { const k = Math.min(sstep(a, a + 0.6, t), 1 - sstep(b - 0.6, b, t)); this.big.setText(big).setAlpha(k); this.sub.setText(sub).setAlpha(k); } };
+    this.big.setAlpha(0); this.sub.setAlpha(0);
+    [[0.4, 4.6], [7.4, 11.6], [12.6, 16.8]].forEach(([a, b], i) => { if (st.lines[i]) line(a, b, st.lines[i][0], st.lines[i][1]); });
+    this.eng1?.set(t > 4.5 ? -1 : 0, 0);   // the engine idles, and is switched off before the years run past
+    if (this.go < 0 && t > GO) { this.go = t; snd.ignition(); this.rumble = loop('rumble'); this.rumble.set(0.9, 0.5); this.time.delayedCall(700, () => snd.liftoff()); }
+    if (this.go >= 0) this.rumble?.set(Math.max(0.12, 0.9 - (t - this.go) * 0.06), 0.5);
+    if (t > GO + 11 || (this.skip && t > 1.2)) this.end();
+  }
+  end() {
+    if (this.ended) return; this.ended = true; const m = this.m, s = Math.round(m.t), c = m.crashes, stars = m.stars;
+    this.eng1?.stop(); this.rumble?.stop(); this.score?.stop(1.2); this.score = undefined;
+    const told = `The stake is in after ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${c ? `, with ${c} spill${c > 1 ? 's' : ''}` : ' without a spill'}. ${this.p.story.end}`;
+    this.time.delayedCall(500, () => finish(this, this.def, { success: true, stars, egg: m.egg, secret: m.secret, title: this.p.story.title, text: told + (stars < 3 ? ` Three stars for no spills inside ${Math.round(this.p.par / 60)} minutes.` : '') }));
+  }
+
+  /** This frame's picture. */
+  frame(): Frame {
+    const m = this.m, p = this.p, L = this.land, k = clamp(m.t / p.par, 0, 1.25);
+    let az = RIDE_SUN.az, el = mix(RIDE_SUN.el0, RIDE_SUN.el1, k), turn = 0, stars = 0, drift = 0, shade = 1;
+    let camP = this.camPos, look = this.camLook, fov = this.fov, roll = -m.lean * 0.1, shake = 0, flash = 0;
+    const sp = m.stun > 0 && this.fin < 0 ? this.spill : undefined, dip = m.stun > 0 ? sstep(0.28, 0.04, m.stun) : sstep(0, 1, this.blink);
+    let bike: [number, number, number, number] = sp ? [sp.bike[0], sp.bike[1], sp.bike[2], sp.hd] : [m.x, this.pose.y, m.z, m.hd], pad: [number, number, number, number] = [1e6, 0, 0, 0], veh: [number, number, number, number] = [1e6, 0, 0, 0];
+    let plume: [number, number, number, number] = [0, 0, 0, 1], smoke = -1, tilt = 0, staked = m.staked, marksOn = true;
+    const sx = p.site[0], sz = p.site[1], sy = heightAt(L, sx, sz), shot = { ...SHOT, ...p.shot }, padH = shot.pad;
+    if (this.fin >= 0 && this.finCam) {
+      const t = this.fin, C = this.finCam, pg = this.peg || ([m.x, m.y, m.z] as V3), fx = Math.sin(m.hd), fz = -Math.cos(m.hd), rx = -fz, rz = fx;
+      const mix3 = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+      // first the stake, close to: the peg and its tape in front, the bike beside it, and beyond them what the site looks out on
+      const a0 = sstep(0, 1.1, t), kx = pg[0] - fx * 3.4 + rx * 0.5, kz = pg[2] - fz * 3.4 + rz * 0.5;
+      const K: V3 = [kx, Math.max(pg[1] + 1.15, heightAt(L, kx, kz) + 0.9), kz], KL: V3 = [pg[0] + fx, pg[1] + 0.6, pg[2] + fz];
+      // then the crane: up and back off the headland's south-east side to where a helicopter would hang, the site's edge under
+      // it and Hawke Bay behind, where the sun of the launch's afternoon will stand; then it eases in
+      const a = sstep(2.4, 7.6, t), LK: V3 = [sx, sy + 22, sz], V = mix3([sx + shot.cam[0], sy + shot.cam[1], sz + shot.cam[2]], LK, 0.1 * sstep(7.6, GO, t));
+      camP = mix3(mix3(C.pos, K, a0), V, a); camP[1] = Math.max(camP[1] + 12 * Math.sin(Math.PI * a), heightAt(L, camP[0], camP[2]) + 1.1);
+      look = mix3(mix3(C.look, KL, a0), LK, a); fov = mix(mix(this.fov, 46, a0), shot.fov, a); roll = 0;
+      // the years run past: the sun goes down, a night turns overhead, and the day of the flight comes round to twenty past four
+      const u = sstep(7, 13, t), day = sstep(0.5, 1, u);
+      if (u > 0) {
+        const el0 = el, az0 = az; shade = 0;
+        if (u < 0.5) { const d = u / 0.5; el = mix(el0, -17, sstep(0, 0.75, d)); az = mix(az0, 236, d); }
+        else { az = mix(62, TEST_SUN.az - 360, day); el = day < 0.45 ? mix(-17, 29.7, Math.sin((Math.PI / 2) * (day / 0.45))) : mix(29.7, TEST_SUN.el, 1 - Math.cos((Math.PI / 2) * ((day - 0.45) / 0.55))); }
+        stars = sstep(-4, -12, el); turn = u * 1.1; drift = u * 46; marksOn = u < 0.3;
+        if (u > 0.3) { bike = [1e6, 0, 0, 0]; staked = false; }
+        if (u > 0.42) { pad = [sx, sy + 0.4, sz, padH]; veh = [sx, sy + 0.4 + MOUNT, sz, 1 + sstep(0, -8, el)]; }   // (the floodlights are up through the night)
+      }
+      if (this.go >= 0) {
+        const tg = t - this.go, up = tg < 0.9 ? 0 : 1.9 * (tg - 0.9) * (tg - 0.9);
+        veh = [sx, sy + 0.4 + MOUNT + up, sz, 1.12]; plume = [Math.min(1, tg * 3), 0, 0, 1.8]; smoke = tg; tilt = 0.26 * sstep(0.9, 2.5, tg);
+        shake = 0.5 * Math.exp(-tg * 0.5) * sstep(0, 0.6, tg); flash = 0.25 * Math.exp(-tg * 3);
+        look = [look[0], look[1] + up * 0.72, look[2]]; fov = mix(shot.fov, shot.fov + 9, sstep(2, 9, tg));
+      }
+    }
+    this.camPos = camP; this.camLook = look;
+    const sun = sky(az, el), marks = this.marks, sh = this.sheep;
+    // the marks; the stake, once it is in; and at the site, once every mark is found, the tripod that says this is the place
+    for (let i = 0; i < 5; i++) { const mk = p.marks[i]; marks.set(marksOn && mk ? [mk[0], heightAt(L, mk[0], mk[1]), mk[1], m.found[i] ? 1 : 0] : [1e6, 0, 0, 0], i * 4); }
+    marks.set(marksOn && staked && this.peg ? [...this.peg, 2] : [1e6, 0, 0, 0], 20);
+    marks.set(marksOn && m.allFound ? [sx + 2.2, heightAt(L, sx + 2.2, sz - 1.2), sz - 1.2, 3] : [1e6, 0, 0, 0], 24);
+    // the twelve sheep nearest the camera (100 on a heading says that one is running: her head is up)
+    const near = bike[0] > 1e5 ? [] : m.sheep.map((s) => ({ s, d: Math.hypot(s.x - camP[0], s.z - camP[2]) })).filter((q) => q.d < 320).sort((a, b) => a.d - b.d).slice(0, 12);
+    for (let i = 0; i < 12; i++) { const q = near[i]; sh.set(q ? [q.s.x, q.s.z, q.s.hd + (q.s.run > 0 ? 100 : 0), q.s.step] : [1e6, 0, 0, 0], i * 4); this.sheepY[i] = q ? heightAt(L, q.s.x, q.s.z) : 0; }
+    const low = sstep(9, 0, el), night = sstep(-2, -14, el);
+    return {
+      time: this.t, cam: camP, look, fov, roll, shake, alt: 0, travel: [12 + drift, 7 + drift * 0.45 + this.t * 0.004], drop: 0, speed: [0, 0],
+      sun, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 0, 0, 0], ship: null,
+      exposure: mix(mix(0.36, 0.7, low), 5.5, night) * (1 - 0.94 * dip), flash,
+      grade: [0.26, 1.1, 1, 0.38], tone: [[0.93, 0.985, 1.1, 0.012 + 0.03 * low * (1 - night)], [1.07, 0.985, 0.87, 0.7]],   // cool shadows lifted as the sun goes down, warm lights
+      lens: [this.fin >= 0 ? 0 : 0.2 * sstep(8, VMAX, Math.abs(m.v)), 8, 0, 0],
+      survey: {
+        bike, box: marksOn ? this.crate : undefined, bikeK: sp ? [sp.lean, sp.pitch, (m.spin + sp.spin) % TAU, m.steer] : [m.lean, this.pose.pitch, m.spin % TAU, m.steer], tyre: bike[0] > 1e5 || sp ? [1e6, 0, 1e6, 0] : [this.pose.on[0] ? this.pose.at[0] : 1e6, this.pose.at[1], this.pose.on[1] ? this.pose.at[2] : 1e6, this.pose.at[3]], track: this.track ? [1 / (TN * TC), this.track.cx, this.track.cz, (TN * TC) / 2] : [1, 0, 0, 0], ride: [sp ? 2 : 1, m.stand, m.dust * (0.4 + 0.6 * this.loose), sp ? sp.wheel : m.v], fall: sp && [sp.man[0], sp.man[1], sp.man[2], sp.yaw], fallK: sp && [sp.flip, sp.roll, sp.wave, sp.lie], clods: this.fin < 0 ? this.roost : undefined, marks, sheep: sh, sheepY: this.sheepY, shade, pad, veh, plume, smoke, tilt, frost: 0.5,
+        sky: [0.75, 0.8, stars, turn], wx: [0.3, 1, 0.12, 0], wxh: [7, 0.85, 0, 0], wind: 0.8,
+      },
+    };
+  }
+}

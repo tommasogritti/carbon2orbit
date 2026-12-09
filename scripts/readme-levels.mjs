@@ -23,7 +23,7 @@ const PLAY = {
   'chill-down': 'Mini-game: cryogenic fluids console', descent: 'Mini-game: booster re-entry in 3D', catch: 'Mini-game: helicopter catch in 3D', drive: 'Mini-game: a drive along the real road in 3D',
   whiteboard: 'Mini-game: a lesson on the whiteboard',
   'road-trip': 'Mini-game: a road trip across the United States',
-  eyes: 'Mini-game: a camera under a parachute over a scrub fire',
+  eyes: 'Mini-game: a camera under a parachute over a scrub fire', survey: 'Mini-game: an open ride over the real peninsula in 3D',
   resonance: 'Mini-game: find and quiet a resonance, in a yacht’s hull and a carbon panel',
 };
 // a level whose scene opens with a part of its own before the mechanic's play (in the same kind of play): the label it gets instead

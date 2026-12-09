@@ -77,7 +77,7 @@ All 43 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 5 | Ātea-1 | 2009 | Great Mercury Island | Launch control | SD · HD |
 | 6 | Instant Eyes | 2010–2012 | Auckland; flown in New Zealand, then in Florida (2012) | Mini-game: a camera under a parachute over a scrub fire | SD · HD · XG |
 | 7 | Rutherford hot-fire | 2013–2016 | Auckland test stand | Mini-game: engine hot-fire | SD · HD |
-| 8 | Go Find the Launch Site (played as Shaun D’Mello) | about 2015 | Māhia Peninsula | Mini-game: off-road ride | SD · HD |
+| 8 | Go Find the Launch Site (played as Shaun D’Mello) | about 2015 | Māhia Peninsula | Mini-game: an open ride over the real peninsula in 3D | SD · HD · XG |
 | 9 | Road to Māhia | 2016 | Māhia Peninsula | Mini-game: a drive along the real road in 3D | SD · HD · XG |
 | 10 | It’s a Test | 2017 | LC-1, Māhia | Launch control | SD · HD · XG |
 | 11 | Still Testing | 2018 | LC-1, Māhia | Launch control | SD · HD · XG |

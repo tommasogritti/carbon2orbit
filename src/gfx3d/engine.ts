@@ -11,6 +11,7 @@ import { PURSUIT } from './pursuit';
 import { EYES } from './eyes';
 import { HULL } from './hull';
 import { FITOUT } from './fitout';
+import { SURVEY, SURVEY_SUN } from './survey';
 
 export type V3 = [number, number, number];
 /** What the scene hands the renderer for one frame. Lengths in metres from the vehicle unless said otherwise. */
@@ -55,6 +56,29 @@ export interface Frame {
     k: [number, number, number, number];      // 0 the lift, 1 the trial; 0 (quality, set here); the hull's trim (rad, bow down); the gantry's east leg (x)
     barge: [number, number, number, number];  // the barge's middle (x), its deck (y), its middle (z), its heading (rad)
     name: [number, number, number, number];   // how strongly the old and the new name show on its side; 0; 0
+  };
+  /** Go Find the Launch Site (scenes/Survey.ts): the tip of the Māhia Peninsula, in metres from where the pad was later built (x east, z south); `cam` is the camera in that world. Its own program (gfx3d/survey.ts). */
+  survey?: {
+    bike: [number, number, number, number];   // the bike on the ground (x, y, z), its heading (rad from north, clockwise); x > 1e5: none
+    bikeK: [number, number, number, number];  // lean, pitch, the wheels' turn, steering (rad)
+    tyre: [number, number, number, number];   // where the tyres meet the ground: the back one (x, z), the front one (x, z)
+    track: [number, number, number, number];  // the square of ground their marks are kept for (setSurveyTrack): 1 / its side (per m), its middle (x, z), half its side (m)
+    ride: [number, number, number, number];   // 1 with its rider, 2 with him thrown from it (fall), 0 without; up on the pegs 0..1; dust 0..1; speed (m/s)
+    fall?: [number, number, number, number];  // the rider thrown in a spill: his middle (x, y, z), the way he faces (rad)
+    fallK?: [number, number, number, number]; // and how far he has turned head over heels and rolled (rad), how far his arms and legs have waved (rad), how far he has come to rest 0..1
+    clods?: { at: Float32Array; was: Float32Array; n: number; ball: [number, number, number, number] };   // what the back tyre throws up (survey/thrown.ts): the first n of 64 x (x, y, z, size) and 64 x (to its other end, what it is), and the ball that holds them
+    marks: Float32Array;                      // 7 x (x, ground y, z, 0 waiting / 1 found / 2 the stake / 3 the tripod at the site); x > 1e5: none
+    sheep: Float32Array;                      // 12 x (x, z, heading, step); x > 1e5: none
+    sheepY: Float32Array;                     // the ground under each of the 12 (m)
+    shade?: number;                           // 1 while the sun is on the bearing handed to setSurveySun: the land's shadows are then read from its table
+    pad: [number, number, number, number];    // the flash-forward's pad: its deck and heading; x > 1e5 until it stands
+    veh: [number, number, number, number];    // the rocket's origin (the middle of stage one); 1 when shown
+    box?: [number, number, number, number];   // the old shipping container: the middle of its floor (x, y, z) and its heading; left out: none
+    plume: [number, number, number, number];  // throttle, spread, 0, brightness
+    smoke: number; tilt: number; frost: number;   // seconds since ignition (negative: none); the strongback's lean (rad); frost on the tanks 0..1
+    sky: [number, number, number, number];    // cirrus, sun shafts, stars, how far the night sky has turned (rad)
+    wx: [number, number, number, number]; wxh: [number, number, number, number];   // the cloud: cover, how far it overrides the weather map, towers, 0; the gap towards the sun (km wide, how clear), 0, 0
+    wind: number;
   };
   /** Quiet the hull (scenes/hull3d.ts): act one's hull in its shed, seen obliquely and without perspective so that it lines up with the HUD, or act two's bench. Its own program (gfx3d/hull.ts). */
   hull?: {
@@ -123,6 +147,9 @@ export interface Frame {
   };
 }
 /** The eyes level's land, laid out by src/eyes/land.ts: n x n over its square (`box`: x0, z0, size). */
+const NONE4 = [0, 0, 0, 0], NO_CLODS = new Float32Array(64 * 4);
+/** The survey level's land, laid out by src/survey/land.ts: n x n over its square and fn x fn over the far country (`box`: x0, z0, size). */
+export interface SurveyTex { n: number; land: Float32Array; box: [number, number, number]; fn: number; far: Float32Array; fbox: [number, number, number]; hmax: number; top: number }
 export interface EyesTex { n: number; land: Float32Array; cover: Uint8Array; road: Float32Array; box: [number, number, number]; hmax: number; top: number }
 /** The textures of one stretch of road, laid out by src/drive/world.ts. */
 /** The map's textures, laid out by scenes/map3d.ts from the HD look's land (looks/map.ts). */
@@ -299,8 +326,79 @@ export class Engine {
   /** Build the pursuit's program (once). */
   pursuit() { if (!this.progs.pursuit) this.progs.pursuit = this.program(PURSUIT, 'pursuit'); }
   private et: Record<string, WebGLTexture> = {}; private eu?: EyesTex;
+  private vt: Record<string, WebGLTexture> = {}; private vu?: SurveyTex; private vtN = 0;
   /** Build the eyes level's program (once; it throws if it does not compile). */
   eyes() { if (!this.progs.eyes) this.progs.eyes = this.program(EYES, 'eyes'); }
+  private svB?: Building;
+  /** Hand the survey level's program to the graphics card and return at once: it is a big one, and the level lays out its land
+   *  meanwhile. surveyReady() says, without waiting, whether survey() would now return at once (always true where the browser cannot say). */
+  surveyStart() { if (!this.progs.survey && !this.svB) this.svB = this.begin(SURVEY, 'survey'); }
+  surveyReady() { return !!this.progs.survey || !this.svB || !this.par || this.gl.isContextLost() || !!this.gl.getProgramParameter(this.svB.p, this.par.COMPLETION_STATUS_KHR); }
+  /** Build the survey level's program (once; it throws if it does not compile), and hand it its land. */
+  survey() { if (!this.progs.survey) { this.progs.survey = this.svB ? this.end(this.svB) : this.program(SURVEY, 'survey'); this.svB = undefined; } }
+  setSurvey(d: SurveyTex) {
+    const gl = this.gl;
+    // the land is read between its texels, and it is a float texture: a card that cannot do that would show a flat, empty sea
+    if (!gl.getExtension('OES_texture_float_linear')) throw new Error('gfx3d: no smoothed float textures (OES_texture_float_linear), which the survey land needs');
+    this.survey(); this.vu = d;
+    const tex = (key: string, n: number, fmt: number, ifmt: number, data: Float32Array) => {
+      if (this.vt[key]) gl.deleteTexture(this.vt[key]);
+      const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, n, n, 0, fmt, gl.FLOAT, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.vt[key] = t;
+    };
+    tex('land', d.n, gl.RGBA, gl.RGBA32F, d.land); tex('far', d.fn, gl.RED, gl.R32F, d.far);
+    if (!this.vt.prop) { tex('prop', 1, gl.RGBA, gl.RGBA32F, new Float32Array([0, 0, 0, -1e4])); tex('propC', 1, gl.RED, gl.R32F, new Float32Array([-1e4])); }   // (until setSurveyProps: bare land)
+    if (!this.vt.track) this.setSurveyTrack(1, new Uint8Array([0, 128, 128, 0]), []);   // (until the bike has ridden: unmarked ground)
+    tex('sun', 1, gl.RGBA, gl.RGBA32F, new Float32Array([0, 1, 0, 1])); this.sunOn = false;   // (until setSurveySun: the shadows are marched)
+    this.reset = true;
+  }
+  private sunOn = false;
+  /** Work out, for the land handed to setSurvey and a bearing of the sun (a unit vector over the ground: x east, z south), how
+   *  high the land stands toward the sun from every place (SURVEY_SUN): once, on the graphics card. While the sun keeps to that
+   *  bearing a frame may say so (`survey.shade`), and the land's shadows are then read from the table and not marched. */
+  setSurveySun(dir: [number, number]) {
+    const gl = this.gl, d = this.vu; if (!d || !this.vt.land) return;
+    if (!this.progs.svSun) this.progs.svSun = this.program(SURVEY_SUN, 'svSun');
+    const t = this.target(d.n, d.n); gl.deleteTexture(this.vt.sun); this.vt.sun = t.tex;
+    this.use('svSun', { uLandT: [this.vt.land, 4], uFarT: [this.vt.far, 5], uLandB: [d.box[0], d.box[1], 1 / d.box[2], d.box[2]], uFarB: [d.fbox[0], d.fbox[1], 1 / d.fbox[2], d.fbox[2]], uDir: dir });
+    this.draw(t); gl.deleteFramebuffer(t.fb); this.sunOn = true; this.reset = true;
+  }
+  /** Hand the survey level what stands on its land (survey/props.ts): a table read cell by cell, never between cells. */
+  setSurveyProps(d: { n: number; data: Float32Array; cn: number; coarse: Float32Array }) {
+    const gl = this.gl;
+    const tex = (key: string, n: number, fmt: number, ifmt: number, data: Float32Array) => {
+      if (this.vt[key]) gl.deleteTexture(this.vt[key]);
+      const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, n, n, 0, fmt, gl.FLOAT, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.vt[key] = t;
+    };
+    tex('prop', d.n, gl.RGBA, gl.RGBA32F, d.data); tex('propC', d.cn, gl.RED, gl.R32F, d.coarse);
+    this.reset = true;
+  }
+  /** Hand the survey level the marks its bike's tyres have left (survey/track.ts): a square of n texels a side that wraps round,
+   *  and the parts of it that changed since it was last handed over (the first time, all of it). */
+  setSurveyTrack(n: number, buf: Uint8Array, patches: [x: number, y: number, w: number, h: number][]) {
+    const gl = this.gl; let t = this.vt.track;
+    if (!t || this.vtN !== n) {
+      if (t) gl.deleteTexture(t);
+      t = this.vt.track = gl.createTexture()!; this.vtN = n; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.generateMipmap(gl.TEXTURE_2D);   // (its small sizes say, in one lookup, whether a tyre has been anywhere near a place)
+      return;
+    }
+    if (!patches.length) return;
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, n);
+    for (const [x, y, w, h] of patches) { gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf); }
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
   /** Build the fit-out level's program (once; it throws if it does not compile). */
   fitout() { if (!this.progs.fitout) this.progs.fitout = this.program(FITOUT, 'fitout'); }
   /** Build the hull level's program (once; it throws if it does not compile). */
@@ -394,6 +492,7 @@ export class Engine {
     const jit = [hal((this.frame % 16) + 1, 2) - 0.5, hal((this.frame % 16) + 1, 3) - 0.5];
     const camAlt = f.alt + f.cam[1] / 1000, camXZ = [f.travel[0] + f.cam[0] / 1000 + 600, f.travel[1] + f.cam[2] / 1000 + 900];
     if (this.timer && !this.pending && !this.query) { this.query = gl.createQuery(); gl.beginQuery(this.timer.TIME_ELAPSED_EXT, this.query!); }
+    const at = performance.now(), gap = at - this.shown; this.shown = at; if (gap > 2 && gap < 250) this.gaps.push(gap);
     const [h0, h1] = this.frame % 2 ? [this.hist[0], this.hist[1]] : [this.hist[1], this.hist[0]], pv = this.prev || { m, cam: f.cam }, dt = this.last < 0 || this.reset ? 1 / 60 : Math.min(Math.max(f.time - this.last, 0), 0.1); // the scene's own clock: the display may refresh at 60, 120 or anything else
     const dv = f.drive, du = this.du, D = this.dt;
     const eye: V3 = dv ? [dv.truck[0] + f.cam[0], dv.truck[1] + f.cam[1], dv.truck[2] + f.cam[2]] : f.cam;
@@ -433,6 +532,16 @@ export class Engine {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],
       uHullK: [hl.k[0], this.quality, hl.k[2], hl.k[3]], uHullC: hl.c, uPanR: hl.rect, uPanK: hl.ring, uSens: hl.sens, uFix: hl.fix, uPlate: hl.plate, uPatch: hl.patch,
     }); }
+    else if (f.survey && this.progs.survey && this.vu) { const sv = f.survey, S = this.vt, su = this.vu; this.use('survey', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.cam[0], f.cam[2]], uSun: f.sun,
+      uMode: 1, uSite: [0, Math.max(sv.pad[1], 0) / 1000, 0, sv.smoke], uSplash: -1, uShip: [1e6, 0, 0], uSea: 0, uHeli: [1e6, 0, 0],
+      uBody: [1, 0, 0, 0, 1, 0, 0, 0, 1], uVel: [0, 1, 0], uS1: [0, 0, 0], uFair: -1, uKick: [0, -1], uPay: 0, uFrost: sv.frost, uTilt: sv.tilt, uPlume: sv.plume, uBoom: -1, uPatchA: 0, uPatchT: [this.n2, 3],
+      uPad: [sv.pad[0] - sv.veh[0], sv.pad[1] - sv.veh[1], sv.pad[2] - sv.veh[2]], uPadK: [0, 0],
+      uCloudN: Math.round(16 + 16 * this.quality), uAtmN: Math.round(8 + 6 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
+      uWxK: sv.wx, uWxH: sv.wxh, uAir: [0, 0, 0, 0],
+      uLandT: [S.land, 4], uFarT: [S.far, 5], uPropT: [S.prop, 6], uPropC: [S.propC, 7], uTrackT: [S.track, 8], uSunT: [S.sun, 9], uShade: this.sunOn && sv.shade ? 1 : 0, uTrackB: sv.track, uTyre: sv.tyre, uLandB: [su.box[0], su.box[1], 1 / su.box[2], su.box[2]], uFarB: [su.fbox[0], su.fbox[1], 1 / su.fbox[2], su.fbox[2]], uLandK: [su.hmax, su.top, this.quality, sv.wind],
+      uBike: sv.bike, uBikeK: sv.bikeK, uRide: sv.ride, uFall: sv.fall || NONE4, uFallK: sv.fallK || NONE4, uClod: sv.clods?.at || NO_CLODS, uClodV: sv.clods?.was || NO_CLODS, uClodB: sv.clods?.ball || NONE4, uClodN: sv.clods?.n || 0, uMarks: sv.marks, uSheep: sv.sheep, uSheepY: sv.sheepY, uPadW: sv.pad, uBox: sv.box || [1e6, 0, 0, 0], uVeh: sv.veh, uSky: sv.sky,
+    }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (dv && du) this.use('drive', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.travel[0] * 1000 + f.cam[0], f.travel[1] * 1000 + f.cam[2]], uSun: f.sun,
       uMode: 3, uSite: [0, 0, 0, -1], uTilt: 0, uPlume: [0, 0, 0, 0], uS1: [1e6, 0, 0], uKick: [0, -1], uPad: [0, 0, 0],
@@ -460,23 +569,29 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull || f.fitout ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull || f.fitout || f.survey ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
       uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0] });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }
     else if (this.pending && gl.getQueryParameter(this.pending, gl.QUERY_RESULT_AVAILABLE)) {
-      if (!gl.getParameter(this.timer.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(this.pending, gl.QUERY_RESULT) / 1e6; this.gpuMs = this.gpuMs ? this.gpuMs * 0.8 + ms * 0.2 : ms; this.adapt(); }
+      if (!gl.getParameter(this.timer.GPU_DISJOINT_EXT)) { this.took.push(gl.getQueryParameter(this.pending, gl.QUERY_RESULT) / 1e6); this.adapt(); }
       gl.deleteQuery(this.pending); this.pending = null;
     }
     this.frame++;
   }
-  /** Hold about 11 ms of graphics-card time a frame by changing how many pixels are ray-marched, then how many steps. */
-  private since = 0;
+  /** Hold about 11 ms of graphics-card time a frame by changing how many pixels are ray-marched, then how many steps.
+   *  The timer alone is not believed: in Chrome on Apple silicon most of its readings are about twice what a frame takes (measured 8 Dec 2026 at
+   *  120 Hz: frames arriving every 8.3 ms read as 12 to 14 ms, and only the lowest readings matched the frame's real time), and their mean held
+   *  every level at the lowest scale and quality. So a frame's time is the second lowest of twelve readings, and never more than the mean time
+   *  from one frame to the next over the same stretch: a card that delivers a frame every 8 ms is not spending 14 on each. */
+  private took: number[] = []; private gaps: number[] = []; private shown = 0;
   private adapt() {
-    if (++this.since < 12) return;
-    const ms = this.gpuMs;
-    if (ms > 12.5) { if (this.scale > 0.28) this.scale = Math.max(0.28, this.scale * Math.max(0.7, Math.sqrt(11 / ms))); else this.quality = Math.max(0, this.quality - 0.25); this.since = 0; this.gpuMs = 0; }
-    else if (ms < 7.5) { if (this.quality < 1) this.quality = Math.min(1, this.quality + 0.25); else if (this.scale < 1) this.scale = Math.min(1, this.scale * 1.08); this.since = 0; this.gpuMs = 0; }
+    if (this.took.length < 12) return;
+    let ms = this.took.sort((a, b) => a - b)[1]; this.took.length = 0;
+    if (this.gaps.length >= 12) ms = Math.min(ms, this.gaps.reduce((a, b) => a + b, 0) / this.gaps.length);
+    this.gaps.length = 0; this.gpuMs = ms;
+    if (ms > 12.5) { if (this.scale > 0.28) this.scale = Math.max(0.28, this.scale * Math.max(0.7, Math.sqrt(11 / ms))); else this.quality = Math.max(0, this.quality - 0.25); }
+    else if (ms < 7.5) { if (this.quality < 1) this.quality = Math.min(1, this.quality + 0.25); else if (this.scale < 1) this.scale = Math.min(1, this.scale * 1.08); }
   }
   /** Start the history again: after a cut, so nothing of the last shot ghosts into the next. */
   cut() { this.reset = true; }

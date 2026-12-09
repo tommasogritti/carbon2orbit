@@ -43,7 +43,7 @@ const THEMES: Record<string, {
   noHop?: boolean; unit?: [string, number]; flag?: string; bog?: [number, number]; slick?: [number, number]; mobV?: number; dust?: number;
 }> = {
   farm: {
-    music: 'mahia', amb: 'sea', layers: [['bg_ride_far', 520], ['bg_ride_mid', 760]], hifi: 'farm', vehicle: 'dirtbike', ground: [0x6fb25a, 0x4f8a45, 0x8a6a3c], goal: 'surveyflag', egg: 'container',
+    music: 'ride', amb: 'sea', layers: [['bg_ride_far', 520], ['bg_ride_mid', 760]], hifi: 'farm', vehicle: 'dirtbike', ground: [0x6fb25a, 0x4f8a45, 0x8a6a3c], goal: 'surveyflag', egg: 'container',
     art: { mob: 'sheep', block: 'stump', bog: 'bog' }, hurt: { mob: 'Sheep on the track! Slow right down, or hop them', block: 'Hit a stump', gap: 'Into the gully!', flip: 'Came down wrong way up' },
     pw: { K: { name: 'KNOBBLY TYRES', secs: 9, tip: 'Knobbly tyres: mud cannot hold you, and they bite for a higher hop', vehicle: 'dirtbike_k', hop: 1.3 } },
     title: 'End of the track', text: (t, c) => `Across the station in ${t} s${c ? `, with ${c} spill${c > 1 ? 's' : ''}` : ' without a spill'}. Past the last fence the land stops, and there is nothing in front of it but ocean.`,
