@@ -131,7 +131,7 @@ float crownI(vec3 ro, vec3 rd, vec3 c, float R, float s, float wpx, float jit, f
     float dq = lumpSD(q) + (textureLod(uN3, (q + gBc) * 0.3 + sd * 0.137, 2.0).r - 0.55) * 2.6 * rag;   // (knots of sprays standing out of the crown, and hollows in it, half a metre across)
     if (dq < core) { float tc = i == 0 ? t : mix(tP, t, clamp((dP - core) / max(dP - dq, 1e-4), 0.0, 1.0)); if (tc < best) { best = tc; gPN = -rd; gPq = o + dz * tc; gPl = vec4(2.0, 0.5, 0.5, 0.0); } break; }   // under the skin: the dark of the crown, met where the ray goes under and not at the cell's wall
     dP = dq; tP = t;
-    if (dq < skin + cs) {
+    if (dq < (skin + cs) * mix(1.0, 0.4, smoothstep(0.08, 0.2, wpx / cs))) {   // (far off, only the sprays near the crown's face: those further out stood alone, a halo of dots on a lattice)
       vec3 h1 = hash33(clw + vec3(sd, 37.0, 91.0)), h2 = hash33(clw.zxy + vec3(11.0, sd + 5.0, 53.0));
       for (int j = 0; j < 2; j++) {
         vec3 ha = j == 0 ? h1 : h2.yzx, hb = j == 0 ? h2 : h1.zxy;
@@ -285,6 +285,22 @@ vec3 tuftFar(vec2 xz, vec4 L, float foot){
   vec2 d = xz - bx, sd = normalize(uSun.xz + 1e-5); float len = min(R * 0.7 / max(uSun.y, 0.1), 1.1);
   return vec3((1.0 - smoothstep(r * 0.45, r, length(d))) * fade, (1.0 - smoothstep(r * 0.35, r * 0.95, length(d + sd * clamp(dot(d, -sd), 0.0, len)))) * fade, rush ? 8.0 : fract(h.y * 7.3) < 0.14 ? 9.0 : 7.0);
 }
+/** The long shadows the clumps throw with the sun this low, on a point of the ground: the cells towards the sun are walked for
+ *  a clump (the same ones tuftsOn and tuftFar draw), and each lays a streak away from the sun as long as its height makes it. */
+float tuftShade(vec2 xz, vec4 L){
+  vec2 dn = tuftOk(xz, L); if (dn.x <= 0.0 || uSun.y < 0.004) return 1.0;
+  vec2 sd = normalize(uSun.xz + 1e-5), dz = mix(sd, vec2(1e-6), lessThan(abs(sd), vec2(1e-6))), inv = 1.0 / dz, fwd = step(0.0, dz), pp = vec2(-sd.y, sd.x);
+  float s = 1.0, t = 0.0, sl = 1.0 / max(uSun.y, 0.035);
+  for (int i = 0; i < 5; i++) {
+    vec2 c = floor((xz + dz * (t + 0.004)) / TG), ex = ((c + fwd) * TG - xz) * inv;
+    vec3 h = hash33(vec3(c + 4111.0, 7.0)); vec2 bx = (c + 0.3 + 0.4 * h.xy) * TG;
+    if (h.z < tuftD(c, bx) * dn.x * (1.0 + 0.4 * dn.y)) { bool rushC; float R = tuftR(h, rushC) * smoothstep(0.5, 1.6, length(bx - uBike.xz)), H = (rushC ? 0.95 : 0.74) * R;
+      vec2 d = xz - bx; float al = dot(d, -sd), ac = abs(dot(d, pp)), len = min(H * sl, 4.0 * TG);
+      s *= 1.0 - 0.55 * smoothstep(-0.15 * R, 0.1 * R, al) * (1.0 - smoothstep(0.25 * R, 0.55 * R + 0.03 * al, ac)) * (1.0 - smoothstep(0.45 * len, len, al)); }
+    t = min(ex.x, ex.y); if (t > 4.0 * TG) break;
+  }
+  return s;
+}
 /** What a ray meets of what stands on the land, short of tMax (1e9: nothing): it walks the cells it crosses, a hundred metres at
  *  a stride where nothing in them stands as high as the ray. Past PROP0 they thin out, a pixel at a time. */
 float props(vec3 ro, vec3 rd, float tMax, float jit, float jit2, float footK){
@@ -356,7 +372,8 @@ vec3 propCol(vec3 p, vec3 rd, vec3 pk){
     float ao = mix(0.4, 1.0, smoothstep(0.0, 0.9, y)) * (0.55 + 0.45 * smoothstep(0.3, 0.6, fis));
     if (m > 54.5) { alb = m > 55.5 ? vec3(0.045, 0.035, 0.03) : gPk < 2.5 ? vec3(0.085, 0.055, 0.04) : vec3(0.3, 0.26, 0.15); ao = 1.0; }
     else N = normalize(N + vec3(-N.z, 0.0, N.x) * (fis - 0.5) * 1.3 + vec3(0.0, 1.0, 0.0) * (fine - 0.5) * 0.5);
-    return lit(alb, N, V, 0.9, 0.03, sh, ao) + mix(alb, vec3(0.3, 0.28, 0.24), 0.3) / PI * sunCol() * sh * rimK(gPN, V, rd) * 1.4;   // (and its edge against a low sun)
+    gRingG = 0.5; vec3 bark = lit(alb, N, V, 0.9, 0.03, sh, ao); gRingG = 0.0;                                     // (pale bark in the dusk's violet reads as paint: half of it greyed)
+    return bark + mix(alb, vec3(0.3, 0.28, 0.24), 0.3) / PI * sunCol() * sh * rimK(gPN, V, rd) * 1.4;   // (and its edge against a low sun)
   }
   if (m < 54.5 || m > 58.5) {
     float x = gPl.x, v = gPl.y, r = gPl.z, R = gPR; vec3 q = gPq; if (dot(N, rd) > 0.0) N = -N; float ndl = dot(N, uSun);
@@ -372,7 +389,7 @@ vec3 propCol(vec3 p, vec3 rd, vec3 pk){
     else if (m > 58.5) { alb = gPk > 9.5 ? mix(mix(vec3(0.04, 0.08, 0.02), vec3(0.12, 0.155, 0.04), x), vec3(0.25, 0.135, 0.05), step(0.72, r) * smoothstep(0.1, 0.5, x)) * (0.7 + 0.6 * r) * (0.78 + 0.22 * abs(fract(x * 15.0) * 2.0 - 1.0))   // bracken: the frond yellower to its tip, last year's dead and rust, each pinna its own shade
       : gPk > 8.5 ? mix(vec3(0.07, 0.085, 0.035), vec3(0.28, 0.195, 0.115), smoothstep(0.15, 0.8, x + (r - 0.5) * 0.5)) * (0.75 + 0.5 * r)      // sedge: bronze to its tips
       : gPk > 7.5 ? mix(vec3(0.028, 0.06, 0.026), vec3(0.08, 0.125, 0.045), x) * (0.7 + 0.6 * r) * mix(vec3(1.0), vec3(2.2, 1.5, 0.8), smoothstep(0.8, 0.9, x) * (1.0 - smoothstep(0.93, 0.97, x)) * step(0.4, r))   // rushes: dark round stems, a brown head below the tip of some
-      : mix(vec3(0.06, 0.085, 0.03), vec3(0.31, 0.275, 0.14), smoothstep(0.12, 0.8, x + (r - 0.5) * 0.6)) * (0.75 + 0.5 * r);                                            // tussock: green at the heart, straw to the tips
+      : mix(vec3(0.06, 0.085, 0.03), vec3(0.3, 0.25, 0.1), smoothstep(0.12, 0.8, x + (r - 0.5) * 0.6)) * (0.75 + 0.5 * r);                                            // tussock: green at the heart, straw to the tips
       occ = mix(occ, 1.0, 0.5); ao = mix(ao, 1.0, 0.45); }
     else { alb = vec3(0.6, 0.54, 0.4) * (0.8 + 0.4 * r); occ = mix(occ, 1.0, 0.7); ao = mix(ao, 1.0, 0.6); }   // a plume: down and seed, which the low sun sets alight from behind
     alb *= 1.0 - 0.2 * smoothstep(0.3, 0.0, abs(v));
