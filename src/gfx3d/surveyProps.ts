@@ -136,6 +136,7 @@ float crownI(vec3 ro, vec3 rd, vec3 c, float R, float s, float wpx, float jit, f
       for (int j = 0; j < 2; j++) {
         vec3 ha = j == 0 ? h1 : h2.yzx, hb = j == 0 ? h2 : h1.zxy;
         vec3 pc = (cl + 0.2 + 0.6 * ha) * cs, n = normalize((gBn > 0 ? normalize(pc + vec3(0.0, 0.3 * R, 0.0)) : gBl[0].xyz) * 0.8 + (hb - 0.5) * 1.6); float tt = dot(pc - o, n) / dot(dz, n);
+        if (gBn == 0 && pc.y > gBl[1].x - 0.15 * cs) continue;          // (the bush: no spray stands over the top it is capped at, or past a crest it floats in the sky)
         if (!(tt > t - 0.45 * cs && tt < tF + 0.45 * cs && tt < best && tt < tEnd)) continue;
         vec3 hp = o + dz * tt - pc, ax = normalize(cross(n, vec3(0.37, 0.61, 0.7) + (ha.zxy - 0.5))); vec2 uv = vec2(dot(hp, ax), dot(hp, cross(n, ax)));   // a spray: longer than it is wide, and lying its own way
         float rl = cs * (0.44 + 0.36 * hb.z), rr = (uv.x * uv.x + 2.4 * uv.y * uv.y) / (rl * rl); if (rr > 1.0) continue;

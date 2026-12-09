@@ -230,27 +230,48 @@ vec2 gM(vec2 xz, float sea){
   if (g > 0.05) { float top = crownTop(g); c = sea - h > top + 1.0 ? top : crownH(g, xz) * gapK(xz); }   // (as canopy())
   return vec2(h + c, k >= 1.0 ? l.g : max(l.g, -70.0));
 }
+float gNmA = -1.0, gNmB = 0.0, gNmD = 1e9;   // the nearest the last ray marched came to a top it then cleared: between gNmA and gNmB, by gNmD (m; gNmA below zero: no near miss)
+/** A ray the march sent on as clear of a top it came close over may have stepped over a thin one: a crown on the canopy's crest
+ *  stands up steeper than the step allows for. The ray's lowest clearance there is searched for, and if it is under the top the
+ *  ray met it: the distance it did (tHit: what the march found, kept if it is nearer). Without this the jittered first step
+ *  decided, pixel by pixel and frame by frame, which crowns a grazing ray found, and the bush's skyline was a flickering mesh
+ *  of dots. Searched once, when the march is done, for the nearest miss only: in the march's loop it cost a tenth of the frame.
+ *  (A few per cent of the frame where the view is full of bush.) */
+float nearHit(vec3 ro, vec3 rd, float tHit){
+  if (gNmA < 0.0 || gNmA > tHit) return tHit;
+  float a = gNmA, b = gNmB, c = mix(a, b, 0.382), d = mix(a, b, 0.618), fc = above(ro + rd * c), fd = above(ro + rd * d);
+  for (int k = 0; k < 3; k++) {
+    if (min(fc, fd) < 0.0) break;
+    if (fc < fd) { b = d; d = c; fd = fc; c = mix(a, b, 0.382); fc = above(ro + rd * c); }
+    else { a = c; c = d; fc = fd; d = mix(a, b, 0.618); fd = above(ro + rd * d); }
+  }
+  if (min(fc, fd) >= 0.0) return tHit;
+  float lo = gNmA, hi = fc < 0.0 ? c : d;
+  for (int k = 0; k < 5; k++) { float m = 0.5 * (lo + hi); if (above(ro + rd * m) < 0.0) hi = m; else lo = m; }
+  return hi;
+}
 float gSkim = -1.0, gSkimD = 0.0;   // where the last ray marched came within a metre of a crest it then cleared (below zero: nowhere near), and how near: tussock may stand in its way there
 float marchLand(vec3 ro, vec3 rd, float tMax, float jit){
-  float top = uLandK.y + 14.0, t = 0.0; gSkim = -1.0;
+  float top = uLandK.y + 14.0, t = 0.0; gSkim = -1.0; gNmA = -1.0; gNmD = 1e9;
   if (ro.y > top) { if (rd.y >= -1e-4) return 1e9; t = (ro.y - top) / -rd.y; }
-  float lastT = t, lastD = 1e9; bool first = true; vec2 g = vec2(0.0, 1.0);
+  float lastT = t, lastD = 1e9, prevT = t; bool first = true; vec2 g = vec2(0.0, 1.0);
   for (int i = 0; i < 230; i++) {
     vec3 p = ro + rd * t; float sea = p.y + drop(p.xz); g = gM(p.xz, sea); float d = sea - g.x;
-    if (rd.y < 0.0 && sea < -0.6) return 1e9;                 // under the sea's surface: the sea has it
+    if (rd.y < 0.0 && sea < -0.6) return nearHit(ro, rd, 1e9);   // under the sea's surface: the sea has it
     if (d < 0.0012 * t + 0.008) {
       float a = lastT, b = t;
       for (int k = 0; k < 7; k++) { float m = 0.5 * (a + b); if (above(ro + rd * m) < 0.0) b = m; else a = m; }
-      return b;
+      return nearHit(ro, rd, b);
     }
+    if (d > lastD && lastD < 0.25 + 0.003 * t && lastD < gNmD && t < 300.0) { gNmA = prevT; gNmB = t; gNmD = lastD; }
     if (gSkim < 0.0 && d > lastD && lastD < 0.9 && t < 110.0) { gSkim = lastT; gSkimD = lastD; }
-    lastT = t; lastD = d; float crawl = smoothstep(110.0, 230.0, float(i)), st = max(d * ((t > 2500.0 ? 0.62 : 0.42) + 0.5 * crawl), (0.02 + 0.004 * t) * (1.0 + 4.0 * crawl));
+    prevT = lastT; lastT = t; lastD = d; float crawl = smoothstep(110.0, 230.0, float(i)), st = max(d * ((t > 2500.0 ? 0.62 : 0.42) + 0.5 * crawl), (0.02 + 0.004 * t) * (1.0 + 4.0 * crawl));
     // over open water the nearest land is as far off as the coast: stride to it, but not down through the last metres over the sea, where a reef may stand
     if (g.y < 0.0 && sea > 3.0) st = max(st, min(-g.y * 0.85, rd.y < -1e-4 ? (sea - 2.0) / -rd.y : 1e9));
     t += first ? st * (0.4 + 0.6 * jit) : st; first = false;
-    if (t > tMax || (p.y > top && rd.y > 0.0)) return 1e9;
+    if (t > tMax || (p.y > top && rd.y > 0.0)) return nearHit(ro, rd, 1e9);
   }
-  return rd.y < 0.04 && g.y > 0.0 && lastD < 0.5 + 0.004 * t ? t : 1e9;   // out of steps on a grazing ray: over land it was creeping along the ground, so call it ground; over water the sea has it
+  return nearHit(ro, rd, rd.y < 0.04 && g.y > 0.0 && lastD < 0.5 + 0.004 * t ? t : 1e9);   // out of steps on a grazing ray: over land it was creeping along the ground, so call it ground; over water the sea has it
 }
 /** Where a ray meets the sea, which falls away with the planet's curve. */
 float seaT(vec3 ro, vec3 rd){
