@@ -19,7 +19,8 @@ export interface Params {
   /** The last shot: the pad's heading (rad), and where the camera ends up from the site (m east, up, south) with its field of view (degrees). */
   shot?: { pad?: number; cam?: [number, number, number]; fov?: number };
 }
-export interface Input { thr: number; brake: number; steer: number; hop: boolean; act: boolean }
+/** `slide`: the back wheel let go (Shift or C; the bot never slides). */
+export interface Input { thr: number; brake: number; steer: number; hop: boolean; act: boolean; slide?: boolean }
 export interface Sheep { x: number; z: number; hd: number; step: number; hx: number; hz: number; run: number; tx: number; tz: number; wait: number }
 
 const G = 9.81;
@@ -28,6 +29,10 @@ export const VMAX = 27, KNOB_SECS = 40;
 export const STUN = 2.6;
 /** How far the wheels can drop after the ground, on their springs, before they are off it (m). */
 const FREE = 0.14;
+/** A slide (`Input.slide`): the back wheel is let go and swung round past the way the bike is going. How far round it can go
+ *  before it goes down (rad, about 75°), how fast the back comes round at full lock (rad/s), and the grip a sliding tyre still
+ *  has on grass (a share of its weight): what turns the bike's path after its nose. All game values. */
+export const SLIP_MAX = 1.3, SLIDE_YAW = 1.9, SLIDE_MU = 0.55;
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** The same sequence every run, so the sheep graze the same way for the bot as for anyone. */
@@ -44,13 +49,16 @@ export function clearOf(p: Params): Clear[] {
 export class Survey {
   x = 0; z = 0; y = 0; hd = 0; v = 0; vy = 0; vh = 0; yaw = 0;
   air = false; airT = 0; lean = 0; pitch = 0; steer = 0; spin = 0; stand = 0; dust = 0; bog = 0; bush = 0;
+  /** In a slide: how far the bike's nose is turned from the way it is going (rad; plus is to the right). The bike goes the way
+   *  `hd - slip` points. It is 0, exactly, until the rider slides, and the tyres bring it back to 0 once he lets go. */
+  slip = 0; sliding = false;
   t = 0; crashes = 0; found: boolean[]; staked = false; egg = false; secret = false; power = ''; powerT = 0; got: boolean[];
   stun = 0; why = ''; safe: [number, number, number];
   /** The bike's own weight, what rides on its springs: how high it is and how fast it is rising. On the ground it is the ground's
    *  height and the ground's rate, except where the ground is falling away from under it (sub, below). */
   private by = 0; private bvy = 0;
   /** For the picture of a spill: how fast the bike was going along its heading and upward when it went (m/s), and where the thing it hit stands, if it hit one. */
-  fell: [v: number, vy: number] = [0, 0]; hitAt?: [x: number, z: number];
+  fell: [v: number, vy: number] = [0, 0]; fellSlip = 0; hitAt?: [x: number, z: number];
   private safeNext: [number, number, number]; private safeT = 0;
   sheep: Sheep[] = []; ev: string[] = []; private rnd = rng(20150601); private toldT = -9; private bumpT = -9;
   /** What stands on the land (props.ts): kept clear of every place the ride sends a rider to, and of the flocks' ground. */
@@ -80,7 +88,7 @@ export class Survey {
     for (let i = 0; i < n; i++) this.sub(dt / n, i === 0 ? inp : { ...inp, hop: false, act: false });
     this.flock(dt);
   }
-  private spill(why: string, hitAt?: [number, number]) { this.crashes++; this.stun = STUN; this.why = why; this.fell = [this.v, this.vy]; this.hitAt = hitAt; this.v = 0; this.vy = 0; this.air = false; this.yaw = 0; this.ev.push('spill:' + why); }
+  private spill(why: string, hitAt?: [number, number]) { this.crashes++; this.stun = STUN; this.why = why; this.fell = [this.v, this.vy]; this.fellSlip = this.slip; this.hitAt = hitAt; this.v = 0; this.vy = 0; this.air = false; this.yaw = 0; this.slip = 0; this.sliding = false; this.ev.push('spill:' + why); }
   private sub(dt: number, inp: Input) {
     const L = this.L; this.t += dt;
     if (this.stun > 0) {
@@ -93,21 +101,31 @@ export class Survey {
     const [h, coast, grow, wet] = at(L, this.x, this.z), [slope, cross] = this.slopes(), cs = 1 / Math.hypot(1, slope), grad = Math.hypot(slope, cross);
     const [pk, ppx, ppz, ps] = propAt(this.props, this.x, this.z), pd = pk ? Math.hypot(ppx - this.x, ppz - this.z) : 1e9, pg = pk ? girth(pk, ps) : 0;
     this.bush = Math.max(0.8 * clamp(grow / WALL, 0, 1), pk && !solid(pk) && !this.air ? drag(pk) * clamp(1.6 - (1.6 * pd) / pg, 0, 1) : 0); this.bog = !knob && wet > 0.8 && grad < 0.14 && coast > 40 ? 1 : 0;
-    // the wanted turn: tighter when slow, held to what the tyres can take when fast
-    const want = inp.steer * Math.min(2.3, 9 / Math.max(Math.abs(this.v), 2.5)) * Math.min(1, Math.abs(this.v) / 1.5) * (this.v < 0 ? -1 : 1);
-    this.yaw += (want * (this.air ? 0.25 : 1) - this.yaw) * Math.min(1, dt * 9);
+    // the wanted turn: tighter when slow, held to what the tyres can take when fast. In a slide the bars swing the back round
+    // instead, as fast at any speed; the bike's path follows its nose only as fast as a sliding tyre's grip can turn it, so the
+    // nose gets ahead of the path (slip). Let go and the tyres bite: the path swings round to the nose in a fifth of a second.
+    const slide = (this.sliding = !!inp.slide && !this.air && this.v > 4);
+    const want = slide ? inp.steer * SLIDE_YAW * Math.min(1, this.v / 8) : inp.steer * Math.min(2.3, 9 / Math.max(Math.abs(this.v), 2.5)) * Math.min(1, Math.abs(this.v) / 1.5) * (this.v < 0 ? -1 : 1);
+    this.yaw += (want * (this.air ? 0.25 : 1) - this.yaw) * Math.min(1, dt * (slide ? 6 : 9));
     this.hd = wrap(this.hd + this.yaw * dt);
+    if (slide) { this.slip = wrap(this.slip + this.yaw * dt); const k = Math.min(Math.abs(this.slip), (SLIDE_MU * G / Math.max(this.v, 4)) * dt); this.slip -= Math.sign(this.slip) * k; }
+    else if (this.slip !== 0 && !this.air) { this.slip *= Math.exp(-dt * 5); if (Math.abs(this.slip) < 1e-3) this.slip = 0; }
+    if (!this.air && Math.abs(this.slip) > SLIP_MAX && this.v > 5) return this.spill('slide');
     this.lean += (clamp(Math.atan((this.v * this.yaw) / G), -0.75, 0.75) - this.lean) * Math.min(1, dt * 7);
-    this.steer += (clamp(Math.atan((this.yaw * 1.4) / Math.max(Math.abs(this.v), 2)), -0.5, 0.5) - this.steer) * Math.min(1, dt * 12);
+    this.steer += ((this.slip !== 0 ? clamp(-0.6 * this.slip, -0.55, 0.55) : clamp(Math.atan((this.yaw * 1.4) / Math.max(Math.abs(this.v), 2)), -0.5, 0.5)) - this.steer) * Math.min(1, dt * 12);   // in a slide, opposite lock: the front wheel points where the bike is going
+    const cx = this.slip !== 0 ? Math.sin(this.hd - this.slip) : fx, cz = this.slip !== 0 ? -Math.cos(this.hd - this.slip) : fz;   // the way it is going
     if (!this.air) {
       const vmax = VMAX * (1 - 0.72 * this.bush) * (this.bog ? 0.36 : 1);
       let a = inp.thr * (knob ? 9.2 : 8) * Math.max(0, 1 - this.v / vmax) - G * slope * cs;
       a -= Math.sign(this.v) * (0.45 + 0.006 * this.v * this.v + (Math.abs(this.v) > vmax ? 7 * (Math.abs(this.v) - vmax) : 0) + (inp.brake ? 12 : 0));
+      // sliding, the back tyre spins and drives less, and the bike scrubs off speed the more it is turned across its path; as the tyres bite again a little more
+      if (slide) a += -inp.thr * (knob ? 9.2 : 8) * Math.max(0, 1 - this.v / vmax) * (1 - 0.55 * Math.cos(this.slip)) - (1.2 + SLIDE_MU * G * Math.abs(Math.sin(this.slip)));
+      else if (this.slip !== 0) a -= Math.sign(this.v) * 6 * Math.abs(Math.sin(this.slip));
       const v0 = this.v; this.v += a * dt;
       if (inp.brake && v0 * this.v <= 0) this.v = 0;                                              // the brake holds it
       if (!inp.thr && Math.abs(this.v) < 0.25 && Math.abs(slope) < 0.3) this.v = 0;
       this.v = Math.max(this.v, -4);
-      let nx = this.x + fx * this.v * cs * dt, nz = this.z + fz * this.v * cs * dt;
+      let nx = this.x + cx * this.v * cs * dt, nz = this.z + cz * this.v * cs * dt;
       // scrub and bush that stand as a wall: ridden into fast it is a spill; otherwise the bike is stopped against it, slides
       // along its edge and is turned along it (a bike that is somehow inside may always ride out). As with what stands on the
       // land below, it is the front of the bike that meets it, or its tail, or its middle.
@@ -116,7 +134,7 @@ export class Survey {
         const ox = this.x + fx * off, oz = this.z + fz * off, g0 = off ? at(L, ox, oz)[2] : grow;
         if (!(at(L, nx + fx * off, nz + fz * off)[2] > Math.max(WALL, g0))) continue;
         const e = 1.5, gx = at(L, ox + e, oz)[2] - at(L, ox - e, oz)[2], gz = at(L, ox, oz + e)[2] - at(L, ox, oz - e)[2], gl = Math.hypot(gx, gz) || 1, ux = gx / gl, uz = gz / gl;
-        const into = Math.max(0, (fx * ux + fz * uz) * Math.sign(this.v));
+        const into = Math.max(0, (cx * ux + cz * uz) * Math.sign(this.v));
         if (Math.abs(this.v) * into > 7) return this.spill('scrub');
         if (this.t - this.toldT > 6) { this.toldT = this.t; this.ev.push('wall'); }
         let mx = nx - this.x, mz = nz - this.z; const d = mx * ux + mz * uz; if (d > 0) { mx -= ux * d; mz -= uz * d; }
@@ -151,7 +169,7 @@ export class Survey {
       if ((this.safeT += dt) > 1.2 && grad < 0.45 && coast > 45 && grow < 0.6 && this.v > 2 && pd > pg + 2.5) { this.safeT = 0; this.safe = this.safeNext; this.safeNext = [this.x, this.z, this.hd]; }
     } else {
       this.airT += dt; this.vy -= G * dt; this.y += this.vy * dt;
-      this.x += fx * this.vh * dt; this.z += fz * this.vh * dt;
+      this.x += cx * this.vh * dt; this.z += cz * this.vh * dt;
       this.pitch += (clamp(Math.atan2(this.vy, Math.max(this.vh, 3)) * 0.55, -0.5, 0.5) - this.pitch) * Math.min(1, dt * 4);
       const hn = heightAt(L, this.x, this.z);
       // a trunk stops a bike in the air as it does one on the ground; a rock does unless the bike is over the top of it
@@ -169,7 +187,7 @@ export class Survey {
     this.spin += (this.v * dt) / 0.31;
     const rough = this.air || Math.abs(this.v) > 15 || grad > 0.3 ? 1 : 0; this.stand += (rough - this.stand) * Math.min(1, dt * (rough ? 9 : 3));
     const dry = clamp(1.3 - wet * 1.5, 0, 1) * (1 - this.bush);
-    this.dust += ((this.air ? 0 : clamp((Math.abs(this.v) - 4) / 12, 0, 1) * dry * (0.55 + 0.45 * inp.thr)) - this.dust) * Math.min(1, dt * 4);
+    this.dust += ((this.air ? 0 : Math.max(clamp((Math.abs(this.v) - 4) / 12, 0, 1) * dry * (0.55 + 0.45 * inp.thr), this.slip !== 0 ? clamp(this.v / 10, 0, 1) * clamp(1.3 - wet * 1.5, 0, 1) * (0.5 + 0.5 * Math.min(1, 2 * Math.abs(this.slip))) : 0)) - this.dust) * Math.min(1, dt * 4);   // a slide throws up more, even off damp ground
     // what the ride is for
     this.p.marks.forEach(([mx, mz], i) => { if (!this.found[i] && Math.hypot(mx - this.x, mz - this.z) < 7) { this.found[i] = true; this.ev.push('mark:' + i); } });
     if (this.p.egg && !this.egg && Math.hypot(this.p.egg[0] - this.x, this.p.egg[1] - this.z) < 9) { this.egg = true; this.ev.push('egg'); }
@@ -182,7 +200,7 @@ export class Survey {
   private glance(ux: number, uz: number, dt: number, inp: Input) {
     const fx = Math.sin(this.hd), fz = -Math.cos(this.hd), into = Math.max(0, (fx * ux + fz * uz) * Math.sign(this.v)), right = -fz * ux + fx * uz;
     this.hd = wrap(this.hd - (Math.abs(right) > 0.05 ? Math.sign(right) : inp.steer < 0 ? 1 : -1) * 2.4 * into * dt);
-    this.v *= Math.max(0, 1 - 9 * into * dt);
+    this.v *= Math.max(0, 1 - 9 * into * dt); this.slip = 0;   // and it is no longer sliding
   }
   /** What is coming if the bike holds its heading and the speed `v` for the next `secs`: nothing (it keeps its wheels down, or
    *  leaves the ground for less than a moment), or a flight: how far off it begins (m), how long it lasts (s), where it ends, and

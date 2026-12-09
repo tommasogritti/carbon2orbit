@@ -62,13 +62,13 @@ export function T(s: Phaser.Scene, x: number, y: number, str: string, color = '#
 }
 
 // ---------- input: keyboard + on-screen pad, with edge detection ----------
-type Key = 'left' | 'right' | 'up' | 'down' | 'a' | 'b';
-export const pad: Record<Key, boolean> = { left: false, right: false, up: false, down: false, a: false, b: false };
+type Key = 'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 'c';   // c: a third button for the scenes that ask for one (the open ride's slide); its touch button shows only there
+export const pad: Record<Key, boolean> = { left: false, right: false, up: false, down: false, a: false, b: false, c: false };
 const latch: Record<Key, boolean> = { ...pad }; // set on keydown, cleared after each game step, so very short taps still register
 let lockUntil = 0;
 const MAP: Record<string, Key> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up',
-  ArrowDown: 'down', KeyS: 'down', Space: 'a', KeyZ: 'a', Enter: 'b', KeyX: 'b',
+  ArrowDown: 'down', KeyS: 'down', Space: 'a', KeyZ: 'a', Enter: 'b', KeyX: 'b', ShiftLeft: 'c', ShiftRight: 'c', KeyC: 'c',
 };
 export function initInput(game: Phaser.Game) {
   const mute = document.getElementById('mute')!;

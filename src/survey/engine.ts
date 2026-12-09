@@ -8,7 +8,7 @@
  * silencer lets the low part through and a little of the rest, more of it the harder the engine works; its box booms near
  * 100 Hz. What is heard at the pipe's mouth is how fast that flow changes. Beside it: the air drawn in past the carburettor
  * (a growl from the airbox, and a hiss, both by how far the throttle is open), the knock of each firing through the barrel
- * and its fins, the valves' tick, the tyres on the grass and the wind.
+ * and its fins, the valves' tick, the tyres on the grass and the wind, and in a slide the tyres tearing across the turf.
  *
  * No two strokes are alike: each firing's strength wanders, more at idle; with the throttle shut and the wheel driving the
  * engine it fires weakly and unevenly and now and then pops. `Revs` says what the crank is doing: locked to the back wheel
@@ -34,6 +34,7 @@ function makeEngine(sr, opt) {
     intake: 1,
     mech: 1,
     amb: 1,
+    skid: 1,
     vol: 1,
     solo: ''
   }, opt || {});
@@ -60,9 +61,10 @@ function makeEngine(sr, opt) {
   const dk = sr / (TAU * 250), c1 = chamber(0.0009), c2 = chamber(0.0017), c3 = chamber(0.0029);
   const muf = filt(), boom = tune(filt(), 1, 96, 1.4), in1 = tune(filt(), 1, 205, 2.2), in2 = tune(filt(), 1, 460, 2.4), in3 = tune(filt(), 1, 1700, 0.8);
   const me1 = tune(filt(), 1, 1050, 1.4), me2 = tune(filt(), 1, 2500, 2.2), tk = tune(filt(), 1, 3400, 2), top = tune(filt(), 0, 4600, 0.7), ty = filt(), wd = tune(filt(), 0, 420, 0.6);
+  const sk1 = tune(filt(), 1, 850, 0.9), sk2 = tune(filt(), 1, 2400, 1.3), kgr = pole(90);
   let wi = 0, back = 0, ph = 0.2, amp = 0, charge = 0, evo = 0.685, fired = true, knocked = true, t1 = true, t2 = true;
   let ea = 0, eb = 0, kn = 0, tke = 0, nh = 0, mPrev = 0, iPrev = 0, lkS = 0, exS = 0, tyS = 0, gust = 1, gt = 1, gc = 0;
-  let rpm = 0, load = 0, on = 0, sp = 0, gr = 1;
+  let rpm = 0, load = 0, on = 0, sp = 0, gr = 1, sk = 0, sg = 0, sgt = 0, sc = 0;
 
   // a new turn of the cycle: how hard this one fires
   const cycle = () => {
@@ -74,7 +76,7 @@ function makeEngine(sr, opt) {
     amp = Math.max(0, a) * on; charge = (0.2 + 0.8 * load) * on; evo = 0.685 + P.jit * gauss();
   };
 
-  return (out, n, rpmT, loadT, onT, spT, grT) => {
+  return (out, n, rpmT, loadT, onT, spT, grT, skT) => {
     // once a block: what follows the revs and the load
     const T = 120 / Math.max(rpm, 400), td = Math.min(0.05 * T, 0.0024), tr = 0.00032 - 0.00017 * load;
     const kd = fall(td), kr = fall(tr), tp = Math.log(td / tr) * td * tr / (td - tr), qn = 1 / (Math.exp(-tp / td) - Math.exp(-tp / tr));
@@ -111,13 +113,17 @@ function makeEngine(sr, opt) {
       if (--gc <= 0) { gc = Math.round(sr * 0.22); gt = 0.65 + 0.7 * rnd(); }
       gust += (gt - gust) * kgs;
       const w2 = rnd() * 2 - 1; tyS += (run(ty, w2) - tyS) * 0.18; const amb = P.amb * (0.11 * sp * gr * tyS + 0.2 * sp * sp * gust * run(wd, w2));
-      out[i] = solo === 'amb' ? amb : solo ? e : e + amb;
+      // a slide: the tyres tearing sideways across the turf, a rough hiss with the grit and the clods it throws up in it
+      if (--sc <= 0) { sc = Math.round(sr * (0.003 + 0.02 * rnd())); sgt = rnd() < 0.25 ? 1.8 : 0.25 + 0.6 * rnd(); }
+      sg += (sgt - sg) * kgr; sk += ((skT || 0) - sk) * kc;
+      const skd = sk > 1e-4 ? P.skid * sk * (0.12 * run(sk1, w2) * sg + 0.05 * run(sk2, w2) + 0.24 * tyS) : 0;
+      out[i] = solo === 'amb' ? amb : solo === 'skid' ? skd : solo ? e : e + amb + skd;
     }
   };
 }
 class BikeEngine extends AudioWorkletProcessor {
   static get parameterDescriptors() {
-    return ['rpm', 'load', 'run', 'speed', 'ground'].map((name) => ({ name, defaultValue: name === 'ground' ? 1 : 0, minValue: 0, maxValue: name === 'rpm' ? 12000 : 1, automationRate: 'k-rate' }));
+    return ['rpm', 'load', 'run', 'speed', 'ground', 'skid'].map((name) => ({ name, defaultValue: name === 'ground' ? 1 : 0, minValue: 0, maxValue: name === 'rpm' ? 12000 : 1, automationRate: 'k-rate' }));
   }
   constructor(o) {
     super();
@@ -126,7 +132,7 @@ class BikeEngine extends AudioWorkletProcessor {
   }
   process(inputs, outputs, p) {
     const o = outputs[0] && outputs[0][0];
-    if (o) this.render(o, o.length, p.rpm[0], p.load[0], p.run[0], p.speed[0], p.ground[0]);
+    if (o) this.render(o, o.length, p.rpm[0], p.load[0], p.run[0], p.speed[0], p.ground[0], p.skid[0]);
     return this.live;
   }
 }
@@ -193,11 +199,12 @@ export class BikeSound implements Loop {
       this.node = new AudioWorkletNode(ctx, 'bike-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] }); this.node.connect(this.g); this.g.gain.setTargetAtTime(1, ctx.currentTime, 0.05);
     }).catch(() => { /* no worklet here: a silent bike */ });
   }
-  set(level: number, speed = 0) {
+  /** `skid`: how hard the tyres are sliding across the ground (0 to 1). */
+  set(level: number, speed = 0, skid = 0) {
     const n = this.ctx.currentTime, r = this.revs.step(Math.min(0.1, Math.max(0, n - this.last)), level, speed); this.last = n;
     if (!this.node) return;
     const P = this.node.parameters, put = (k: string, v: number, tc: number) => P.get(k)?.setTargetAtTime(v, n, tc);
-    put('rpm', r.rpm, 0.02); put('load', r.load, 0.02); put('run', r.run, 0.03); put('speed', Math.min(1, Math.abs(speed)), 0.08); put('ground', level > 1 ? 0 : 1, 0.03);
+    put('rpm', r.rpm, 0.02); put('load', r.load, 0.02); put('run', r.run, 0.03); put('speed', Math.min(1, Math.abs(speed)), 0.08); put('ground', level > 1 ? 0 : 1, 0.03); put('skid', skid, 0.04);
   }
   stop() {
     if (this.gone) return; this.gone = true;

@@ -53,9 +53,11 @@ function manRest(ground: Ground, x: number, z: number, hd: number, roll: number,
 const HOW: Record<string, [number, number, number, number, number, number]> = {
   tree: [0.1, 2, 1.6, 0.34, 6.5, 1], rock: [0.12, 2.4, 1.3, 0.4, 7, 1.1], scrub: [0.06, 1.2, 0, 0.3, 5, 1.05], sheep: [0.4, 7, 1, 0.55, 9, 0.9],
   hard: [0.5, 9, 0.5, 0.6, 9, 0.8], cliff: [0.5, 9, 0, 0.6, 9, 0.75], sea: [0.3, 5, 0, 0.5, 7, 0.75],
+  slide: [0.75, 11, 0.9, 0.6, 9, 0.35],   // slid out (a lowside): the bike goes down on the side it leant to and slides on along its path; the rider low, after it
 };
-/** The bike at the moment it went: where the picture stood it, how fast it was going along its heading and upward (m/s), why it went, and where what it hit stands. */
-export interface Fall { x: number; y: number; z: number; hd: number; lean: number; pitch: number; v: number; vy: number; why: string; hitAt?: [number, number] }
+/** The bike at the moment it went: where the picture stood it, how fast it was going along its path and upward (m/s), the way the
+ *  path ran (`crs`: in a slide not the way the bike pointed, `hd`), why it went, and where what it hit stands. */
+export interface Fall { x: number; y: number; z: number; hd: number; crs?: number; lean: number; pitch: number; v: number; vy: number; why: string; hitAt?: [number, number] }
 
 /**
  * A spill as the picture shows it. The bike goes over its front wheel, comes down on its side and slides and turns to a stop,
@@ -73,10 +75,10 @@ export class Spill {
   /** The side the bike goes down on and its rider is thrown to: 1 its right, -1 its left. */
   readonly side: number;
   private bv: V3; private bw: number; private byaw: number; private rest0: number;
-  private mv: V3; private mw: number; private landed = false; private target = 0;
+  private mv: V3; private mw: number; private landed = false; private target = 0; private slid = false;
   private bed: Ground; private top: Ground; private off?: [x: number, z: number, r: number];
   constructor(L: Land, f: Fall) {
-    const fx = Math.sin(f.hd), fz = -Math.cos(f.hd), rx = -fz, rz = fx, v = Math.max(Math.abs(f.v), 3), dir = f.v < 0 ? -1 : 1, how = HOW[f.why] || HOW.hard;
+    const fx = Math.sin(f.crs ?? f.hd), fz = -Math.cos(f.crs ?? f.hd), rx = -fz, rz = fx, v = Math.max(Math.abs(f.v), 3), dir = f.v < 0 ? -1 : 1, how = HOW[f.why] || HOW.hard;
     // which side it goes: away from what it hit; else the way it was leaning
     const hit = f.hitAt ? (f.hitAt[0] - f.x) * rx + (f.hitAt[1] - f.z) * rz : 0; this.side = Math.abs(hit) > 0.05 ? -Math.sign(hit) : f.lean < 0 ? -1 : 1;
     // what a thing comes down on: the ground, or the sea's top over deep water; and for the rider the top of thick scrub, which catches him
@@ -91,11 +93,12 @@ export class Spill {
     const seat = bikePoint(f.hd, f.lean, f.pitch)(0, 1.2, -0.16), mu = Math.min(v * how[3], how[4]) * dir, ml = how[2] * this.side * 0.8;
     this.man = [f.x + seat[0], f.y + seat[1], f.z + seat[2]]; this.yaw = f.hd; this.flip = f.pitch;
     this.mv = [fx * mu + rx * ml, clamp(3.4 + 0.2 * v, 4.4, 7.2) * how[5], fz * mu + rz * ml]; this.mw = -(5.5 + 0.12 * v) * dir;
+    if (f.why === 'slide') { this.slid = true; this.bw *= 0.15; this.byaw *= 1.7; this.mw *= 0.45; }   // slid out, it goes down on its side and slides on, turning, rather than over its front wheel; the rider rolls rather than tumbles
   }
   step(dt: number) {
     const t = (this.t += dt), b = this.bike, m = this.man;
     // ---- the bike
-    const k = Math.exp(-dt / 0.45); this.bv[0] *= k; this.bv[2] *= k; b[0] += this.bv[0] * dt; b[2] += this.bv[2] * dt;
+    const k = Math.exp(-dt / (this.slid ? 0.8 : 0.45)); this.bv[0] *= k; this.bv[2] *= k; b[0] += this.bv[0] * dt; b[2] += this.bv[2] * dt;
     if (this.off) { const dx = b[0] - this.off[0], dz = b[2] - this.off[1], d = Math.hypot(dx, dz) || 1e-3, push = Math.min(this.off[2] - d, 3.5 * dt); if (push > 0) { b[0] += dx / d * push; b[2] += dz / d * push; } }
     this.hd += this.byaw * dt; this.byaw *= Math.exp(-dt / 0.5);
     this.pitch += this.bw * dt; this.bw *= Math.exp(-dt / 0.55);
