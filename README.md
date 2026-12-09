@@ -103,7 +103,7 @@ All 44 stops on the map, in story order. Graphics are the tiers G switches betwe
 | 31 | Forbes counts a billionaire | 2024 | Forbes estimate | Story card |  |
 | 32 | Two Hemispheres | 2024 | LC-2, Wallops and LC-1, Māhia | Mini-game: two launch counts | SD · HD |
 | 33 | Outback Delivery | 2025 | Low Earth orbit → Koonibba, South Australia | Mini-game: spacecraft burns | SD · HD · XG |
-| 34 | Return On Investment (played as Shaun D’Mello) | 2025–2026 | Amelia, Louisiana | Mini-game: shipyard crane and thruster trial | SD · HD |
+| 34 | Return On Investment (played as Shaun D’Mello) | 2025–2026 | Amelia, Louisiana | Mini-game: shipyard crane and thruster trial | SD · HD · XG |
 | 35 | ESCAPADE | 2025 | Earth → Sun–Earth L2 → Mars | Mini-game: cruise to Mars | SD · HD |
 | 36 | Seven diaries, one slot (played as Mrs. Iglesias) | 2026 | YouTube | Mini-game: find a meeting slot | SD · HD |
 | 37 | Five channels, one Q&A | 2026 | YouTube | Story card |  |
