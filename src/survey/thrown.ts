@@ -1,11 +1,11 @@
 // What is thrown in "Go Find the Launch Site" in XG, for the picture only (the rules keep the bike as a point on the ground and
 // never read this): the turf, earth and stones the back tyre flings up behind it, and in a spill the bike going over and its
-// rider thrown clear of it. No Phaser, no WebGL here.
+// rider thrown clear of it, or in deep water the bike stalled and settling. No Phaser, no WebGL here.
 import { at, heightAt, type Land } from './land';
 
 type V3 = [number, number, number];
 type Ground = (x: number, z: number) => number;
-const G = 9.81, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const G = 9.81, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), sstep = (a: number, b: number, x: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** The same sequence every time, so a spill looks the same twice over. */
 function rng(seed: number) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
 
@@ -126,6 +126,30 @@ export class Spill {
       this.lie += (1 - this.lie) * (1 - Math.exp(-dt * 5)); this.wave += 9 * dt * (1 - this.lie);
       m[1] += (manRest(this.top, m[0], m[2], this.yaw, this.roll, this.flip) - m[1]) * (1 - Math.exp(-dt * 16));
     }
+  }
+}
+
+/**
+ * The engine drowned in deep water (model.ts, DROWN): nobody is thrown. The bike is carried on against the water for a metre or
+ * so and stops, its back wheel spinning down; then it settles a hand's depth into the soft bed and tips slowly over to the side
+ * it was leaning, its rider still on it with a foot down.
+ */
+export class Sink {
+  t = 0;
+  /** The bike as the picture stands it, as in Spill; how much further its wheels have turned (rad), and how fast they still turn (m/s). */
+  bike: V3; hd: number; lean: number; pitch: number; spin = 0; wheel: number;
+  private v: number; private readonly side: number; private readonly p0: number; private readonly L: Land;
+  constructor(L: Land, f: Fall) {
+    this.L = L; this.bike = [f.x, f.y, f.z]; this.hd = f.crs ?? f.hd; this.lean = f.lean; this.pitch = this.p0 = f.pitch;
+    this.v = clamp(f.v, -3, 4); this.wheel = Math.abs(f.v) + 2; this.side = f.lean < -0.02 ? -1 : 1;
+  }
+  step(dt: number) {
+    const t = (this.t += dt), b = this.bike, k = Math.exp(-dt / 0.35);
+    b[0] += Math.sin(this.hd) * this.v * dt; b[2] -= Math.cos(this.hd) * this.v * dt; this.v *= k;
+    b[1] = heightAt(this.L, b[0], b[2]) - 0.14 * sstep(0.2, 1.6, t);   // (the bike's ground point: a hand's depth into the sand)
+    this.lean += (this.side * 0.32 * sstep(0.5, 2.2, t) - this.lean) * (1 - Math.exp(-dt * 3));
+    this.pitch = this.p0 - 0.05 * sstep(0.2, 1.6, t);   // (the front, heavier, a little lower)
+    this.spin += (this.wheel / 0.31) * dt; this.wheel *= Math.exp(-dt / 0.3);
   }
 }
 

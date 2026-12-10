@@ -277,7 +277,24 @@ float marchLand(vec3 ro, vec3 rd, float tMax, float jit){
     t += first ? st * (0.4 + 0.6 * jit) : st; first = false;
     if (t > tMax || (p.y > top && rd.y > 0.0)) return nearHit(ro, rd, 1e9);
   }
-  return nearHit(ro, rd, rd.y < 0.04 && g.y > 0.0 && lastD < 0.5 + 0.004 * t ? t : 1e9);   // out of steps on a grazing ray: over land it was creeping along the ground, so call it ground; over water the sea has it
+  if (rd.y < 0.04 && g.y > 0.0 && lastD < 0.5 + 0.004 * t) return nearHit(ro, rd, t);   // out of steps on a grazing ray: over land it was creeping along the ground, so call it ground
+  // out of steps on a ray that crept a long way over a crest and is clear of the ground again: the land past the crest is still
+  // to be met. Called a miss, the sea's surface at nought had it, and the far side of a hill showed a flat, pale sheet of the
+  // sky's reflection, in a band over the crest and along the far skyline. It goes on in long strides, no shorter than a
+  // hundredth of the way it has come; over water the sea has it
+  for (int i = 0; i < 40; i++) {
+    vec3 p = ro + rd * t; float sea = p.y + drop(p.xz); g = gM(p.xz, sea); float d = sea - g.x;
+    if (rd.y < 0.0 && sea < -0.6) break;
+    if (d < 0.0012 * t + 0.008) {
+      float a = lastT, b = t;
+      for (int k = 0; k < 7; k++) { float m = 0.5 * (a + b); if (above(ro + rd * m) < 0.0) b = m; else a = m; }
+      return nearHit(ro, rd, b);
+    }
+    float st = max(d * 0.5, 0.3 + 0.01 * t); if (g.y < 0.0 && sea > 3.0) st = max(st, min(-g.y * 0.85, rd.y < -1e-4 ? (sea - 2.0) / -rd.y : 1e9));
+    lastT = t; t += st;
+    if (t > tMax || (p.y > top && rd.y > 0.0)) break;
+  }
+  return nearHit(ro, rd, 1e9);
 }
 /** Where a ray meets the sea, which falls away with the planet's curve. */
 float seaT(vec3 ro, vec3 rd){
@@ -823,8 +840,8 @@ vec3 wakeAt(vec2 xz, float foot, out float lap, out float silt){
     vec2 d = pa - ab * h; float l = length(d), x = l - 0.3 - 1.25 * age + wob, k = mix(a.w, b.w, h);
     float env = exp(-x * x / (0.1 + 0.3 * age)) * min(k, 1.6) * exp(-age * 0.75) / (1.0 + 0.35 * l) * smoothstep(0.0, 0.15, age);
     r.xy += d / max(l, 0.05) * env * cos(x * 10.0 + 1.2) * 0.5 * keep; lap -= env * sin(x * 10.0 + 1.2) * 5.0 * keep;
-    silt = max(silt, min(k, 1.0) * exp(-l * l / (0.2 + 0.8 * age)) * sqrt(1.0 - age / 3.2) * smoothstep(0.0, 0.3, age));   // the sand the tyre stirred off the bed: a cloud in the water along its line, spreading and settling
-    r.z += min(k, 1.0) * (exp(-l * l / (0.1 + 0.3 * age)) * max(0.0, 1.0 - age / 1.7) + 0.55 * exp(-x * x * 50.0) * max(0.0, 1.0 - age / 1.2)); }   // (and a thread of white along each arm's leading ripple, where it curls over)
+    silt = max(silt, min(k, 1.0) * exp(-l * l / (0.2 + 0.8 * age)) * sq(max(0.0, 1.0 - age / 3.0)) * smoothstep(0.0, 0.3, age));   // the sand the tyre stirred off the bed: a cloud in the water along its line, spreading and settling
+    r.z += min(k, 1.6) / 1.6 * exp(-l * l / (0.03 + 0.07 * age)) * exp(-age * 3.5) + min(k, 1.0) * 0.3 * exp(-x * x * 50.0) * max(0.0, 1.0 - age / 0.45); }   // (the white water: a strip half a metre wide behind the wheel, more the faster it goes, broken up by half a second and gone by under one; and a curl of white on each arm's leading ripple, beside the bike only)
   silt *= smoothstep(0.15, 0.6, n2g(xz * 0.45 + uTime * vec2(0.02, 0.03)) * 0.6 + 0.5 * silt);   // (in billows, not a smooth band)
   return r;
 }
@@ -839,7 +856,7 @@ vec3 seaCol(vec3 ro, vec3 rd, float t, float jit, vec3 bedCol, float clear){
   if (deep < 1.0) { float ur, rl; vec2 gr = rippleSlope(pj, foot, ur, rl); gs = mix(gr, gs, deep); unres = mix(ur, unres, deep); }
   vec3 wk = gWk; gs += wk.xy;   // (main has looked it up)
   if (t < SURF_FAR) { float e = max(0.2, foot), s0 = surfAt(p.xz); vec2 ss = vec2(surfAt(p.xz + vec2(e, 0.0)) - s0, surfAt(p.xz + vec2(0.0, e)) - s0) / e; gs += ss / max(1.0, length(ss) / 0.8); }   // the surf's own slope (no steeper than a bore's face: at the swash's edge the next place may be bare sand)
-  vec3 N = normalize(vec3(-gs.x, 1.0, -gs.y)); float rough = sqrt(1.3 * sqrt(unres) + 0.012), foam = 0.0;
+  vec3 N = normalize(vec3(-gs.x, 1.0, -gs.y)); float rough = sqrt(1.3 * sqrt(unres) + 0.012 + 0.03 * min(gWkS + wk.z, 1.0)), foam = 0.0;   // (the stirred lane breaks the sky's image: a duller streak, as a wake reads from afar)
   if (foot < 60.0 && deep > 0.0) { float kk = (1.0 - smoothstep(1.5, 60.0, foot)) * deep;
     vec2 mi = (textureLod(uN2, p.xz / 7.0 + uTime * vec2(0.03, 0.02), 0.0).rg - 0.5) * 0.09 * kk; N = normalize(N + vec3(mi.x, 0.0, mi.y));
     float lc = log2(max(foot * 512.0 / 31.0, 1.0)), caps = textureLod(uN2, p.xz / 97.0 + uTime * 0.01, lc - 1.6).r * textureLod(uN2, p.xz / 31.0 - uTime * 0.013, lc).g;   // (no finer than a pixel shows: far off they fade out, and do not speckle)
@@ -870,7 +887,7 @@ vec3 seaCol(vec3 ro, vec3 rd, float t, float jit, vec3 bedCol, float clear){
   // has taken over. Close to it is the bed itself, main's; further off, sand and rock in the same light)
   vec3 amb = skyAmb(vec3(0.0, 1.0, 0.0)), lowSun = sc * (mus + 0.25 * sqrt(max(1.0 - uSun.y * uSun.y, 0.0)) * smoothstep(-0.02, 0.05, uSun.y)) * cs;
   vec3 col = mix(wc * E / PI * 1.6, mix(vec3(0.27, 0.2, 0.17) / PI * (lowSun + amb * 4.0), bedCol, clear), exp(-depth * vec3(2.2, 1.1, 1.2)));
-  col = mix(col, vec3(0.66, 0.58, 0.45) / PI * (lowSun * 0.6 + amb * 3.6), min(gWkS, 1.0) * (1.0 - exp(-depth * 14.0)) * 0.8);   // (the sand the wake stirred up: a pale cloud in the water, lit through, hiding the bed)
+  col = mix(col, vec3(0.4, 0.32, 0.24) / PI * (lowSun * 0.8 + amb * 4.0), min(gWkS, 1.0) * (1.0 - exp(-depth * 14.0)) * 0.65);   // (the sand the wake stirred up: a cloud in the water the colour of the wet sand, a little milkier, lit through, hiding the bed: the trace that lasts)
   col = col * (1.0 - F) + sky * F + spec;
   // the surf: lines of white water that run in over the platform and leave their lace behind; white round every reef
   if (cd > -260.0 || depth < 2.5) {
@@ -900,7 +917,8 @@ vec3 seaCol(vec3 ro, vec3 rd, float t, float jit, vec3 bedCol, float clear){
     float band = clamp(zone * (0.16 + 0.3 * n2(p.xz / 130.0 + uTime * 0.004)) + smoothstep(-30.0, -3.0, cd) * (0.3 + 0.35 * n2g(p.xz / 47.0 + uTime * 0.01)) * ex + awash * 0.45 + swF * 0.6, 0.0, 0.8);
     foam = max(foam, mix(band, near, fk)); }
   }
-  foam = max(foam, smoothstep(1.15 - wk.z, 1.5 - wk.z, 0.25 + n2g(p.xz * 1.1 + uTime * 0.05)) * 0.85);   // (the churned water: all white under the wheel, breaking into patches as it settles)
+  if (wk.z > 0.01) { float wn = 0.25 + 0.55 * n2g(p.xz * 1.1 + uTime * 0.05) + 0.45 * n2g(p.xz * 0.21 - uTime * 0.02);
+    foam = max(foam, smoothstep(1.15 - wk.z, 1.5 - wk.z, wn) * 0.5); }   // (the churned water: bubbles over dark water, the water showing through, in rafts and holes as it settles)
   // (foam is lit as the sand beside it is: by the sun, low as it is, and by the whole evening sky)
   return mix(col, vec3(0.8) / PI * (lowSun + amb * 2.8 + gFlame), clamp(foam, 0.0, 0.92));
 }

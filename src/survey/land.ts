@@ -19,7 +19,8 @@ export interface Land extends SurveyTex {
   /** The humps and banks the game has raised on it (humps, below). */
   humps: Hump[];
   /** How far each cell of the table is from the nearest way down taken back through a cliff's cut (grade, below; m, 1e9 where none is near). */
-  way: Float32Array;  /** How open each cell is to the swell, 0..1 (swell, below): only the picture reads it, for its surf and swash. */
+  way: Float32Array;
+  /** How open each cell is to the swell, 0..1 (swell, below): only the picture reads it, for its surf and swash. */
   sea: Float32Array;
 }
 /** A place a level keeps clear: a mark, the start, the site, a flock's ground (x, z and how far round it, m). */

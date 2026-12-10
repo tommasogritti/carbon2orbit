@@ -35,9 +35,12 @@ const FREE = 0.14;
  *  has on grass (a share of its weight): what turns the bike's path after its nose. All game values. */
 export const SLIP_MAX = 1.3, SLIDE_YAW = 1.9, SLIDE_MU = 0.55;
 /** The sea. Its surface is at 0, and the shore under the cliffs, the sand and the platform the sea has cut, lies dry above it as
- *  the picture draws it: a bike rides it as it rides the land. Water shallower than `WADE` (m) is ridden through, slowly: at
- *  that depth the bike makes `WADE_K` of its top speed. Deeper, the water drowns the engine: a spill. All game values. */
-export const WADE = 0.3, WADE_K = 0.4;
+ *  the picture draws it: a bike rides it as it rides the land. Water is ridden through, slowly: at `WADE` (m) deep the bike makes
+ *  `WADE_K` of its top speed, and deeper it slows on, to `DROWN_K` at `DROWN`, about where a trail bike's air box is; a bike
+ *  going faster than the water lets it is held back hard. Every pool on the platform is shallower than that (the deepest is
+ *  0.8 m). Deeper than `DROWN`, the water reaches the engine's intake and drowns it: a spill, though nobody is thrown (the
+ *  picture's Sink, thrown.ts). All game values. */
+export const WADE = 0.3, WADE_K = 0.4, DROWN = 0.9, DROWN_K = 0.15;
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** The same sequence every run, so the sheep graze the same way for the bot as for anyone. */
@@ -124,7 +127,7 @@ export class Survey {
     this.steer += ((this.slip !== 0 ? clamp(-0.6 * this.slip, -0.55, 0.55) : clamp(Math.atan((this.yaw * 1.4) / Math.max(Math.abs(this.v), 2)), -0.5, 0.5)) - this.steer) * Math.min(1, dt * 12);   // in a slide, opposite lock: the front wheel points where the bike is going
     const cx = this.slip !== 0 ? Math.sin(this.hd - this.slip) : fx, cz = this.slip !== 0 ? -Math.cos(this.hd - this.slip) : fz;   // the way it is going
     if (!this.air) {
-      const vmax = VMAX * (1 - 0.72 * this.bush) * (this.bog ? 0.36 : 1) * (1 - (1 - WADE_K) * this.wade);
+      const vmax = VMAX * (1 - 0.72 * this.bush) * (this.bog ? 0.36 : 1) * (1 - (1 - WADE_K) * this.wade) * (1 - (1 - DROWN_K / WADE_K) * clamp((-h - WADE) / (DROWN - WADE), 0, 1));
       let a = inp.thr * (knob ? 9.2 : 8) * Math.max(0, 1 - this.v / vmax) - G * slope * cs;
       a -= Math.sign(this.v) * (0.45 + 0.006 * this.v * this.v + (Math.abs(this.v) > vmax ? 7 * (Math.abs(this.v) - vmax) : 0) + (inp.brake ? 12 : 0));
       // sliding, the back tyre spins and drives less, and the bike scrubs off speed the more it is turned across its path; as the tyres bite again a little more
@@ -162,7 +165,7 @@ export class Survey {
       else { this.y = hn; this.vy = vyN; }
       this.x = nx; this.z = nz;
       this.pitch += (Math.atan(slope) - this.pitch) * Math.min(1, dt * 14);
-      if (h < -WADE) return this.spill('sea');
+      if (h < -DROWN) return this.spill('sea');
       // a trunk or a rock above a walk is a spill; slower, the bike is simply stopped against it. A shrub, a flax bush and toetoe give way and only drag (above).
       // It is the front of the bike that meets it (its tail, rolling back), or its middle when it is carried sideways into it.
       for (const [qx, qz] of [[this.x + fx * way, this.z + fz * way], [this.x, this.z]]) {
