@@ -41,6 +41,10 @@ export const SLIP_MAX = 1.3, SLIDE_YAW = 1.9, SLIDE_MU = 0.55;
  *  0.8 m). Deeper than `DROWN`, the water reaches the engine's intake and drowns it: a spill, though nobody is thrown (the
  *  picture's Sink, thrown.ts). All game values. */
 export const WADE = 0.3, WADE_K = 0.4, DROWN = 0.9, DROWN_K = 0.15;
+/** How far inside the edge of the land's square (m) the ride ends: past that line there is only the far country drawn for the
+ *  horizon (land.ts, at: a 300 m grid with nothing on it), and over the last 256 m the land fades into it. The bike is held at the
+ *  line and turned along it, as at a wall of scrub. From `EDGE_WARN` (m) short of it, heading out, the scene says to turn back. */
+export const EDGE = 200, EDGE_WARN = 150;
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** The same sequence every run, so the sheep graze the same way for the bot as for anyone. */
@@ -73,8 +77,10 @@ export class Survey {
   sheep: Sheep[] = []; ev: string[] = []; private rnd = rng(20150601); private toldT = -9; private bumpT = -9;
   /** What stands on the land (props.ts): kept clear of every place the ride sends a rider to, and of the flocks' ground. */
   readonly props: Props;
+  /** The line the ride ends at (EDGE): west, north, east and south (m). */
+  readonly lim: [x0: number, z0: number, x1: number, z1: number];
   constructor(readonly L: Land, readonly p: Params) {
-    this.props = buildProps(L, clearOf(p));
+    this.props = buildProps(L, clearOf(p)); this.lim = [L.box[0] + EDGE, L.box[1] + EDGE, L.box[0] + L.box[2] - EDGE, L.box[1] + L.box[2] - EDGE];
     [this.x, this.z] = p.start; this.hd = (p.start[2] * Math.PI) / 180; this.y = this.by = heightAt(L, this.x, this.z);
     this.found = p.marks.map(() => false); this.got = (p.powerups || []).map(() => false);
     this.safe = this.safeNext = [this.x, this.z, this.hd];
@@ -153,6 +159,8 @@ export class Survey {
         nx = this.x + mx; nz = this.z + mz; if (at(L, nx + fx * off, nz + fz * off)[2] > Math.max(WALL, g0)) { nx = this.x; nz = this.z; }
         this.glance(ux, uz, dt, inp); break;
       }
+      // the end of the ride (EDGE): the bike is held at the line and turned along it
+      { const [x0, z0, x1, z1] = this.lim; if (nx < x0 || nx > x1 || nz < z0 || nz > z1) { const ux = nx < x0 ? -1 : nx > x1 ? 1 : 0, uz = nz < z0 ? -1 : nz > z1 ? 1 : 0, l = Math.hypot(ux, uz); nx = clamp(nx, x0, x1); nz = clamp(nz, z0, z1); this.glance(ux / l, uz / l, dt, inp); } }
       // Over a crest, off a bank or a ledge. The ground can hold the bike up but cannot pull it down: where it falls away faster
       // than a thing falls, the bike's weight goes on along the path of a thing thrown, with the rise it had, and the wheels
       // drop after the ground as far as the springs let them (FREE). Past that the bike is in the air, at the speed its weight
@@ -181,7 +189,7 @@ export class Survey {
       if ((this.safeT += dt) > 1.2 && grad < 0.45 && (coast > 45 || this.shore(h)) && grow < 0.6 && this.v > 2 && pd > pg + 2.5) { this.safeT = 0; this.safe = this.safeNext; this.safeNext = [this.x, this.z, this.hd]; }
     } else {
       this.airT += dt; this.vy -= G * dt; this.y += this.vy * dt;
-      this.x += cx * this.vh * dt; this.z += cz * this.vh * dt;
+      this.x = clamp(this.x + cx * this.vh * dt, this.lim[0], this.lim[2]); this.z = clamp(this.z + cz * this.vh * dt, this.lim[1], this.lim[3]);
       this.pitch += (clamp(Math.atan2(this.vy, Math.max(this.vh, 3)) * 0.55, -0.5, 0.5) - this.pitch) * Math.min(1, dt * 4);
       const hn = heightAt(L, this.x, this.z);
       // a trunk stops a bike in the air as it does one on the ground; a rock does unless the bike is over the top of it
@@ -237,6 +245,11 @@ export class Survey {
     return null;
   }
   nearSite() { return Math.hypot(this.p.site[0] - this.x, this.p.site[1] - this.z) < 16; }
+  /** How far the bike is from the line the ride ends at (EDGE), and the way out across its nearest side (a unit vector, x east, z south). */
+  toEdge(): [d: number, ux: number, uz: number] {
+    const [x0, z0, x1, z1] = this.lim, d: [number, number, number][] = [[this.x - x0, -1, 0], [this.z - z0, 0, -1], [x1 - this.x, 1, 0], [z1 - this.z, 0, 1]];
+    return d.reduce((a, b) => (b[0] < a[0] ? b : a));
+  }
   /** The sheep: they graze round where they were put, run from the bike well before it reaches them, and keep off the faces. */
   private flock(dt: number) {
     const L = this.L, moving = Math.abs(this.v) > 1.5 && this.stun <= 0;

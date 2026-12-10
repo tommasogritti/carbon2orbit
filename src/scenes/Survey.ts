@@ -4,7 +4,7 @@ import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
 import { can3d, getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
 import { buildLand, heightAt, at, type Land, type Raw } from '../survey/land';
-import { Survey, Bot, VMAX, type Params, type Input, clearOf } from '../survey/model';
+import { Survey, Bot, VMAX, EDGE_WARN, type Params, type Input, clearOf } from '../survey/model';
 import { Track, seat, TN, TC, type Seat } from '../survey/track';
 import { Spill, Sink, Roost, WATER, type Soil } from '../survey/thrown';
 import { RideScore } from '../survey/score';
@@ -70,7 +70,7 @@ export class SurveyScene extends Phaser.Scene {
     this.roost = new Roost(); this.wake = new Float32Array(WAKES * 4); this.wakeB = [0, 0, 0, 0]; this.mist = 0; this.spill = undefined; this.sink = undefined; this.tear = 0; this.blink = 0; this.score = undefined;
   }
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
-    return { title: 'The open ride', rows: [['↑', 'Throttle'], ['↓', 'Brake'], ['← →', 'Steer'], ['Space', 'Hop; at the site, stopped, drive in the stake'], ['Shift or C', 'Slide: hold it and steer to swing the back wheel round, for a tight turn at speed. Let go and the tyres bite again. Too far round and the bike goes down: steer against it to hold it'], ['Humps', 'The humps and banks with bare, worn tops throw the bike into the air when it is going fast. A hop at the crest throws it further: too far, and it comes down too hard'], ['Enter', 'Change the camera'], ['Pick-up', 'Knobbly tyres: the wet gully floors cannot hold you, and they bite for a higher hop. They last 40 seconds.'], ['Map', `${TOUCH ? 'Top' : 'Bottom'} right, the whole peninsula, north up: the arrow is you, the pale wedge the way you look. Amber flags: the marks still to find, the largest the nearest; the ring: the site. A red box, a white star, a blue square and green dots: things hidden on the land. Blue is water (pale: shallow enough to ride), red-brown a face too steep to ride, dark green scrub that stops the bike.`]],
+    return { title: 'The open ride', rows: [['↑', 'Throttle'], ['↓', 'Brake'], ['← →', 'Steer'], ['Space', 'Hop; at the site, stopped, drive in the stake'], ['Shift or C', 'Slide: hold it and steer to swing the back wheel round, for a tight turn at speed. Let go and the tyres bite again. Too far round and the bike goes down: steer against it to hold it'], ['Humps', 'The humps and banks with bare, worn tops throw the bike into the air when it is going fast. A hop at the crest throws it further: too far, and it comes down too hard'], ['Enter', 'Change the camera'], ['Pick-up', 'Knobbly tyres: the wet gully floors cannot hold you, and they bite for a higher hop. They last 40 seconds.'], ['Map', `${TOUCH ? 'Top' : 'Bottom'} right, the whole peninsula, north up: the arrow is you, the pale wedge the way you look. Amber flags: the marks still to find, the largest the nearest; the ring: the site. A red box, a white star, a blue square and green dots: things hidden on the land. Blue is water (pale: shallow enough to ride), red-brown a face too steep to ride, dark green scrub that stops the bike. The red line round it is where the ride ends.`]],
       note: `Ride to every survey mark, in any order, then to the site, where a tripod stands. Keep back from the cliff edges. The shore under them can be ridden where it lies dry, and water slowly, the deeper the slower: past the seat it drowns the engine; the cliffs break in places, and west of the site a grassy ramp runs down to it. The scrub in the gullies is too thick to ride through, and a tree or a rock stops the bike, or throws you if you hit it fast; shrubs, flax and toetoe give way and slow you. Three stars for no spills inside ${Math.round(this.p.par / 60)} minutes: the sun is on the horizon when the time is up.\n${(DATA[this.p.data || 'mahia'] || DATA.mahia).credit}` };
   }
   create() {
@@ -344,6 +344,8 @@ export class SurveyScene extends Phaser.Scene {
       const [sx, sy, zf] = this.project(x, heightAt(this.land, x, z) + 2.2 + 0.25 * Math.sin(this.t * 2 + i), z), s = clamp(34 / Math.max(zf, 1), 0.07, 1.1);
       im.setVisible(zf > 2 && zf < 700 && sx > -20 && sx < W + 20).setPosition(sx, sy).setScale(s / 4); });
     if (m.allFound && m.nearSite() && Math.abs(m.v) < 5 && this.capT < 0) this.say('Space: drive in the stake', 0.3);
+    // near the end of the ride (model.ts, EDGE), heading out, or held at its line
+    { const [d, ux, uz] = m.toEdge(); if (this.capT < 0 && m.stun <= 0 && (d < 1 || (d < EDGE_WARN && Math.sin(m.hd) * ux - Math.cos(m.hd) * uz > 0.25))) this.say('Turn back! The map ends here', 0.3); }
     this.drawMap();
   }
   /** The map in the corner: the whole land, north up, and on it the marks still to find (amber flags, the nearest the larger;
@@ -356,6 +358,10 @@ export class SurveyScene extends Phaser.Scene {
     // where a place falls on it (the table's cell i is the picture's pixel i)
     const at = (x: number, z: number): [number, number] => [x0 + clamp(((x - L.x0) / L.step + 0.5 - i0) * sc, 0, mw), y0 + clamp(((z - L.z0) / L.step + 0.5 - j0) * sc, 0, mh)];
     const flag = (x: number, z: number, col: number, a: number, sc: number) => { const [fx, fy] = at(x, z); g.lineStyle(0.55, col, a).lineBetween(fx, fy, fx, fy - 4.2 * sc); g.fillStyle(col, a).fillTriangle(fx, fy - 4.2 * sc, fx + 2.8 * sc, fy - 3.3 * sc, fx, fy - 2.4 * sc).fillCircle(fx, fy, 0.45); };
+    // the line the ride ends at (model.ts, EDGE), and what lies past it dimmed
+    { const [ax, ay] = at(m.lim[0], m.lim[1]), [bx, by] = at(m.lim[2], m.lim[3]);
+      g.fillStyle(0x000000, 0.4).fillRect(x0, y0, mw, ay - y0).fillRect(x0, by, mw, y0 + mh - by).fillRect(x0, ay, ax - x0, by - ay).fillRect(bx, ay, x0 + mw - bx, by - ay);
+      g.lineStyle(0.5, 0xff8a6a, 0.8).strokeRect(ax, ay, bx - ax, by - ay); }
     // the way the camera looks, under everything else
     const [bx, by] = at(m.x, m.z), hd = this.camHd, w = 0.55, r = 8;
     g.fillStyle(0xffffff, 0.2).fillTriangle(bx, by, bx + Math.sin(hd - w) * r, by - Math.cos(hd - w) * r, bx + Math.sin(hd + w) * r, by - Math.cos(hd + w) * r);
