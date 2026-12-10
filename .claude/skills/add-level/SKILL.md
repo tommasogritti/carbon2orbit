@@ -22,7 +22,7 @@ How the code works is in [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md). 
 4. **Give the chapter its own world.** Draw what the level needs in `src/backdrops.ts` or `src/art.ts` with the canvas helpers, from the reference sheet (its layout, silhouettes, colours and markings, simplified):
    - a backdrop built from things that were really there, read left to right as a walk through the chapter (a platform theme can also take the cinematic hi-fi look and, after it, a 3D set in XG: follow [HIFI.md](HIFI.md));
    - on platform levels: enemies and power-ups that belong to this chapter, each explained by a fact, and each power-up changing how the character looks as well as what they can do;
-   - an easter egg with a sourced fact, and on exploratory levels a hidden blueprint that unlocks a secret node (`unlocks`, plus an entry in `BONUS`).
+   - an easter egg with a sourced fact (a level may hold a second one, `egg2`, passed to `finish` as `egg2`), and on exploratory levels a hidden blueprint that unlocks a secret node (`unlocks`, plus an entry in `BONUS`).
    Done when a screenshot of the level could not be mistaken for any other level, and everything in it traces to the reference sheet or a sourced fact.
 
 5. **Make it winnable and explain itself.** Run `?level=<id>&auto=1` in a visible browser tab and read `window.__g2o.last`. Open the controls panel with `H` at each phase. Done when the bot finishes with three stars, existing levels of the same mechanic still do, `npm run build` passes (and `npm run sim` for launch changes), and the panel lists every key the level uses.

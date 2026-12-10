@@ -5,7 +5,7 @@
 // flax on damp ground and along the cliff tops; toetoe on the banks; shrubs everywhere a little, thick on the steeper faces and
 // round the bush; wind-shaped trees in stands; rocks on steep faces, under the cliffs and on the shore. Nothing stands on a
 // hump or a bank (land.ts), and no trunk or rock where a bike that leaves one flies and comes down: a tree there is a shrub.
-import { at, hash, heightAt, sstep, vnoise, type Clear, type Land } from './land';
+import { at, hash, heightAt, sstep, vnoise, wayAt, type Clear, type Land } from './land';
 
 export const TREE = 1, FLAX = 2, TOE = 3, ROCK = 4, BUSH = 5, BIG = 6;
 /** What a bike cannot be ridden through: wood and stone, a tree's trunk and a rock. The smaller plants (a shrub, a flax bush, toetoe)
@@ -48,6 +48,7 @@ export function buildProps(L: Land, clear: Clear[]): Props {
     const [h, coast, grow, wet] = at(L, x, z); if (h < 0.9 || grow > 0.9) continue;
     const sl = Math.hypot(heightAt(L, x + 3, z) - heightAt(L, x - 3, z), heightAt(L, x, z + 3) - heightAt(L, x, z - 3)) / 6; if (sl > 0.62) continue;
     if (clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) continue;
+    if (wayAt(L, x, z) < 7) continue;                                                                                // nor on a way down taken back through a cliff's cut (grade in land.ts)
     const I = Math.min(L.n - 1, Math.max(0, Math.round((x - L.x0) / L.step))), J = Math.min(L.n - 1, Math.max(0, Math.round((z - L.z0) / L.step))), cut = Math.max(0, -L.land[(J * L.n + I) * 4 + 2]);
     const grove = vnoise(x / 190 + 31, z / 190 + 17) * 0.6 + vnoise(x / 60 + 5, z / 60 + 9) * 0.4, swathe = vnoise(x / 110 + 3, z / 110 + 44) * 0.6 + vnoise(x / 37 + 8, z / 37 + 1) * 0.4;
     const tuss = vnoise(x / 90 + 71, z / 90 + 13) * 0.6 + vnoise(x / 29 + 2, z / 29 + 6) * 0.4, stony = vnoise(x / 130 + 9, z / 130 + 27) * 0.6 + vnoise(x / 41 + 4, z / 41 + 3) * 0.4;

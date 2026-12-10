@@ -1,7 +1,7 @@
 // Score, and the leaderboard card. The board is online when a Cloudflare Worker is configured (see leaderboard/README.md);
 // without one the card still shows your own score. In `npm run dev` a local stand-in answers at /__lb.
 import { save, showCard, DEV } from './core';
-import { ALL, BONUS, PEOPLE } from './content';
+import { ALL, BONUS, PEOPLE, eggsIn } from './content';
 import { VERSION, SEASON } from './version';
 import { POINTS, SPEED_MAX, scoreOf, cleanName } from '../leaderboard/src/rules.js';
 
@@ -16,7 +16,7 @@ export function tally() {
   const playable = ALL().filter((d) => d.mechanic && d.status !== 'announced');
   const done = playable.filter((d) => save.done[d.id]);
   const t = { stars: done.reduce((n, d) => n + save.done[d.id], 0), points: done.reduce((n, d) => n + (save.pts[d.id] ?? save.done[d.id] * 100), 0), levels: done.length, eggs: Object.keys(save.eggs).length, secrets: Object.keys(save.unlocks).length, people: Object.keys(save.met).length };
-  const max = scoreOf({ points: playable.length * 3 * POINTS.star * SPEED_MAX, eggs: ALL().filter((d) => d.egg).length, secrets: BONUS.length, people: PEOPLE.length });
+  const max = scoreOf({ points: playable.length * 3 * POINTS.star * SPEED_MAX, eggs: ALL().reduce((n, d) => n + eggsIn(d), 0), secrets: BONUS.length, people: PEOPLE.length });
   return { ...t, score: scoreOf(t) as number, max: max as number, of: playable.length };
 }
 export async function top(limit = 15): Promise<Entry[]> {

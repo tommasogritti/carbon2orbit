@@ -18,6 +18,9 @@ export interface Land extends SurveyTex {
   credit: string;
   /** The humps and banks the game has raised on it (humps, below). */
   humps: Hump[];
+  /** How far each cell of the table is from the nearest way down taken back through a cliff's cut (grade, below; m, 1e9 where none is near). */
+  way: Float32Array;  /** How open each cell is to the swell, 0..1 (swell, below): only the picture reads it, for its surf and swash. */
+  sea: Float32Array;
 }
 /** A place a level keeps clear: a mark, the start, the site, a flock's ground (x, z and how far round it, m). */
 export type Clear = [x: number, z: number, r: number];
@@ -60,6 +63,32 @@ function coastDist(on: Uint8Array, N: number) {
   const inl = pass(1), out = pass(0), r = new Float32Array(N * N);
   for (let k = 0; k < N * N; k++) r[k] = on[k] ? inl[k] - 0.5 : -(out[k] - 0.5);
   return r;
+}
+/** How open the water is to the swell, 0..1 a cell, and the shore beside it. The swell lives in water deeper than 1.5 m. It runs
+ *  in over the shallows as far as they let it, spending itself the faster the shallower the water (a metre of path in 20 cm
+ *  of water costs two and a half), and no further than a bar that stands within 8 cm of the surface: it is open water within
+ *  some 15 m of the deep sea, and gone by 55 m. A pool or a channel on the platform it cannot reach lies calm. Dry sand and
+ *  rock beside open water take its figure, less a twentieth for each metre back from it, up to 1.5 m over the still level: the
+ *  swash runs up there. Only the picture reads this (the surf, its foam and the wet sand in gfx3d/survey.ts); the rules know
+ *  only the still sea. */
+function swell(land: Float32Array, N: number, fs: number) {
+  const NN = N * N, cost = new Float32Array(NN).fill(1e9), wt = new Float32Array(NN), out = new Float32Array(NN);
+  for (let k = 0; k < NN; k++) { const d = -land[k * 4]; wt[k] = d > 0.08 ? 1 + 1.5 * (1 - sstep(0.2, 1.2, d)) : 0; if (d > 1.5) cost[k] = 0; }
+  const D = fs, DD = fs * Math.SQRT2;
+  const relax = (k: number, n: number, d: number) => { if (wt[n] > 0 && cost[n] + d * 0.5 * (wt[k] + wt[n]) < cost[k]) cost[k] = cost[n] + d * 0.5 * (wt[k] + wt[n]); };
+  for (let it = 0; it < 3; it++) {   // (a few sweeps each way: the way round a reef can turn back on itself)
+    for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; if (wt[k] === 0 || cost[k] === 0) continue; relax(k, k - 1, D); relax(k, k - N, D); relax(k, k - N - 1, DD); relax(k, k - N + 1, DD); }
+    for (let j = N - 2; j > 0; j--) for (let i = N - 2; i > 0; i--) { const k = j * N + i; if (wt[k] === 0 || cost[k] === 0) continue; relax(k, k + 1, D); relax(k, k + N, D); relax(k, k + N + 1, DD); relax(k, k + N - 1, DD); }
+  }
+  // water too thin to pass the swell on (a bar's top, the very edge) still takes it from the water beside it
+  const fringe = (k: number) => wt[k] === 0 && land[k * 4] < 0, take = (k: number, n: number, d: number) => { if (wt[n] > 0 && cost[n] + d < cost[k]) cost[k] = cost[n] + d; };
+  for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; if (!fringe(k)) continue; take(k, k - 1, D); take(k, k + 1, D); take(k, k - N, D); take(k, k + N, D); take(k, k - N - 1, DD); take(k, k - N + 1, DD); take(k, k + N - 1, DD); take(k, k + N + 1, DD); }
+  for (let k = 0; k < NN; k++) out[k] = wt[k] > 0 || fringe(k) ? 1 - sstep(15, 55, cost[k]) : 0;
+  // and the dry shore beside open water (never the water of a pool it cannot reach)
+  const shore = (k: number) => land[k * 4] >= 0 && land[k * 4] < 1.5, give = (k: number, n: number, d: number) => { if (out[n] - d * 0.05 > out[k]) out[k] = out[n] - d * 0.05; };
+  for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; if (!shore(k)) continue; give(k, k - 1, D); give(k, k - N, D); give(k, k - N - 1, DD); give(k, k - N + 1, DD); }
+  for (let j = N - 2; j > 0; j--) for (let i = N - 2; i > 0; i--) { const k = j * N + i; if (!shore(k)) continue; give(k, k + 1, D); give(k, k + N, D); give(k, k + N + 1, DD); give(k, k + N - 1, DD); }
+  return out;
 }
 /** A box blur, `r` cells each way. */
 function blur(src: Float32Array, n: number, r: number) {
@@ -137,7 +166,7 @@ function carve(h: Float32Array, N: number, x0: number, z0: number, fs: number, l
  *  Their crests and upper sides are worn to the earth, as a knoll is where stock camp on it: that is how a rider tells one from far off.
  *  They are raised in the table of heights itself, each cell's share the mean of the shape over the cell (a lip finer than the
  *  table's grain would show as steps), so the rules, the picture, the shadows and the tyre marks all have them without being told. */
-function raise(land: Float32Array, N: number, x0: number, z0: number, fs: number, cut: Float32Array, clear: Clear[]): Hump[] {
+function raise(land: Float32Array, N: number, x0: number, z0: number, fs: number, cut: Float32Array, clear: Clear[], way: Float32Array): Hump[] {
   const out: Hump[] = [], shapes: ((u: number, v: number) => number)[] = [], wears: ((u: number, v: number) => number)[] = [], G = 96, size = (N - 1) * fs, M = Math.floor(size / G);
   const cell = (x: number, z: number) => Math.min(N - 1, Math.max(0, Math.round((z - z0) / fs))) * N + Math.min(N - 1, Math.max(0, Math.round((x - x0) / fs)));
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
@@ -169,7 +198,7 @@ function raise(land: Float32Array, N: number, x0: number, z0: number, fs: number
     // the ground it would stand on, and a little more: no sea, no face, no scrub, nothing steep
     const reach = Math.max(along, wide) + 10, rc = Math.ceil(reach / fs); let ok = true;
     for (let b = -rc; b <= rc && ok; b++) for (let a = -rc; a <= rc; a++) { if (a * a + b * b > rc * rc) continue; const k = cell(x + a * fs, z + b * fs);
-      if (land[k * 4] < 3 || land[k * 4 + 1] < 85 || cut[k] > 0.3 || land[k * 4 + 2] > 0.5 || Math.hypot(land[k * 4 + 4] - land[k * 4 - 4], land[(k + N) * 4] - land[(k - N) * 4]) / (2 * fs) > 0.42) { ok = false; break; } }
+      if (land[k * 4] < 3 || land[k * 4 + 1] < 85 || cut[k] > 0.3 || way[k] < TRACK_EASE + 4 || land[k * 4 + 2] > 0.5 || Math.hypot(land[k * 4 + 4] - land[k * 4 - 4], land[(k + N) * 4] - land[(k - N) * 4]) / (2 * fs) > 0.42) { ok = false; break; } }
     // where a bike that leaves it comes down: no scrub there either
     for (const d of [24, 36, 48]) for (const [ax, az] of [[ux, uz], [-ux, -uz], [-uz, ux], [uz, -ux]]) if (land[cell(x + ax * d, z + az * d) * 4 + 2] > 0.8 || land[cell(x + ax * d, z + az * d) * 4] < 2) ok = false;
     if (!ok || clear.some(([cx, cz, cr]) => Math.hypot(cx - x, cz - z) < cr + reach)) continue;
@@ -187,6 +216,39 @@ function raise(land: Float32Array, N: number, x0: number, z0: number, fs: number
 }
 
 /** The lands already laid out (a level played again does not wait for its land twice): one for each list of places kept clear. */
+/** The ways down that the cliffs' cut (carve) closed. The cut is the game's guess, and where a track the map has goes down
+ *  through a face it cut, the cut has made a wall of ground that falls to the shore gently: on the one such track, west of the
+ *  site, the laser survey of 2020-21 has the ground falling 93 m to the shore and never steeper than 0.27 over 16 m, where the
+ *  cut made it 0.79. So the cut is taken back along such a line, as a ramp is built: the line is given a grade no steeper than
+ *  `TRACK_GRADE` (as much taken out of the ground above as is laid down below), the ground across it is brought to that grade
+ *  for `TRACK_W` metres either side and eased back to its own by `TRACK_EASE`, and what stands on the land and the humps keep
+ *  off it. The track itself is not drawn: near the tip the map's tracks are today's roads to the pad, and the level is set
+ *  before there was a road (README.md). A track that crosses no cut face is left as the survey has it. Returns how far each
+ *  cell is from the nearest such line (m, 1e9 where none is near). */
+export const TRACK_GRADE = 0.35, TRACK_W = 6, TRACK_EASE = 22;
+function grade(h: Float32Array, cut: Float32Array, N: number, x0: number, z0: number, fs: number, tracks: number[][]) {
+  const H = (x: number, z: number) => { const a = Math.min(N - 1.001, Math.max(0, (x - x0) / fs)), b = Math.min(N - 1.001, Math.max(0, (z - z0) / fs)), i = Math.floor(a), j = Math.floor(b), fx = a - i, fy = b - j, q = j * N + i;
+    return (h[q] * (1 - fx) + h[q + 1] * fx) * (1 - fy) + (h[q + N] * (1 - fx) + h[q + N + 1] * fx) * fy; };
+  const best = new Float32Array(N * N).fill(1e9), to = new Float32Array(N * N), r = Math.ceil(TRACK_EASE / fs);
+  for (const p of tracks || []) {
+    // the track's line every 3 m or so, and how far along it each point is
+    const xs: number[] = [], zs: number[] = [], s: number[] = [];
+    for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], len = Math.hypot(p[i + 2] - ax, p[i + 3] - az), m = Math.max(1, Math.ceil(len / 3));
+      for (let q = xs.length ? 1 : 0; q <= m; q++) { xs.push(ax + ((p[i + 2] - ax) * q) / m); zs.push(az + ((p[i + 3] - az) * q) / m); s.push((s.length ? s[s.length - 1] : 0) + (xs.length > 1 ? len / m : 0)); } }
+    const n = xs.length, inSq = (k: number) => xs[k] > x0 && zs[k] > z0 && xs[k] < x0 + (N - 1) * fs && zs[k] < z0 + (N - 1) * fs;
+    let crosses = false; for (let k = 0; k < n && !crosses; k++) if (inSq(k)) { const q = Math.round((zs[k] - z0) / fs) * N + Math.round((xs[k] - x0) / fs); crosses = cut[q] > 3; }
+    if (!crosses) continue;
+    // the grade: the highest line under the ground and the lowest over it that are nowhere steeper than TRACK_GRADE, and halfway between them
+    const g = xs.map((x, k) => H(x, zs[k])), U = g.slice(), O = g.slice();
+    for (let k = 1; k < n; k++) { const d = TRACK_GRADE * (s[k] - s[k - 1]); U[k] = Math.min(U[k], U[k - 1] + d); O[k] = Math.max(O[k], O[k - 1] - d); }
+    for (let k = n - 2; k >= 0; k--) { const d = TRACK_GRADE * (s[k + 1] - s[k]); U[k] = Math.min(U[k], U[k + 1] + d); O[k] = Math.max(O[k], O[k + 1] - d); }
+    for (let k = 0; k < n; k++) { if (!inSq(k)) continue; const I0 = Math.round((xs[k] - x0) / fs), J0 = Math.round((zs[k] - z0) / fs), P = (U[k] + O[k]) / 2;
+      for (let J = Math.max(0, J0 - r); J <= Math.min(N - 1, J0 + r); J++) for (let I = Math.max(0, I0 - r); I <= Math.min(N - 1, I0 + r); I++) {
+        const d = Math.hypot(x0 + I * fs - xs[k], z0 + J * fs - zs[k]), q = J * N + I; if (d < best[q]) { best[q] = d; to[q] = P; } } }
+  }
+  for (let q = 0; q < N * N; q++) if (best[q] < TRACK_EASE) h[q] += (to[q] - h[q]) * (1 - sstep(TRACK_W, TRACK_EASE, best[q]));
+  return best;
+}
 const BUILT = new WeakMap<Raw, Map<string, Land>>();
 export function buildLand(raw: Raw, clear: Clear[] = []): Land {
   let by = BUILT.get(raw); if (!by) BUILT.set(raw, (by = new Map()));
@@ -199,7 +261,7 @@ function layOut(raw: Raw, clear: Clear[]): Land {
   const wide = blur(coarse, n, 4), wetC = new Float32Array(n * n);
   for (let k = 0; k < n * n; k++) wetC[k] = Math.min(1, Math.max(0, 0.5 + (wide[k] - coarse[k]) / 16));
   const h = finer(coarse, n, UP), wet = finer(blur(wetC, n, 1), n, UP);
-  const cut = carve(h, N, raw.x0, raw.z0, fs, raw.map.cliff);
+  const cut = carve(h, N, raw.x0, raw.z0, fs, raw.map.cliff), way = grade(h, cut, N, raw.x0, raw.z0, fs, raw.map.track);
   const on = new Uint8Array(N * N); for (let k = 0; k < N * N; k++) on[k] = h[k] > 0.4 ? 1 : 0;
   // the map's own: where bush and scrub stand today, the reefs that dry at low water, and the streams, which keep their gullies damp
   const wood = inside(raw.map.bush, N, raw.x0, raw.z0, fs), scrub = inside(raw.map.scrub, N, raw.x0, raw.z0, fs), reef = blur(Float32Array.from(inside(raw.map.rock, N, raw.x0, raw.z0, fs)), N, 3);
@@ -237,8 +299,9 @@ function layOut(raw: Raw, clear: Clear[]): Land {
     if (cut[k] > 0 && grow < 0.3) grow = -cut[k];                                                                     // (below zero, the same number says how deep the ground was cut: the picture bares the rock by it)
     land[k * 4] = y; land[k * 4 + 1] = d; land[k * 4 + 2] = grow; land[k * 4 + 3] = wet[k];
   }
-  const humps = raise(land, N, raw.x0, raw.z0, fs, cut, clear);
+  const humps = raise(land, N, raw.x0, raw.z0, fs, cut, clear, way);
   for (let k = 0; k < N * N; k++) if (land[k * 4] > hmax) hmax = land[k * 4];
+  const sea = swell(land, N, fs);
   // what grows (and, below zero, what was cut), smoothed: a lone high cell would stand as a pyramid; the picture gives the canopy its steep edge and its crowns
   { const gr = new Float32Array(N * N); for (let k = 0; k < N * N; k++) gr[k] = land[k * 4 + 2]; const gs = blur(gr, N, 1); for (let k = 0; k < N * N; k++) land[k * 4 + 2] = gs[k]; }
   // the far country: the rest of the peninsula and the coast across the bay, made finer, its high ground roughened into hill country
@@ -255,7 +318,7 @@ function layOut(raw: Raw, clear: Clear[]): Land {
   }
   return {
     n: N, land, box: [raw.x0 - fs / 2, raw.z0 - fs / 2, N * fs], fn, far, fbox: [fr.x0 - fstep / 2, fr.z0 - fstep / 2, fn * fstep], hmax, top,
-    step: fs, x0: raw.x0, z0: raw.z0, fstep, fx0: fr.x0, fz0: fr.z0, credit: raw.credit, humps,
+    step: fs, x0: raw.x0, z0: raw.z0, fstep, fx0: fr.x0, fz0: fr.z0, credit: raw.credit, humps, way, sea,
   };
 }
 
@@ -289,6 +352,8 @@ function tableH(L: Land, x: number, z: number) {
 export const BED = 2.6, BEDX = 0.21, BEDZ = 0.1;
 export function ledge(b: number) { const u = b / BED + 0.3 * Math.sin(b * 0.23) + 0.15 * Math.sin(b * 0.71 + 1.3), f = u - Math.floor(u); return BED * (sstep(0.3, 0.6, f) - f + 0.05); }
 export const heightAt = (L: Land, x: number, z: number) => at(L, x, z)[0];
+/** How far a place is from a way down taken back through a cliff's cut (grade; m, 1e9 where none is near): what stands on the land keeps off it. */
+export function wayAt(L: Land, x: number, z: number) { const I = Math.round((x - L.x0) / L.step), J = Math.round((z - L.z0) / L.step); return I < 0 || J < 0 || I >= L.n || J >= L.n ? 1e9 : L.way[J * L.n + I]; }
 /** The growth figure (at's third) past which scrub and bush stand too thick and too tall to ride through: a wall to the rules
  *  (model.ts), and where the picture's canopy stands up (canopy() in gfx3d/survey.ts, which has the same number as WALL). */
 export const WALL = 1.1;

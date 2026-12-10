@@ -133,13 +133,16 @@ export class Spill {
 export const CLODS = 64;
 /** How long the puff of dust lasts where a lump of earth comes down (s). */
 const PUFF = 0.55;
-/** How likely each kind of thing is to be thrown: turf, earth, stone, sand, and loose blades of grass (or leaves). */
-export type Soil = [turf: number, earth: number, stone: number, sand: number, blade: number];
+/** How likely each kind of thing is to be thrown: turf, earth, stone, sand, loose blades of grass (or leaves), and water (a tyre in the shallows). */
+export type Soil = [turf: number, earth: number, stone: number, sand: number, blade: number, water?: number];
+/** Only water. */
+export const WATER: Soil = [0, 0, 0, 0, 0, 1];
 /** The turf, the earth, the stones and the grass a tyre throws up: each on a path of its own until it meets the ground again. */
 export class Roost {
   /** For the picture, the `n` that are in the air, one after another: each one's place and size; from there to its other end (a
    *  lump is drawn out by how it moves, a blade of grass has a length and tumbles), and what it is (0.. turf, 1.. earth,
-   *  2.. stone, 3.. sand, 4.. a blade; the fraction is its own shade); and a ball that holds them all (size 0: there are none). */
+   *  2.. stone, 3.. sand, 4.. a blade, 5.. a puff of dust, 6.. a clump of spray; the fraction is its own shade, or for a puff
+   *  what is left of it); and a ball that holds them all (size 0: there are none). */
   readonly at = new Float32Array(CLODS * 4); readonly was = new Float32Array(CLODS * 4); n = 0; ball: [number, number, number, number] = [0, 0, 0, 0];
   private pos = new Float32Array(CLODS * 4); private tail = new Float32Array(CLODS * 4);   // each one's own place and size (0: none), and the same two things as above
   private v = new Float32Array(CLODS * 3); private drag = new Float32Array(CLODS); private age = new Float32Array(CLODS); private turn = new Float32Array(CLODS * 3);
@@ -147,14 +150,15 @@ export class Roost {
   /** Throw `n` of them from a place: (bx, bz) the way they go along the ground, `speed` how hard (m/s), `carry` the velocity of
    *  what throws them, `mix` how likely each kind is. */
   burst(n: number, x: number, y: number, z: number, bx: number, bz: number, speed: number, carry: V3, mix: Soil) {
-    const r = this.rnd, sum = mix[0] + mix[1] + mix[2] + mix[3] + mix[4] || 1;
+    const r = this.rnd, sum = mix[0] + mix[1] + mix[2] + mix[3] + mix[4] + (mix[5] || 0) || 1;
     for (let j = 0; j < n; j++) {
       const i = this.next; this.next = (i + 1) % CLODS;
-      let u = r() * sum, kind = 0; while (kind < 4 && u > mix[kind]) u -= mix[kind++];
+      let u = r() * sum, kind = 0; while (kind < 5 && u > (mix[kind] || 0)) u -= mix[kind++] || 0;
+      if (kind === 5) kind = 6;   // (5 is the puff of dust where a lump comes down)
       const el = 0.5 + 0.65 * r(), s = speed * (0.45 + 0.7 * r()) * (kind === 4 ? 0.8 : 1), side = (r() - 0.5) * 1.5, big = r();
-      this.pos.set([x + bx * 0.1 - bz * side * 0.05, y + 0.04, z + bz * 0.1 + bx * side * 0.05, kind === 0 ? 0.016 + 0.022 * big * big : kind === 1 ? 0.012 + 0.018 * big * big : kind === 4 ? 0.006 + 0.004 * big : 0.01 + 0.011 * big], i * 4);
+      this.pos.set([x + bx * 0.1 - bz * side * 0.05, y + 0.04, z + bz * 0.1 + bx * side * 0.05, kind === 0 ? 0.016 + 0.022 * big * big : kind === 1 ? 0.012 + 0.018 * big * big : kind === 4 ? 0.006 + 0.004 * big : kind === 6 ? 0.035 + 0.05 * big : 0.01 + 0.011 * big], i * 4);
       this.v.set([carry[0] + bx * s * Math.cos(el) - bz * side, carry[1] * 0.5 + s * Math.sin(el), carry[2] + bz * s * Math.cos(el) + bx * side], i * 3);
-      this.tail[i * 4 + 3] = kind + 0.999 * r(); this.drag[i] = kind === 4 ? 1.6 : kind === 0 ? 0.35 : kind === 2 ? 0.12 : 0.25; this.age[i] = 0;
+      this.tail[i * 4 + 3] = kind + 0.999 * r(); this.drag[i] = kind === 4 ? 1.6 : kind === 0 ? 0.35 : kind === 2 ? 0.12 : kind === 6 ? 1.1 : 0.25; this.age[i] = 0;
       this.turn.set([r() * 6.28, (r() < 0.5 ? -1 : 1) * (6 + 12 * r()), kind === 4 ? 0.06 + 0.08 * r() : 0], i * 3);
     }
   }
@@ -167,16 +171,18 @@ export class Roost {
     const p = this.pos, w = this.tail, v = this.v, tu = this.turn, SHUT = 0.011; let n = 0, cx = 0, cy = 0, cz = 0;
     for (let i = 0; i < CLODS; i++) {
       const a = i * 4, q = i * 3; if (!p[a + 3]) continue;
-      if (w[a + 3] >= 5) {   // a puff of dust where one came down: it spreads, lifts a little and thins away (kind 5, the fraction what is left of it)
+      if (w[a + 3] >= 5 && w[a + 3] < 6) {   // a puff of dust where one came down: it spreads, lifts a little and thins away (kind 5, the fraction what is left of it)
         const u = (this.age[i] += dt) / PUFF; if (u >= 1) { p[a + 3] = 0; continue; }
         p[a + 1] += 0.3 * dt; p[a + 3] = 0.05 + 0.3 * Math.sqrt(u); w[a] = w[a + 1] = w[a + 2] = 0; w[a + 3] = 5 + 0.999 * (1 - u);
         this.at.set(p.subarray(a, a + 4), n * 4); this.was.set(w.subarray(a, a + 4), n * 4); n++; cx += p[a]; cy += p[a + 1]; cz += p[a + 2]; continue;
       }
       const k = Math.exp(-dt * this.drag[i]); v[q + 1] = (v[q + 1] - G * dt) * (tu[q + 2] ? k : 1); v[q] *= k; v[q + 2] *= k; p[a] += v[q] * dt; p[a + 1] += v[q + 1] * dt; p[a + 2] += v[q + 2] * dt;
-      if ((this.age[i] += dt) > 1.4 || (v[q + 1] < 0 && p[a + 1] < heightAt(L, p[a], p[a + 2]) + 0.01)) {
+      const gy = heightAt(L, p[a], p[a + 2]);   // (what comes down on the sea stops at its surface)
+      if ((this.age[i] += dt) > 1.4 || (v[q + 1] < 0 && p[a + 1] < Math.max(gy, 0) + 0.01)) {
         const kd = Math.floor(w[a + 3]);
-        if (this.age[i] <= 1.4 && kd !== 2 && kd !== 4 && p[a + 3] > 0.014) { w[a + 3] = 5.999; this.age[i] = 0; p[a + 1] = heightAt(L, p[a], p[a + 2]) + 0.03; p[a + 3] = 0.05; continue; }   // earth, turf, sand: they land in a puff (stones and blades do not)
+        if (this.age[i] <= 1.4 && kd !== 2 && kd !== 4 && kd !== 6 && gy > 0.02 && p[a + 3] > 0.014) { w[a + 3] = 5.999; this.age[i] = 0; p[a + 1] = heightAt(L, p[a], p[a + 2]) + 0.03; p[a + 3] = 0.05; continue; }   // earth, turf, sand: they land in a puff (stones, blades and water do not)
         p[a + 3] = 0; continue; }
+      if (w[a + 3] >= 6) p[a + 3] = Math.min(p[a + 3] + 0.45 * dt, 0.3);   // a clump of spray spreads as it flies, from a handful of drops to a mist
       w[a] = (view[0] - v[q]) * SHUT; w[a + 1] = (view[1] - v[q + 1]) * SHUT; w[a + 2] = (view[2] - v[q + 2]) * SHUT;
       if (tu[q + 2]) { const ph = (tu[q] += tu[q + 1] * dt), len = tu[q + 2], up = Math.sin(ph * 0.7 + i); w[a] += Math.cos(ph) * len * (1 - 0.5 * up * up); w[a + 1] += up * len * 0.7; w[a + 2] += Math.sin(ph) * len * (1 - 0.5 * up * up); }   // a blade of grass: it has a length, and turns over as it falls
       this.at.set(p.subarray(a, a + 4), n * 4); this.was.set(w.subarray(a, a + 4), n * 4); n++; cx += p[a]; cy += p[a + 1]; cz += p[a + 2];

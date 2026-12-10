@@ -75,6 +75,8 @@ export interface Frame {
     pad: [number, number, number, number];    // the flash-forward's pad: its deck and heading; x > 1e5 until it stands
     veh: [number, number, number, number];    // the rocket's origin (the middle of stage one); 1 when shown
     box?: [number, number, number, number];   // the old shipping container: the middle of its floor (x, y, z) and its heading; left out: none
+    star?: [number, number, number, number];  // the Humanity Star on the shore (an easter egg): its middle (x, y, z), how much of it is in sight from the camera 0..1; left out: none
+    wake?: Float32Array; wakeB?: [number, number, number, number];   // rings on the water where the tyres went through it: 24 x (x, z, when on `time`, how hard; 0: none); a circle that holds them all (x, z, radius; 0: none), and how much mist the back tyre leaves in the air 0..1
     plume: [number, number, number, number];  // throttle, spread, 0, brightness
     smoke: number; tilt: number; frost: number;   // seconds since ignition (negative: none); the strongback's lean (rad); frost on the tanks 0..1
     sky: [number, number, number, number];    // cirrus, sun shafts, stars, how far the night sky has turned (rad)
@@ -150,9 +152,9 @@ export interface Frame {
   };
 }
 /** The eyes level's land, laid out by src/eyes/land.ts: n x n over its square (`box`: x0, z0, size). */
-const NONE4 = [0, 0, 0, 0], NO_CLODS = new Float32Array(64 * 4);
+const NONE4 = [0, 0, 0, 0], NO_CLODS = new Float32Array(64 * 4), NO_WAKE = new Float32Array(24 * 4);
 /** The survey level's land, laid out by src/survey/land.ts: n x n over its square and fn x fn over the far country (`box`: x0, z0, size). */
-export interface SurveyTex { n: number; land: Float32Array; box: [number, number, number]; fn: number; far: Float32Array; fbox: [number, number, number]; hmax: number; top: number }
+export interface SurveyTex { n: number; land: Float32Array; box: [number, number, number]; fn: number; far: Float32Array; fbox: [number, number, number]; hmax: number; top: number; sea?: Float32Array }   // (sea: how open each cell is to the swell, n x n)
 export interface EyesTex { n: number; land: Float32Array; cover: Uint8Array; road: Float32Array; box: [number, number, number]; hmax: number; top: number }
 /** The textures of one stretch of road, laid out by src/drive/world.ts. */
 /** The map's textures, laid out by scenes/map3d.ts from the HD look's land (looks/map.ts). */
@@ -353,6 +355,7 @@ export class Engine {
       this.vt[key] = t;
     };
     tex('land', d.n, gl.RGBA, gl.RGBA32F, d.land); tex('far', d.fn, gl.RED, gl.R32F, d.far);
+    if (d.sea) tex('sea', d.n, gl.RED, gl.R16F, d.sea); else tex('sea', 1, gl.RED, gl.R16F, new Float32Array([1]));   // (without it, all the sea is open)
     if (!this.vt.prop) { tex('prop', 1, gl.RGBA, gl.RGBA32F, new Float32Array([0, 0, 0, -1e4])); tex('propC', 1, gl.RED, gl.R32F, new Float32Array([-1e4])); }   // (until setSurveyProps: bare land)
     if (!this.vt.track) this.setSurveyTrack(1, new Uint8Array([0, 128, 128, 0]), []);   // (until the bike has ridden: unmarked ground)
     tex('sun', 1, gl.RGBA, gl.RGBA32F, new Float32Array([0, 1, 0, 1])); this.sunOn = false;   // (until setSurveySun: the shadows are marched)
@@ -544,8 +547,8 @@ export class Engine {
       uPad: [sv.pad[0] - sv.veh[0], sv.pad[1] - sv.veh[1], sv.pad[2] - sv.veh[2]], uPadK: [0, 0],
       uCloudN: Math.round(16 + 16 * this.quality), uAtmN: Math.round(8 + 6 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uWxK: sv.wx, uWxH: sv.wxh, uAir: [0, 0, 0, 0],
-      uLandT: [S.land, 4], uFarT: [S.far, 5], uPropT: [S.prop, 6], uPropC: [S.propC, 7], uTrackT: [S.track, 8], uSunT: [S.sun, 9], uShade: this.sunOn && sv.shade ? 1 : 0, uTrackB: sv.track, uTyre: sv.tyre, uLandB: [su.box[0], su.box[1], 1 / su.box[2], su.box[2]], uFarB: [su.fbox[0], su.fbox[1], 1 / su.fbox[2], su.fbox[2]], uLandK: [su.hmax, su.top, this.quality, sv.wind],
-      uBike: sv.bike, uBikeK: sv.bikeK, uRide: sv.ride, uFall: sv.fall || NONE4, uFallK: sv.fallK || NONE4, uClod: sv.clods?.at || NO_CLODS, uClodV: sv.clods?.was || NO_CLODS, uClodB: sv.clods?.ball || NONE4, uClodN: sv.clods?.n || 0, uMarks: sv.marks, uSheep: sv.sheep, uSheepY: sv.sheepY, uPadW: sv.pad, uBox: sv.box || [1e6, 0, 0, 0], uVeh: sv.veh, uSky: sv.sky,
+      uLandT: [S.land, 4], uFarT: [S.far, 5], uPropT: [S.prop, 6], uPropC: [S.propC, 7], uTrackT: [S.track, 8], uSunT: [S.sun, 9], uSeaT: [S.sea, 10], uShade: this.sunOn && sv.shade ? 1 : 0, uTrackB: sv.track, uTyre: sv.tyre, uLandB: [su.box[0], su.box[1], 1 / su.box[2], su.box[2]], uFarB: [su.fbox[0], su.fbox[1], 1 / su.fbox[2], su.fbox[2]], uLandK: [su.hmax, su.top, this.quality, sv.wind],
+      uBike: sv.bike, uBikeK: sv.bikeK, uRide: sv.ride, uFall: sv.fall || NONE4, uFallK: sv.fallK || NONE4, uClod: sv.clods?.at || NO_CLODS, uClodV: sv.clods?.was || NO_CLODS, uClodB: sv.clods?.ball || NONE4, uClodN: sv.clods?.n || 0, uMarks: sv.marks, uSheep: sv.sheep, uSheepY: sv.sheepY, uPadW: sv.pad, uBox: sv.box || [1e6, 0, 0, 0], uStar: sv.star || [1e6, 0, 0, 0], uWake: sv.wake || NO_WAKE, uWakeB: sv.wakeB || NONE4, uVeh: sv.veh, uSky: sv.sky,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (f.grain && this.progs.grain) { const gr = f.grain; this.use('grain', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],

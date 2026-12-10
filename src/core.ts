@@ -375,7 +375,7 @@ export function who(s: Phaser.Scene, def: LevelDef, x: number, y: number, young 
 }
 
 /** Shared end-of-level flow: save, show the result card, return to the map. */
-export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean; stars?: number; title: string; text: string; egg?: boolean; secret?: boolean }) {
+export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean; stars?: number; title: string; text: string; egg?: boolean; egg2?: boolean; secret?: boolean }) {
   // A level can be told in several acts: `params.then` names the next mechanic and its params. A successful act hands
   // over to the next one with a short card in between; stars are the worst of the acts, and nothing is saved until the last.
   const nxt = def.params?.then as { mechanic: string; params: any; intro?: string; how?: string } | undefined;
@@ -401,12 +401,15 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
   }
   const speedLine = !r.success ? '' : scored ? `<p class="src">Played at ×${avg.toFixed(2).replace(/\.?0+$/, '')} speed on average: ${factor === 1 ? `${earned} points` : `score ×${factor} = ${earned} points`}${save.pts[def.id] > earned ? ` (your best here is ${save.pts[def.id]})` : ''}. Press + or − in a level to change speed.</p>` : `<p class="src">Free play: this run is not scored or saved. Press P on the map to pick another level, or to leave free play.</p>`;
   if (r.egg && def.egg && scored) save.eggs[def.id] = true;
+  if (r.egg2 && def.egg2 && scored) save.eggs[def.id + '+2'] = true;
   const fresh = !!(scored && r.success && r.secret && def.unlocks && !save.unlocks[def.unlocks]);
   if (scored && r.success && r.secret && def.unlocks) save.unlocks[def.unlocks] = true;
   if (scored) { save.at = def.id; persist(); } else free.at = def.id;
   const stars = r.success ? `<div class="stars">${'★'.repeat(r.stars || 1)}${'☆'.repeat(3 - (r.stars || 1))}</div>` : '';
   const eggFound = scored ? save.eggs[def.id] : r.egg;
-  const egg = def.egg ? (eggFound ? `<p class="fact"><b>Easter egg found:</b> ${def.egg}</p>` : `<p class="src">There is an easter egg hidden in this level…</p>`) : '';
+  const egg2Found = scored ? save.eggs[def.id + '+2'] : r.egg2, both = def.egg && def.egg2;
+  const egg = (def.egg ? (eggFound ? `<p class="fact"><b>Easter egg found:</b> ${def.egg}</p>` : `<p class="src">There is an easter egg hidden in this level…</p>`) : '')
+    + (def.egg2 ? (egg2Found ? `<p class="fact"><b>Easter egg found:</b> ${def.egg2}</p>` : `<p class="src">There is ${both ? 'another' : 'an'} easter egg hidden in this level…</p>`) : '');
   const bonus = def.unlocks && scored ? byId(def.unlocks) : undefined; // in free play every secret is already on the map
   const secret = !bonus ? '' : save.unlocks[bonus.id] ? `<p class="fact unlock"><b>${fresh ? 'Secret unlocked' : 'Secret found'}:</b> “${bonus.title}” is now on the map, branching off this node.</p>` : `<p class="src">${def.params?.secretHint || 'A blueprint is hidden somewhere in this level. You will need a power-up to reach it.'}</p>`;
   const html = `${r.success ? patchImg(def.id) : ''}<div class="kicker">${def.title.toUpperCase()} · ${r.success ? 'MISSION SUCCESS' : 'ANOMALY'}</div><h1>${r.title}</h1>${stars}<p>${r.text}</p>${r.success ? `<p class="fact"><b>What really happened:</b> ${def.after}</p>` : ''}${speedLine}${r.success ? watchLink(def) : ''}${egg}${r.success ? secret : ''}`;

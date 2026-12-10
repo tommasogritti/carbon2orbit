@@ -12,6 +12,7 @@ export interface Params {
   marks: [x: number, z: number, note: string][];
   site: [x: number, z: number];
   egg?: [number, number]; secret?: [number, number];
+  egg2?: [number, number];   // a second egg (the Humanity Star on the shore under the western rim)
   powerups?: [code: string, x: number, z: number][];
   flocks?: [x: number, z: number, n: number][];
   /** The words that are the level's own: what the site is called on the screen, the last shot's three pairs of lines, the result's title and its closing sentences. */
@@ -33,6 +34,10 @@ const FREE = 0.14;
  *  before it goes down (rad, about 75°), how fast the back comes round at full lock (rad/s), and the grip a sliding tyre still
  *  has on grass (a share of its weight): what turns the bike's path after its nose. All game values. */
 export const SLIP_MAX = 1.3, SLIDE_YAW = 1.9, SLIDE_MU = 0.55;
+/** The sea. Its surface is at 0, and the shore under the cliffs, the sand and the platform the sea has cut, lies dry above it as
+ *  the picture draws it: a bike rides it as it rides the land. Water shallower than `WADE` (m) is ridden through, slowly: at
+ *  that depth the bike makes `WADE_K` of its top speed. Deeper, the water drowns the engine: a spill. All game values. */
+export const WADE = 0.3, WADE_K = 0.4;
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** The same sequence every run, so the sheep graze the same way for the bot as for anyone. */
@@ -42,17 +47,19 @@ function rng(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6d2b7
  *  everywhere the ride sends a rider to, and the flocks' ground. */
 export function clearOf(p: Params): Clear[] {
   const clear: Clear[] = [[p.site[0], p.site[1], 140], [p.start[0], p.start[1], 26], ...p.marks.map(([x, z]): Clear => [x, z, 15]), ...(p.flocks || []).map(([x, z]): Clear => [x, z, 27]), ...(p.powerups || []).map(([, x, z]): Clear => [x, z, 13])];
-  if (p.egg) clear.push([p.egg[0], p.egg[1], 20]); if (p.secret) clear.push([p.secret[0], p.secret[1], 13]);
+  if (p.egg) clear.push([p.egg[0], p.egg[1], 20]); if (p.secret) clear.push([p.secret[0], p.secret[1], 13]); if (p.egg2) clear.push([p.egg2[0], p.egg2[1], 8]);
   return clear;
 }
 
 export class Survey {
   x = 0; z = 0; y = 0; hd = 0; v = 0; vy = 0; vh = 0; yaw = 0;
   air = false; airT = 0; lean = 0; pitch = 0; steer = 0; spin = 0; stand = 0; dust = 0; bog = 0; bush = 0;
+  /** How deep the water the wheels are in is, as a share of `WADE` (0 on dry ground). */
+  wade = 0;
   /** In a slide: how far the bike's nose is turned from the way it is going (rad; plus is to the right). The bike goes the way
    *  `hd - slip` points. It is 0, exactly, until the rider slides, and the tyres bring it back to 0 once he lets go. */
   slip = 0; sliding = false;
-  t = 0; crashes = 0; found: boolean[]; staked = false; egg = false; secret = false; power = ''; powerT = 0; got: boolean[];
+  t = 0; crashes = 0; found: boolean[]; staked = false; egg = false; egg2 = false; secret = false; power = ''; powerT = 0; got: boolean[];
   stun = 0; why = ''; safe: [number, number, number];
   /** The bike's own weight, what rides on its springs: how high it is and how fast it is rising. On the ground it is the ground's
    *  height and the ground's rate, except where the ground is falling away from under it (sub, below). */
@@ -88,6 +95,8 @@ export class Survey {
     for (let i = 0; i < n; i++) this.sub(dt / n, i === 0 ? inp : { ...inp, hop: false, act: false });
     this.flock(dt);
   }
+  /** Low dry ground by the sea, with no water within 7 m: somewhere to be put back to after a spill on the shore. */
+  private shore(h: number) { const L = this.L, x = this.x, z = this.z; return h > 0.3 && h < 6 && Math.min(heightAt(L, x + 7, z), heightAt(L, x - 7, z), heightAt(L, x, z + 7), heightAt(L, x, z - 7)) > 0.05; }
   private spill(why: string, hitAt?: [number, number]) { this.crashes++; this.stun = STUN; this.why = why; this.fell = [this.v, this.vy]; this.fellSlip = this.slip; this.hitAt = hitAt; this.v = 0; this.vy = 0; this.air = false; this.yaw = 0; this.slip = 0; this.sliding = false; this.ev.push('spill:' + why); }
   private sub(dt: number, inp: Input) {
     const L = this.L; this.t += dt;
@@ -100,7 +109,7 @@ export class Survey {
     const knob = this.power === 'K', fx = Math.sin(this.hd), fz = -Math.cos(this.hd);
     const [h, coast, grow, wet] = at(L, this.x, this.z), [slope, cross] = this.slopes(), cs = 1 / Math.hypot(1, slope), grad = Math.hypot(slope, cross);
     const [pk, ppx, ppz, ps] = propAt(this.props, this.x, this.z), pd = pk ? Math.hypot(ppx - this.x, ppz - this.z) : 1e9, pg = pk ? girth(pk, ps) : 0;
-    this.bush = Math.max(0.8 * clamp(grow / WALL, 0, 1), pk && !solid(pk) && !this.air ? drag(pk) * clamp(1.6 - (1.6 * pd) / pg, 0, 1) : 0); this.bog = !knob && wet > 0.8 && grad < 0.14 && coast > 40 ? 1 : 0;
+    this.bush = Math.max(0.8 * clamp(grow / WALL, 0, 1), pk && !solid(pk) && !this.air ? drag(pk) * clamp(1.6 - (1.6 * pd) / pg, 0, 1) : 0); this.bog = !knob && wet > 0.8 && grad < 0.14 && coast > 40 ? 1 : 0; this.wade = this.air ? 0 : clamp(-h / WADE, 0, 1);
     // the wanted turn: tighter when slow, held to what the tyres can take when fast. In a slide the bars swing the back round
     // instead, as fast at any speed; the bike's path follows its nose only as fast as a sliding tyre's grip can turn it, so the
     // nose gets ahead of the path (slip). Let go and the tyres bite: the path swings round to the nose in a fifth of a second.
@@ -115,7 +124,7 @@ export class Survey {
     this.steer += ((this.slip !== 0 ? clamp(-0.6 * this.slip, -0.55, 0.55) : clamp(Math.atan((this.yaw * 1.4) / Math.max(Math.abs(this.v), 2)), -0.5, 0.5)) - this.steer) * Math.min(1, dt * 12);   // in a slide, opposite lock: the front wheel points where the bike is going
     const cx = this.slip !== 0 ? Math.sin(this.hd - this.slip) : fx, cz = this.slip !== 0 ? -Math.cos(this.hd - this.slip) : fz;   // the way it is going
     if (!this.air) {
-      const vmax = VMAX * (1 - 0.72 * this.bush) * (this.bog ? 0.36 : 1);
+      const vmax = VMAX * (1 - 0.72 * this.bush) * (this.bog ? 0.36 : 1) * (1 - (1 - WADE_K) * this.wade);
       let a = inp.thr * (knob ? 9.2 : 8) * Math.max(0, 1 - this.v / vmax) - G * slope * cs;
       a -= Math.sign(this.v) * (0.45 + 0.006 * this.v * this.v + (Math.abs(this.v) > vmax ? 7 * (Math.abs(this.v) - vmax) : 0) + (inp.brake ? 12 : 0));
       // sliding, the back tyre spins and drives less, and the bike scrubs off speed the more it is turned across its path; as the tyres bite again a little more
@@ -153,7 +162,7 @@ export class Survey {
       else { this.y = hn; this.vy = vyN; }
       this.x = nx; this.z = nz;
       this.pitch += (Math.atan(slope) - this.pitch) * Math.min(1, dt * 14);
-      if (h < 0.35) return this.spill('sea');
+      if (h < -WADE) return this.spill('sea');
       // a trunk or a rock above a walk is a spill; slower, the bike is simply stopped against it. A shrub, a flax bush and toetoe give way and only drag (above).
       // It is the front of the bike that meets it (its tail, rolling back), or its middle when it is carried sideways into it.
       for (const [qx, qz] of [[this.x + fx * way, this.z + fz * way], [this.x, this.z]]) {
@@ -166,7 +175,7 @@ export class Survey {
       }
       if (grad > 1.25 && Math.abs(this.v) > 3) return this.spill('cliff');
       // somewhere to come back to: ground it could stand on, a moment ago
-      if ((this.safeT += dt) > 1.2 && grad < 0.45 && coast > 45 && grow < 0.6 && this.v > 2 && pd > pg + 2.5) { this.safeT = 0; this.safe = this.safeNext; this.safeNext = [this.x, this.z, this.hd]; }
+      if ((this.safeT += dt) > 1.2 && grad < 0.45 && (coast > 45 || this.shore(h)) && grow < 0.6 && this.v > 2 && pd > pg + 2.5) { this.safeT = 0; this.safe = this.safeNext; this.safeNext = [this.x, this.z, this.hd]; }
     } else {
       this.airT += dt; this.vy -= G * dt; this.y += this.vy * dt;
       this.x += cx * this.vh * dt; this.z += cz * this.vh * dt;
@@ -191,6 +200,7 @@ export class Survey {
     // what the ride is for
     this.p.marks.forEach(([mx, mz], i) => { if (!this.found[i] && Math.hypot(mx - this.x, mz - this.z) < 7) { this.found[i] = true; this.ev.push('mark:' + i); } });
     if (this.p.egg && !this.egg && Math.hypot(this.p.egg[0] - this.x, this.p.egg[1] - this.z) < 9) { this.egg = true; this.ev.push('egg'); }
+    if (this.p.egg2 && !this.egg2 && Math.hypot(this.p.egg2[0] - this.x, this.p.egg2[1] - this.z) < 6) { this.egg2 = true; this.ev.push('egg2'); }
     if (this.p.secret && !this.secret && Math.hypot(this.p.secret[0] - this.x, this.p.secret[1] - this.z) < 7) { this.secret = true; this.ev.push('secret'); }
     (this.p.powerups || []).forEach(([code, px, pz], i) => { if (!this.got[i] && Math.hypot(px - this.x, pz - this.z) < 6) { this.got[i] = true; this.power = code; this.powerT = KNOB_SECS; this.ev.push('power:' + code); } });
     if (inp.act && this.allFound && this.nearSite() && Math.abs(this.v) < 5 && !this.air) { this.staked = true; this.v = 0; this.ev.push('stake'); }
