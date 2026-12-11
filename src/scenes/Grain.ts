@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save, overlayOpen } from '../core';
+import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save, overlayOpen, NO_MUSIC } from '../core';
 import type { Help } from '../core';
 import { snd, music, stopLoops } from '../audio';
 import type { LevelDef } from '../content';
@@ -45,6 +45,7 @@ export interface GrainParams { theme?: string; solid: SolidSpec; hybrid: HybridS
  * (src/grain/view2d.ts); XG draws them in 3D under Phaser's clear canvas (scenes/grain3d.ts, gfx3d/grain.ts).
  */
 export class GrainScene extends Phaser.Scene {
+  fixedMusic = NO_MUSIC;   // (core.ts: the soundtrack button is dimmed here, and says this)
   def!: LevelDef; p!: GrainParams; sm!: SolidModel; hm!: HybridModel;
   hf?: HiFi; x3?: Grain3D; ptr?: PointerTool; au?: BurnSound;
   act: 'solid' | 'turn' | 'hybrid' = 'solid'; phase: 'design' | 'cast' | 'cure' | 'fire' | 'sign' = 'design';

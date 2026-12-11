@@ -52,7 +52,7 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
 .card button.sort:hover, .card button.sort:focus-visible { border-color: rgba(255,255,255,.5); outline: none; }
 .card button.sort.on { background: #c9a8ff; border-color: #c9a8ff; color: #10131c; }
 #touch { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: space-between; padding: 0 10px; z-index: 4; pointer-events: none; }
-#touch[hidden] { display: none; }
+#touch[hidden], #touch button[hidden] { display: none; }
 #touch button { pointer-events: auto; width: 54px; height: 54px; margin: 3px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); background: rgba(255,255,255,.12); color: #fff; font-size: 18px; touch-action: none; user-select: none; }
 @media (max-width: 620px) { .card.has-photo { grid-template-columns: 1fr; } .card figure img { max-height: 160px; } }
 .cast { display: flex; gap: 12px; align-items: center; background: #1c2235; border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
@@ -102,6 +102,8 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
 .card table.keys { border-collapse: collapse; margin: 6px 0 10px; width: 100%; }
 .card table.keys td { padding: 5px 8px 5px 0; vertical-align: top; font-size: 14.5px; line-height: 1.4; border-bottom: 1px solid rgba(255,255,255,.07); }
 .card table.keys td:first-child { white-space: nowrap; width: 1%; padding-right: 16px; color: #cfd6ea; }
+/* On a phone on its side a hint can be longer than the stage: its buttons stay in view at the card's foot while the rest scrolls. */
+@media (max-height: 520px) { .card .hinted ~ .btns { position: sticky; bottom: 0; margin-top: 6px; padding: 8px 0; background: #131727; } .card .hinted ~ h1 { margin-bottom: 4px; } .card .hinted ~ p { margin: 4px 0; } .card .hinted ~ table.keys td { padding: 3px 8px 3px 0; } }
 .card kbd { display: inline-block; min-width: 22px; text-align: center; font: 700 13px/20px inherit; font-family: inherit; color: #0b0e18; background: #ffe98a; border-radius: 5px; padding: 0 6px; margin-right: 2px; box-shadow: 0 2px 0 #a8862a; }
 
 .card .board table { width: 100%; border-collapse: collapse; margin: 4px 0 10px; font-size: 14px; }
@@ -117,6 +119,7 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
 #stage:fullscreen { inset: 0; width: 100vw; height: 100vh; background: #05060c; }
 
 #track { position: absolute; top: 146px; right: 8px; z-index: 6; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(11,14,24,.75); color: #fff; font-size: 18px; cursor: pointer; }
+#track[aria-disabled="true"] { opacity: .4; cursor: default; }
 #toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; padding: 7px 16px; border-radius: 999px; background: rgba(11,14,24,.88); border: 1px solid rgba(255,233,138,.6); color: #ffe98a; font: 700 14px "Chakra Petch", system-ui, sans-serif; letter-spacing: .4px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .35s; }
 #toast.on { opacity: 1; }
 

@@ -52,6 +52,24 @@ export function recStream(sfxOnly = false) {
 }
 /** For a level that brings its own score (gfx3d/score.ts): the context and the music bus, so mute and the mix still apply. */
 export function musicOut() { const c = ac(); return { ctx: c, bus: musicBus as AudioNode }; }
+/**
+ * For a score that makes new nodes for every note (src/survey/score.ts, src/gfx3d/score.ts): `c` stands in for the context and
+ * keeps every node it makes; `drop(end)` says the note just made is over at `end`; `sweep(now)`, from the scheduler, unplugs what
+ * is past (`sweep(Infinity)`: all of it). A finished note left plugged in stays in the mix until the browser collects it, and the
+ * audio thread works through every one of them, every 128 samples: with some 330 new nodes a second the open ride's score broke
+ * up after ten to thirty seconds and then stopped the sound altogether (spec §10.30, 9 Dec 2026).
+ */
+export function perNote(ctx: AudioContext) {
+  const bag: AudioNode[] = []; let trash: [number, AudioNode[]][] = [];
+  const c = new Proxy(ctx, { get: (o, k) => { const v = Reflect.get(o, k, o); return typeof v !== 'function' ? v : String(k).startsWith('create') ? (...a: unknown[]) => { const n = v.apply(o, a); if (n instanceof AudioNode) bag.push(n); return n; } : v.bind(o); } });
+  return {
+    c,
+    drop(end: number) { trash.push([end + 0.15, bag.splice(0)]); },
+    sweep(now: number) { trash = trash.filter(([at, ns]) => { if (at > now) return true; for (const n of ns) n.disconnect(); return false; }); },
+    /** How many nodes are still plugged in. */
+    get waiting() { return trash.reduce((k, x) => k + x[1].length, 0) + bag.length; },
+  };
+}
 /** For a level that synthesises its own effects (src/hull/sound.ts): the context and the effects bus, so mute and the mix still apply. */
 export function sfxOut() { const c = ac(); return { ctx: c, bus: sfxBus as AudioNode }; }
 /** For tests: the context state and how many loops are running. */
@@ -156,6 +174,30 @@ export const snd = {
   carHorn: () => { const c = ac(), t = c.currentTime; toot(c, t, 0.12); toot(c, t + 0.19, 0.3); }, // two short toots of a car's horn
   horn: () => { tone({ f: 142, to: 165, dur: 0.6, type: 'sawtooth', vol: 0.16, lp: 2400, a: 0.03 }); tone({ f: 180, to: 208, dur: 0.6, type: 'sawtooth', vol: 0.13, lp: 2400, a: 0.03 }); noise({ dur: 0.5, vol: 0.05, type: 'bandpass', f: 2400, a: 0.03 }); },
   rattle: () => [0, 0.07, 0.15, 0.22].forEach((at) => noise({ dur: 0.07, vol: 0.22, type: 'bandpass', f: 380, q: 1.3, at })),
+  // the trail bike of the open ride (scenes/Survey.ts): a spill, by what it went into and how fast (m/s); the bike striking the ground as it goes over; its rider coming down; its wheels leaving the ground and meeting it again
+  bikeCrash: (why: string, v = 12) => {
+    const hard = 0.6 + 0.4 * Math.min(1, v / 20);
+    if (why === 'sea') { noise({ dur: 0.9, vol: 0.5, type: 'bandpass', f: 1700, to: 380, q: 0.5, a: 0.03 }); noise({ dur: 1.5, vol: 0.2, type: 'highpass', f: 3600, a: 0.12, at: 0.08 }); tone({ f: 150, to: 50, dur: 0.45, type: 'sine', vol: 0.4 }); return; }
+    // the hit: heavy and dull, with a crack on top of it
+    tone({ f: 115, to: 36, dur: 0.34, type: 'sine', vol: 0.6 * hard }); noise({ dur: 0.3, vol: 0.45 * hard, f: 560, to: 140 }); noise({ dur: 0.08, vol: 0.5 * hard, type: 'bandpass', f: 2400, q: 0.7 });
+    // what it went into: branches snapping and leaves (a tree, the scrub), a ring of steel on stone, a ewe
+    if (why === 'tree' || why === 'scrub') { for (let i = 0; i < (why === 'scrub' ? 10 : 6); i++) noise({ dur: 0.025 + 0.04 * Math.random(), vol: 0.14 + 0.2 * Math.random(), type: 'bandpass', f: 1300 + 3400 * Math.random(), q: 3.5, at: 0.02 + 0.55 * Math.random() ** 1.6 });
+      noise({ dur: why === 'scrub' ? 0.8 : 0.45, vol: 0.18, type: 'bandpass', f: 4200, to: 1900, q: 0.6, a: 0.04, at: 0.03 }); tone({ f: 190, to: 120, dur: 0.12, type: 'triangle', vol: 0.3 * hard, at: 0.01 }); }
+    else if (why === 'rock') [640, 1490, 2310, 3370].forEach((f, i) => tone({ f: f * (0.96 + 0.08 * Math.random()), dur: 0.4 - i * 0.06, type: 'sine', vol: 0.085 - i * 0.012 }));
+    else if (why === 'sheep' || why === 'cow') tone({ f: 380, to: 250, dur: 0.22, type: 'sawtooth', vol: 0.1, lp: 1300, at: 0.05 });
+    // and the scrape of it going along the ground
+    noise({ dur: 0.7, vol: 0.17 * hard, type: 'bandpass', f: 760, to: 300, q: 0.6, a: 0.1, at: 0.25 });
+  },
+  bikeKnock: () => { // the bike coming down on its bars, its tank and its guards: plastic, a steel tube ringing, something loose
+    const j = 0.85 + 0.3 * Math.random();
+    tone({ f: 140 * j, to: 55, dur: 0.16, type: 'triangle', vol: 0.36 }); noise({ dur: 0.07, vol: 0.34, type: 'bandpass', f: 900 + 800 * Math.random(), q: 1.2 }); noise({ dur: 0.05, vol: 0.16, type: 'highpass', f: 3800, at: 0.01 });
+    tone({ f: 1250 * j, dur: 0.24, type: 'sine', vol: 0.05 }); tone({ f: 2140 * j, dur: 0.16, type: 'sine', vol: 0.032, at: 0.008 }); noise({ dur: 0.05, vol: 0.14, type: 'bandpass', f: 2600, q: 2.5, at: 0.07 + 0.05 * Math.random() });
+  },
+  thud: () => { tone({ f: 88, to: 38, dur: 0.24, type: 'sine', vol: 0.55 }); noise({ dur: 0.13, vol: 0.32, f: 430, to: 150 }); noise({ dur: 0.22, vol: 0.09, type: 'bandpass', f: 1900, q: 0.8, at: 0.02 }); }, // a body coming down on turf
+  bikeHop: () => { noise({ dur: 0.16, vol: 0.12, type: 'bandpass', f: 520, to: 1500, q: 0.9, a: 0.02 }); tone({ f: 70, to: 120, dur: 0.1, type: 'sine', vol: 0.2 }); }, // the springs letting go
+  bikeLand: (k = 0.5) => { // both tyres back on the ground: the forks going down, the chain's slap
+    tone({ f: 96, to: 44, dur: 0.2, type: 'sine', vol: 0.25 + 0.32 * k }); noise({ dur: 0.11, vol: 0.14 + 0.2 * k, f: 620, to: 190 }); noise({ dur: 0.04, vol: 0.1 + 0.08 * k, type: 'bandpass', f: 2700, q: 2, at: 0.035 });
+  },
   bikeGo: () => { noise({ dur: 1.3, vol: 0.35, type: 'bandpass', f: 600, to: 3200, q: 0.8, a: 0.05 }); tone({ f: 90, to: 380, dur: 1.2, type: 'sawtooth', vol: 0.12, lp: 1200 }); },
   // launch control
   count: () => tone({ f: 880, dur: 0.12, type: 'sine', vol: 0.16 }),
@@ -348,6 +390,20 @@ const SONGS: Record<string, Song> = {
       [[0, 76, 4], [4, 79, 4], [8, 84, 4], [12, 83, 4]], [[0, 81, 12], [12, 74, 4]],
     ],
   },
+  // The ride to find the launch site: a gallop in E minor (i · VI · III · VII), fast, with a tune to ride to. In XG the level plays its own score on the same tune (survey/score.ts)
+  ride: {
+    name: 'ride', bpm: 150, pad: 0.8,
+    chords: [[40, 3, 7], [36, 4, 7], [43, 4, 7], [38, 4, 7], [40, 3, 7], [36, 4, 7], [38, 4, 7], [38, 4, 7]],
+    bass: [0, _, 0, 0, 0, _, 0, 0, 0, _, 0, 0, 7, _, 12, 7],
+    arp: [0, 2, 1, 2, 3, 2, 1, 2, 0, 2, 1, 2, 3, 2, 1, 2],
+    drums: { k: 'x.....x.x.....x.', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx' },
+    lead: [
+      [[0, 76, 3], [3, 79, 1], [4, 83, 6], [10, 81, 2], [12, 79, 4]], [[0, 76, 3], [3, 79, 1], [4, 84, 6], [10, 83, 2], [12, 79, 4]],
+      [[0, 74, 3], [3, 79, 1], [4, 83, 4], [8, 86, 6], [14, 83, 2]], [[0, 81, 6], [6, 78, 2], [8, 74, 8]],
+      [[0, 76, 3], [3, 79, 1], [4, 83, 6], [10, 86, 2], [12, 88, 4]], [[0, 91, 4], [4, 88, 4], [8, 84, 6], [14, 83, 2]],
+      [[0, 81, 3], [3, 83, 1], [4, 86, 4], [8, 90, 4], [12, 86, 4]], [[0, 86, 6], [6, 83, 2], [8, 81, 4], [12, 78, 2], [14, 74, 2]],
+    ],
+  },
   // The open road (the pilgrimage's drives): D major, a steady eighth-note bass, a brushed backbeat, a tune that looks down the road
   road: {
     name: 'road', bpm: 116, pad: 0.8,
@@ -518,6 +574,8 @@ export const music = {
     step = 0; nextT = c.currentTime + 0.12;
     timer = window.setInterval(schedule, 40);
   },
+  /** True while a song plays that no other soundtrack has a tune for: changing the soundtrack would change nothing. */
+  fixed() { return !!playing && !SOUNDTRACKS.some((s) => s.tunes[playing!.name]); },
   /** 0 = sparse, 1 = with drums, 2 = everything. Only some songs use it. */
   intensity(n: number) { intensity = n; },
   stop(fade = 0.4) {

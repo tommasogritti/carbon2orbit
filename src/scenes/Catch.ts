@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, T, held, finish, cam, hero, xgOn, SCENE_FOR } from '../core';
+import { W, H, T, held, finish, cam, hero, xgOn, SCENE_FOR, OWN_MUSIC } from '../core';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
 import { can3d, getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
@@ -22,6 +22,7 @@ const CABLE = 46, RUN = 900, WIN = 8, TOL_X = 2.6, TOL_Y = 4, SINK = 11; // metr
  * The rules are the `heli-catch` level's (spec §10.2); in SD or HD graphics, or without WebGL2, `params.fallback` plays instead.
  */
 export class CatchScene extends Phaser.Scene {
+  fixedMusic = OWN_MUSIC;   // (core.ts: the soundtrack button is dimmed here, and says this)
   def!: LevelDef; pass = 1; state: 'run' | 'caught' | 'away' | 'missed' | 'drop' | 'down' | 'over' = 'run'; win = false; bt = 0; t = 0; timer = 0; phase0 = 0;
   ex = 0; ey = 0; vx = 0; vy = 0; z = RUN; h = 1900; sink = SINK; tSplash = -1; callText = ''; rotor = 0; flash = 0; warp = 1; swing = 0; up = 0;
   camP: V3 = [0, 0, 0]; camL: V3 = [0, 0, 0]; fov = 56; orbit = 0; fresh = true;

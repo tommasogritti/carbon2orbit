@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save, overlayOpen } from '../core';
+import { W, H, T, held, just, finish, cam, xgOn, hifiOn, who, save, overlayOpen, NO_MUSIC } from '../core';
 import type { Help } from '../core';
 import { snd, music, stopLoops } from '../audio';
 import type { LevelDef } from '../content';
@@ -48,6 +48,7 @@ export interface ResonanceParams { theme?: string; hull: HullSpec; bench: PanelB
  * and the bench in 3D under Phaser's clear canvas (scenes/hull3d.ts, gfx3d/hull.ts). The HUD is Phaser's in every tier.
  */
 export class ResonanceScene extends Phaser.Scene {
+  fixedMusic = NO_MUSIC;   // (core.ts: the soundtrack button is dimmed here, and says this)
   def!: LevelDef; p!: ResonanceParams; hm!: HullModel; pm!: PanelModel;
   hf?: HiFi; x3?: Hull3D; ptr?: PointerTool; snd?: Resonators; snd2?: Resonators;
   act: 'hull' | 'turn' | 'bench' = 'hull'; t = 0; ended = false; said = new Set<string>(); call = ''; callT = -9; callBad = false;

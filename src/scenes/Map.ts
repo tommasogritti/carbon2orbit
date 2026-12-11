@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { W, H, T, just, save, persist, DEV, free, setFree, showCard, closeCard, overlayOpen, toast, srcLinks, watchLink, patchImg, cardPhoto, KIND_LABEL, SCENE_FOR, img, panel, hero, hotkeys, xgOn, gfxMode } from '../core';
 import { D, S, MAPW, MAPH, BUSTS, DIAGRAMS } from '../art';
-import { LEVELS, BONUS, PEOPLE, CHARACTERS, LevelDef } from '../content';
+import { LEVELS, BONUS, PEOPLE, CHARACTERS, LevelDef, eggsIn } from '../content';
 import { snd, music, stopLoops } from '../audio';
 import { tally, showBoard } from '../leaderboard';
 import { count } from '../stats';
@@ -216,7 +216,7 @@ export class MapScene extends Phaser.Scene {
     this.badge = h(img(this, 17, H - 20, 'n_card')).setScale(S * 1.25);
     this.banner = h(T(this, 30, H - 33, '', '#ffffff', 11, '700'));
     this.sub = h(T(this, 30, H - 18, '', '#ffe98a', 6.5));
-    const eggs = Object.keys(save.eggs).length, total = LEVELS.filter((d) => d.egg).length;
+    const eggs = Object.keys(save.eggs).length, total = LEVELS.reduce((n, d) => n + eggsIn(d), 0);
     h(panel(this, 4, 4, 82, 14)); h(T(this, 9, 6.5, 'CARBON TO ORBIT', '#ffffff', 7.5, '700'));
     const tl = tally();
     h(panel(this, W - 196, 4, 154, 23)); h(T(this, W - 47, 17, free.on ? 'FREE PLAY · NOT SCORED   ·   P pick a level' : `SCORE ${tl.score.toLocaleString('en-NZ')}   ·   L leaderboard`, free.on ? '#d9c4ff' : '#ffffff', 5.6, '700')).setOrigin(1, 0);
