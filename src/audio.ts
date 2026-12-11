@@ -574,6 +574,8 @@ export const music = {
     step = 0; nextT = c.currentTime + 0.12;
     timer = window.setInterval(schedule, 40);
   },
+  /** True while a song plays that no other soundtrack has a tune for: changing the soundtrack would change nothing. */
+  fixed() { return !!playing && !SOUNDTRACKS.some((s) => s.tunes[playing!.name]); },
   /** 0 = sparse, 1 = with drums, 2 = everything. Only some songs use it. */
   intensity(n: number) { intensity = n; },
   stop(fade = 0.4) {

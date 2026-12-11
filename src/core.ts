@@ -88,8 +88,10 @@ export function initInput(game: Phaser.Game) {
   const full = () => { if (game.scale.fullscreen.available) game.scale.toggleFullscreen(); };
   hotkeys.KeyF = full;
   document.getElementById('full')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); full(); });
-  // T, or the note button, steps through the soundtracks; the new one's name shows for a moment.
-  const track = () => { unlock(); const s = nextSoundtrack(); toast(`♪ Soundtrack: ${s.name} · ${s.style}`); };
+  // T, or the note button, steps through the soundtracks; the new one's name shows for a moment. Where that would change nothing
+  // that is heard (a level with a score of its own or with no music, `fixedMusic` on its scene; a song only the first soundtrack
+  // has), the button is dimmed, and it says why instead.
+  const track = () => { unlock(); if (trackNote) { snd.deny(); toast(`♪ ${trackNote}`); return; } const s = nextSoundtrack(); toast(`♪ Soundtrack: ${s.name} · ${s.style}`); };
   document.getElementById('track')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); track(); });
   document.getElementById('gfx')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); toggleGfx(game); });
   showGfx();
@@ -98,7 +100,9 @@ export function initInput(game: Phaser.Game) {
   document.getElementById('hint')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); showHint(game); });
   hotkeys.Escape = () => leaveLevel(game);
   hotkeys.KeyI = () => showHint(game);
-  const sync = () => { const sc = game.scene.getScenes(true)[0] as any, inLevel = !!(sc && sc.def); document.getElementById('home')!.hidden = !inLevel; document.getElementById('hint')!.hidden = !(inLevel && typeof sc.hint === 'function'); document.getElementById('pick')!.hidden = !(sc && (sc.scene.key === 'Map' || sc.scene.key === 'Title')); };
+  const sync = () => { const sc = game.scene.getScenes(true)[0] as any, inLevel = !!(sc && sc.def); document.getElementById('home')!.hidden = !inLevel; document.getElementById('hint')!.hidden = !(inLevel && typeof sc.hint === 'function'); document.getElementById('pick')!.hidden = !(sc && (sc.scene.key === 'Map' || sc.scene.key === 'Title'));
+    const on = sc || (game.scene.getScenes(false) as any[]).find((x) => x.scene.isPaused());   // (a level can open paused, behind a card)
+    if (on) { trackNote = on.fixedMusic || (music.fixed() ? OWN_MUSIC : ''); const b = document.getElementById('track'); if (b && b.title !== (trackNote || TRACK_TITLE)) { b.title = trackNote || TRACK_TITLE; b.setAttribute('aria-disabled', String(!!trackNote)); } } };
   game.events.on('poststep', () => { if ((game.loop.frame & 15) === 0) sync(); });
   const help = document.getElementById('help');
   help?.addEventListener('click', () => { help.blur(); if (helpOpen) overlayConfirm(); else showHelp(game); });
@@ -310,9 +314,13 @@ export const CONTROLS: Record<string, Help> = {
   Sprint: { title: 'Rocket bike sprint', rows: [['Space', 'Hold to open the peroxide valve'], ['← →', 'Tap to keep the balance needle centred']], note: 'The faster you go, the more it wobbles. Stay upright to the flag.' },
 };
 let helpOpen = false;
+/** Why the soundtrack cannot be changed where the player is now ('' where it can). A scene with a score of its own, or with no music, says so in `fixedMusic`. */
+let trackNote = '';
+export const OWN_MUSIC = 'This level plays its own music', NO_MUSIC = 'This level has no music', TRACK_TITLE = 'Next soundtrack (T)';
 /** The scene whose hint card is up (it is paused), or undefined. */
 let hintSc: any;
-const kbd = (s: string) => s.replace(/(←|→|↑|↓|Space|Enter|Esc|\b[A-Z]\b)/g, '<kbd>$1</kbd>');
+const kbd = (s: string) => s.replace(/(←|→|↑|↓|◀|▶|▲|▼|Space|Enter|Esc|Shift|\b[A-Z]\b)/g, '<kbd>$1</kbd>');
+const keyTable = (rows: [keys: string, does: string][]) => `<table class="keys">${rows.map(([k, t]) => `<tr><td>${kbd(k)}</td><td>${t}</td></tr>`).join('')}</table>`;
 /** Ask before leaving a level for the map: the run so far is not saved. */
 export function leaveLevel(game: Phaser.Game) {
   if (overlayOpen()) return;
@@ -324,17 +332,23 @@ export function leaveLevel(game: Phaser.Game) {
 }
 /**
  * A hint, when the scene offers one: `hint()` returns the next hint for where the player is now (and may charge for it,
- * in the scene's own currency), or undefined when there is none left.
+ * in the scene's own currency), or undefined when there is none left. It may come with keys and what they do (`rows`), and
+ * `more` gives the card a button for the next one (a touch screen has no I, and the page's own button is away while the game is
+ * paused). The scene is paused when it is asked for another while the card is up.
  */
+export interface Hint { title: string; text: string; cost?: string; rows?: [keys: string, does: string][]; more?: boolean }
 export function showHint(game: Phaser.Game) {
   if (hintSc && !overlayOpen()) hintSc = undefined;
   if (overlayOpen() && !hintSc) return;
   const again = !!hintSc, sc = hintSc || (game.scene.getScenes(true)[0] as any);   // the hint card is up: I, or the button, shows the next one in its place
   if (!sc || typeof sc.hint !== 'function') return;
-  const h: { title: string; text: string; cost?: string } | undefined = sc.hint();
-  if (!again) sc.scene.pause(); hintSc = sc; snd.select();
-  showCard(`<div class="kicker">HINT · GAME PAUSED</div><h1>${h ? h.title : 'No more hints'}</h1><p>${h ? h.text : 'That is everything the hints can tell you here.'}</p>${h?.cost ? `<p class="src">${h.cost}</p>` : ''}`,
-    [{ label: 'Back to the game', fn: () => { hintSc = undefined; sc.scene.resume(); } }]);
+  hintCard(sc); if (!again) sc.scene.pause();
+}
+function hintCard(sc: any) {
+  const h: Hint | undefined = sc.hint();
+  hintSc = sc; snd.select();
+  showCard(`<div class="kicker hinted">HINT · GAME PAUSED</div><h1>${h ? h.title : 'No more hints'}</h1><p>${h ? h.text : 'That is everything the hints can tell you here.'}</p>${h?.rows ? keyTable(h.rows) : ''}${h?.cost ? `<p class="src">${h.cost}</p>` : ''}`,
+    [{ label: 'Back to the game', fn: () => { hintSc = undefined; sc.scene.resume(); } }, ...(h?.more ? [{ label: 'Next hint', alt: true, fn: () => hintCard(sc) }] : [])]);
 }
 /** Pause whatever is running and show its controls. */
 export function showHelp(game: Phaser.Game) {
@@ -342,10 +356,10 @@ export function showHelp(game: Phaser.Game) {
   const sc = game.scene.getScenes(true)[0] as any;
   const h: Help | undefined = sc && (sc.help?.() || CONTROLS[sc.scene.key]);
   if (!h) return;
-  const rows: [string, string][] = [...h.rows, ['+ −', 'Game speed in a level: faster scores more, slower scores less'], ['H', 'Show or hide this panel'], ['M', 'Sound on or off'], ['T', 'Next soundtrack: four to choose from'], ['Esc', 'In a level: back to the map (asks first)'], ...((sc.hint ? [['I', 'A hint for where you are now']] : []) as [string, string][]), ['G', 'Graphics: SD (standard, for slower computers), HD (high) or XG (3D in the levels that have it)'], ...(DEV ? [['K', 'Developer mode: skip this level'] as [string, string]] : [])];
+  const rows: [string, string][] = [...h.rows, ['+ −', 'Game speed in a level: faster scores more, slower scores less'], ['H', 'Show or hide this panel'], ['M', 'Sound on or off'], ['T', trackNote ? `Next soundtrack: not here. ${trackNote}` : 'Next soundtrack: four to choose from'], ['Esc', 'In a level: back to the map (asks first)'], ...((sc.hint ? [['I', 'A hint for where you are now']] : []) as [string, string][]), ['G', 'Graphics: SD (standard, for slower computers), HD (high) or XG (3D in the levels that have it)'], ...(DEV ? [['K', 'Developer mode: skip this level'] as [string, string]] : [])];
   sc.scene.pause(); helpOpen = true; snd.select();
   const back = () => { helpOpen = false; sc.scene.resume(); };
-  showCard(`<div class="kicker">CONTROLS · GAME PAUSED</div>${h.lead || ''}<h1>${h.title}</h1><table class="keys">${rows.map(([k, t]) => `<tr><td>${kbd(k)}</td><td>${t}</td></tr>`).join('')}</table>${h.note ? `<p class="how">${h.note}</p>` : ''}<p class="src">Arrows also work as W A S D, Space as Z, Enter as X.</p>`,
+  showCard(`<div class="kicker">CONTROLS · GAME PAUSED</div>${h.lead || ''}<h1>${h.title}</h1>${keyTable(rows)}${h.note ? `<p class="how">${h.note}</p>` : ''}<p class="src">Arrows also work as W A S D, Space as Z, Enter as X.</p>`,
     [{ label: 'Back to the game', fn: back }, ...(h.btns || []).map((b) => ({ ...b, fn: () => { back(); b.fn(); } }))]);
 }
 

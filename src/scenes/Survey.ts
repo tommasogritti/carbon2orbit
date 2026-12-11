@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, xgOn, who, overlayOpen, SCENE_FOR } from '../core';
+import { W, H, T, held, just, finish, cam, xgOn, who, overlayOpen, SCENE_FOR, OWN_MUSIC, type Hint } from '../core';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
 import { can3d, getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
 import { buildLandOff, heightAt, at, type Land, type Raw } from '../survey/land';
-import { Survey, Bot, VMAX, EDGE_WARN, type Params, type Input, clearOf } from '../survey/model';
+import { Survey, Bot, VMAX, EDGE_WARN, KNOB_SECS, type Params, type Input, clearOf } from '../survey/model';
 import { Track, seat, TN, TC, type Seat } from '../survey/track';
 import { Spill, Sink, Roost, WATER, type Soil } from '../survey/thrown';
 import { Birds } from '../survey/birds';
@@ -40,7 +40,8 @@ const DATA: Record<string, { load: () => Promise<{ default: unknown }>; credit: 
 };
 /** The last shot, where a level does not say: the pad's heading, the camera's place from the site, its field of view. Ignition comes GO seconds after the stake. */
 const SHOT = { pad: 0.75, cam: [129, 14, 77] as [number, number, number], fov: 38 }, GO = 16.4;
-const JUMP = TOUCH ? 'A' : 'Space', TRICK = TOUCH ? 'C' : 'Shift', BACK = TOUCH ? '▼' : '↓';   // what the keys are called where he plays
+const JUMP = TOUCH ? 'A' : 'Space', TRICK = TOUCH ? 'C' : 'Shift', [GO_ON, BACK, LEFT, RIGHT] = TOUCH ? ['▲', '▼', '◀', '▶'] : ['↑', '↓', '←', '→'];   // what the keys are called where he plays
+const QUARTERS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
 const MOUNT = 8.7;   // from the pad's deck up to the rocket's origin (the middle of stage one), as in the launch levels
 
@@ -53,6 +54,7 @@ const MOUNT = 8.7;   // from the pad's deck up to the rocket's origin (the middl
  * in a few seconds while the pad that was built there stands up, and Electron's first flight leaves from the spot.
  */
 export class SurveyScene extends Phaser.Scene {
+  fixedMusic = OWN_MUSIC;   // (core.ts: the soundtrack button is dimmed here, and says this)
   def!: LevelDef; p!: Params; m!: Survey; bot?: Bot; land!: Land; eng!: Engine; box?: HTMLDivElement; bg0: any;
   ok = false; off = false; frames = 0; t = 0; ended = false; fin = -1; finCam?: { pos: V3; look: V3 }; go = -1; skip = false; run = 0;
   peg?: V3;   // the stake, where it went in: beside the bike
@@ -64,7 +66,7 @@ export class SurveyScene extends Phaser.Scene {
   pose: Seat = { y: 0, pitch: 0, at: [0, 0, 0, 0], on: [true, true] }; seatK = 1; track?: Track; tyre0?: [number, number, number, number]; ran = [0, 0]; thump = 0; loose = 0;
   // what is thrown (survey/thrown.ts): the turf and stones behind the back tyre, and in a spill the bike and its rider; `eye` is what the camera follows
   roost = new Roost(); spill?: Spill; sink?: Sink; tear = 0; soil: Soil = [1, 0, 0, 0, 0]; bow = false;
-  squat = 0; squatV = 0; crouch = 0; big3 = 0; stood: [x: number, z: number] = [0, 0]; hintT = 8; hints = [0, 0];   // the springs (how far down, m, and how fast), how far he crouches, how long the bike has been well up (the camera hangs back), where the picture has the bike; and the two hints on jumps: when one is next looked for, how often each was given
+  squat = 0; squatV = 0; crouch = 0; big3 = 0; stood: [x: number, z: number] = [0, 0]; nudgeT = 8; nudges = [0, 0]; hintI = 0;   // the springs (how far down, m, and how fast), how far he crouches, how long the bike has been well up (the camera hangs back), where the picture has the bike; the two captions on jumps (nudge): when one is next looked for, how often each was given; and which card of the hints is up (hint)
   wake = new Float32Array(WAKES * 4); wakeI = 0; wakeDue = 0; wakeB: [number, number, number, number] = [0, 0, 0, 0]; mist = 0; eye: V3 = [0, 0, 0]; blink = 0;   // (wake: the rings on the water, stir; mist: how much fine spray the back tyre leaves hanging behind it in water, 0..1, eased)
   eng1?: BikeSound; sea?: Loop; rumble?: Loop; baaT = 4; score?: RideScore;
   hud!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; capT = 0; big!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text;
@@ -74,8 +76,41 @@ export class SurveyScene extends Phaser.Scene {
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as Params; this.ok = false; this.off = false; this.frames = 0; this.t = 0; this.ended = false; this.fin = -1; this.finCam = undefined; this.go = -1; this.skip = false; this.crate = undefined; this.star = undefined; this.glint = 0; this.inSight = 0; this.peg = undefined;
     this.camMode = 0; this.pts = []; this.tags = []; this.icons = []; this.mapFull = undefined; this.mapImg = undefined; this.mapG = undefined; this.mapN = undefined; this.capT = 0; this.baaT = 4; this.bot = undefined; this.box = undefined; this.track = undefined; this.tyre0 = undefined; this.seatK = 1; this.ran = [0, 0]; this.thump = 0; this.loose = 0;
-    this.squat = 0; this.squatV = 0; this.crouch = 0; this.big3 = 0; this.hintT = 8; this.hints = [0, 0];
+    this.squat = 0; this.squatV = 0; this.crouch = 0; this.big3 = 0; this.nudgeT = 8; this.nudges = [0, 0]; this.hintI = 0;
     this.roost = new Roost(); this.wake = new Float32Array(WAKES * 4); this.wakeB = [0, 0, 0, 0]; this.mist = 0; this.spill = undefined; this.sink = undefined; this.tear = 0; this.blink = 0; this.score = undefined;
+  }
+  /** The hint card (I, or the 💡 button; core.ts, showHint). First where to go from here, with the keys under it; then, each press
+   *  on, a backflip step by step, and what is still to be found. It starts from the first again each time it is opened. */
+  hint(): Hint | undefined {
+    const keys: Hint['rows'] = [[`${GO_ON} ${BACK}`, 'Throttle and brake'], [`${LEFT} ${RIGHT}`, 'Steer'], [JUMP, 'Jump. For a high one, hold it for half a second first and let go at the top of a hump'], [TRICK, `On the ground, with ${LEFT} ${RIGHT}: slide. In the air: tricks (the next hint)`], [TOUCH ? 'B' : 'Enter', 'Change the camera']];
+    if (!this.ok) return { title: 'The land is still loading', text: 'These are the keys for when it is there.', rows: keys };
+    if (this.fin >= 0) return { title: 'The stake is in', text: `There is nothing left to do but watch. ${JUMP} skips to the end.` };
+    const m = this.m, p = this.p, L = this.land, left = p.marks.filter((_, i) => !m.found[i]);
+    const far = (x: number, z: number) => { const d = Math.hypot(x - m.x, z - m.z); return d < 995 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1)} km`; };
+    const way = (x: number, z: number) => `${far(x, z)} to the ${QUARTERS[Math.round(Math.atan2(x - m.x, -(z - m.z)) / (Math.PI / 4) + 8) % 8]}`;
+    const cards: (() => Hint)[] = [() => {
+      const [gx, gz] = left.length ? left.reduce((a, b) => (Math.hypot(a[0] - m.x, a[1] - m.z) <= Math.hypot(b[0] - m.x, b[1] - m.z) ? a : b)) : p.site, what = left.length ? 'The nearest survey mark' : 'The site';
+      const up = m.y < 15 && heightAt(L, gx, gz) > m.y + 30 ? this.ramp() : undefined;   // under the cliffs: the way up comes first
+      if (up) return { title: 'First, back up from the shore', text: `The cliffs are too steep to climb. A grassy ramp goes up from the shore: its foot is ${way(up[0], up[1])}. ${what} is ${way(gx, gz)}.`, rows: keys };
+      if (!left.length) return { title: m.nearSite() ? 'This is the site' : `The site is ${way(gx, gz)}`, text: `It is the white ring on the map in the corner. Stop by the tripod and press ${JUMP} to drive in the stake.`, rows: keys };
+      return { title: `${what} is ${way(gx, gz)}`, text: `It is the big yellow flag on the map in the corner, and a yellow triangle on the strip at the top. Found so far: ${m.nFound} of ${p.marks.length}. Ride to them in any order, then to the site.`, rows: keys };
+    }, () => ({ title: 'How to do a backflip', text: 'It needs a high jump. A hump gives the most time in the air, but flat ground will do.',
+      rows: [[JUMP, 'Hold it for half a second, and let go when the bar at the bottom says LET GO TO JUMP'], [`${TRICK} + ${BACK}`, 'Hold both as soon as the wheels leave the ground'], ['Let go', 'Once you are well past upside down. The bike brings itself round to land; held on too long, you come off'], ['Other tricks', `${TRICK} with ${GO_ON} is a front flip, with ${LEFT} or ${RIGHT} a flat spin. ${TRICK} alone stretches you out behind the bike`]] })];
+    // what is still to be found, by its sign on the corner map
+    const more: [keys: string, does: string][] = [], foot = p.egg2 && !m.egg2 && m.y > 15 ? this.ramp() : undefined;
+    if (p.egg && !m.egg) more.push(['Orange box', `Something left standing inland, ${way(p.egg[0], p.egg[1])}`]);
+    if (p.egg2 && !m.egg2) more.push(['White star', `Something glinting on the shore, ${way(p.egg2[0], p.egg2[1])}${foot ? `. The way down is a grassy ramp, its foot ${way(foot[0], foot[1])}` : ''}`]);
+    if (p.secret && !m.secret) more.push(['Blue square', `A blueprint, ${way(p.secret[0], p.secret[1])}. It opens a secret on the story's map`]);
+    (p.powerups || []).forEach(([, x, z], i) => { if (!m.got[i]) more.push(['Green dot', `Knobbly tyres, ${way(x, z)}. For ${KNOB_SECS} seconds wet ground cannot hold you and you jump higher`]); });
+    if (more.length) cards.push(() => ({ title: 'Still to be found', text: 'None of this is needed for the stars. Each has its sign on the map in the corner.', rows: more }));
+    this.hintI = this.scene.isPaused() ? (this.hintI + 1) % cards.length : 0;
+    return { ...cards[this.hintI](), cost: `Hint ${this.hintI + 1} of ${cards.length}${TOUCH ? '' : ' · press I for the next'}`, more: true };
+  }
+  /** The foot of the way down to the shore (land.ts, grade): the lowest place on it. */
+  ramp(): [number, number] | undefined {
+    const L = this.land; let at: [number, number] | undefined, low = 1e9;
+    for (let j = 0; j < L.n; j++) for (let i = 0; i < L.n; i++) if (L.way[j * L.n + i] < 3) { const x = L.x0 + i * L.step, z = L.z0 + j * L.step, h = heightAt(L, x, z); if (h < low) { low = h; at = [x, z]; } }
+    return at;
   }
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
     return { title: 'The open ride', rows: [['↑', 'Throttle'], ['↓', 'Brake'], ['← →', 'Steer'], ['Space', 'Jump. A tap is a hop. Hold it and he crouches and presses the springs down (the bar fills in half a second): let go and they throw the bike up, highest at the very top of a hump. Held on past the top, almost half of it is lost. At the site, stopped: drive in the stake'], [TOUCH ? 'In the air: C' : 'In the air: Shift or C', 'Tricks. Hold it with ↓ for a backflip, with ↑ (pressed again) for a front flip, with ← → to spin flat round; on its own he stretches out behind the bike. A turn takes about a second. Let go and the bike levels itself: it has to be nearly straight when it lands, or he is off. Tricks are for the fun of it: the stars do not count them'], ['Shift or C', 'On the ground, slide: hold it and steer to swing the back wheel round, for a tight turn at speed. Let go and the tyres bite again. Too far round and the bike goes down: steer against it to hold it'], ['Humps', 'The humps and banks with bare, worn tops throw the bike into the air when it is going fast. A hop or a pump at the crest throws it further: off a high one onto a flat, it can come down too hard'], ['Enter', 'Change the camera'], ['Pick-up', 'Knobbly tyres: the wet gully floors cannot hold you, and they bite for a higher hop. They last 40 seconds.'], ['Map', `${TOUCH ? 'Top' : 'Bottom'} right, the whole peninsula, north up: the arrow is you, the pale wedge the way you look. Amber flags: the marks still to find, the largest the nearest; the ring: the site. A red box, a white star, a blue square and green dots: things hidden on the land. Blue is water (pale: shallow enough to ride), red-brown a face too steep to ride, dark green scrub that stops the bike. The red line round it is where the ride ends.`]],
@@ -215,15 +250,15 @@ export class SurveyScene extends Phaser.Scene {
     this.score?.set({ heat: clamp(Math.abs(m.v) / 22, 0, 1), found: m.nFound, marks: m.found.length, down: m.stun > 0, staked: this.fin >= 0 });   // the stake can go in earlier in this frame
     if ((this.baaT -= dt) < 0) { this.baaT = 5 + 7 * Math.random(); if (m.stock.all.some((s) => !s.kind && Math.hypot(s.x - m.x, s.z - m.z) < 60)) snd.baa(); }
     if ((this.capT -= dt) < 0) this.cap.setText('');
-    this.hint(dt); this.drawHud();
+    this.nudge(dt); this.drawHud();
   }
   /** The two things nobody finds by himself, said when they are of use: before a hump, how to jump it; after a long flight, what could
    *  have been done up there. Each a few times at most, and never once he has done it. */
-  hint(dt: number) {
-    const m = this.m; if (this.bot || (this.hintT -= dt) > 0) return; this.hintT = 0.25;
-    if (this.hints[0] >= 3 || m.air || m.stun > 0 || m.v < 9 || m.pump > 0 || this.capT > 0) return;
+  nudge(dt: number) {
+    const m = this.m; if (this.bot || (this.nudgeT -= dt) > 0) return; this.nudgeT = 0.25;
+    if (this.nudges[0] >= 3 || m.air || m.stun > 0 || m.v < 9 || m.pump > 0 || this.capT > 0) return;
     const fl = m.leap(m.v, 2.4); if (!fl || fl.air < 0.5 || fl.off < 0.8 * m.v || fl.hit > 9) return;
-    this.hints[0]++; this.hintT = 12; this.say(`A hump ahead: hold ${JUMP} now, let go at the top`, 2.6);
+    this.nudges[0]++; this.nudgeT = 12; this.say(`A hump ahead: hold ${JUMP} now, let go at the top`, 2.6);
   }
   event(e: string) {
     const m = this.m, [k, v] = e.split(':');
@@ -232,9 +267,9 @@ export class SurveyScene extends Phaser.Scene {
     else if (k === 'wall') { snd.land(); this.say('The scrub is too thick to ride through: go round', 3); }
     else if (k === 'bump') { snd.land(); this.say({ rock: 'A rock: go round it', tree: 'A tree: go round it' }[v] || 'Go round it', 2); }
     else if (k === 'back') { this.spill = undefined; this.sink = undefined; this.roost.clear(); this.blink = 1; this.camHd = m.hd; this.camY = m.y; this.fov = 60; this.eng.cut(); }   // up again, where the bike last stood safe: the picture blinks across the jump
-    else if (k === 'hop') { snd.bikeHop(); if (+v > 0.3) this.hints[0] = 9; this.squatV -= 0.6 + 1.6 * +v; }
-    else if (k === 'trick') { (v.includes('+') || /^[DTQ7]/.test(v) ? snd.power : snd.pickup)(); this.hints[1] = 9; this.say(`${v}!\n${m.airT.toFixed(1)} s in the air`, 2.4); }
-    else if (k === 'land') { snd.bikeLand(clamp(+v / 11, 0, 1)); this.thump = 0.22; this.squatV += 0.2 * +v; if (m.airT >= 0.8 && (this.capT <= 0 || m.airT > 1.1)) { const tell = m.airT > 1.1 && this.hints[1] < 3 && !this.bot; if (tell) this.hints[1]++; this.say(`${m.airT.toFixed(1)} s in the air` + (tell ? `\nLong enough for a backflip: up there, hold ${TRICK} and ${BACK}` : ''), tell ? 4 : 1.6); } const hx = Math.sin(m.hd), hz = -Math.cos(m.hd); this.roost.burst(18, this.pose.at[0], m.y, this.pose.at[1], -hx, -hz, 2.5 + 0.3 * +v, [hx * m.v, 0, hz * m.v], this.soil); }
+    else if (k === 'hop') { snd.bikeHop(); if (+v > 0.3) this.nudges[0] = 9; this.squatV -= 0.6 + 1.6 * +v; }
+    else if (k === 'trick') { (v.includes('+') || /^[DTQ7]/.test(v) ? snd.power : snd.pickup)(); this.nudges[1] = 9; this.say(`${v}!\n${m.airT.toFixed(1)} s in the air`, 2.4); }
+    else if (k === 'land') { snd.bikeLand(clamp(+v / 11, 0, 1)); this.thump = 0.22; this.squatV += 0.2 * +v; if (m.airT >= 0.8 && (this.capT <= 0 || m.airT > 1.1)) { const tell = m.airT > 1.1 && this.nudges[1] < 3 && !this.bot; if (tell) this.nudges[1]++; this.say(`${m.airT.toFixed(1)} s in the air` + (tell ? `\nLong enough for a backflip: up there, hold ${TRICK} and ${BACK}` : ''), tell ? 4 : 1.6); } const hx = Math.sin(m.hd), hz = -Math.cos(m.hd); this.roost.burst(18, this.pose.at[0], m.y, this.pose.at[1], -hx, -hz, 2.5 + 0.3 * +v, [hx * m.v, 0, hz * m.v], this.soil); }
     else if (k === 'egg') { snd.egg(); this.say('Easter egg!', 3); } else if (k === 'egg2') { snd.egg(); this.say('Easter egg! The Humanity Star', 3); } else if (k === 'secret') { snd.secret(); this.say('Blueprint found! Secret unlocked', 3); }
     else if (k === 'power') { snd.power(); this.say('KNOBBLY TYRES', 3); } else if (k === 'powerOff') snd.powerEnd();
     else if (k === 'stake') { snd.secret(); this.time.delayedCall(500, () => snd.land()); this.fin = 0; this.finCam = { pos: [...this.camPos], look: [...this.camLook] }; this.cap.setText(''); this.eng1?.set(0, 0); this.score?.set({ heat: 0, found: m.nFound, marks: m.found.length, down: false, staked: true }); this.roost.clear();

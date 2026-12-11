@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, hero, xgOn, SCENE_FOR } from '../core';
+import { W, H, T, held, just, finish, cam, hero, xgOn, SCENE_FOR, OWN_MUSIC } from '../core';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
 import { can3d, getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
@@ -27,6 +27,7 @@ interface Rig { az: number; el: number; dist: number; fov: number; lx: number; l
  * Where the renderer cannot run (no WebGL2), or the player chose SD or HD graphics, the level hands over to `params.fallback`.
  */
 export class DescentScene extends Phaser.Scene {
+  fixedMusic = OWN_MUSIC;   // (core.ts: the soundtrack button is dimmed here, and says this)
   def!: LevelDef; h = 78e3; v = 2150; th = 180; om = 4; ph = 0; omp = 0; gas = 1; dmg = 0; chute = 0; ripped = false; t = 0; ended = false; lateFlip = false;
   travel = 0; warp = 1; sink = 0.36; inX = 0; inY = 0; said: Record<string, boolean> = {}; callText = ''; promptText = ''; promptOk = false;
   tChute = [-1, -1]; tSplash = -1; lost = -1; flash = 0; glow = 0; scorch = 0; roll = 0;
