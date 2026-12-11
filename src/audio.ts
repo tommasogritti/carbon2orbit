@@ -184,7 +184,7 @@ export const snd = {
     if (why === 'tree' || why === 'scrub') { for (let i = 0; i < (why === 'scrub' ? 10 : 6); i++) noise({ dur: 0.025 + 0.04 * Math.random(), vol: 0.14 + 0.2 * Math.random(), type: 'bandpass', f: 1300 + 3400 * Math.random(), q: 3.5, at: 0.02 + 0.55 * Math.random() ** 1.6 });
       noise({ dur: why === 'scrub' ? 0.8 : 0.45, vol: 0.18, type: 'bandpass', f: 4200, to: 1900, q: 0.6, a: 0.04, at: 0.03 }); tone({ f: 190, to: 120, dur: 0.12, type: 'triangle', vol: 0.3 * hard, at: 0.01 }); }
     else if (why === 'rock') [640, 1490, 2310, 3370].forEach((f, i) => tone({ f: f * (0.96 + 0.08 * Math.random()), dur: 0.4 - i * 0.06, type: 'sine', vol: 0.085 - i * 0.012 }));
-    else if (why === 'sheep') tone({ f: 380, to: 250, dur: 0.22, type: 'sawtooth', vol: 0.1, lp: 1300, at: 0.05 });
+    else if (why === 'sheep' || why === 'cow') tone({ f: 380, to: 250, dur: 0.22, type: 'sawtooth', vol: 0.1, lp: 1300, at: 0.05 });
     // and the scrape of it going along the ground
     noise({ dur: 0.7, vol: 0.17 * hard, type: 'bandpass', f: 760, to: 300, q: 0.6, a: 0.1, at: 0.25 });
   },

@@ -3,14 +3,17 @@ import { W, H, T, held, just, finish, cam, xgOn, who, overlayOpen, SCENE_FOR } f
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
 import { can3d, getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
-import { buildLand, heightAt, at, type Land, type Raw } from '../survey/land';
+import { buildLandOff, heightAt, at, type Land, type Raw } from '../survey/land';
 import { Survey, Bot, VMAX, EDGE_WARN, type Params, type Input, clearOf } from '../survey/model';
 import { Track, seat, TN, TC, type Seat } from '../survey/track';
 import { Spill, Sink, Roost, WATER, type Soil } from '../survey/thrown';
+import { Birds } from '../survey/birds';
+import { StockPose } from '../survey/stockPose';
 import { RideScore } from '../survey/score';
 import { BikeSound } from '../survey/engine';
-import { mapPixels, landBox } from '../survey/minimap';
+import { landBox } from '../survey/minimap';
 import { TOUCH } from './guide';
+import { LoadCard, fullMap } from './surveyLoad';
 /** How many sets of rings the water keeps, and for how long each (s): see stir. */
 const WAKES = 24, WAKE_T = 3.2;
 /** The map in the corner: the whole land, in a box this many game units on its longer side. */
@@ -51,7 +54,7 @@ export class SurveyScene extends Phaser.Scene {
   ok = false; off = false; frames = 0; t = 0; ended = false; fin = -1; finCam?: { pos: V3; look: V3 }; go = -1; skip = false; run = 0;
   peg?: V3;   // the stake, where it went in: beside the bike
   camHd = 0; camY = 0; camMode = 0; camPos: V3 = [0, 0, 0]; camLook: V3 = [0, 0, 0]; fov = 62; f?: Frame;
-  marks = new Float32Array(28); sheep = new Float32Array(48); sheepY = new Float32Array(12);
+  birds?: Birds; marks = new Float32Array(28); herd = new StockPose();
   crate?: [number, number, number, number];   // the old shipping container (the easter egg): the middle of its floor and its heading
   star?: [number, number, number, number]; glint = 0; inSight = 0; sightT = 0;   // the Humanity Star on the shore (the second egg): its middle, sunk a little into the sand, and how much of it is in sight from the camera 0..1 (eased); when it was last looked for from the rim (see seen); and whether it was in sight last frame
   // the bike as the picture stands it, on its two tyres (survey/track.ts), and the marks they leave
@@ -62,11 +65,11 @@ export class SurveyScene extends Phaser.Scene {
   eng1?: BikeSound; sea?: Loop; rumble?: Loop; baaT = 4; score?: RideScore;
   hud!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; capT = 0; big!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text;
   info!: Phaser.GameObjects.Text; spd!: Phaser.GameObjects.Text; pts: Phaser.GameObjects.Text[] = []; tags: Phaser.GameObjects.Text[] = []; icons: Phaser.GameObjects.Image[] = [];
-  mapImg?: Phaser.GameObjects.Image; mapG?: Phaser.GameObjects.Graphics; mapN?: Phaser.GameObjects.Text; mapAt = [0, 0, 0, 0, 1, 0, 0];   // the map's left and top (game units), its first column and row of cells, game units a cell, its width and height
+  mapFull?: HTMLCanvasElement; mapImg?: Phaser.GameObjects.Image; mapG?: Phaser.GameObjects.Graphics; mapN?: Phaser.GameObjects.Text; mapAt = [0, 0, 0, 0, 1, 0, 0];   // the map's left and top (game units), its first column and row of cells, game units a cell, its width and height
   constructor() { super('Survey'); }
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as Params; this.ok = false; this.off = false; this.frames = 0; this.t = 0; this.ended = false; this.fin = -1; this.finCam = undefined; this.go = -1; this.skip = false; this.crate = undefined; this.star = undefined; this.glint = 0; this.inSight = 0; this.peg = undefined;
-    this.camMode = 0; this.pts = []; this.tags = []; this.icons = []; this.mapImg = undefined; this.mapG = undefined; this.mapN = undefined; this.capT = 0; this.baaT = 4; this.bot = undefined; this.box = undefined; this.track = undefined; this.tyre0 = undefined; this.seatK = 1; this.ran = [0, 0]; this.thump = 0; this.loose = 0;
+    this.camMode = 0; this.pts = []; this.tags = []; this.icons = []; this.mapFull = undefined; this.mapImg = undefined; this.mapG = undefined; this.mapN = undefined; this.capT = 0; this.baaT = 4; this.bot = undefined; this.box = undefined; this.track = undefined; this.tyre0 = undefined; this.seatK = 1; this.ran = [0, 0]; this.thump = 0; this.loose = 0;
     this.roost = new Roost(); this.wake = new Float32Array(WAKES * 4); this.wakeB = [0, 0, 0, 0]; this.mist = 0; this.spill = undefined; this.sink = undefined; this.tear = 0; this.blink = 0; this.score = undefined;
   }
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
@@ -79,21 +82,25 @@ export class SurveyScene extends Phaser.Scene {
     cam(this); stopLoops(); this.cameras.main.setBackgroundColor('#05070a');
     // (a level left and started again while this one loads must not find it finishing behind its back)
     const data = DATA[this.p.data || 'mahia'] || DATA.mahia, run = ++this.run, stale = () => run !== this.run || !this.scene.isActive();
-    const wait = [T(this, W / 2, H / 2, 'Walking the peninsula’s tip…', '#8fa3c8', 7, '600').setOrigin(0.5), T(this, W / 2, H - 10, data.credit, '#5d6c8a', 4.2, '600').setOrigin(0.5)];
+    // while it loads, a card (surveyLoad.ts): the job, a tip, the land's map once it is laid out, and how far it has got
+    const n = this.p.marks.length, card = new LoadCard(this, this.def, data.credit, `Ride to the ${(COUNT[n] || String(n)).toLowerCase()} survey marks, in any order, then to the site, and drive in the stake.`);
     this.time.delayedCall(60, async () => {
       try {
         this.eng = getEngine(); this.eng.surveyStart();   // the picture's program compiles while the land is fetched and laid out
         const raw = (await data.load()).default as unknown as Raw; if (stale()) return;
-        this.land = buildLand(raw, clearOf(this.p));
+        card.stage(1);
+        this.land = await buildLandOff(raw, clearOf(this.p)); if (stale()) return; this.mapFull = fullMap(this.land); card.map(this.land, this.p, this.mapFull);
+        card.stage(2);
         while (!this.eng.surveyReady()) { await new Promise((r) => setTimeout(r, 40)); if (stale()) return; }
+        card.stage(3); await card.shown(); if (stale()) return;
         this.eng.setSurvey(this.land); this.eng.setSurveySun([Math.sin(RIDE_SUN.az * RAD), -Math.cos(RIDE_SUN.az * RAD)]);
       } catch (e) { console.error(e); if (stale()) return; if (fb) return void this.scene.start(fb, { def: fdef }); throw e; }
       if (stale()) return;
-      wait.forEach((w) => w.destroy()); this.begin();
+      this.begin(); card.done();
     });
   }
   begin() {
-    const m = (this.m = new Survey(this.land, this.p)); if (AUTO) this.bot = new Bot(m);
+    const m = (this.m = new Survey(this.land, this.p)); this.birds = new Birds(this.land); if (AUTO) this.bot = new Bot(m);
     this.eng.setSurveyProps(m.props);
     this.track = new Track(m.x, m.z); this.eng.setSurveyTrack(TN, this.track.buf, this.track.patches()); this.wheels(0, { thr: 0, brake: 0, steer: 0, hop: false, act: false });
     this.camHd = m.hd; this.camY = m.y; this.eye = [m.x, m.y, m.z]; this.mount();
@@ -115,9 +122,8 @@ export class SurveyScene extends Phaser.Scene {
     this.icons = [icon('secret'), ...(this.p.powerups || []).map(([c]) => icon('pw_' + c))];
     // the map in the corner (survey/minimap.ts, drawMap): the whole land, north up; bottom right, or on a touch screen, where the buttons are, under the clock.
     // It is drawn smaller once, here, so the picture has none of the shimmer of a big texture shrunk on the fly.
-    { const key = 'survey_map', N = this.land.n, [i0, j0, i1, j1] = landBox(this.land, 24), sc = MAP_S / Math.max(i1 - i0, j1 - j0), w = (i1 - i0) * sc, h = (j1 - j0) * sc;
-      const full = document.createElement('canvas'), cv = document.createElement('canvas'); full.width = full.height = N; cv.width = Math.round(w * 9.5); cv.height = Math.round(h * 9.5);
-      const c = full.getContext('2d')!, img = c.createImageData(N, N); img.data.set(mapPixels(this.land)); c.putImageData(img, 0, 0);
+    { const key = 'survey_map', [i0, j0, i1, j1] = landBox(this.land, 24), sc = MAP_S / Math.max(i1 - i0, j1 - j0), w = (i1 - i0) * sc, h = (j1 - j0) * sc;
+      const full = this.mapFull || fullMap(this.land), cv = document.createElement('canvas'); cv.width = Math.round(w * 9.5); cv.height = Math.round(h * 9.5);
       const c2 = cv.getContext('2d')!; c2.imageSmoothingEnabled = true; c2.imageSmoothingQuality = 'high'; c2.drawImage(full, i0, j0, i1 - i0, j1 - j0, 0, 0, cv.width, cv.height);
       if (this.textures.exists(key)) this.textures.remove(key); this.textures.addCanvas(key, cv);
       const x = W - 5 - w, y = TOUCH ? 32 : H - 5 - h; this.mapAt = [x, y, i0, j0, sc, w, h];
@@ -170,7 +176,8 @@ export class SurveyScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     if (!this.ok || this.ended) return;
     const dt = Math.min(delta / 1000, 0.05), m = this.m; this.t += dt;
-    if (this.fin >= 0) return void this.finale(dt);
+    if (this.fin >= 0) { this.birds?.hide(); return void this.finale(dt); }
+    this.birds?.step(dt, this.camPos[0], this.camPos[2], this.camHd);
     const inp: Input = this.bot ? this.bot.step(dt) : { thr: held('up') ? 1 : 0, brake: held('down') ? 1 : 0, steer: (held('right') ? 1 : 0) - (held('left') ? 1 : 0), hop: just('a'), act: just('a'), slide: held('c') };
     if (just('b')) { this.camMode = (this.camMode + 1) % 3; snd.move(); }
     m.step(dt, inp);
@@ -198,14 +205,14 @@ export class SurveyScene extends Phaser.Scene {
     const skid = m.stun > 0 || m.air || m.slip === 0 ? 0 : clamp(Math.abs(Math.sin(m.slip)) * 2.2, 0.25, 1) * clamp(Math.abs(m.v) / 9, 0, 1);   // how hard the tyres are sliding across the turf
     this.eng1?.set(m.stun > 0 ? -1 : (m.air ? 1 : 0) + inp.thr, Math.abs(m.v) / VMAX + (m.sliding ? 0.12 * inp.thr : 0), skid);   // sliding, the back wheel spins up past the ground's speed
     this.score?.set({ heat: clamp(Math.abs(m.v) / 22, 0, 1), found: m.nFound, marks: m.found.length, down: m.stun > 0, staked: this.fin >= 0 });   // the stake can go in earlier in this frame
-    if ((this.baaT -= dt) < 0) { this.baaT = 5 + 7 * Math.random(); if (m.sheep.some((s) => Math.hypot(s.x - m.x, s.z - m.z) < 60)) snd.baa(); }
+    if ((this.baaT -= dt) < 0) { this.baaT = 5 + 7 * Math.random(); if (m.stock.all.some((s) => !s.kind && Math.hypot(s.x - m.x, s.z - m.z) < 60)) snd.baa(); }
     if ((this.capT -= dt) < 0) this.cap.setText('');
     this.drawHud();
   }
   event(e: string) {
     const m = this.m, [k, v] = e.split(':');
     if (k === 'mark') { snd.pickup(); const left = m.found.length - m.nFound; this.say(`SURVEY ${m.nFound}/${m.found.length} · ${this.p.marks[+v][2]}` + (left ? '' : '\nNow to the site: stop by the tripod and press Space'), left ? 4 : 7); }
-    else if (k === 'spill') { this.fall(v); this.say({ sea: 'Too deep! The water drowned the engine', cliff: 'Over the edge!', hard: 'Came down too hard', sheep: 'Into the mob! Slow right down near stock', tree: 'Into a tree!', rock: 'Onto a rock!', scrub: 'Into the scrub! It is too thick to ride through', slide: 'Slid out! Too far round and the bike goes down: let go of the slide sooner, or steer against it' }[v] || 'Off!', 3); }
+    else if (k === 'spill') { this.fall(v); this.say({ sea: 'Too deep! The water drowned the engine', cliff: 'Over the edge!', hard: 'Came down too hard', sheep: 'Into the mob! Slow right down near stock', cow: 'Into the herd! Slow right down near stock', tree: 'Into a tree!', rock: 'Onto a rock!', scrub: 'Into the scrub! It is too thick to ride through', slide: 'Slid out! Too far round and the bike goes down: let go of the slide sooner, or steer against it' }[v] || 'Off!', 3); }
     else if (k === 'wall') { snd.land(); this.say('The scrub is too thick to ride through: go round', 3); }
     else if (k === 'bump') { snd.land(); this.say({ rock: 'A rock: go round it', tree: 'A tree: go round it' }[v] || 'Go round it', 2); }
     else if (k === 'back') { this.spill = undefined; this.sink = undefined; this.roost.clear(); this.blink = 1; this.camHd = m.hd; this.camY = m.y; this.fov = 60; this.eng.cut(); }   // up again, where the bike last stood safe: the picture blinks across the jump
@@ -442,15 +449,13 @@ export class SurveyScene extends Phaser.Scene {
       }
     }
     this.camPos = camP; this.camLook = look;
-    const sun = sky(az, el), marks = this.marks, sh = this.sheep;
+    const sun = sky(az, el), marks = this.marks;
     if (this.star) { const st = this.star, see = this.sightOf(camP, st) ? 1 : 0; this.inSight += (see - this.inSight) * Math.min(1, (this.t - this.sightT) * 8); this.sightT = this.t; st[3] = this.inSight; }   // (its spark is the lens's: it shows over whatever stands in front of the spark's points, but only while the star itself is in sight)
     // the marks; the stake, once it is in; and at the site, once every mark is found, the tripod that says this is the place
     for (let i = 0; i < 5; i++) { const mk = p.marks[i]; marks.set(marksOn && mk ? [mk[0], heightAt(L, mk[0], mk[1]), mk[1], m.found[i] ? 1 : 0] : [1e6, 0, 0, 0], i * 4); }
     marks.set(marksOn && staked && this.peg ? [...this.peg, 2] : [1e6, 0, 0, 0], 20);
     marks.set(marksOn && m.allFound ? [sx + 2.2, heightAt(L, sx + 2.2, sz - 1.2), sz - 1.2, 3] : [1e6, 0, 0, 0], 24);
-    // the twelve sheep nearest the camera (100 on a heading says that one is running: her head is up)
-    const near = bike[0] > 1e5 ? [] : m.sheep.map((s) => ({ s, d: Math.hypot(s.x - camP[0], s.z - camP[2]) })).filter((q) => q.d < 320).sort((a, b) => a.d - b.d).slice(0, 12);
-    for (let i = 0; i < 12; i++) { const q = near[i]; sh.set(q ? [q.s.x, q.s.z, q.s.hd + (q.s.run > 0 ? 100 : 0), q.s.step] : [1e6, 0, 0, 0], i * 4); this.sheepY[i] = q ? heightAt(L, q.s.x, q.s.z) : 0; }
+    this.herd.set(bike[0] > 1e5 ? null : m.stock, L, this.t, camP[0], camP[2]);   // the stock nearest the camera, as they stand
     const low = sstep(9, 0, el), night = sstep(-2, -14, el);
     // the lens's focus: in the shots that are composed, on what the eye is on, and what stands nearer or further soft (the stake
     // close to, with the country it looks out on behind it; the rider going over; the rocket on its pad, the grass at the crane's foot)
@@ -463,7 +468,7 @@ export class SurveyScene extends Phaser.Scene {
       grade: [0.26, 1.1, 1, 0.38], tone: [[0.93, 0.985, 1.1, 0.004 + 0.01 * low * (1 - night)], [1.07, 0.985, 0.87, 0.7]],   // cool shadows, lifted a little as the sun goes down (the sky's light from the side does the rest), warm lights
       lens: [this.fin >= 0 ? 0 : 0.2 * sstep(8, VMAX, Math.abs(m.v)), fd, dof, 0],
       survey: {
-        bike, box: marksOn ? this.crate : undefined, star: marksOn ? this.star : undefined, wake: this.wake, wakeB: this.wakeB, bikeK: sp ? [sp.lean, sp.pitch, (m.spin + sp.spin) % TAU, m.steer] : sk ? [sk.lean, sk.pitch, (m.spin + sk.spin) % TAU, m.steer] : [m.lean, this.pose.pitch, m.spin % TAU, m.steer], tyre: bike[0] > 1e5 || sp || sk ? [1e6, 0, 1e6, 0] : [this.pose.on[0] ? this.pose.at[0] : 1e6, this.pose.at[1], this.pose.on[1] ? this.pose.at[2] : 1e6, this.pose.at[3]], track: this.track ? [1 / (TN * TC), this.track.cx, this.track.cz, (TN * TC) / 2] : [1, 0, 0, 0], ride: [sp ? 2 : 1, m.stand, m.dust * (0.4 + 0.6 * this.loose) * (1 - Math.min(1, this.mist * 3)), sp ? sp.wheel : sk ? sk.wheel : m.v], fall: sp && [sp.man[0], sp.man[1], sp.man[2], sp.yaw], fallK: sp && [sp.flip, sp.roll, sp.wave, sp.lie], clods: this.fin < 0 ? this.roost : undefined, marks, sheep: sh, sheepY: this.sheepY, shade, pad, veh, plume, smoke, tilt, frost: 0.5,
+        bike, box: marksOn ? this.crate : undefined, star: marksOn ? this.star : undefined, wake: this.wake, wakeB: this.wakeB, bikeK: sp ? [sp.lean, sp.pitch, (m.spin + sp.spin) % TAU, m.steer] : sk ? [sk.lean, sk.pitch, (m.spin + sk.spin) % TAU, m.steer] : [m.lean, this.pose.pitch, m.spin % TAU, m.steer], tyre: bike[0] > 1e5 || sp || sk ? [1e6, 0, 1e6, 0] : [this.pose.on[0] ? this.pose.at[0] : 1e6, this.pose.at[1], this.pose.on[1] ? this.pose.at[2] : 1e6, this.pose.at[3]], track: this.track ? [1 / (TN * TC), this.track.cx, this.track.cz, (TN * TC) / 2] : [1, 0, 0, 0], ride: [sp ? 2 : 1, m.stand, m.dust * (0.4 + 0.6 * this.loose) * (1 - Math.min(1, this.mist * 3)), sp ? sp.wheel : sk ? sk.wheel : m.v], fall: sp && [sp.man[0], sp.man[1], sp.man[2], sp.yaw], fallK: sp && [sp.flip, sp.roll, sp.wave, sp.lie], clods: this.fin < 0 ? this.roost : undefined, marks, stock: this.herd.rows, stockG: this.herd.rings, birds: this.birds?.at, birdK: this.birds?.how, shade, pad, veh, plume, smoke, tilt, frost: 0.5,
         sky: [0.75, 0.8, stars, turn], wx: [0.3, 1, 0.12, 0], wxh: [7, 0.85, 0, 0], wind: 0.8,
       },
     };

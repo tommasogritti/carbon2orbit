@@ -51,7 +51,8 @@ function manRest(ground: Ground, x: number, z: number, hd: number, roll: number,
 /** How each kind of spill goes: the share of its speed the bike keeps along the ground (and the most of it, m/s), how fast it is
  *  thrown aside (m/s), the share the rider keeps (and the most), and how hard he is thrown up. */
 const HOW: Record<string, [number, number, number, number, number, number]> = {
-  tree: [0.1, 2, 1.6, 0.34, 6.5, 1], rock: [0.12, 2.4, 1.3, 0.4, 7, 1.1], scrub: [0.06, 1.2, 0, 0.3, 5, 1.05], sheep: [0.4, 7, 1, 0.55, 9, 0.9],
+  tree: [0.1, 2, 1.6, 0.34, 6.5, 1], rock: [0.12, 2.4, 1.3, 0.4, 7, 1.1], scrub: [0.06, 1.2, 0, 0.3, 5, 1.05], sheep: [0.4, 7, 1, 0.55, 9, 0.9], cow: [0.2, 4.5, 1.2, 0.5, 9, 1],   // (a cow stands her ground: the bike stops, more or less)
+ 
   hard: [0.5, 9, 0.5, 0.6, 9, 0.8], cliff: [0.5, 9, 0, 0.6, 9, 0.75], sea: [0.3, 5, 0, 0.5, 7, 0.75],
   slide: [0.75, 11, 0.9, 0.6, 9, 0.35],   // slid out (a lowside): the bike goes down on the side it leant to and slides on along its path; the rider low, after it
 };

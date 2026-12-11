@@ -346,7 +346,8 @@ export const LEVELS: LevelDef[] = [
       shot: { pad: 2.264, cam: [129, 14, 77], fov: 38 },   // the pad's buildings run north-east along the spur, as the real ones do; the camera hangs off the south-east side, looking past the rocket into the low sun over Hawke Bay
       site: [0, 0], egg: [540, -1840], egg2: [-528, -900], secret: [-30, -1145], powerups: [['K', 880, -2320]],
       secretHint: 'A blueprint is lying somewhere in this level, off the straight line between two marks.',   // (in the open ride it needs no power-up, only a detour)
-      flocks: [[640, -2800, 9], [1040, -1720, 8], [800, -1290, 9], [300, -860, 8], [140, -160, 6]],
+      flocks: [[800, -2740, 14], [660, -1800, 12], [800, -1290, 15], [300, -860, 12], [120, -240, 10]],   // mobs of sheep: where, and how many
+      herds: [[840, -2330, 7], [600, -1130, 6], [0, -620, 6]],   // and herds of beef cattle, all on good ground beside the way between the marks
       walkHow: 'You play Shaun D’Mello, on a trail bike. → throttle, ← brake, Space hops. In the air, ← → tip the bike so both wheels meet the slope: land it on its nose or its tail and you are off. Hop the stumps and the gullies. Sheep will not move for a bike at speed, so slow to a crawl or hop them. Mud drags unless you carry speed into it. Ride through all five survey flags and reach the stake where the land ends. Three stars for a clean run inside 50 seconds. One bubble holds knobbly tyres, which ignore mud and bite for a higher hop, and a blueprint hangs just too high for an ordinary one.',
       walk: {
         theme: 'farm', par: 50, flagWord: 'SURVEY',

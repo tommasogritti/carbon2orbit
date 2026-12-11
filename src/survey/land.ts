@@ -255,6 +255,18 @@ export function buildLand(raw: Raw, clear: Clear[] = []): Land {
   let by = BUILT.get(raw); if (!by) BUILT.set(raw, (by = new Map()));
   const key = clear.map((c) => c.join(',')).join(';'); let L = by.get(key); if (!L) by.set(key, (L = layOut(raw, clear))); return L;
 }
+/** buildLand, with the work done off the page's own thread where the browser can (a module worker, landWorker.ts), so what the
+ *  page shows meanwhile keeps moving; where it cannot, here. The land is kept the same way, so a level started again has it at once. */
+export async function buildLandOff(raw: Raw, clear: Clear[] = []): Promise<Land> {
+  let by = BUILT.get(raw); if (!by) BUILT.set(raw, (by = new Map()));
+  const key = clear.map((c) => c.join(',')).join(';'), had = by.get(key); if (had) return had;
+  let L: Land;
+  try {
+    const w = new Worker(new URL('./landWorker.ts', import.meta.url), { type: 'module' });
+    try { L = await new Promise<Land>((ok, no) => { w.onmessage = (e) => ok(e.data as Land); w.onerror = no; w.onmessageerror = no; w.postMessage({ raw, clear }); }); } finally { w.terminate(); }
+  } catch { L = layOut(raw, clear); }
+  by.set(key, L); return L;
+}
 function layOut(raw: Raw, clear: Clear[]): Land {
   const n = raw.n, N = n * UP, fs = raw.step / UP;
   const coarse = Float32Array.from(i16(raw.h), (v) => v / 10);

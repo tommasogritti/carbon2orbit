@@ -4,6 +4,7 @@
 // Metres, seconds, radians; x east, z south, headings clockwise from north.
 import { at, heightAt, WALL, type Clear, type Land } from './land';
 import { buildProps, drag, girth, propAt, solid, tall, PC, ROCK, type Props } from './props';
+import { Stock } from './stock';
 
 export interface Params {
   data?: string;
@@ -15,6 +16,7 @@ export interface Params {
   egg2?: [number, number];   // a second egg (the Humanity Star on the shore under the western rim)
   powerups?: [code: string, x: number, z: number][];
   flocks?: [x: number, z: number, n: number][];
+  herds?: [x: number, z: number, n: number][];   // beef cattle, where each herd grazes and how many (stock.ts)
   /** The words that are the level's own: what the site is called on the screen, the last shot's three pairs of lines, the result's title and its closing sentences. */
   story: { site: string; lines: [string, string][]; title: string; end: string };
   /** The last shot: the pad's heading (rad), and where the camera ends up from the site (m east, up, south) with its field of view (degrees). */
@@ -22,7 +24,6 @@ export interface Params {
 }
 /** `slide`: the back wheel let go (Shift or C; the bot never slides). */
 export interface Input { thr: number; brake: number; steer: number; hop: boolean; act: boolean; slide?: boolean }
-export interface Sheep { x: number; z: number; hd: number; step: number; hx: number; hz: number; run: number; tx: number; tz: number; wait: number }
 
 const G = 9.81;
 export const VMAX = 27, KNOB_SECS = 40;
@@ -47,13 +48,11 @@ export const WADE = 0.3, WADE_K = 0.4, DROWN = 0.9, DROWN_K = 0.15;
 export const EDGE = 200, EDGE_WARN = 150;
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-/** The same sequence every run, so the sheep graze the same way for the bot as for anyone. */
-function rng(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /** The places a level keeps clear of what the game puts on the land (its humps and banks, land.ts; what stands on it, props.ts):
  *  everywhere the ride sends a rider to, and the flocks' ground. */
 export function clearOf(p: Params): Clear[] {
-  const clear: Clear[] = [[p.site[0], p.site[1], 140], [p.start[0], p.start[1], 26], ...p.marks.map(([x, z]): Clear => [x, z, 15]), ...(p.flocks || []).map(([x, z]): Clear => [x, z, 27]), ...(p.powerups || []).map(([, x, z]): Clear => [x, z, 13])];
+  const clear: Clear[] = [[p.site[0], p.site[1], 140], [p.start[0], p.start[1], 26], ...p.marks.map(([x, z]): Clear => [x, z, 15]), ...(p.flocks || []).map(([x, z]): Clear => [x, z, 27]), ...(p.herds || []).map(([x, z]): Clear => [x, z, 30]), ...(p.powerups || []).map(([, x, z]): Clear => [x, z, 13])];
   if (p.egg) clear.push([p.egg[0], p.egg[1], 20]); if (p.secret) clear.push([p.secret[0], p.secret[1], 13]); if (p.egg2) clear.push([p.egg2[0], p.egg2[1], 8]);
   return clear;
 }
@@ -74,7 +73,8 @@ export class Survey {
   /** For the picture of a spill: how fast the bike was going along its heading and upward when it went (m/s), and where the thing it hit stands, if it hit one. */
   fell: [v: number, vy: number] = [0, 0]; fellSlip = 0; hitAt?: [x: number, z: number];
   private safeNext: [number, number, number]; private safeT = 0;
-  sheep: Sheep[] = []; ev: string[] = []; private rnd = rng(20150601); private toldT = -9; private bumpT = -9;
+  /** The sheep and the cattle (stock.ts). */
+  readonly stock: Stock; ev: string[] = []; private toldT = -9; private bumpT = -9;
   /** What stands on the land (props.ts): kept clear of every place the ride sends a rider to, and of the flocks' ground. */
   readonly props: Props;
   /** The line the ride ends at (EDGE): west, north, east and south (m). */
@@ -84,10 +84,7 @@ export class Survey {
     [this.x, this.z] = p.start; this.hd = (p.start[2] * Math.PI) / 180; this.y = this.by = heightAt(L, this.x, this.z);
     this.found = p.marks.map(() => false); this.got = (p.powerups || []).map(() => false);
     this.safe = this.safeNext = [this.x, this.z, this.hd];
-    for (const [fx, fz, n] of p.flocks || []) for (let i = 0; i < n; i++) {
-      const a = this.rnd() * 6.283, r = 4 + 16 * Math.sqrt(this.rnd()), x = fx + Math.cos(a) * r, z = fz + Math.sin(a) * r;
-      this.sheep.push({ x, z, hd: this.rnd() * 6.283, step: this.rnd() * 6, hx: fx, hz: fz, run: 0, tx: x, tz: z, wait: this.rnd() * 6 });
-    }
+    this.stock = new Stock(L, this.props, p.flocks, p.herds);
   }
   get allFound() { return this.found.every(Boolean); }
   get nFound() { return this.found.filter(Boolean).length; }
@@ -250,25 +247,8 @@ export class Survey {
     const [x0, z0, x1, z1] = this.lim, d: [number, number, number][] = [[this.x - x0, -1, 0], [this.z - z0, 0, -1], [x1 - this.x, 1, 0], [z1 - this.z, 0, 1]];
     return d.reduce((a, b) => (b[0] < a[0] ? b : a));
   }
-  /** The sheep: they graze round where they were put, run from the bike well before it reaches them, and keep off the faces. */
-  private flock(dt: number) {
-    const L = this.L, moving = Math.abs(this.v) > 1.5 && this.stun <= 0;
-    for (const s of this.sheep) {
-      const dx = s.x - this.x, dz = s.z - this.z, d = Math.hypot(dx, dz);
-      if (d > 400) continue;
-      if (d < 30 && moving) { s.run = 2.4; const side = (s.hx * 7 + s.hz * 13) % 2 < 1 ? 1 : -1, a = Math.atan2(dx, -dz) + side * 0.5; s.tx = s.x + Math.sin(a) * 30; s.tz = s.z - Math.cos(a) * 30; }
-      let sp = 0;
-      if (s.run > 0) { s.run -= dt; sp = 6.2 * Math.min(1, s.run + 0.3); }
-      else if ((s.wait -= dt) < 0) { if (Math.hypot(s.tx - s.x, s.tz - s.z) < 1) { s.wait = 3 + 9 * this.rnd(); const a = this.rnd() * 6.283, r = 14 * Math.sqrt(this.rnd()); s.tx = s.hx + Math.cos(a) * r; s.tz = s.hz + Math.sin(a) * r; } else sp = 0.55; }
-      if (sp > 0) {
-        const want = Math.atan2(s.tx - s.x, -(s.tz - s.z)); s.hd = wrap(s.hd + clamp(wrap(want - s.hd), -dt * 6, dt * 6));
-        const nx = s.x + Math.sin(s.hd) * sp * dt, nz = s.z - Math.cos(s.hd) * sp * dt, [h, coast] = at(L, nx, nz);
-        const [sk, sx, sz, ss] = propAt(this.props, nx, nz), hard = sk > 0 && Math.hypot(sx - nx, sz - nz) < girth(sk, ss) * (solid(sk) ? 1 : 0.6) + 0.3;
-        if (h > 2 && coast > 25 && !hard && Math.abs(h - heightAt(L, s.x, s.z)) < 0.9 * sp * dt + 0.01) { s.x = nx; s.z = nz; s.step += sp * dt * 1.6; } else { s.run = 0; s.tx = s.x; s.tz = s.z; }
-      }
-      if (d < 1.15 && Math.abs(this.v) > 8 && !this.air && this.stun <= 0) this.spill('sheep', [s.x, s.z]);
-    }
-  }
+  /** The stock's own step, and the spill if the bike ran into one of them. */
+  private flock(dt: number) { const q = this.stock.step(dt, { x: this.x, z: this.z, crs: this.hd - this.slip + (this.v < 0 ? Math.PI : 0), v: Math.abs(this.v), air: this.air, down: this.stun > 0 }); if (q) this.spill(q.kind ? 'cow' : 'sheep', [q.x, q.z]); }
 }
 
 /** The way from one place to another over ground a bike can cross: A* on a 25 m grid, dearer where it is steep, scrubby or boggy,
@@ -336,7 +316,7 @@ export class Bot {
     if (Math.abs(err) > 0.4) want = Math.min(want, 12); if (Math.abs(err) > 0.9) want = Math.min(want, 5);
     if (ahead < -0.22 || s < -0.27) want = Math.min(want, 13); if (ahead < -0.42) want = Math.min(want, 8);
     if (Math.hypot(s, c) > 0.4) want = Math.min(want, 10);
-    for (const sh of g.sheep) if (Math.hypot(sh.x - g.x, sh.z - g.z) < 22) { want = Math.min(want, 7); break; }
+    for (const sh of g.stock.all) if (Math.hypot(sh.x - g.x, sh.z - g.z) < 22) { want = Math.min(want, 7); break; }
     if (next < 0) { if (dEnd < 60) want = Math.min(want, 8); if (dEnd < 13) want = 0; }
     // what stands ahead: steer round it, the nearer the harder, and ease off when it is close (ahead, and where the turn it is in is taking it:
     // close to, come down to a speed at which it would only be stopped)
@@ -372,7 +352,7 @@ export class Bot {
     if (fl.air > 1.5 || fl.hit > 9.3 || Math.abs(err) > 0.2 || Math.abs(dodge) > 0.3 || Math.abs(g.yaw) > 0.25 || dEnd < 120) return false;
     const len = Math.hypot(fl.x - g.x, fl.z - g.z) + 18, [h, coast] = at(L, fl.x, fl.z), [s, c] = g.slopes(fl.x, fl.z);
     if (h < 3 || coast < 70 || Math.hypot(s, c) > 0.42) return false;
-    for (const sh of g.sheep) { const rx = sh.x - g.x, rz = sh.z - g.z, along = rx * fx + rz * fz; if (along > -10 && along < len + 14 && Math.abs(-rx * fz + rz * fx) < 26) return false; }
+    for (const sh of g.stock.all) { const rx = sh.x - g.x, rz = sh.z - g.z, along = rx * fx + rz * fz; if (along > -10 && along < len + 14 && Math.abs(-rx * fz + rz * fx) < 26) return false; }
     for (let d = Math.max(0, fl.off - 3); d <= len; d += 3) { const qx = g.x + fx * d, qz = g.z + fz * d;
       if (at(L, qx, qz)[2] > WALL * 0.6) return false;
       for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const [k, px, pz, ps] = propAt(g.props, qx + a * PC, qz + b * PC); if (!solid(k)) continue;

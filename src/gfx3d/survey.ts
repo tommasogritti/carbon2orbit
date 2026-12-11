@@ -29,8 +29,12 @@ uniform vec4 uTyre;       // where the tyres meet the ground: the back one (x, z
 uniform sampler2D uTrackT;   // the marks the tyres have left (survey/track.ts): how hard the ground was pressed; the cosine and sine of how far along its track the tyre was; how far the turf was torn
 uniform vec4 uTrackB;     // the square of ground the marks are kept for, which wraps: 1 / its side (per m), its middle (x, z), half its side (m)
 uniform vec4 uMarks[7];   // survey marks: x, y (the ground), z, and 0 waiting, 1 found, 2 the stake, 3 the tripod at the site (x > 1e5: none)
-uniform vec4 uSheep[12];  // sheep: x, z, heading, step (x > 1e5: none)
-uniform vec4 uSheepY[3];  // the ground under each of them (m), four to a vector: every pixel asks, so it is worked out once a frame
+uniform sampler2D uStockT;  // the stock, sheep and cattle, and how each holds herself (survey/stockPose.ts): a column to each, a group together. Its rows: 0 the ball that holds her (its middle x, y, z and its size, m); 1 her size (m to a unit of the shapes below),
+//                             her kind (0 a sheep, 1 an Angus, 2 a black baldy, 3 a Hereford), a number of her own, how far she is down (1 lying); 2 the ground under her (m), how it rises ahead of her, how her body rides and tips as she goes;
+//                             3 where she stands (x, z) and the way she faces (cos, sin); 4 to 7 her legs, the left fore and hind and then the right; 8 to 10 her neck and head. (A texture: as uniforms they would be more than some phones allow.)
+uniform vec4 uStockG[4];    // their groups, the nearest first: a ring on the ground that holds one (its middle x, z and its size, m; 0: no more of them), and its columns in the texture: from + to / 100
+uniform vec4 uBird[5];    // the birds (src/survey/birds.ts): x, y, z, heading
+uniform vec4 uBirdK[5];   // and how each flies: 1 a gull, 2 a harrier (0 none), the beat of its wings, its bank, how much it glides
 uniform vec4 uPadW;       // the flash-forward's pad: its deck (x, y, z) and heading; x > 1e5 until it stands
 uniform vec4 uVeh;        // the rocket: its origin (the middle of stage one) in the world; w 1 when shown
 uniform vec4 uSky;        // cirrus 0..1, sun shafts 0..1, stars 0..1, how far the night sky has turned (rad)
@@ -448,37 +452,113 @@ vec3 bladeLit(Bl b, Gnd g, vec3 rd, float hs, float sh, float wpx){
 ` + PROPS + /* glsl */ `
 // ---------------------------------------------------------------- the bike and its rider (surveyRider.ts)
 ` + RIDER + /* glsl */ `
-/** A Romney ewe: a deep fleece in staples and curls on fine legs, a wedge of a pale face with a dark nose and eyes, ears out to
- *  the side, a docked tail; her head goes down to graze and comes up to look. Materials 40 fleece, 41 face, 44 nose and eyes, 45 legs, 46 hooves. */
 bool gFleece = false;   // the sheep asked of is close to the eye: her fleece is drawn to its crimp
 vec3 gWk = vec3(0.0); float gWkL = 0.0, gWkS = 0.0, gCaus = 1.0, gSheen = 0.0;   // (the wake where the ray met the sea, how it curves the surface, and the sand it stirred up; the light the ripples gather onto the bed; how much wet sand mirrors)
 const float CAUS_K = 6.0;   // (how strongly the surface's curve gathers the light on the bed: more than the water's bend alone, for ripples this coarse stand for the finer ones on them)
-vec2 sheepSD(vec3 p, vec4 s, float gy){
-  bool run = s.z > 50.0; vec3 q = p - vec3(s.x, gy, s.y); q.xz = rot(run ? s.z - 100.0 : s.z) * q.xz; q.z = -q.z; float side = q.x < 0.0 ? 3.14159 : 0.0; q.x = abs(q.x);
-  float wool = sdEll(q - vec3(0.0, 0.63, -0.05), vec3(0.3, 0.29, 0.5));                                   // the barrel
-  wool = smin(wool, sdEll(q - vec3(0.0, 0.66, -0.42), vec3(0.27, 0.27, 0.2)), 0.1);                      // the rump
-  wool = smin(wool, sdEll(q - vec3(0.0, 0.68, 0.33), vec3(0.24, 0.26, 0.24)), 0.1);                      // the shoulders and the brisket
-  wool = smin(wool, sdCap(q, vec3(0.0, 0.62, -0.6), vec3(0.0, 0.5, -0.66), 0.045), 0.05);                // the tail's stump
-  float down = run ? 0.0 : smoothstep(0.3, 0.6, 0.5 + 0.5 * sin(s.w * 0.45 + s.x * 0.37));              // grazing, or looking up; running, her head is high
-  vec3 nk = q - vec3(0.0, 0.76, 0.46); nk.yz = rot(mix(-0.35, 1.05, down)) * nk.yz;
-  wool = smin(wool, sdCap(nk, vec3(0.0), vec3(0.0, 0.13, 0.2), 0.13), 0.09);                              // the neck, in wool to the poll
-  // her legs: in wool to the knee and the hock (which stands well back of the hip), bare shanks from there down; the two sides' legs step in turn
-  vec3 knee[2], hoof[2];
-  for (int i = 0; i < 2; i++) { float sz = i == 0 ? 1.0 : -1.0, lz = sz > 0.0 ? 0.3 : -0.36, sw = sin(s.w * 6.0 + (sz > 0.0 ? 0.0 : 1.6) + side) * (run ? 0.17 : 0.1);
-    knee[i] = vec3(0.13, 0.25, lz + sw * 0.5 + (sz > 0.0 ? 0.015 : -0.08)); hoof[i] = vec3(0.13, 0.035, lz + sw);
-    wool = smin(wool, sdRC(q, vec3(0.13, 0.5, lz), knee[i] + vec3(0.0, 0.02, 0.0), 0.085, 0.043), 0.06); }
-  float curl = textureLod(uN3, q * 0.42 + s.x * 0.1, 0.0).b, fine = textureLod(uN3, q * 1.3 + s.y * 0.1, 0.0).b;
-  wool -= (curl - 0.5) * 0.06 + (fine - 0.5) * 0.026;                                                   // staples, and the crimp in them
-  if (gFleece) wool -= (textureLod(uN3, q * 5.0 + s.x * 0.1, 0.0).g - 0.5) * 0.012;
+/** The head of stock being drawn, set by stockSet from her column of uStockT: where she stands, her size, her kind and a number of her
+ *  own; the ground's rise ahead; how far she is down; how her body rides and tips; her neck, from where to where, and her head on it.
+ *  Her legs: how high the knee and how far ahead, and the same for the foot (a list would be slow: a GPU keeps one out in memory). */
+vec3 gSO, gNkB, gPoll; vec4 gLF, gLH, gRF, gRH; float gSz, gKd, gNo, gLie, gBob, gPit, gRise; mat2 gYw, gNkY, gNkR, gHdR;
+const vec2 SHEEP_LEG = vec2(0.135, 0.5), COW_LEG = vec2(0.175, 0.86), SHEEP_LZ = vec2(0.37, -0.44), COW_LZ = vec2(0.5, -0.62);   // (a leg's place out from her middle and the height it leaves her body; and how far ahead, fore and hind)
+/** Does a line over the ground from p along d go through a group's ring? */
+bool stockNear(vec4 g, vec2 p, vec2 d){ vec2 o = p - g.xy; return length(o + d * max(-dot(o, d) / max(dot(d, d), 1e-6), 0.0)) < g.z; }
+int stockTo(vec4 g){ return int(fract(g.w) * 100.0 + 0.5); }
+vec4 stockRow(int j, int r){ return texelFetch(uStockT, ivec2(j, r), 0); }
+mat2 turn(vec2 cs){ return mat2(cs.x, -cs.y, cs.y, cs.x); }   // (as rot(), from the cosine and the sine)
+void stockSet(int j){
+  vec4 k = stockRow(j, 1), y = stockRow(j, 2), o = stockRow(j, 3), n = stockRow(j, 8), a = stockRow(j, 9);
+  gSz = k.x; gKd = k.y; gNo = k.z; gLie = k.w; gRise = y.y; gBob = y.z; gPit = y.w; gSO = vec3(o.x, y.x, o.y); gYw = turn(o.zw);
+  gLF = stockRow(j, 4); gLH = stockRow(j, 5); gRF = stockRow(j, 6); gRH = stockRow(j, 7); gNkB = vec3(0.0, n.xy); gPoll = vec3(0.0, n.zw); gNkR = turn(a.xy); gHdR = turn(a.zw); gNkY = turn(stockRow(j, 10).xy);
+}
+/** A place (or, with o 0, a way) in the world, in her own frame: ahead +z, her right +x, her feet at y 0, the slope taken out of it; and a normal back. */
+vec3 stockP(vec3 p, float o){ vec3 q = p - gSO * o; q.xz = gYw * q.xz; q.z = -q.z; q /= gSz; q.y -= gRise * q.z; return q; }
+vec3 stockN(vec3 n){ n.z = -(n.z - gRise * n.y); n.xz = n.xz * gYw; return normalize(n); }
+vec3 gHq = vec3(0.0), gNq = vec3(0.0);   // (the place last asked of, in the frame of her head and of her neck: the colours go by them)
+/** A Romney ewe: a deep fleece in staples and curls over fine legs, a wedge of a pale face with a wool topknot, a dark nose and
+ *  eyes, small ears held out and down, a docked tail. Materials 40 fleece, 41 face, 44 nose and eyes, 45 legs, 46 hooves. */
+vec2 sheepSD(vec3 q){
+  float sx = q.x; vec4 lf = sx < 0.0 ? gLF : gRF, lh = sx < 0.0 ? gLH : gRH; q.x = abs(sx); vec3 b = q - vec3(0.0, gBob + gPit * q.z, 0.0);
+  float wool = sdEll(b - vec3(0.0, 0.63, -0.05), vec3(0.3, 0.29, 0.5));                                   // the barrel
+  wool = smin(wool, sdEll(b - vec3(0.0, 0.65, -0.4), vec3(0.265, 0.27, 0.22)), 0.1);                     // the rump
+  wool = smin(wool, sdEll(b - vec3(0.0, 0.65, 0.31), vec3(0.23, 0.27, 0.23)), 0.1);                      // the shoulders and the brisket
+  wool = smin(wool, sdCap(b, vec3(0.0, 0.64, -0.58), vec3(0.0, 0.5, -0.64), 0.045), 0.05);               // the tail's stump
+  vec3 nk = vec3(sx, b.yz) - gNkB; nk.xz = gNkY * nk.xz; nk.x = abs(nk.x); nk.yz = gNkR * nk.yz; vec3 hq = nk - gPoll; hq.yz = gHdR * hq.yz; gHq = hq; gNq = nk;
+  wool = smin(wool, sdRC(nk, vec3(0.0, 0.0, -0.02), gPoll * 0.94, 0.17, 0.105), 0.09);                    // the neck, in wool to the poll
+  wool = smin(wool, sdEll(hq - vec3(0.0, 0.07, 0.015), vec3(0.085, 0.07, 0.085)), 0.04);                  // and the topknot
+  // her legs: in wool to the knee and the hock, bare shanks from there down; lying, they are folded under her
+  if (gLie < 0.9) { wool = smin(wool, sdRC(q, vec3(SHEEP_LEG.x, SHEEP_LEG.y + gBob, SHEEP_LZ.x), vec3(SHEEP_LEG.x, lf.x + 0.015, lf.y), 0.09, 0.045), 0.07);
+    wool = smin(wool, sdRC(q, vec3(SHEEP_LEG.x, SHEEP_LEG.y + gBob, SHEEP_LZ.y), vec3(SHEEP_LEG.x, lh.x + 0.015, lh.y), 0.115, 0.045), 0.07); }
+  else wool = smin(wool, sdEll(q - vec3(0.2, 0.13, -0.34), vec3(0.11, 0.12, 0.2)), 0.07);
+  if (wool > 0.09) wool -= 0.02;                                                              // (too far off yet for her wool to matter)
+  else { float curl = textureLod(uN3, q * 0.55 + gNo * 0.1, 0.0).b, fine = textureLod(uN3, q * 1.7 + gNo * 0.13, 0.0).b;
+    wool -= (curl - 0.5) * 0.034 + (fine - 0.5) * 0.022 - 0.012 * exp(-sq(q.x / 0.025)) * step(0.5, b.y);   // staples, the crimp in them, and the parting down her back
+    if (gFleece) wool -= (textureLod(uN3, q * 5.0 + gNo * 0.1, 0.0).g - 0.5) * 0.012; }
   vec2 r = vec2(wool, 40.0);
-  vec3 hq = nk - vec3(0.0, 0.17, 0.3);
-  float head = sdEll(hq, vec3(0.085, 0.095, 0.13)); head = smin(head, sdEll(hq - vec3(0.0, -0.035, 0.14), vec3(0.058, 0.062, 0.1)), 0.05);
+  if (gLie < 0.9) { U(sdRC(q, vec3(SHEEP_LEG.x, lf.xy), vec3(SHEEP_LEG.x, lf.zw), 0.031, 0.022), 45.0) U(sdRC(q, vec3(SHEEP_LEG.x, lh.xy), vec3(SHEEP_LEG.x, lh.zw), 0.031, 0.022), 45.0)
+    vec2 f = q.z > 0.5 * (lf.w + lh.w) ? lf.zw : lh.zw; U(sdRC(q, vec3(SHEEP_LEG.x, f), vec3(SHEEP_LEG.x, f + vec2(-0.03, 0.022)), 0.026, 0.031), 46.0) }
+  else U(sdCap(q, vec3(0.12, 0.05, 0.2), vec3(0.1, 0.04, 0.42), 0.035), 45.0)
+  float hb = length(hq - vec3(0.02, 0.0, 0.18)) - 0.25; if (hb > 0.06) { U(hb, 41.0) return r; }           // (her head, only for a ray that comes near it)
+  float head = sdEll(hq - vec3(0.0, 0.0, 0.1), vec3(0.088, 0.105, 0.15)); head = smin(head, sdEll(hq - vec3(0.0, -0.03, 0.255), vec3(0.052, 0.06, 0.12)), 0.06);
+  head = smin(head, length(hq - vec3(0.072, 0.052, 0.135)) - 0.016, 0.03);                                  // the brow
   U(head, 41.0)
-  U(sdEll(vec3(hq.x - 0.125, hq.y - 0.04 + 0.25 * (hq.x - 0.08), hq.z + 0.06), vec3(0.075, 0.018, 0.04)), 41.0)   // an ear
-  U(length(hq - vec3(0.0, -0.045, 0.235)) - 0.03, 44.0)
-  U(length(hq - vec3(0.066, 0.03, 0.06)) - 0.017, 44.0)
-  for (int i = 0; i < 2; i++) { U(sdRC(q, knee[i], hoof[i], 0.03, 0.023), 45.0) U(sdRC(q, hoof[i], hoof[i] + vec3(0.0, -0.03, 0.02), 0.027, 0.031), 46.0) }
+  U(sdEll(vec3(hq.x - 0.14, hq.y - 0.035 + 0.42 * (hq.x - 0.09), hq.z - 0.01), vec3(0.068, 0.016, 0.034)), 41.0)   // an ear
+  U(sdEll(hq - vec3(0.0, -0.02, 0.362), vec3(0.027, 0.018, 0.016)), 44.0)
+  U(sdEll(hq - vec3(0.077, 0.033, 0.155), vec3(0.009, 0.011, 0.015)), 44.0)
   return r;
+}
+/** A beef cow: polled, deep in the body on short legs, flesh on her shoulder and thigh, her tail swinging. Materials 47 hide, 48
+ *  her face, 49 eyes, 50 hooves, 51 the switch of her tail, 52 muzzle, 53 the tag in her ear (the shading gives each the colour of her breed). */
+vec2 cowSD(vec3 q){
+  float sx = q.x; vec4 lf = sx < 0.0 ? gLF : gRF, lh = sx < 0.0 ? gLH : gRH; q.x = abs(sx); vec3 b = q - vec3(0.0, gBob + gPit * q.z, 0.0), hf = vec3(COW_LEG.x, COW_LEG.y + gBob, COW_LZ.x), hh = vec3(COW_LEG.x, COW_LEG.y + gBob, COW_LZ.y);
+  float body = sdEll(b - vec3(0.0, 0.97, -0.04), vec3(0.335, 0.35, 0.76));                                 // the barrel
+  body = smin(body, sdEll(b - vec3(0.0, 0.8, 0.0), vec3(0.27, 0.235, 0.64)), 0.1);                         // the belly
+  body = smin(body, sdEll(b - vec3(0.0, 1.03, -0.6), vec3(0.28, 0.3, 0.34)), 0.12);                        // the hindquarters
+  body = smin(body, sdEll(b - vec3(0.0, 1.02, 0.46), vec3(0.26, 0.36, 0.33)), 0.12);                       // the chest
+  body = smin(body, sdEll(b - vec3(0.2, 0.98, 0.43), vec3(0.1, 0.27, 0.17)), 0.07);                        // the shoulder blade
+  body = smin(body, sdEll(b - vec3(0.0, 0.72, 0.62), vec3(0.13, 0.22, 0.15)), 0.1);                        // the brisket
+  body = smin(body, sdCap(b, vec3(0.0, 1.21, -0.62), vec3(0.0, 1.22, 0.46), 0.085), 0.12);                 // the topline, flat
+  body = smin(body, length(b - vec3(0.21, 1.19, -0.48)) - 0.05, 0.08);                                     // the hip bones
+  body = smin(body, length(b - vec3(0.1, 1.14, -0.88)) - 0.04, 0.08);                                      // and the pins, either side of the tail
+  body = -smin(-body, length(b - vec3(0.42, 1.06, -0.34)) - 0.08, 0.09);                                   // the hollow of the flank
+  vec3 nk = vec3(sx, b.yz) - gNkB; nk.xz = gNkY * nk.xz; nk.x = abs(nk.x); nk.yz = gNkR * nk.yz; vec3 hq = nk - gPoll; hq.yz = gHdR * hq.yz; gHq = hq; gNq = nk;
+  body = smin(body, sdRC(nk, vec3(0.0, 0.0, 0.0), gPoll * 0.95, 0.25, 0.15), 0.1);                          // the neck
+  body = smin(body, sdEll(nk - vec3(0.0, -0.17, 0.22), vec3(0.05, 0.13, 0.2)), 0.07);                      // the dewlap under it
+  // her legs: flesh to the knee and the hock, a shank, a fetlock and the hoof; lying, they are folded under her
+  if (gLie < 0.9) { body = smin(body, sdRC(q, hf, vec3(COW_LEG.x, lf.xy), 0.12, 0.058), 0.07); body = smin(body, sdRC(q, hh, vec3(COW_LEG.x, lh.xy), 0.13, 0.058), 0.07);
+    body = smin(body, sdEll(q - mix(hh, vec3(COW_LEG.x, lh.xy), 0.25) - vec3(0.0, 0.02, 0.02), vec3(0.12, 0.3, 0.21)), 0.09); }   // (and the round of her thigh)
+  else body = smin(body, sdEll(q - vec3(0.27, 0.22, -0.52), vec3(0.14, 0.2, 0.33)), 0.1);
+  float fh = 0.5; if (body > 0.07) body -= 0.01;
+  else { fh = textureLod(uN3, q * vec3(11.0, 5.0, 11.0), 0.0).b; body -= (textureLod(uN3, q * 2.6 + gNo * 0.1, 0.0).g - 0.5) * 0.02 + (fh - 0.5) * 0.007; }   // the coat, and the muscle under it
+  vec2 r = vec2(body, 47.0);
+  if (gLie < 0.9) { U(sdRC(q, vec3(COW_LEG.x, lf.xy), vec3(COW_LEG.x, lf.zw), 0.05, 0.036), 47.0) U(sdRC(q, vec3(COW_LEG.x, lh.xy), vec3(COW_LEG.x, lh.zw), 0.05, 0.036), 47.0)
+    vec2 f = q.z > 0.5 * (lf.w + lh.w) ? lf.zw : lh.zw; U(sdRC(q, vec3(COW_LEG.x, f), vec3(COW_LEG.x, f + vec2(-0.08, 0.035)), 0.042, 0.056), 50.0) }
+  else U(sdCap(q, vec3(0.16, 0.09, 0.42), vec3(0.14, 0.07, 0.8), 0.06), 47.0)
+  float sw = sin(uTime * 1.3 + gNo) * 0.07, tl = gLie * 0.1;
+  U(sdRC(b, vec3(0.0, 1.16, -0.9), vec3(0.0, 0.64, -1.0 + sw - tl), 0.038, 0.018), 47.0)                    // the tail
+  U(sdEll(b - vec3(0.0, 0.54 + 0.1 * gLie, -1.0 + sw - tl), vec3(0.042, 0.15, 0.042)), 51.0)                // and its switch
+  float hb = length(hq - vec3(0.04, 0.0, 0.2)) - 0.36; if (hb > 0.08) { U(hb, 48.0) return r; }              // (her head, only for a ray that comes near it)
+  float head = sdEll(hq - vec3(0.0, -0.01, 0.13), vec3(0.108, 0.128, 0.19)); head = smin(head, sdRC(hq, vec3(0.0, -0.025, 0.2), vec3(0.0, -0.04, 0.42), 0.085, 0.066), 0.07);
+  head = smin(head, sdCap(hq, vec3(0.03, 0.1, 0.0), vec3(0.08, 0.085, 0.04), 0.045), 0.05);                // the poll, wide between the ears
+  head = smin(head, length(hq - vec3(0.096, 0.05, 0.14)) - 0.022, 0.035);                                  // the brow over her eye
+  head = smin(head, sdEll(hq - vec3(0.05, -0.1, 0.13), vec3(0.045, 0.07, 0.11)), 0.05);                    // her cheek
+  head = smin(head, sdEll(hq - vec3(0.0, -0.05, 0.445), vec3(0.082, 0.062, 0.05)), 0.03);                  // and the square of her muzzle
+  U(head - (fh - 0.5) * 0.004, 48.0)
+  U(sdEll(hq - vec3(0.0, -0.035, 0.472), vec3(0.066, 0.042, 0.034)), 52.0)                                 // her nose
+  vec3 er = vec3(hq.x - 0.185, hq.y - 0.045 + 0.4 * (hq.x - 0.12), hq.z - 0.02); U(sdEll(er, vec3(0.1, 0.026, 0.055)), 47.0)   // an ear, drooping
+  U(sdEll(hq - vec3(0.104, 0.028, 0.162), vec3(0.011, 0.014, 0.019)), 49.0)                                                       // an eye
+  if (sx > 0.0) U(sdEll(er - vec3(0.02, -0.035, 0.035), vec3(0.028, 0.034, 0.008)), 53.0)                   // the tag
+  return r;
+}
+/** The one stockSet was asked for, in her own frame. */
+vec2 stockSD(vec3 q){ return gKd > 0.5 ? cowSD(q) : sheepSD(q); }
+/** And what her shadow is cast by: her body, her neck and head and her legs, as plainly as that. */
+float stockShadeSD(vec3 q){
+  bool cow = gKd > 0.5; vec4 lf = q.x < 0.0 ? gLF : gRF, lh = q.x < 0.0 ? gLH : gRH; vec2 lg = cow ? COW_LEG : SHEEP_LEG, lz = cow ? COW_LZ : SHEEP_LZ; float w = cow ? 0.055 : 0.04;
+  float d = cow ? sdEll(q - vec3(0.0, 0.95 + gBob, -0.02), vec3(0.34, 0.39, 0.92)) : sdEll(q - vec3(0.0, 0.64 + gBob, -0.07), vec3(0.3, 0.3, 0.58));
+  vec3 nk = q - gNkB - vec3(0.0, gBob, 0.0); nk.yz = gNkR * nk.yz; vec3 hq = nk - gPoll; hq.yz = gHdR * hq.yz;
+  d = min(d, min(sdCap(nk, vec3(0.0), gPoll, cow ? 0.19 : 0.13), sdCap(hq, vec3(0.0), vec3(0.0, -0.02, cow ? 0.42 : 0.3), cow ? 0.095 : 0.075))); if (gLie > 0.9) return d;
+  q.x = abs(q.x) - lg.x; vec3 h = vec3(0.0, lg.y + gBob, 0.0), k1 = vec3(0.0, lf.xy), k2 = vec3(0.0, lh.xy);
+  return min(d, min(min(sdCap(q, vec3(h.xy, lz.x), k1, w * 1.6), sdCap(q, vec3(h.xy, lz.y), k2, w * 1.8)), min(sdCap(q, k1, vec3(0.0, lf.zw), w), sdCap(q, k2, vec3(0.0, lh.zw), w))));
 }
 /** A survey mark: a red and white ranging pole with a flag of marking tape at its top; the stake is a short peg with the same tape;
  *  the site has a surveyor's tripod standing on it, its instrument on top. Materials 20 pole, 21 flag, 22 the peg, 23 the legs, 24 the instrument, 25 its glass. */
@@ -501,6 +581,29 @@ vec2 markSD(vec3 q, float kind, float seed){
   vec3 f = q - vec3(0.0, 2.36, 0.0); f.xz = rot(0.347) * f.xz;   // (the wind's own bearing)
   float wv = (sin(f.x * 7.0 - uTime * 8.0 + seed) * 0.07 + sin(f.x * 15.0 - uTime * 13.0 + f.y * 6.0) * 0.02) * smoothstep(0.0, 0.5, f.x);
   U(sdBox(f - vec3(0.31, 0.0, wv), vec3(0.31, max(0.125 - 0.17 * f.x, 0.015), 0.005)) * 0.6, 21.0)
+  return r;
+}
+/** A bird in the air: its place (a point less uBird.xyz) into its own frame, ahead +z, its right wing +x; and a direction back out of it. */
+vec3 birdP(vec3 v, int j){ v.xz = rot(uBird[j].w) * v.xz; v.z = -v.z; v.xy = rot(uBirdK[j].z) * v.xy; return v; }
+vec3 birdW(vec3 v, int j){ v.xy = rot(-uBirdK[j].z) * v.xy; v.z = -v.z; v.xz = rot(-uBird[j].w) * v.xz; return v; }
+/** A black-backed gull (its wings bent at the wrist, flat as it glides) or a harrier (its wings held up in a shallow V, its tail
+ *  long). Materials 60 a gull's white, 61 a gull's wing, 62 its bill, 63 a harrier's brown (its rump pale), 64 its wing. */
+float gWing = 0.0;   // (how far ahead of the wing's middle line the place last asked of is: its trailing edge is white on a gull)
+vec2 birdSD(vec3 q, vec4 k){
+  bool gull = k.x < 1.5; float f = sin(k.y), f2 = sin(k.y - 0.7), amp = 1.0 - k.w; vec2 r = vec2(1e9, 0.0);
+  if (gull) {
+    U(smin(smin(sdEll(q, vec3(0.062, 0.06, 0.19)), sdEll(q - vec3(0.0, 0.018, 0.165), vec3(0.044, 0.044, 0.062)), 0.03), max(sdEll(q - vec3(0.0, 0.0, -0.2), vec3(0.03 + 0.25 * max(-0.13 - q.z, 0.0), 0.011, 0.13)), -0.27 - q.z), 0.05), 60.0)
+    U(sdCap(q, vec3(0.0, 0.01, 0.21), vec3(0.0, -0.004, 0.265), 0.01), 62.0)
+  } else {
+    U(smin(smin(sdEll(q, vec3(0.062, 0.062, 0.18)), sdEll(q - vec3(0.0, 0.025, 0.155), vec3(0.045, 0.045, 0.06)), 0.03), max(sdEll(q - vec3(0.0, 0.0, -0.27), vec3(0.034 + 0.16 * max(-0.2 - q.z, 0.0), 0.011, 0.19)), -0.39 - q.z), 0.04), 63.0)
+  }
+  float a1 = gull ? 0.26 * k.w + amp * (0.12 + 0.5 * f) : 0.22 * k.w + amp * (0.2 + 0.38 * f), a2 = gull ? -0.3 * k.w + amp * (-0.1 + 0.6 * f2) : 0.05 * k.w + amp * (0.05 + 0.4 * f2);
+  float L1 = gull ? 0.27 : 0.3, L2 = gull ? 0.4 : 0.35;
+  vec3 w = vec3(abs(q.x) - 0.045, q.y - 0.03, q.z - 0.04); w.xy = rot(a1) * w.xy;                              // the shoulder, and the arm
+  float arm = sdEll(w - vec3(L1 * 0.48, 0.0, 0.0), vec3(L1 * 0.66, 0.015, gull ? 0.085 : 0.11));
+  w.x -= L1; w.xy = rot(a2) * w.xy; w.z += (gull ? 0.35 : 0.15) * max(w.x, 0.0);                                // the wrist, the hand swept back from it
+  float hand = sdEll(w - vec3(L2 * 0.4, 0.0, 0.0), vec3(L2 * 0.62, 0.011, gull ? 0.064 : 0.098)); if (!gull) hand = max(hand, 0.008 - abs(fract(w.z / 0.044) - 0.5) * 0.044 - 0.5 * max(L2 * 0.72 - w.x, 0.0));   // (a harrier's fingers)
+  gWing = w.z; U(smin(arm, hand, 0.03), gull ? 61.0 : 64.0)
   return r;
 }
 vec3 padP(vec3 p){ vec3 q = p - uPadW.xyz; q.xz = rot(uPadW.w) * q.xz; return q; }
@@ -970,13 +1073,19 @@ void main(){
   if (tB < tHit) { tHit = tB; what = 3; }
   float tE = 1e9, mE = 0.0; int iE = 0;
   // (wool has no hard outline: a ray stops a little short of it, by its own chance)
-  for (int j = 0; j < 12; j++) { vec4 s = uSheep[j]; if (s.x > 1e5) continue; float gy = uSheepY[j / 4][j % 4]; vec2 b = sphere(ro, rd, vec3(s.x, gy + 0.55, s.y), 1.02);
-    if (b.y > 0.0 && b.x < min(tHit, tE)) { float t = max(b.x, 0.0); gFleece = t < 16.0; for (int i = 0; i < 60; i++) { vec2 d = sheepSD(ro + rd * t, s, gy); if (d.x < 0.0008 * t + 0.0015 + (d.y < 40.5 ? 0.011 * jit2 : 0.0)) { if (t < tE) { tE = t; mE = d.y; iE = j; } break; } t += d.x * 0.62; if (t > b.y) break; } } }
+  for (int g = 0; g < 4; g++) { vec4 G = uStockG[g]; if (G.z <= 0.0) break; if (!stockNear(G, ro.xz, rd.xz)) continue; for (int j = int(G.w); j < stockTo(G); j++) { vec4 s = stockRow(j, 0); vec2 b = sphere(ro, rd, s.xyz, s.w);
+    if (b.y > 0.0 && b.x < min(tHit, tE)) { stockSet(j); vec3 lo = stockP(ro, 1.0), ld = stockP(rd, 0.0); float t = max(b.x, 0.0); gFleece = t < 16.0;
+      for (int i = 0; i < 64; i++) { vec2 d = stockSD(lo + ld * t); d.x *= gSz; if (d.x < 0.0008 * t + 0.0012 + (d.y < 40.5 ? 0.009 * jit2 : 0.0)) { if (t < tE) { tE = t; mE = d.y; iE = j; } break; } t += d.x * 0.8; if (t > b.y) break; } } } }
   if (tE < tHit) { tHit = tE; what = 4; }
   float tM = 1e9, mM = 0.0; int iM = 0;
   for (int j = 0; j < 7; j++) { vec4 s = uMarks[j]; if (s.x > 1e5) continue; vec2 b = sphere(ro, rd, s.xyz + vec3(0.0, 1.4, 0.0), 1.7);
     if (b.y > 0.0 && b.x < min(tHit, tM)) { float t = max(b.x, 0.0); for (int i = 0; i < 40; i++) { vec2 d = markSD(ro + rd * t - s.xyz, s.w, float(j) * 1.7); if (d.x < 0.0006 * t + 0.001) { if (t < tM) { tM = t; mM = d.y; iM = j; } break; } t += d.x; if (t > b.y) break; } } }
   if (tM < tHit) { tHit = tM; what = 5; }
+  float tR = 1e9, mR = 0.0; int iR = 0;
+  for (int j = 0; j < 5; j++) { if (uBirdK[j].x < 0.5) continue; vec2 b = sphere(ro, rd, uBird[j].xyz, 0.82);
+    if (b.y > 0.0 && b.x < min(tHit, tR)) { vec3 lo = birdP(ro - uBird[j].xyz, j), ld = birdP(rd, j); float t = max(b.x, 0.0);
+      for (int i = 0; i < 40; i++) { vec2 d = birdSD(lo + ld * t, uBirdK[j]); if (d.x < 0.0009 * t + 0.0008) { if (t < tR) { tR = t; mR = d.y; iR = j; } break; } t += d.x * 0.75; if (t > b.y) break; } } }
+  if (tR < tHit) { tHit = tR; what = 11; }
   float tP = 1e9, mP = 0.0;
   if (uPadW.x < 1e5) { vec2 b = sphere(ro, rd, uPadW.xyz + vec3(0.0, 10.0, 0.0), 100.0);
     if (b.y > 0.0 && b.x < tHit) { float t = max(b.x, 0.0); for (int i = 0; i < 90; i++) { vec2 d = mapPad(padP(ro + rd * t)); if (d.x < 0.0012 * t) { tP = t; mP = d.y; break; } t += d.x; if (t > b.y) break; } } }
@@ -1044,8 +1153,14 @@ void main(){
     if (tHit < 40.0) sh *= bikeShadow(p + N * 0.03);
     if (tHit < 420.0 && sh > 0.02 && clear <= 0.0) sh *= mix(propShade(p + vec3(0.0, 0.04, 0.0), vec2(1e9)), 1.0, smoothstep(280.0, 420.0, tHit));
     if (uBox.x < 1e5) { vec2 c = sphere(p, uSun, uBox.xyz + vec3(0.0, 1.3, 0.0), 3.7); if (c.y > 0.0) { float t = max(c.x, 0.1), s = 1.0; for (int i = 0; i < 14; i++) { float d = boxSD(boxP(p + uSun * t)); s = min(s, 10.0 * d / max(t - max(c.x, 0.0) + 0.5, 0.5)); t += clamp(d, 0.08, 1.2); if (s < 0.02 || t > c.y) break; } sh *= clamp(s, 0.0, 1.0); } }
-    if (tHit < 400.0 && clear <= 0.0) for (int j = 0; j < 12; j++) { vec4 s = uSheep[j]; if (s.x > 1e5) continue;        // each sheep's shadow: a soft blob laid along the sun's line
-      vec3 c = vec3(s.x, uSheepY[j / 4][j % 4] + 0.55, s.y) - p; float al = dot(c, uSun); if (al < 0.0) continue; float d = length(c - uSun * al); sh *= 1.0 - 0.8 * (1.0 - smoothstep(0.3, 0.75, d)) * (1.0 - smoothstep(4.0, 9.0, al)); }
+    if (tHit < 400.0 && clear <= 0.0 && sh > 0.01) for (int g = 0; g < 4; g++) { vec4 G = uStockG[g]; if (G.z <= 0.0) break; if (length(p.xz - G.xy) > G.z + 23.0 || !stockNear(G, p.xz, uSun.xz)) continue; for (int j = int(G.w); j < stockTo(G); j++) { vec4 s = stockRow(j, 0);        // each head of stock's shadow: her own near to, legs and all; further off a soft blob laid along the sun's line
+      vec3 c = s.xyz - p; float k = step(1.0, s.w), al = dot(c, uSun); if (al < -s.w) continue; float d = length(c - uSun * al); if (d > s.w) continue;
+      float far = 1.0 - smoothstep(mix(6.0, 11.0, k), mix(13.0, 22.0, k), al), a = 0.0;
+      if (far <= 0.0) continue;
+      if (tHit < 32.0) { stockSet(j); vec3 lo = stockP(p + N * 0.02, 1.0), ld = stockP(uSun, 0.0); float t = max(al - s.w, 0.03), m = 1.0;
+        for (int i = 0; i < 16; i++) { float e = stockShadeSD(lo + ld * t) * gSz; m = min(m, 0.5 + 14.0 * e / max(t, 0.6)); t += clamp(e, 0.03, 0.4); if (m < 0.02 || t > al + s.w) break; } a = 1.0 - clamp(m, 0.0, 1.0); }
+      if (tHit > 24.0) a = mix(a, 0.85 * (1.0 - smoothstep(mix(0.24, 0.45, k), mix(0.55, 1.05, k), d)) * step(0.0, al), smoothstep(24.0, 32.0, tHit));
+      sh *= 1.0 - 0.92 * a * far; } }
     if (uVeh.w > 0.5 && uSite.w >= 0.0 && uSite.w < 70.0) { float age = uSite.w, Rs = 9.0 + 23.0 * sqrt(age), Hs = 3.0 + 4.4 * sqrt(age); vec3 c0 = uPadW.xyz + vec3(WIND.x, 0.0, WIND.y) * age * 1.3;   // the launch cloud's shadow
       vec2 o = p.xz - c0.xz + uSun.xz / max(uSun.y, 0.1) * Hs * 0.45; sh *= 1.0 - 0.7 * smoothstep(0.0, 1.0, age) * (1.0 - smoothstep(0.5, 1.0, length(o) / Rs)) * smoothstep(0.02, 0.08, uSun.y); }
     if (uPadW.x < 1e5) { vec2 c = sphere(p, uSun, uPadW.xyz + vec3(-30.0, 8.0, -10.0), 85.0); if (c.y > 0.0) { float t = max(c.x, 0.2), s = 1.0; for (int i = 0; i < 18; i++) { float d = mapPad(padP(p + uSun * t)).x; s = min(s, 8.0 * d / t); t += clamp(d, 0.12, 4.0); if (s < 0.02 || t > c.y) break; } sh *= clamp(s, 0.0, 1.0); } }
@@ -1094,14 +1209,42 @@ void main(){
     // ---- the bike and its rider: drawn last of all, with the outline (below)
     depth = tHit * 0.001;   // (a body that goes on its own: nothing else nearer than 60 m is above zero, so TAA and the lens know it and take its going off, uVehD)
   } else if (what == 4) {
-    vec4 s = uSheep[iE]; float gy = uSheepY[iE / 4][iE % 4]; vec2 e = vec2(0.004, 0.0); gFleece = tHit < 16.0;
-    vec3 N = normalize(vec3(sheepSD(p + e.xyy, s, gy).x - sheepSD(p - e.xyy, s, gy).x, sheepSD(p + e.yxy, s, gy).x - sheepSD(p - e.yxy, s, gy).x, sheepSD(p + e.yyx, s, gy).x - sheepSD(p - e.yyx, s, gy).x));
-    vec3 ql = p - vec3(s.x, gy, s.y); ql.xz = rot(s.z > 50.0 ? s.z - 100.0 : s.z) * ql.xz; ql.z = -ql.z; ql.x = abs(ql.x); float curl = textureLod(uN3, ql * 0.42 + s.x * 0.1, 0.0).b, fine = textureLod(uN3, ql * 1.3 + s.y * 0.1, 0.0).b, hgt = ql.y;
-    vec3 alb = mE < 40.5 ? mix(vec3(0.27, 0.24, 0.19), vec3(0.6, 0.565, 0.49), smoothstep(0.22, 0.6, curl * 0.65 + fine * 0.35)) * mix(0.62, 1.0, smoothstep(0.3, 0.62, hgt))   // the fleece: cream on the staples' tips, grey down in the partings, dirty underneath
-      : mE < 43.0 ? vec3(0.56, 0.53, 0.47) : mE < 44.5 ? vec3(0.035) : mE < 45.5 ? vec3(0.42, 0.39, 0.33) : vec3(0.06, 0.05, 0.045);
-    float sh = sunAt(p + N * 0.05, 3.0) * cloudLit(pk) * propShade(p, vec2(1e9)), wrap = mE < 40.5 ? 0.35 : 0.0;
-    col = lit(alb, normalize(N + uSun * wrap), V, 0.95, 0.02, sh, (0.3 + 0.45 * smoothstep(0.1, 0.9, p.y - gy)) * (mE < 40.5 ? 0.55 + 0.7 * curl : 1.0));
-    col += alb / PI * sunCol() * 0.6 * sh * pow(1.0 - max(dot(N, V), 0.0), 2.2) * step(mE, 40.5) * max(dot(rd, uSun) + 0.35, 0.0);                 // the low sun in the fleece's edge: a halo when it is behind her
+    stockSet(iE); vec3 q = stockP(p, 1.0); vec2 e = vec2(1.0, -1.0) * (0.003 + 0.0004 * tHit); gFleece = tHit < 16.0;
+    vec3 N = stockN(e.xyy * stockSD(q + e.xyy).x + e.yyx * stockSD(q + e.yyx).x + e.yxy * stockSD(q + e.yxy).x + e.xxx * stockSD(q + e.xxx).x);
+    stockSD(q); vec3 hq = gHq, nk = gNq; float ax = abs(q.x), by = q.y - gBob, own = fract(gNo * 0.618), low = smoothstep(0.02, 0.35, q.y);   // (low: deep in the grass she stands in, little of the sky gets to her)
+    float sh = sunAt(p + N * 0.05, 3.0) * cloudLit(pk) * propShade(p, vec2(1e9));
+    if (mE > 46.5) {   // a cow: an Angus, black; a black baldy (Angus by Hereford), black with a white face; a Hereford, red, and white on her face, her crest, her chest and belly, her feet and her switch
+      bool red = gKd > 2.5, bald = gKd > 1.5; float n1 = textureLod(uN3, q * 2.6 + gNo * 0.1, 0.0).g, n2 = textureLod(uN3, q * vec3(14.0, 4.0, 14.0), 0.0).b, edge = (n1 - 0.5) * 0.12 + (n2 - 0.5) * 0.05;
+      vec3 white = vec3(0.47, 0.435, 0.37), hide = red ? mix(vec3(0.115, 0.042, 0.021), vec3(0.165, 0.064, 0.031), own) : mix(vec3(0.026, 0.023, 0.021), vec3(0.05, 0.034, 0.024), (0.35 + 0.65 * own) * smoothstep(0.95, 1.25, by));   // (the sun browns a black back)
+      float wh = 0.0; if (red) wh = max(max(smoothstep(0.02, -0.02, ax - 0.05 + edge) * smoothstep(0.1, 0.16, nk.y) * step(0.08, nk.z), smoothstep(0.03, -0.03, nk.y + 0.17 + edge) * step(0.0, nk.z)),
+        max(smoothstep(0.03, -0.03, by - 0.6 + edge) * smoothstep(0.2, 0.14, ax) * step(q.z, 0.9), max(smoothstep(0.03, -0.03, q.y - 0.25 + edge) * (1.0 - gLie), smoothstep(0.03, -0.03, by - 0.74 + edge) * step(0.55, q.z) * step(nk.z, 0.3))));
+      vec3 alb = mE < 47.5 ? mix(hide, white, wh) : mE < 48.5 ? (bald ? mix(white, hide, smoothstep(0.075, 0.045, length(hq - vec3(0.104, 0.028, 0.162)) + edge * 0.3) * (red ? 0.25 : 0.9)) : hide) : mE < 49.5 ? vec3(0.012) : mE < 50.5 ? vec3(0.05, 0.045, 0.04) : mE < 51.5 ? (red ? white : hide) : mE < 52.5 ? (bald ? vec3(0.2, 0.135, 0.115) : vec3(0.028)) : vec3(0.62, 0.42, 0.02);
+      if (mE > 47.5 && mE < 53.0) alb *= 1.0 - 0.85 * smoothstep(0.016, 0.009, length(hq.xz - vec2(0.034, 0.5)) + 0.4 * abs(hq.y + 0.03)) - 0.6 * smoothstep(0.006, 0.0, abs(hq.y + 0.085 - 0.1 * hq.x)) * step(0.36, hq.z) * step(mE, 52.5);   // her nostrils, and her mouth
+      alb *= (0.72 + 0.56 * n1) * (0.85 + 0.3 * n2);                                                         // the coat lies this way and that, and shades the muscle
+      alb = mix(alb, vec3(0.1, 0.078, 0.05), 0.45 * smoothstep(0.4, 0.1, q.y) * step(mE, 50.5) * smoothstep(0.35, 0.65, n1));   // mud on her legs
+      bool eye = mE > 48.5 && mE < 49.5; col = lit(alb, N, V, eye ? 0.15 : 0.47, eye ? 0.6 : red ? 0.16 : 0.24, sh, (0.3 + 0.6 * smoothstep(0.2, 1.1, q.y)) * (0.5 + 0.5 * low));   // short hair has a sheen; an eye, a glint
+      col += mix(alb, vec3(0.3, 0.27, 0.24), 0.5) / PI * sunCol() * sh * rimK(N, V, rd) * 1.3;                 // the low sun along her back
+    } else {
+      float curl = textureLod(uN3, q * vec3(0.55) + gNo * 0.1, 0.0).b, fine = textureLod(uN3, q * 1.7 + gNo * 0.13, 0.0).b, crimp = textureLod(uN3, q * 5.0 + gNo * 0.1, 0.0).g;
+      float tip = smoothstep(0.25, 0.65, curl * 0.45 + fine * 0.4 + crimp * 0.15), dirt = max(smoothstep(0.5, 0.3, by + (curl - 0.5) * 0.2), 0.75 * smoothstep(-0.5, -0.62, q.z + (fine - 0.5) * 0.1) * smoothstep(0.72, 0.5, by));
+      vec3 alb = mE < 40.5 ? mix(mix(vec3(0.2, 0.172, 0.125), mix(vec3(0.44, 0.4, 0.315), vec3(0.4, 0.37, 0.31), own), tip), vec3(0.19, 0.155, 0.1), 0.7 * dirt) * (0.86 + 0.24 * own)   // the fleece: cream on the staples' tips, grey-brown down in the partings, dirty underneath and behind
+        : mE < 43.0 ? mix(vec3(0.4, 0.365, 0.3), vec3(0.2, 0.165, 0.135), 0.8 * max(smoothstep(0.27, 0.37, hq.z), smoothstep(0.032, 0.014, length(hq - vec3(0.077, 0.033, 0.155))))) * (0.75 + 0.5 * fine) * (1.0 - 0.6 * smoothstep(0.005, 0.0, abs(hq.y + 0.06)) * step(0.28, hq.z)) : mE < 44.5 ? vec3(0.03) : mE < 45.5 ? vec3(0.25, 0.22, 0.17) : vec3(0.05, 0.042, 0.036);
+      float wrap = mE < 40.5 ? 0.35 : 0.0;
+      col = lit(alb, normalize(N + uSun * wrap), V, 0.95, 0.02, sh, (0.28 + 0.5 * smoothstep(0.15, 0.95, q.y)) * (0.45 + 0.55 * low) * (mE < 40.5 ? 0.6 + 0.6 * curl : 1.0));
+      col += alb / PI * sunCol() * 0.6 * sh * pow(1.0 - max(dot(N, V), 0.0), 2.2) * step(mE, 40.5) * max(dot(rd, uSun) + 0.35, 0.0);                 // the low sun in the fleece's edge: a halo when it is behind her
+    }
+    depth = tHit < 60.0 ? -tHit : tHit * 0.001;
+  } else if (what == 11) {
+    // ---- a bird in the air: a gull white under and black over, a harrier brown with a pale rump; the low sun comes through its feathers
+    vec3 q = birdP(p - uBird[iR].xyz, iR); vec2 e = vec2(0.003, 0.0); vec4 k = uBirdK[iR];
+    vec3 Nl = normalize(vec3(birdSD(q + e.xyy, k).x - birdSD(q - e.xyy, k).x, birdSD(q + e.yxy, k).x - birdSD(q - e.yxy, k).x, birdSD(q + e.yyx, k).x - birdSD(q - e.yyx, k).x)), N = birdW(Nl, iR);
+    birdSD(q, k); float tip = smoothstep(0.45, 0.6, abs(q.x)), trail = smoothstep(-0.034, -0.046, gWing) * step(abs(q.x), 0.58);
+    vec3 alb = mR < 60.5 ? vec3(0.62) : mR < 61.5 ? (Nl.y > 0.0 ? mix(mix(vec3(0.03), vec3(0.02), tip), vec3(0.55), trail) : mix(vec3(0.55), vec3(0.05), tip)) : mR < 62.5 ? vec3(0.55, 0.36, 0.05)
+      : mR < 63.5 ? mix(vec3(0.085, 0.055, 0.035), vec3(0.4, 0.36, 0.31), smoothstep(-0.235, -0.215, q.z) * smoothstep(-0.13, -0.15, q.z) * smoothstep(-0.2, 0.3, Nl.y)) : Nl.y > 0.0 ? vec3(0.075, 0.048, 0.03) : vec3(0.16, 0.12, 0.085);
+    float sh = sunAt(p, 3.0) * cloudLit(pk);
+    col = lit(alb, N, V, 0.8, 0.05, sh, 1.0);
+    if (abs(mR - 61.0) < 0.5 || abs(mR - 64.0) < 0.5) col += alb / PI * sunCol() * sh * 0.5 * max(-dot(N, uSun), 0.0);
+    col += mix(alb, vec3(0.3), 0.3) / PI * sunCol() * sh * rimK(N, V, rd) * 1.2;
     depth = tHit < 60.0 ? -tHit : tHit * 0.001;
   } else if (what == 5) {
     vec3 alb = mM < 20.5 ? (fract((p.y - gH(p.xz)) / 1.0) < 0.5 ? vec3(0.62, 0.04, 0.03) : vec3(0.72)) : mM < 21.5 ? vec3(0.95, 0.2, 0.02) : mM < 22.5 ? vec3(0.42, 0.33, 0.2) : mM < 23.5 ? vec3(0.72, 0.5, 0.07) : mM < 24.5 ? vec3(0.6, 0.6, 0.56) : vec3(0.035);

@@ -2,6 +2,7 @@
 // It shares nothing with Phaser: its own WebGL2 context on its own canvas, laid over the game's. Every pixel is ray-marched:
 // a planet with a real atmosphere, volumetric clouds, a sea, and the vehicle as signed-distance geometry (shaders.ts).
 // Frame: scene at reduced size, jittered, in HDR -> temporal upsampling -> bloom chain -> lens and film.
+import { STOCK_N, STOCK_ROWS } from '../survey/stockPose';
 import { VERT, GEN_N3, GEN_WX, GEN_N2, SCENE, TAA, DOWN, UP, POST } from './shaders';
 import { DRIVE } from './drive';
 import { MAP } from './map';
@@ -69,8 +70,8 @@ export interface Frame {
     fallK?: [number, number, number, number]; // and how far he has turned head over heels and rolled (rad), how far his arms and legs have waved (rad), how far he has come to rest 0..1
     clods?: { at: Float32Array; was: Float32Array; n: number; ball: [number, number, number, number] };   // what the back tyre throws up (survey/thrown.ts): the first n of 64 x (x, y, z, size) and 64 x (to its other end, what it is), and the ball that holds them
     marks: Float32Array;                      // 7 x (x, ground y, z, 0 waiting / 1 found / 2 the stake / 3 the tripod at the site); x > 1e5: none
-    sheep: Float32Array;                      // 12 x (x, z, heading, step); x > 1e5: none
-    sheepY: Float32Array;                     // the ground under each of the 12 (m)
+    stock: Float32Array; stockG: Float32Array;   // the sheep and cattle to draw: their rows (survey/stockPose.ts; survey.ts, uStockT), and their groups (uStockG)
+    birds?: Float32Array; birdK?: Float32Array;   // 5 x (x, y, z, heading) and 5 x (kind, beat, bank, glide) (src/survey/birds.ts); left out: none
     shade?: number;                           // 1 while the sun is on the bearing handed to setSurveySun: the land's shadows are then read from its table
     pad: [number, number, number, number];    // the flash-forward's pad: its deck and heading; x > 1e5 until it stands
     veh: [number, number, number, number];    // the rocket's origin (the middle of stage one); 1 when shown
@@ -152,7 +153,7 @@ export interface Frame {
   };
 }
 /** The eyes level's land, laid out by src/eyes/land.ts: n x n over its square (`box`: x0, z0, size). */
-const NONE4 = [0, 0, 0, 0], NO_CLODS = new Float32Array(64 * 4), NO_WAKE = new Float32Array(24 * 4);
+const NONE4 = [0, 0, 0, 0], NO_CLODS = new Float32Array(64 * 4), NO_WAKE = new Float32Array(24 * 4), NO_BIRDS = new Float32Array(5 * 4);
 /** The survey level's land, laid out by src/survey/land.ts: n x n over its square and fn x fn over the far country (`box`: x0, z0, size). */
 export interface SurveyTex { n: number; land: Float32Array; box: [number, number, number]; fn: number; far: Float32Array; fbox: [number, number, number]; hmax: number; top: number; sea?: Float32Array }   // (sea: how open each cell is to the swell, n x n)
 export interface EyesTex { n: number; land: Float32Array; cover: Uint8Array; road: Float32Array; box: [number, number, number]; hmax: number; top: number }
@@ -405,6 +406,13 @@ export class Engine {
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
     gl.generateMipmap(gl.TEXTURE_2D);
   }
+  /** The survey's stock as they stand this frame (survey.ts, uStockT). */
+  private setSurveyStock(data: Float32Array) {
+    const gl = this.gl, n = STOCK_N, h = STOCK_ROWS; let t = this.vt.stock; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (t) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, h, gl.RGBA, gl.FLOAT, data); return t; }
+    t = this.vt.stock = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n, h, 0, gl.RGBA, gl.FLOAT, data);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t;
+  }
   /** Build the fit-out level's program (once; it throws if it does not compile). */
   fitout() { if (!this.progs.fitout) this.progs.fitout = this.program(FITOUT, 'fitout'); }
   /** Build the hull level's program (once; it throws if it does not compile). */
@@ -548,7 +556,7 @@ export class Engine {
       uCloudN: Math.round(16 + 16 * this.quality), uAtmN: Math.round(8 + 6 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uWxK: sv.wx, uWxH: sv.wxh, uAir: [0, 0, 0, 0],
       uLandT: [S.land, 4], uFarT: [S.far, 5], uPropT: [S.prop, 6], uPropC: [S.propC, 7], uTrackT: [S.track, 8], uSunT: [S.sun, 9], uSeaT: [S.sea, 10], uShade: this.sunOn && sv.shade ? 1 : 0, uTrackB: sv.track, uTyre: sv.tyre, uLandB: [su.box[0], su.box[1], 1 / su.box[2], su.box[2]], uFarB: [su.fbox[0], su.fbox[1], 1 / su.fbox[2], su.fbox[2]], uLandK: [su.hmax, su.top, this.quality, sv.wind],
-      uBike: sv.bike, uBikeK: sv.bikeK, uRide: sv.ride, uFall: sv.fall || NONE4, uFallK: sv.fallK || NONE4, uClod: sv.clods?.at || NO_CLODS, uClodV: sv.clods?.was || NO_CLODS, uClodB: sv.clods?.ball || NONE4, uClodN: sv.clods?.n || 0, uMarks: sv.marks, uSheep: sv.sheep, uSheepY: sv.sheepY, uPadW: sv.pad, uBox: sv.box || [1e6, 0, 0, 0], uStar: sv.star || [1e6, 0, 0, 0], uWake: sv.wake || NO_WAKE, uWakeB: sv.wakeB || NONE4, uVeh: sv.veh, uSky: sv.sky,
+      uBike: sv.bike, uBikeK: sv.bikeK, uRide: sv.ride, uFall: sv.fall || NONE4, uFallK: sv.fallK || NONE4, uClod: sv.clods?.at || NO_CLODS, uClodV: sv.clods?.was || NO_CLODS, uClodB: sv.clods?.ball || NONE4, uClodN: sv.clods?.n || 0, uMarks: sv.marks, uStockT: [this.setSurveyStock(sv.stock), 11], uStockG: sv.stockG, uBird: sv.birds || NO_BIRDS, uBirdK: sv.birdK || NO_BIRDS, uPadW: sv.pad, uBox: sv.box || [1e6, 0, 0, 0], uStar: sv.star || [1e6, 0, 0, 0], uWake: sv.wake || NO_WAKE, uWakeB: sv.wakeB || NONE4, uVeh: sv.veh, uSky: sv.sky,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (f.grain && this.progs.grain) { const gr = f.grain; this.use('grain', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],
