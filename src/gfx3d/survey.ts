@@ -257,13 +257,14 @@ float nearHit(vec3 ro, vec3 rd, float tHit){
   return hi;
 }
 float gSkim = -1.0, gSkimD = 0.0;   // where the last ray marched came within a metre of a crest it then cleared (below zero: nowhere near), and how near: tussock may stand in its way there
+float gEndT = 0.0;   // where the land's march last gave up (main: the sea met under dry ground)
 float marchLand(vec3 ro, vec3 rd, float tMax, float jit){
-  float top = uLandK.y + 14.0, t = 0.0; gSkim = -1.0; gNmA = -1.0; gNmD = 1e9;
+  float top = uLandK.y + 14.0, t = 0.0; gSkim = -1.0; gNmA = -1.0; gNmD = 1e9; gEndT = 0.0;
   if (ro.y > top) { if (rd.y >= -1e-4) return 1e9; t = (ro.y - top) / -rd.y; }
   float lastT = t, lastD = 1e9, prevT = t; bool first = true; vec2 g = vec2(0.0, 1.0);
   for (int i = 0; i < 230; i++) {
     vec3 p = ro + rd * t; float sea = p.y + drop(p.xz); g = gM(p.xz, sea); float d = sea - g.x;
-    if (rd.y < 0.0 && sea < -0.6) return nearHit(ro, rd, 1e9);   // under the sea's surface: the sea has it
+    if (rd.y < 0.0 && sea < -0.6 && d > 0.0) return nearHit(ro, rd, 1e9);   // under the sea's surface, over its bed: the sea has it
     if (d < 0.0012 * t + 0.008) {
       float a = lastT, b = t;
       for (int k = 0; k < 7; k++) { float m = 0.5 * (a + b); if (above(ro + rd * m) < 0.0) b = m; else a = m; }
@@ -280,21 +281,23 @@ float marchLand(vec3 ro, vec3 rd, float tMax, float jit){
   if (rd.y < 0.04 && g.y > 0.0 && lastD < 0.5 + 0.004 * t) return nearHit(ro, rd, t);   // out of steps on a grazing ray: over land it was creeping along the ground, so call it ground
   // out of steps on a ray that crept a long way over a crest and is clear of the ground again: the land past the crest is still
   // to be met. Called a miss, the sea's surface at nought had it, and the far side of a hill showed a flat, pale sheet of the
-  // sky's reflection, in a band over the crest and along the far skyline. It goes on in long strides, no shorter than a
-  // hundredth of the way it has come; over water the sea has it
-  for (int i = 0; i < 40; i++) {
+  // sky's reflection, in a band over the crest and along the far skyline. It goes on in long strides, none shorter than three
+  // hundredths of the way it has come (64 of them reach twenty times as far; at 40 strides of a hundredth, one view in twelve
+  // still showed the sheet); over water the sea has it, and a ray that passed into the land under the sea's level met the land
+  for (int i = 0; i < 64; i++) {
     vec3 p = ro + rd * t; float sea = p.y + drop(p.xz); g = gM(p.xz, sea); float d = sea - g.x;
-    if (rd.y < 0.0 && sea < -0.6) break;
+    if (rd.y < 0.0 && sea < -0.6 && d > 0.0) return nearHit(ro, rd, 1e9);
     if (d < 0.0012 * t + 0.008) {
       float a = lastT, b = t;
       for (int k = 0; k < 7; k++) { float m = 0.5 * (a + b); if (above(ro + rd * m) < 0.0) b = m; else a = m; }
       return nearHit(ro, rd, b);
     }
-    float st = max(d * 0.5, 0.3 + 0.01 * t); if (g.y < 0.0 && sea > 3.0) st = max(st, min(-g.y * 0.85, rd.y < -1e-4 ? (sea - 2.0) / -rd.y : 1e9));
-    lastT = t; t += st;
-    if (t > tMax || (p.y > top && rd.y > 0.0)) break;
+    float st = max(d * 0.5, 0.3 + 0.03 * t); if (g.y < 0.0 && sea > 3.0) st = max(st, min(-g.y * 0.85, rd.y < -1e-4 ? (sea - 2.0) / -rd.y : 1e9));
+    lastT = t; lastD = d; t += st;
+    if (t > tMax || (p.y > top && rd.y > 0.0)) return nearHit(ro, rd, 1e9);
   }
-  return nearHit(ro, rd, 1e9);
+  // still out of steps: over land, on a ray going down or along the ground, the land is there, and is drawn where the ray is
+  gEndT = lastT; return nearHit(ro, rd, g.y > 0.0 && (rd.y < 0.0 || lastD < 0.05 * t) ? t : 1e9);
 }
 /** Where a ray meets the sea, which falls away with the planet's curve. */
 float seaT(vec3 ro, vec3 rd){
@@ -925,6 +928,16 @@ vec3 seaCol(vec3 ro, vec3 rd, float t, float jit, vec3 bedCol, float clear){
 `;
 
 const SURVEY_MAIN = /* glsl */ `
+// the bike and its rider at a point of their skin, m what it is there (main: where a ray met them, and along their outline)
+vec3 bodyShade(vec3 p, vec3 rd, float m, vec3 pk){
+  vec3 q = gMan ? manLocal(p) : bikeLocal(p); vec2 e = vec2(0.0012, -0.0012);
+  vec3 Nl = normalize(e.xyy * bodySD(q + e.xyy).x + e.yyx * bodySD(q + e.yyx).x + e.yxy * bodySD(q + e.yxy).x + e.xxx * bodySD(q + e.xxx).x);
+  vec3 N = gMan ? Nl * gRM : Nl * gBM;
+  float ao = clamp(0.3 + 9.0 * bodySD(q + Nl * 0.07).x, 0.25, 1.0) * (gMan ? 0.9 : 0.6 + 0.4 * smoothstep(0.0, 0.9, q.y));
+  float sh = sunAt(p + N * 0.05, 3.0) * cloudLit(pk) * propShade(p, vec2(1e9)); gRimSh = sh;
+  { float t = 0.03, s = 1.0; gLite = true; vec3 lo = q + Nl * 0.008, ls = (gMan ? gRM : gBM) * uSun; for (int i = 0; i < 14; i++) { float d = bodySD(lo + ls * t).x; s = min(s, 14.0 * d / t); t += clamp(d, 0.02, 0.3); if (s < 0.03 || t > 2.6) break; } gLite = false; sh *= clamp(s, 0.0, 1.0); }
+  return shadeBike(q, Nl, N, rd, m, sh, ao);
+}
 void main(){
   Rc = RG + uAlt; Cc = vec3(0.0, -Rc, 0.0); gDay = smoothstep(-0.14, 0.04, uSun.y) * 0.985 + 0.015;
   gSunC = sunT(0.05, uSun.y) * SUN; gSunA = sunT(0.5, uSun.y); gDusk = 1.0 - smoothstep(0.03, 0.45, uSun.y);
@@ -936,16 +949,21 @@ void main(){
   // ---- what the ray meets: the land (and the sea bed), the sea, the bike, the sheep, the marks, the pad and the rocket
   float tG = marchLand(ro, rd, 42000.0, jit), tS = seaHit(ro, rd, jit), skim = gSkim, skimD = gSkimD;
   float tHit = min(tG, tS); int what = tHit > 1e8 ? 0 : (tS < tG ? 2 : 1);
+  // the sea met under dry ground (its surface runs on under the land): the land's march gave up short of the land, and the ray
+  // went into it between there and here. Bisected, that is where it met it. (Without this a long ray over a crest or across a bay
+  // could end on the sea, and the land beyond showed a flat, pale sheet of the sky's reflection)
+  // (close to, the march never falls short)
+  if (what == 2 && tS > max(gEndT, 30.0) && gH((ro + rd * tS).xz) > 1.0) { float a = gEndT, b = tS; for (int k = 0; k < 12; k++) { float m = 0.5 * (a + b); if (above(ro + rd * m) < 0.0) b = m; else a = m; } tG = tHit = b; what = 1; }
   // the swash's sheet over the sand is too thin for the sea's steps to be sure of: where the ray meets low ground on a shore open
   // to the swell, the swash is asked whether it lies over the place now, and if it does the sea is drawn there, at the sheet's face
   vec3 qg = ro + rd * tG;   // (the place's height is asked first: most ground stands well over the reach of any swash)
   if (what == 1 && tG < SURF_FAR && qg.y < SWASH_R + 0.3) { vec4 Lq = landAt(qg.xz);
     if (Lq.r > -0.05 && Lq.r < SWASH_R && inLand(qg.xz) >= 1.0) { float op = textureLod(uSeaT, landUV(qg.xz), 0.0).r; if (op > 0.02 && swash(qg.xz, Lq.g, op).x > Lq.r) { tHit = tG - min(0.015 / max(-rd.y, 0.03), 0.5); what = 2; } } }
-  float tB = 1e9, mB = 0.0;
+  float tB = 1e9, mB = 0.0, tO = 1e9, mO = 0.0, rO = 1e9;   // (tO, mO, rO: where the ray went closest by the bike without meeting it, and how close, in pixels)
   if (uBike.x < 1e5) { riderPose(); vec4 bb = bikeBall(); vec2 b = sphere(ro, rd, bb.xyz, bb.w);
     gLampK = uRide.x < 1.5 ? smoothstep(0.052, 0.009, uSun.y) : 0.0;                                   // (it is on all the time, and shows once the sun is under three degrees; not with the bike on its side)
     if (gLampK > 0.0) { gLampP = uBike.xyz + (vec3(0.0, 0.905, 0.6) - gBO) * gBM; gLampF = normalize(vec3(sin(uBikeK.w) * 0.6, -0.1, 1.0) * gBM); }
-    if (b.y > 0.0 && b.x < tHit) { vec3 lo = bikeLocal(ro), ld = gBM * rd; float t = max(b.x, 0.0); for (int i = 0; i < 110; i++) { vec2 d = bikeSD(lo + ld * t); if (d.x < 0.0005 * t + 0.0006) { tB = t; mB = d.y; break; } t += d.x * 0.92; if (t > b.y) break; } }
+    if (b.y > 0.0 && b.x < tHit) { vec3 lo = bikeLocal(ro), ld = gBM * rd; float t = max(b.x, 0.0); for (int i = 0; i < 110; i++) { vec2 d = bikeSD(lo + ld * t); if (d.x < 0.0005 * t + 0.0006) { tB = t; mB = d.y; break; } float r = d.x / (footK * t); if (r < rO) { rO = r; tO = t; mO = d.y; } t += d.x * 0.92; if (t > b.y) break; } }
     // (and the rider, where a spill has thrown him)
     if (uRide.x > 1.5) { b = sphere(ro, rd, uFall.xyz, 1.5);
       if (b.y > 0.0 && b.x < min(tHit, tB)) { vec3 lo = manLocal(ro), ld = gRM * rd; float t = max(b.x, 0.0); for (int i = 0; i < 90; i++) { vec2 d = manSD(lo + ld * t); if (d.x < 0.0005 * t + 0.0006) { if (t < tB) { tB = t; mB = d.y; gMan = true; } break; } t += d.x * 0.92; if (t > b.y) break; } } } }
@@ -1073,14 +1091,7 @@ void main(){
     depth = tHit < 60.0 ? -tHit : tHit * 0.001;
     }
   } else if (what == 3) {
-    // ---- the bike and its rider
-    vec3 q = gMan ? manLocal(p) : bikeLocal(p); vec2 e = vec2(0.0012, -0.0012);
-    vec3 Nl = normalize(e.xyy * bodySD(q + e.xyy).x + e.yyx * bodySD(q + e.yyx).x + e.yxy * bodySD(q + e.yxy).x + e.xxx * bodySD(q + e.xxx).x);
-    vec3 N = gMan ? Nl * gRM : Nl * gBM;
-    float ao = clamp(0.3 + 9.0 * bodySD(q + Nl * 0.07).x, 0.25, 1.0) * (gMan ? 0.9 : 0.6 + 0.4 * smoothstep(0.0, 0.9, q.y));
-    float sh = sunAt(p + N * 0.05, 3.0) * cloudLit(pk) * propShade(p, vec2(1e9)); gRimSh = sh;
-    { float t = 0.03, s = 1.0; gLite = true; vec3 lo = q + Nl * 0.008, ls = (gMan ? gRM : gBM) * uSun; for (int i = 0; i < 14; i++) { float d = bodySD(lo + ls * t).x; s = min(s, 14.0 * d / t); t += clamp(d, 0.02, 0.3); if (s < 0.03 || t > 2.6) break; } gLite = false; sh *= clamp(s, 0.0, 1.0); }
-    col = shadeBike(q, Nl, N, rd, mB, sh, ao);
+    // ---- the bike and its rider: drawn last of all, with the outline (below)
     depth = tHit * 0.001;   // (a body that goes on its own: nothing else nearer than 60 m is above zero, so TAA and the lens know it and take its going off, uVehD)
   } else if (what == 4) {
     vec4 s = uSheep[iE]; float gy = uSheepY[iE / 4][iE % 4]; vec2 e = vec2(0.004, 0.0); gFleece = tHit < 16.0;
@@ -1213,6 +1224,11 @@ void main(){
   }
   // the glare round the sun, in the air and the lens, over all that stands in front of it
   { float mu = max(dot(rd, uSun), 0.0); if (mu > 0.5) col += sunCol() * (0.02 * pow(mu, 32.0) * sunAt(ro, 0.5) + 0.004 * pow(mu, 4.0) * (0.45 + 0.55 * shaftV)); }   // (the near air draws the shafts; past it the air is in the sun)
+  // ---- the bike and its rider, near enough that the air between does not show. Their outline: a ray that went by within a pixel
+  // of the bike takes that share of it, so the outline is smooth in every frame, and the picture's memory has nothing to flicker
+  // between where the jittered rays fall now on the rider and now past him (it keeps half of an outline's past at most, uVehD)
+  float aO = what != 3 && tB > 1e8 && tO < tHit ? 1.0 - smoothstep(0.0, 1.0, rO) : 0.0;
+  if (what == 3 || aO > 0.0) { float tb = what == 3 ? tHit : tO; vec3 cb = bodyShade(ro + rd * tb, rd, what == 3 ? mB : mO, rd * tb * 0.001); col = what == 3 ? cb : mix(col, cb, aO); if (what != 3 && aO > 0.5) depth = tO * 0.001; }
   // ---- what stands close in the air, over all of that (it is this side of the sky's haze, even where the sky is behind it): the
   // marks' sparks and the lamps, the dust behind the wheel, the rocket's flame and the cloud it raises
   col += glare;

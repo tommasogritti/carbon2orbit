@@ -43,8 +43,9 @@ vec3 manDir(vec3 d){
 }
 vec3 bikeLocal(vec3 p){ return gBM * (p - uBike.xyz) + gBO; }
 vec3 manLocal(vec3 p){ return gRM * (p - uFall.xyz); }
-/** A ball that holds the bike, and its rider while he is on it: its middle in the world, and its size. Going over in a spill the bike is held by one that turns with it. */
-vec4 bikeBall(){ return uRide.x > 1.5 ? vec4(uBike.xyz + (vec3(0.0, 0.6, -0.1) - gBO) * gBM, 1.22) : vec4(uBike.xyz + vec3(0.0, 0.85, 0.0), 1.3); }
+/** A ball that holds the bike, and its rider while he is on it: its middle in the world, and its size. It leans and pitches with the bike
+ *  (riderPose first): one that stood upright over the tyres' line lost the top of a standing rider's helmet in a hard turn. */
+vec4 bikeBall(){ return uRide.x > 1.5 ? vec4(uBike.xyz + (vec3(0.0, 0.6, -0.1) - gBO) * gBM, 1.22) : vec4(uBike.xyz + (vec3(0.0, 0.85, 0.0) - gBO) * gBM, 1.3); }
 void riderPose(){
   float up = uRide.y, cw = cos(uBikeK.w), sw = sin(uBikeK.w);
   gBM = mat3(bikeDir(vec3(1.0, 0.0, 0.0)), bikeDir(vec3(0.0, 1.0, 0.0)), bikeDir(vec3(0.0, 0.0, 1.0))); gBO = vec3(0.0, 0.32 - 0.32 * cos(uBikeK.y), -0.32 * sin(uBikeK.y));

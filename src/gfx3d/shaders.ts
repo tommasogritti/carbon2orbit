@@ -1123,14 +1123,17 @@ void main(){
   vec3 P = near(dn) ? dir * nearD(dn) + uCamD - (onVeh(dn) ? uVehD.xyz : vec3(0.0)) : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD;
   vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5;
   float w = 0.1;
-  // on the bike's outline the bike holds still on the screen while the ground slides by under it: a pixel there gets back a blend
-  // of bike and of ground from somewhere else, which came through the clamp as dark specks along its edges. There the frame itself
-  // counts for half and the clamp is tighter (only where uVehD.w is 1: nothing else is a body)
-  bool edge = nv > 0.5 && nv < 8.5; if (edge) w = 0.5;
+  // on the bike's outline the bike holds still on the screen while the ground slides by under it: a pixel beside it gets back a
+  // blend of bike and of ground from somewhere else, which came through the clamp as dark specks along its edges. There the frame
+  // itself counts for half and the clamp is tighter (only where uVehD.w is 1: nothing else is a body). The bike's own pixels on its
+  // outline keep their past as the rest of the picture does: it went with the bike, and the picture is drawn small (a third of
+  // the screen's size, on a big one) and gathered here at full size, so an outline that kept half of its past stayed a staircase
+  // of the small picture's pixels, and flickered as the jittered rays fell now on the rider and now past him
+  bool edge = nv > 0.5 && nv < 8.5, own = edge && onVeh(dc); if (edge) w = own ? 0.14 : 0.5;
   if (uReset > 0.5 || pl.z <= 0.0 || any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0)))) w = 1.0;
-  vec4 h4 = texture(uHist, puv); if (near(h4.a) != near(dn)) w = 1.0;   // a vehicle's history over the ground, or the ground's over a vehicle: start afresh
+  vec4 h4 = texture(uHist, puv); if (near(h4.a) != near(dn) && !edge) w = 1.0;   // a vehicle's history over the ground, or the ground's over a vehicle: start afresh (but not on the bike's outline, where a ray falls now on it and now past it)
   vec3 h = tm(h4.rgb);
-  float gk = edge ? 0.9 : 1.35; h = clamp(h, m1 - sg * gk - 0.002, m1 + sg * gk + 0.002);
+  float gk = edge ? (own ? 1.1 : 0.9) : 1.35; h = clamp(h, m1 - sg * gk - 0.002, m1 + sg * gk + 0.002);
   o = vec4(itm(mix(h, c, w)), texture(uCur, (floor(uv * uCurRes) + 0.5) * px).a);   // the depth rides along in alpha: the drive's reflections read it next frame
 }`;
 
