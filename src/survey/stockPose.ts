@@ -4,8 +4,9 @@
 import { heightAt, type Land } from './land';
 import { stride, type Beast, type Stock } from './stock';
 
-/** How many are drawn, the nearest; how many groups they can be of; and how many rows the picture is given of each. */
-export const STOCK_N = 24, STOCK_G = 4, STOCK_ROWS = 11;
+/** How many are drawn, the nearest; how many groups they can be of; how many rows the picture is given of each; and how many rows
+ *  there are with the crabs', which come after them in the same texture (crabs.ts). */
+export const STOCK_N = 24, STOCK_G = 4, STOCK_OWN = 11, STOCK_ROWS = STOCK_OWN + 5;
 const TAU = Math.PI * 2, REACH = 320, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), mix = (a: number, b: number, t: number) => a + (b - a) * t, fract = (x: number) => x - Math.floor(x);
 /** A sheep's measures, and a cow's: a unit (m), how far ahead of her feet her middle is, the ball that holds her (its height and its
  *  size, m); a leg's place out from her middle and the height it leaves her body, and how far ahead (fore, hind); the longest reach

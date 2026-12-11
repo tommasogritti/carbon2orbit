@@ -22,7 +22,8 @@ export interface Params {
   /** The last shot: the pad's heading (rad), and where the camera ends up from the site (m east, up, south) with its field of view (degrees). */
   shot?: { pad?: number; cam?: [number, number, number]; fov?: number };
 }
-/** `slide`: the back wheel let go (Shift or C; the bot never slides). */
+/** `hop`: Space, as long as it is held: he crouches and the springs go down (`PUMP_SECS`), and they jump when it is let go.
+ *  `slide`: Shift or C. On the ground the back wheel let go; in the air, with an arrow, a trick (the bot does neither). */
 export interface Input { thr: number; brake: number; steer: number; hop: boolean; act: boolean; slide?: boolean }
 
 const G = 9.81;
@@ -46,6 +47,17 @@ export const WADE = 0.3, WADE_K = 0.4, DROWN = 0.9, DROWN_K = 0.15;
  *  horizon (land.ts, at: a 300 m grid with nothing on it), and over the last 256 m the land fades into it. The bike is held at the
  *  line and turned along it, as at a wall of scrub. From `EDGE_WARN` (m) short of it, heading out, the scene says to turn back. */
 export const EDGE = 200, EDGE_WARN = 150;
+/** A jump. Space held, the rider crouches and presses the springs down, all the way in `PUMP_SECS`; let go, they throw the bike up,
+ *  by `HOP` m/s for a tap (`HOP_K` on knobbly tyres) and by up to `PUMP` more for a whole pump, and more again the faster the ground
+ *  was lifting the bike at that moment (`PUMP_RAMP` of its rise): so a pump is worth most let go at the top of a ramp. Held on past
+ *  the top, the springs let go by themselves with the wheels already light: `LATE` of it. No jump leaves the ground faster than
+ *  `RISE_MAX`. He lands a pumped jump standing, ready for it, and can take `HARD_PUMP` (m/s, square to the ground) where he is
+ *  thrown off at `HARD` otherwise. All game values. */
+export const PUMP_SECS = 0.55, HOP = 3.5, HOP_K = 4.4, PUMP = 2.7, PUMP_RAMP = 0.35, LATE = 0.55, RISE_MAX = 11.5, HARD = 11.5, HARD_PUMP = 14;
+/** Tricks: how fast the bike goes round nose over tail and flat round (rad/s), how fast it levels itself once the keys are let go,
+ *  and how far from level it can be when the wheels touch (rad, about 50°). Game values: about a second a turn. */
+export const FLIP_W = 7.2, TWIST_W = 6.8, LEVEL_W = 5.5, TRICK_OK = 0.9;
+const TURN = 2 * Math.PI, MANY = ['', '', 'DOUBLE ', 'TRIPLE ', 'QUADRUPLE '];
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -62,6 +74,13 @@ export class Survey {
   air = false; airT = 0; lean = 0; pitch = 0; steer = 0; spin = 0; stand = 0; dust = 0; bog = 0; bush = 0;
   /** How deep the water the wheels are in is, as a share of `WADE` (0 on dry ground). */
   wade = 0;
+  /** How far down he has pressed the springs for a jump, 0..1, and whether the jump he is in was pumped. */
+  pump = 0; pumped = false;
+  /** A trick: how far the bike has gone round since it left the ground, nose over tail (rad, + backwards) and flat (+ to the right),
+   *  and how far the rider is stretched out behind it, 0..1. The flight itself keeps to `hd` and `pitch`. */
+  flip = 0; twist = 0; stretch = 0; private wf = 0; private wt = 0; private stretchT = 0; private armed = false; private upFree = false; private calm = false;
+  /** Tricks landed, the best of them and what it was worth, and the longest flight that ended on two wheels (s). */
+  tricks = 0; bestTrick = ''; private bestWorth = 0; bestAir = 0;
   /** In a slide: how far the bike's nose is turned from the way it is going (rad; plus is to the right). The bike goes the way
    *  `hd - slip` points. It is 0, exactly, until the rider slides, and the tyres bring it back to 0 once he lets go. */
   slip = 0; sliding = false;
@@ -98,17 +117,40 @@ export class Survey {
   step(dt: number, inp: Input) {
     dt = Math.min(dt, 0.05); if (this.staked) return;
     const n = Math.max(1, Math.ceil(dt * 120));
-    for (let i = 0; i < n; i++) this.sub(dt / n, i === 0 ? inp : { ...inp, hop: false, act: false });
+    for (let i = 0; i < n; i++) this.sub(dt / n, i === 0 ? inp : { ...inp, act: false });
     this.flock(dt);
   }
   /** Low dry ground by the sea, with no water within 7 m: somewhere to be put back to after a spill on the shore. */
   private shore(h: number) { const L = this.L, x = this.x, z = this.z; return h > 0.3 && h < 6 && Math.min(heightAt(L, x + 7, z), heightAt(L, x - 7, z), heightAt(L, x, z + 7), heightAt(L, x, z - 7)) > 0.05; }
-  private spill(why: string, hitAt?: [number, number]) { this.crashes++; this.stun = STUN; this.why = why; this.fell = [this.v, this.vy]; this.fellSlip = this.slip; this.hitAt = hitAt; this.v = 0; this.vy = 0; this.air = false; this.yaw = 0; this.slip = 0; this.sliding = false; this.ev.push('spill:' + why); }
+  private spill(why: string, hitAt?: [number, number]) { this.crashes++; this.stun = STUN; this.why = why; this.fell = [this.v, this.vy]; this.fellSlip = this.slip; this.hitAt = hitAt; this.v = 0; this.vy = 0; this.air = false; this.yaw = 0; this.slip = 0; this.sliding = false; this.pump = 0; this.ev.push('spill:' + why); }
+  /** Off the ground, at `vy` m/s upward. */
+  private leave(vy: number, cs: number, pumped: boolean, inp: Input) {
+    this.air = true; this.airT = 0; this.vh = this.v * cs; this.y = this.by; this.vy = vy; this.pumped = pumped; this.pump = 0;
+    this.flip = this.twist = this.wf = this.wt = this.stretchT = 0;
+    // keys still held from the ride are not a trick: Shift from a slide, or the throttle, have to be let go and pressed again (after a pump Shift may be held ready)
+    this.armed = pumped || !inp.slide; this.upFree = !inp.thr; this.calm = true;
+  }
+  /** In the air: Shift (or C) and an arrow turn the bike, down backwards, up forwards, left and right flat round; Shift alone, he
+   *  stretches out behind it. Let go, and it goes on round, or back, to the nearest way up. */
+  private trick(dt: number, inp: Input) {
+    if (!inp.slide) { this.armed = true; this.calm = true; } if (!inp.thr) this.upFree = true;
+    const on = !!inp.slide && this.armed, f = !on ? 0 : inp.brake ? 1 : inp.thr && this.upFree ? -1 : 0, t = on ? Math.sign(inp.steer) : 0; if (f || t) this.calm = false;
+    const go = (a: number, w: number, dir: number, top: number) => { const want = dir ? dir * top : clamp((TURN * Math.round((a + w * 0.12) / TURN) - a) * 9, -LEVEL_W, LEVEL_W); return w + (want - w) * Math.min(1, dt * (dir ? 10 : 14)); };
+    this.wf = go(this.flip, this.wf, f, FLIP_W); this.flip += this.wf * dt; this.wt = go(this.twist, this.wt, t, TWIST_W); this.twist += this.wt * dt;
+    const out = on && this.calm && this.airT > 0.12; if (out) this.stretchT += dt; this.stretch += ((out ? 1 : 0) - this.stretch) * Math.min(1, dt * (out ? 7 : 11));
+  }
+  /** What the tricks of this flight are called, and what they are worth beside one another (for the best of the ride). */
+  private named(): [string, number] {
+    const f = Math.round(this.flip / TURN), t = Math.abs(Math.round(this.twist / TURN)), n = Math.abs(f), out: string[] = []; let w = 0;
+    if (n) { out.push((MANY[n] ?? `${n} TIMES `) + (f > 0 ? 'BACKFLIP' : 'FRONT FLIP')); w += n * n * (f > 0 ? 5 : 6); }
+    if (t) { out.push(String(360 * t)); w += 4 * t * t; } if (this.stretchT > 0.35) { out.push('SUPERMAN'); w += 2 + this.stretchT; }
+    return [out.join(' + '), w * out.length];
+  }
   private sub(dt: number, inp: Input) {
     const L = this.L; this.t += dt;
     if (this.stun > 0) {
       this.stun -= dt; this.dust *= 1 - dt * 3;
-      if (this.stun <= 0) { [this.x, this.z, this.hd] = this.safe; this.y = this.by = heightAt(L, this.x, this.z); this.bvy = 0; this.lean = 0; this.pitch = 0; this.ev.push('back'); }
+      if (this.stun <= 0) { [this.x, this.z, this.hd] = this.safe; this.y = this.by = heightAt(L, this.x, this.z); this.bvy = 0; this.lean = 0; this.pitch = 0; this.flip = 0; this.twist = 0; this.stretch = 0; this.ev.push('back'); }
       return;
     }
     if (this.powerT > 0 && (this.powerT -= dt) <= 0) { this.power = ''; this.ev.push('powerOff'); }
@@ -120,7 +162,8 @@ export class Survey {
     // instead, as fast at any speed; the bike's path follows its nose only as fast as a sliding tyre's grip can turn it, so the
     // nose gets ahead of the path (slip). Let go and the tyres bite: the path swings round to the nose in a fifth of a second.
     const slide = (this.sliding = !!inp.slide && !this.air && this.v > 4);
-    const want = slide ? inp.steer * SLIDE_YAW * Math.min(1, this.v / 8) : inp.steer * Math.min(2.3, 9 / Math.max(Math.abs(this.v), 2.5)) * Math.min(1, Math.abs(this.v) / 1.5) * (this.v < 0 ? -1 : 1);
+    const turning = this.air && inp.slide && this.armed;   // (in a trick the arrows turn the bike, not its path)
+    const want = turning ? 0 : slide ? inp.steer * SLIDE_YAW * Math.min(1, this.v / 8) : inp.steer * Math.min(2.3, 9 / Math.max(Math.abs(this.v), 2.5)) * Math.min(1, Math.abs(this.v) / 1.5) * (this.v < 0 ? -1 : 1);
     this.yaw += (want * (this.air ? 0.25 : 1) - this.yaw) * Math.min(1, dt * (slide ? 6 : 9));
     this.hd = wrap(this.hd + this.yaw * dt);
     if (slide) { this.slip = wrap(this.slip + this.yaw * dt); const k = Math.min(Math.abs(this.slip), (SLIDE_MU * G / Math.max(this.v, 4)) * dt); this.slip -= Math.sign(this.slip) * k; }
@@ -131,7 +174,7 @@ export class Survey {
     const cx = this.slip !== 0 ? Math.sin(this.hd - this.slip) : fx, cz = this.slip !== 0 ? -Math.cos(this.hd - this.slip) : fz;   // the way it is going
     if (!this.air) {
       const vmax = VMAX * (1 - 0.72 * this.bush) * (this.bog ? 0.36 : 1) * (1 - (1 - WADE_K) * this.wade) * (1 - (1 - DROWN_K / WADE_K) * clamp((-h - WADE) / (DROWN - WADE), 0, 1));
-      let a = inp.thr * (knob ? 9.2 : 8) * Math.max(0, 1 - this.v / vmax) - G * slope * cs;
+      let a = inp.thr * (knob ? 9.2 : 8) * (1 - 0.2 * this.pump) * Math.max(0, 1 - this.v / vmax) - G * slope * cs;   // (crouched over the springs, a little less drive)
       a -= Math.sign(this.v) * (0.45 + 0.006 * this.v * this.v + (Math.abs(this.v) > vmax ? 7 * (Math.abs(this.v) - vmax) : 0) + (inp.brake ? 12 : 0));
       // sliding, the back tyre spins and drives less, and the bike scrubs off speed the more it is turned across its path; as the tyres bite again a little more
       if (slide) a += -inp.thr * (knob ? 9.2 : 8) * Math.max(0, 1 - this.v / vmax) * (1 - 0.55 * Math.cos(this.slip)) - (1.2 + SLIDE_MU * G * Math.abs(Math.sin(this.slip)));
@@ -165,11 +208,16 @@ export class Survey {
       const hn = heightAt(L, nx, nz), vyN = (hn - this.y) / dt;
       this.by += this.bvy * dt - 0.5 * G * dt * dt; this.bvy -= G * dt;
       if (this.by <= hn || this.v <= 2.5) { this.by = hn; this.bvy = vyN; }
-      if (inp.hop && this.v > 1 && !(this.allFound && this.nearSite() && this.v < 5)) { this.air = true; this.airT = 0; this.vh = this.v * cs; this.y = this.by; this.vy = Math.max(Math.min(this.bvy, 6), 0) + (knob ? 4.4 : 3.5); this.ev.push('hop'); }
-      else if (this.by - hn > FREE) { this.air = true; this.airT = 0; this.vh = this.v * cs; this.y = this.by; this.vy = this.bvy; }
+      // the pump: down while Space is held, and up when it is let go (or, held on too long, when the wheels leave the ground)
+      const was = this.pump, may = this.v > 1 && !(this.allFound && this.nearSite() && this.v < 5), rise = Math.max(Math.min(this.bvy, 6), 0);
+      if (inp.hop && may) this.pump = Math.min(1, was + dt / PUMP_SECS); else this.pump = 0;
+      const full = clamp((was - 0.2) / 0.8, 0, 1), kick = (knob ? HOP_K : HOP) + full * (PUMP + PUMP_RAMP * rise);
+      if (was > 0 && !inp.hop && may) { this.leave(Math.min(rise + kick, Math.max(RISE_MAX, rise + HOP)), cs, full > 0.3, inp); this.ev.push('hop:' + full.toFixed(2)); }
+      else if (this.by - hn > FREE) { if (was > 0.2) { this.leave(Math.min(Math.max(this.bvy, 0) + LATE * kick, Math.max(RISE_MAX, this.bvy)), cs, full > 0.3, inp); this.ev.push('hop:' + (LATE * full).toFixed(2)); } else this.leave(this.bvy, cs, false, inp); }
       else { this.y = hn; this.vy = vyN; }
       this.x = nx; this.z = nz;
       this.pitch += (Math.atan(slope) - this.pitch) * Math.min(1, dt * 14);
+      if (this.flip !== 0) { this.flip *= Math.exp(-dt * 14); if (Math.abs(this.flip) < 1e-3) this.flip = 0; } this.stretch *= 1 - Math.min(1, dt * 11);   // what was left of a trick as the wheels touched
       if (h < -DROWN) return this.spill('sea');
       // a trunk or a rock above a walk is a spill; slower, the bike is simply stopped against it. A shrub, a flax bush and toetoe give way and only drag (above).
       // It is the front of the bike that meets it (its tail, rolling back), or its middle when it is carried sideways into it.
@@ -185,20 +233,29 @@ export class Survey {
       // somewhere to come back to: ground it could stand on, a moment ago
       if ((this.safeT += dt) > 1.2 && grad < 0.45 && (coast > 45 || this.shore(h)) && grow < 0.6 && this.v > 2 && pd > pg + 2.5) { this.safeT = 0; this.safe = this.safeNext; this.safeNext = [this.x, this.z, this.hd]; }
     } else {
-      this.airT += dt; this.vy -= G * dt; this.y += this.vy * dt;
+      this.airT += dt; this.vy -= G * dt; this.y += this.vy * dt; this.trick(dt, inp);
       this.x = clamp(this.x + cx * this.vh * dt, this.lim[0], this.lim[2]); this.z = clamp(this.z + cz * this.vh * dt, this.lim[1], this.lim[3]);
       this.pitch += (clamp(Math.atan2(this.vy, Math.max(this.vh, 3)) * 0.55, -0.5, 0.5) - this.pitch) * Math.min(1, dt * 4);
       const hn = heightAt(L, this.x, this.z);
-      // a trunk stops a bike in the air as it does one on the ground; a rock does unless the bike is over the top of it
-      { const [k, sx, sz, ss] = propAt(this.props, this.x, this.z); if (solid(k) && Math.hypot(sx - this.x, sz - this.z) < girth(k, ss) && this.y > hn && (k !== ROCK || this.y - hn < tall(ROCK, ss))) return this.spill(k === ROCK ? 'rock' : 'tree', [sx, sz]); }
+      // a trunk or a rock stops a bike in the air as it does one on the ground, unless the bike is over the top of it
+      { const [k, sx, sz, ss] = propAt(this.props, this.x, this.z); if (solid(k) && Math.hypot(sx - this.x, sz - this.z) < girth(k, ss) && this.y > hn && this.y - hn < tall(k, ss)) return this.spill(k === ROCK ? 'rock' : 'tree', [sx, sz]); }
+      // turned well over, it is not the wheels that meet the ground first, but whatever of the bike or its rider hangs lowest: a wheel on its end, or his helmet
+      const tf = wrap(this.flip), tt = wrap(this.twist), low = Math.abs(tf) > TRICK_OK ? Math.max(0.7 * Math.abs(Math.sin(tf)) + 0.43 * Math.cos(tf) + 0.33, 0.15 - 0.95 * Math.cos(tf)) - 0.76 : 0;
+      if (low > 0 && this.y - hn < low) return this.spill('trick');
       if (this.y <= hn) {
         const [s2] = this.slopes(), c2 = 1 / Math.hypot(1, s2), impact = -(this.vy - this.vh * s2) * c2;
         this.y = this.by = hn; this.bvy = this.vh * s2; this.air = false;
-        if (impact > 11.5) return this.spill('hard');
+        if (Math.abs(tf) > TRICK_OK || Math.abs(tt) > TRICK_OK || this.stretch > 0.65) return this.spill('trick');
+        if (impact > (this.pumped ? HARD_PUMP : HARD)) return this.spill('hard');
         if (solid(pk) && pd < pg) return this.spill(pk === ROCK ? 'rock' : 'tree', [ppx, ppz]);
         if (at(L, this.x, this.z)[2] > WALL) return this.spill('scrub');
         this.v = Math.max(0, this.vh / c2 - Math.max(impact - 3, 0) * 0.25); this.vy = this.vh * s2;
         if (this.airT > 0.3) this.ev.push('land:' + impact.toFixed(1));
+        // what he did up there counts now that he is down; and what the bike still lacks of straight it lands with: its nose, which
+        // eases down, and the way it points, which is a slide the tyres bring round
+        const [name, worth] = this.named(); this.bestAir = Math.max(this.bestAir, this.airT);
+        if (name) { this.tricks++; if (worth > this.bestWorth) { this.bestWorth = worth; this.bestTrick = name; } this.v *= 1 - 0.3 * Math.max(Math.abs(tf), Math.abs(tt)) / TRICK_OK; this.ev.push('trick:' + name); }
+        this.flip = tf; if (Math.abs(tt) > 0.02) { this.hd = wrap(this.hd + tt); this.slip = wrap(this.slip + tt); } this.twist = 0;
       }
     }
     this.spin += (this.v * dt) / 0.31;

@@ -19,7 +19,7 @@ uniform vec4 uLandK;      // the highest ground in the square (m), the highest a
 uniform vec4 uBike;       // the bike: the middle of its wheelbase on the ground (x, y, z), its heading (rad from north, clockwise)
 uniform vec4 uBikeK;      // lean (rad, + to the right), pitch (rad, + nose up), how far the wheels have turned (rad), steering (rad)
 uniform vec4 uRide;       // the rider: 1 on the bike, 2 thrown from it (uFall), 0 not shown; standing on the pegs 0..1; dust behind the wheel 0..1; the bike's speed (m/s)
-uniform vec4 uFall;       // the rider thrown in a spill: his middle (x, y, z), and the way he faces (rad from north, clockwise)
+uniform vec4 uFall;       // the rider thrown in a spill: his middle (x, y, z), and the way he faces (rad from north, clockwise). On the bike: how far its springs are down (m), how far he crouches 0..1, how far he is stretched out behind it 0..1, 0
 uniform vec4 uFallK;      // and how far he has turned head over heels and rolled about his length (rad), how far his arms and legs have waved (rad), how far he has come to rest 0..1
 uniform float uClodN;     // how many of the two lists below are in the air
 uniform vec4 uClod[64];   // what the back tyre throws up (survey/thrown.ts): each one's place (x, y, z) and size (m)
@@ -32,6 +32,9 @@ uniform vec4 uMarks[7];   // survey marks: x, y (the ground), z, and 0 waiting, 
 uniform sampler2D uStockT;  // the stock, sheep and cattle, and how each holds herself (survey/stockPose.ts): a column to each, a group together. Its rows: 0 the ball that holds her (its middle x, y, z and its size, m); 1 her size (m to a unit of the shapes below),
 //                             her kind (0 a sheep, 1 an Angus, 2 a black baldy, 3 a Hereford), a number of her own, how far she is down (1 lying); 2 the ground under her (m), how it rises ahead of her, how her body rides and tips as she goes;
 //                             3 where she stands (x, z) and the way she faces (cos, sin); 4 to 7 her legs, the left fore and hind and then the right; 8 to 10 her neck and head. (A texture: as uniforms they would be more than some phones allow.)
+uniform vec4 uCrabG;        // the crabs on the shore, in the rows after the stock's (survey/crabs.ts): a ring that holds them (its middle x, z and its size, m; 0: none), and how many
+uniform sampler2D uPrintT;   // the prints the crabs have left in the sand (survey/prints.ts): its height (0.5 level, 12.75 mm from nought to one), and how trodden it is
+uniform vec4 uPrintB;       // the square of ground they are kept for, which wraps: 1 / its side (per m), its middle (x, z), half its side (m); all nought: no print
 uniform vec4 uStockG[4];    // their groups, the nearest first: a ring on the ground that holds one (its middle x, z and its size, m; 0: no more of them), and its columns in the texture: from + to / 100
 uniform vec4 uBird[5];    // the birds (src/survey/birds.ts): x, y, z, heading
 uniform vec4 uBirdK[5];   // and how each flies: 1 a gull, 2 a harrier (0 none), the beat of its wings, its bank, how much it glides
@@ -56,6 +59,8 @@ float sdCap(vec3 p, vec3 a, vec3 b, float r){ return sdSeg(p, a, b) - r; }
 float sdTorX(vec3 p, float R, float r){ return length(vec2(length(p.yz) - R, p.x)) - r; }
 
 // ---------------------------------------------------------------- the land
+/** How sandy the shore is at a place hh over the sea, 0 the bare platform .. 1 sand: drifts between the beds, and wider towards the back of the beach. The crabs read the same (survey/shore.ts: sandK). */
+float sandK(vec2 xz, float hh){ return smoothstep(0.5, 0.545, 0.62 * n2(xz / 330.0 + 0.2) + 0.38 * n2g(xz / 90.0 + 0.6) + 0.07 * smoothstep(0.25, 1.4, hh)); }
 vec2 landUV(vec2 xz){ return (xz - uLandB.xy) * uLandB.z; }
 /** 1 well inside the land's square, falling to 0 at its edge, where the far country takes over. */
 float inLand(vec2 xz){ vec2 u = landUV(xz), e = min(u, 1.0 - u); return smoothstep(0.0, 0.04, min(e.x, e.y)); }
@@ -560,6 +565,35 @@ float stockShadeSD(vec3 q){
   q.x = abs(q.x) - lg.x; vec3 h = vec3(0.0, lg.y + gBob, 0.0), k1 = vec3(0.0, lf.xy), k2 = vec3(0.0, lh.xy);
   return min(d, min(min(sdCap(q, vec3(h.xy, lz.x), k1, w * 1.6), sdCap(q, vec3(h.xy, lz.y), k2, w * 1.8)), min(sdCap(q, k1, vec3(0.0, lf.zw), w), sdCap(q, k2, vec3(0.0, lh.zw), w))));
 }
+/** The crab being drawn, set by crabSet from its column: where it stands, its size, the way it faces, its steps, how high its claws are,
+ *  the ground's rise ahead and to its right, how far down its crevice it is, a number of its own, how much it is stepping, which claw is at its
+ *  mouth, how far its feet swing to each side and how much of that is a run, how high it holds its shell, and how far it leans back. */
+vec3 gCO; float gCs, gCst, gCcl, gCsi, gCno, gCgo, gCmo, gCsw, gCrn, gChi, gCtl; vec2 gCri; mat2 gCy; float gCl = 0.0;   // (gCl: how far along its claw the place last asked of is, for the colours)
+void crabSet(int j){ vec4 a = stockRow(j, 11), b = stockRow(j, 12), c = stockRow(j, 13), d = stockRow(j, 14); gCO = a.xyz; gCs = a.w; gCy = turn(b.xy); gCst = b.z; gCcl = b.w; gCri = c.xy; gCsi = c.z; gCno = c.w; gCgo = d.x; gCmo = d.y; gCsw = d.z; gCrn = d.w; vec4 e = stockRow(j, 15); gChi = e.x; gCtl = e.y; }
+/** A place (or, with o 0, a way) in the world, in the crab's frame: ahead +z, its right +x, the rock it stands on at y 0; and a normal back. */
+vec3 crabP(vec3 p, float o){ vec3 q = p - gCO * o; q.xz = gCy * q.xz; q.z = -q.z; q /= gCs; q.y += o * 0.11 * gCsi - dot(gCri, q.zx); return q; }
+vec3 crabN(vec3 n){ n.x -= gCri.y * n.y; n.z = -(n.z - gCri.x * n.y); n.xz = n.xz * gCy; return normalize(n); }
+/** A purple rock crab (Leptograpsus variegatus), the crab of these rocks: a flat, squarish shell, four pairs of long legs bent at
+ *  the knee, two stout claws held in front, eyes on short stalks at the shell's corners. Materials 70 shell, 71 claws, 72 legs, 73 eyes. */
+vec2 crabSD(vec3 q){
+  vec2 r = vec2(1e9, 0.0); float sg = q.x < 0.0 ? -1.0 : 1.0; vec3 g = vec3(abs(q.x), q.yz), a = g, b; float by = gChi - 0.053; a.y -= gChi; a.yz = rot(-gCtl) * a.yz; b = a; a.y += 0.053;   // (g: over the rock; a: in its shell's own frame, which it raises, lowers and leans back)
+  float sh = sdEll(b - vec3(0.0, -0.004, 0.0), vec3(0.078, 0.026, 0.062)); U(max(sh, sdBox(b, vec3(0.046 + 0.12 * b.z, 0.03, 0.026)) - 0.014) * 0.9, 70.0)   // (broadest at the front)
+  U(sdCap(a, vec3(0.03, 0.066, 0.036), vec3(0.034, 0.083, 0.043), 0.0038), 70.0) U(length(a - vec3(0.0345, 0.0865, 0.044)) - 0.0068, 73.0)
+  float up = clamp(gCcl + 0.35 * max(sg * gCmo, 0.0), 0.0, 1.0), mo = max(sg * gCmo, 0.0);   // the claws: folded in front, or held up and open; feeding, one and then the other goes to its mouth
+  vec3 e = vec3(0.083 + 0.012 * gCcl, 0.05 + 0.022 * gCcl, 0.06), w = vec3(0.066 + 0.02 * gCcl - 0.022 * mo, 0.046 + 0.07 * up, 0.096 - 0.018 * mo);
+  U(sdCap(a, vec3(0.044, 0.047, 0.032), e, 0.0105), 71.0) U(sdCap(a, e, w, 0.0125), 71.0)
+  { vec3 c = a - w; c.yz = rot(-0.9 * up) * c.yz; c.xz = rot(0.45) * c.xz; gCl = c.z; float o = 0.004 + 0.012 * gCcl;                                  // the pincers: a deep palm, a fixed finger under and one that opens over it, both hooked to a point
+    U(sdEll(c - vec3(0.0, 0.0, 0.016), vec3(0.0135, 0.0185, 0.025)) * 0.85, 71.0)
+    U(sdRC(c, vec3(0.0, -0.007, 0.03), vec3(-0.004, -0.003, 0.063), 0.0085, 0.0022), 71.0) U(sdRC(c, vec3(0.0, 0.009, 0.029), vec3(-0.004, 0.003 + o, 0.06), 0.0075, 0.0022), 71.0) }
+  // the legs: as it goes sideways one side's reach out and pull and the other's push, each pair after the last and each side against the other; a foot that is down stays where it
+  // came down, which is where its print is (survey/crabs.ts: tread, which steps them the same way). Running, it carries the last pair clear of the ground
+  float be = mix(0.65, 0.38, gCrn), hi = mix(0.015, 0.035, gCrn) * gCgo;
+  for (int i = 0; i < 4; i++) { float f = float(i), u = fract(gCst + 0.5 * mod(f, 2.0) + 0.1 * floor(f * 0.5) + (sg > 0.0 ? 0.0 : 0.5)), s = clamp((u - be) / (1.0 - be), 0.0, 1.0), z1 = 0.052 - 0.04 * f, len = 1.0 - 0.11 * abs(f - 1.2);
+    float sw = sg * gCsw * (u < be ? 1.0 - 2.0 * u / be : 2.0 * s * s * (3.0 - 2.0 * s) - 1.0), lf = hi * sin(PI * s) + (i == 3 ? 0.03 * gCrn : 0.0);
+    vec3 h = vec3(0.048, 0.05 + by, 0.028 - 0.02 * f), k = vec3(0.112 * len + 0.4 * sw, 0.074 + 0.7 * by + 0.6 * lf, z1 * 1.05), ft = vec3(0.17 * len + sw, lf, z1 * 1.75); const vec3 fl = vec3(1.0, 1.0, 0.6);   // (fl: its upper legs are flat, broad fore and aft)
+    U(sdCap(g * fl, h * fl, k * fl, 0.0072), 72.0) U(sdRC(g, k, ft, 0.0066, 0.002), 72.0) }
+  return r;
+}
 /** A survey mark: a red and white ranging pole with a flag of marking tape at its top; the stake is a short peg with the same tape;
  *  the site has a surveyor's tripod standing on it, its instrument on top. Materials 20 pole, 21 flag, 22 the peg, 23 the legs, 24 the instrument, 25 its glass. */
 vec2 markSD(vec3 q, float kind, float seed){
@@ -743,7 +777,8 @@ Gnd landMat(vec3 p, vec3 rd, inout vec3 N, float t, float foot, vec4 L, float k)
   float sh = (1.0 - smoothstep(1.2, 4.0, hh + (v4 - 0.5) * 1.5)) * (1.0 - smoothstep(30.0, 140.0, cd));
   if (sh > 0.01) { float st = sin(dot(p.xz, vec2(0.31, 0.95)) * TAU / 5.3 + n2(p.xz / 47.0) * 7.0), pool = smoothstep(0.55, 0.7, n2(p.xz / 19.0 + 0.4));
     vec3 reef = vec3(0.185, 0.17, 0.145) * (0.7 + 0.4 * mix(0.55, smoothstep(-0.3, 0.6, st), 1.0 - smoothstep(0.7, 2.2, foot / max(-dot(rd, N), 0.02))) * md + 0.3 * v3 + 0.25 * (n2(p.xz / 41.0) - 0.5)); reef = mix(reef, vec3(0.06, 0.075, 0.04), 0.55 * pool);   // weed in the pools
-    vec3 sand = vec3(0.36, 0.32, 0.25) * (0.85 + 0.3 * v4); float sandy = smoothstep(0.72, 0.8, n2(p.xz / 330.0 + 0.2) + 0.2 * smoothstep(1.0, 3.0, hh));
+    float sandy = sandK(p.xz, hh), rp = dot(p.xz, vec2(0.93, -0.36)) * TAU / 0.115 + n2(p.xz / 5.0) * 15.0, rk = smoothstep(0.42, 0.62, n2g(p.xz / 37.0 + 0.1)) * (1.0 - smoothstep(0.012, 0.045, foot / max(-dot(rd, N), 0.12)));   // (rk: where the water has left it in ripples, a hand's width from one to the next)
+    vec3 sand = vec3(0.29, 0.25, 0.19) * (0.8 + 0.3 * v4 + 0.2 * n2(p.xz / 2.3) - 0.08 * rk * sin(rp));
     // wet where the sea has just been: on a shore open to the swell up to the highest the swash runs, a line along the beach,
     // and where it has just drained, a film of water (gSheen, which main lays on); elsewhere the rock lies damp a little over the water
     float op = k > 0.0 ? textureLod(uSeaT, landUV(p.xz), 0.0).r * k : 0.0, mark = SWASH_R * op * (0.9 + 0.2 * (v4 - 0.5)), film = 0.0;
@@ -752,7 +787,7 @@ Gnd landMat(vec3 p, vec3 rd, inout vec3 N, float t, float foot, vec4 L, float k)
     float wetk = max(max(mix(0.35 * smoothstep(1.3, 0.15, hh), 0.4 * smoothstep(0.6, 0.05, hh), sandy), damp), smoothstep(0.04, -0.02, hh));   // (and all of it under water)
     gSheen = sh * max(film, 0.45 * damp);
     g.alb = mix(g.alb, mix(reef * mix(1.08, 0.6, wetk), sand * mix(1.0, 0.58, wetk), sandy), sh); g.rough = mix(g.rough, mix(0.7, 0.22, wetk), sh); g.spec = mix(g.spec, 0.1 + 0.6 * wetk, sh); g.grass *= 1.0 - sh; g.turf *= 1.0 - sh; g.cliff *= 1.0 - sh;
-    N = normalize(N + vec3(0.31, 0.0, 0.95) * st * 0.2 * sh * md * (1.0 - sandy)); }
+    N = normalize(N + vec3(0.31, 0.0, 0.95) * st * 0.2 * sh * md * (1.0 - sandy) + vec3(0.93, 0.0, -0.36) * cos(rp) * 0.11 * rk * sandy * sh); }
   // the flash-forward: the earthworks (cut and fill, graded and sown), the pad's gravel and its concrete apron
   if (uPadW.x < 1e5 && k >= 1.0) { float ew = smoothstep(0.25, 1.2, abs(level(p.xz, L.r) - L.r));
     if (ew > 0.0) { vec3 earth = mix(vec3(0.19, 0.16, 0.11), vec3(0.1, 0.135, 0.05), smoothstep(0.35, 0.65, v4 * 0.6 + v3 * 0.5));
@@ -800,6 +835,15 @@ float tyreMark(vec3 p, float foot, inout vec3 N, inout Gnd g){
   g.turf *= 1.0 - 0.9 * torn; g.grass *= 1.0 - torn; g.sw *= 1.0 - 0.85 * pr; g.ao *= 1.0 - 0.25 * pr; g.tuft *= 1.0 - 0.55 * lay;
   return lay;
 }
+/** The crabs' prints in the sand: pricks and scratches a few millimetres deep, which show by the low sun's light on their sides,
+ *  and from further off a trail a hand or two wide, where the sand is turned up darker. */
+void crabMark(vec3 p, float foot, inout vec3 N, inout Gnd g){
+  vec2 d = abs(p.xz - uPrintB.yz); if (max(d.x, d.y) > uPrintB.w - 0.05) return;
+  vec2 c = textureLod(uPrintT, p.xz * uPrintB.x, 0.0).rg; if (c.g < 0.004) return;
+  const float e = 0.008; float near = 1.0 - smoothstep(0.006, 0.02, foot), hx = textureLod(uPrintT, (p.xz + vec2(e, 0.0)) * uPrintB.x, 0.0).r - textureLod(uPrintT, (p.xz - vec2(e, 0.0)) * uPrintB.x, 0.0).r, hz = textureLod(uPrintT, (p.xz + vec2(0.0, e)) * uPrintB.x, 0.0).r - textureLod(uPrintT, (p.xz - vec2(0.0, e)) * uPrintB.x, 0.0).r;
+  float pit = clamp((0.502 - c.r) * 12.75 / 4.0, 0.0, 1.2);                                                    // how deep, in parts of 4 mm
+  N = normalize(N - vec3(hx, 0.0, hz) * 0.01275 / (2.0 * e) * 1.5 * near);
+  g.alb *= 1.0 - 0.42 * pit * near - 0.22 * c.g * mix(0.35, 1.0, smoothstep(0.004, 0.02, foot)); g.ao *= 1.0 - 0.4 * pit * near; }
 /** The pad's two floodlights, on their masts either side of the mount: their light on a surface. */
 vec3 padLamp(int i){ vec2 l = rot(-uPadW.w) * vec2(-17.2, i == 0 ? 16.0 : -16.0); return uPadW.xyz + vec3(l.x, 20.6, l.y); }
 vec3 floods(vec3 p, vec3 N){
@@ -1077,6 +1121,11 @@ void main(){
     if (b.y > 0.0 && b.x < min(tHit, tE)) { stockSet(j); vec3 lo = stockP(ro, 1.0), ld = stockP(rd, 0.0); float t = max(b.x, 0.0); gFleece = t < 16.0;
       for (int i = 0; i < 64; i++) { vec2 d = stockSD(lo + ld * t); d.x *= gSz; if (d.x < 0.0008 * t + 0.0012 + (d.y < 40.5 ? 0.009 * jit2 : 0.0)) { if (t < tE) { tE = t; mE = d.y; iE = j; } break; } t += d.x * 0.8; if (t > b.y) break; } } } }
   if (tE < tHit) { tHit = tE; what = 4; }
+  float tCb = 1e9, mCb = 0.0; int iCb = 0;
+  if (uCrabG.z > 0.0 && stockNear(uCrabG, ro.xz, rd.xz)) for (int j = 0; j < int(uCrabG.w); j++) { vec4 s = stockRow(j, 11); vec2 b = sphere(ro, rd, s.xyz + vec3(0.0, 0.06 * s.w, 0.0), 0.275 * s.w);
+    if (b.y > 0.0 && b.x < min(tHit, tCb)) { crabSet(j); vec3 lo = crabP(ro, 1.0), ld = crabP(rd, 0.0); float t = max(b.x, 0.0);
+      for (int i = 0; i < 48; i++) { vec2 d = crabSD(lo + ld * t) * vec2(gCs, 1.0); if (d.x < 0.0007 * t + 0.0004) { if (t < tCb) { tCb = t; mCb = d.y; iCb = j; } break; } t += d.x * 0.85; if (t > b.y) break; } } }
+  if (tCb < tHit) { tHit = tCb; what = 12; }
   float tM = 1e9, mM = 0.0; int iM = 0;
   for (int j = 0; j < 7; j++) { vec4 s = uMarks[j]; if (s.x > 1e5) continue; vec2 b = sphere(ro, rd, s.xyz + vec3(0.0, 1.4, 0.0), 1.7);
     if (b.y > 0.0 && b.x < min(tHit, tM)) { float t = max(b.x, 0.0); for (int i = 0; i < 40; i++) { vec2 d = markSD(ro + rd * t - s.xyz, s.w, float(j) * 1.7); if (d.x < 0.0006 * t + 0.001) { if (t < tM) { tM = t; mM = d.y; iM = j; } break; } t += d.x; if (t > b.y) break; } } }
@@ -1141,7 +1190,7 @@ void main(){
     float tT = -1.0; if (clear <= 0.0 && tHit < mix(TUFT0, TUFT1, jit2) * gTF) { gTuftB = max(L.b, 0.0) * k; tT = tufts(ro, rd, Ng, tHit, 1e9, footK, jit); }
     if (tT > 0.0) { col = propCol(ro + rd * tT, rd, pk); depth = tT < 60.0 ? -tT : tT * 0.001; } else {
     Gnd g = landMat(p, rd, N, tHit, foot, L, k);
-    float hs = swardH(g), lay = tHit < 70.0 && clear <= 0.0 ? tyreMark(p, foot, N, g) : 0.0;   // (clear: this is the bed under shallow water, which keeps no track and has no grass, and nothing that stands throws a shadow down to it but the bike)
+    float hs = swardH(g), lay = tHit < 70.0 && clear <= 0.0 ? tyreMark(p, foot, N, g) : 0.0; if (uPrintB.x > 0.0 && tHit < 30.0 && clear <= 0.0) crabMark(p, foot, N, g);   // (clear: this is the bed under shallow water, which keeps no track and has no grass, and nothing that stands throws a shadow down to it but the bike)
     vec2 wob = clear > 0.0 ? (textureLod(uN2, p.xz / 11.0 + 0.17, 0.0).rg - 0.5) * 4.0 : vec2(0.0);   // (under water the shadows of the rocks beside it lie across the bed for metres, and their edge would show the land's table straight: it is broken as the rock's own would be)
     float sh = sunAt(p + vec3(wob.x, 0.06, wob.y), 1.2); if (sh > 0.01) sh *= cloudLit(pk);
     if (clear > 0.0) sh *= gCaus;   // (the bed under thin water: the light the ripples gather)
@@ -1161,6 +1210,8 @@ void main(){
         for (int i = 0; i < 16; i++) { float e = stockShadeSD(lo + ld * t) * gSz; m = min(m, 0.5 + 14.0 * e / max(t, 0.6)); t += clamp(e, 0.03, 0.4); if (m < 0.02 || t > al + s.w) break; } a = 1.0 - clamp(m, 0.0, 1.0); }
       if (tHit > 24.0) a = mix(a, 0.85 * (1.0 - smoothstep(mix(0.24, 0.45, k), mix(0.55, 1.05, k), d)) * step(0.0, al), smoothstep(24.0, 32.0, tHit));
       sh *= 1.0 - 0.92 * a * far; } }
+    if (uCrabG.z > 0.0 && tHit < 24.0 && length(p.xz - uCrabG.xy) < uCrabG.z + 1.2) for (int j = 0; j < int(uCrabG.w); j++) { vec4 s = stockRow(j, 11); vec3 c = s.xyz + vec3(0.0, 0.05 * s.w, 0.0) - p; if (dot(c, c) > 1.6) continue;   // a crab's shadow, laid along the sun's line, and the dark under it
+      float al = dot(c, uSun), d = length(c - uSun * al), on = 1.0 - stockRow(j, 13).z; sh *= 1.0 - 0.85 * on * smoothstep(-0.09, 0.04, al) * (1.0 - smoothstep(0.35, 0.95, al)) * (1.0 - smoothstep(0.02 * s.w, 0.1 * s.w, d)); g.ao *= 1.0 - 0.55 * on * (1.0 - smoothstep(0.02, 0.13 * s.w, length(c.xz))); }
     if (uVeh.w > 0.5 && uSite.w >= 0.0 && uSite.w < 70.0) { float age = uSite.w, Rs = 9.0 + 23.0 * sqrt(age), Hs = 3.0 + 4.4 * sqrt(age); vec3 c0 = uPadW.xyz + vec3(WIND.x, 0.0, WIND.y) * age * 1.3;   // the launch cloud's shadow
       vec2 o = p.xz - c0.xz + uSun.xz / max(uSun.y, 0.1) * Hs * 0.45; sh *= 1.0 - 0.7 * smoothstep(0.0, 1.0, age) * (1.0 - smoothstep(0.5, 1.0, length(o) / Rs)) * smoothstep(0.02, 0.08, uSun.y); }
     if (uPadW.x < 1e5) { vec2 c = sphere(p, uSun, uPadW.xyz + vec3(-30.0, 8.0, -10.0), 85.0); if (c.y > 0.0) { float t = max(c.x, 0.2), s = 1.0; for (int i = 0; i < 18; i++) { float d = mapPad(padP(p + uSun * t)).x; s = min(s, 8.0 * d / t); t += clamp(d, 0.12, 4.0); if (s < 0.02 || t > c.y) break; } sh *= clamp(s, 0.0, 1.0); } }
@@ -1234,6 +1285,18 @@ void main(){
       col += alb / PI * sunCol() * 0.6 * sh * pow(1.0 - max(dot(N, V), 0.0), 2.2) * step(mE, 40.5) * max(dot(rd, uSun) + 0.35, 0.0);                 // the low sun in the fleece's edge: a halo when it is behind her
     }
     depth = tHit < 60.0 ? -tHit : tHit * 0.001;
+  } else if (what == 12) {
+    // ---- a crab: plum or olive, finely flecked paler, its legs faintly banded, its claws redder, pale under and at the tips; wet, so the sky shines on it
+    crabSet(iCb); vec3 q = crabP(p, 1.0); vec2 e = vec2(1.0, -1.0) * (0.0012 + 0.0003 * tHit);
+    vec3 N = crabN(e.xyy * crabSD(q + e.xyy).x + e.yyx * crabSD(q + e.yyx).x + e.yxy * crabSD(q + e.yxy).x + e.xxx * crabSD(q + e.xxx).x); crabSD(q);
+    float n1 = textureLod(uN3, q * 4.0 + gCno, 0.0).g, n2 = textureLod(uN3, q * 13.0 + gCno, 0.0).b, ax = abs(q.x), under = smoothstep(0.045, 0.034, q.y);
+    vec3 plum = mix(vec3(0.1, 0.035, 0.075), vec3(0.085, 0.09, 0.04), smoothstep(0.35, 0.75, gCno + (n1 - 0.5) * 0.6)), pale = vec3(0.36, 0.29, 0.2);
+    vec3 alb = mCb < 70.5 ? mix(mix(plum, pale, 0.4 * smoothstep(0.55, 0.75, n2) + 0.25 * smoothstep(0.55, 0.75, n1)), pale, 0.7 * under) : mCb < 71.5 ? mix(mix(vec3(0.17, 0.045, 0.07), plum, 0.6 * n1), vec3(0.38, 0.31, 0.24), max(0.7 * smoothstep(0.034, 0.056, gCl), 0.6 * under))
+      : mCb < 72.5 ? mix(plum * 1.1, vec3(0.13, 0.085, 0.06), 0.55 * smoothstep(0.3, 0.7, sin(ax * 190.0 + n1 * 5.0) * 0.5 + 0.5) + 0.3 * smoothstep(0.13, 0.17, ax)) : vec3(0.015);
+    float sh = sunAt(p + N * 0.02, 3.0) * cloudLit(pk) * propShade(p, vec2(1e9)) * bikeShadow(p + N * 0.01);
+    col = lit(alb, N, V, mCb > 72.5 ? 0.12 : 0.38, mCb > 72.5 ? 0.7 : 0.4, sh, 0.35 + 0.65 * smoothstep(0.0, 0.07, q.y));
+    col += mix(alb, vec3(0.3), 0.35) / PI * sunCol() * sh * rimK(N, V, rd) * 0.6;
+    depth = -tHit;
   } else if (what == 11) {
     // ---- a bird in the air: a gull white under and black over, a harrier brown with a pale rump; the low sun comes through its feathers
     vec3 q = birdP(p - uBird[iR].xyz, iR); vec2 e = vec2(0.003, 0.0); vec4 k = uBirdK[iR];

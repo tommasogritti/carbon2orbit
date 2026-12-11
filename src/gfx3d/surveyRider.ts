@@ -3,12 +3,18 @@
 // a tube frame, spoked wheels on knobbly tyres, long guards, a carrier with a bundle of survey pegs and a mallet tied on. The
 // rider sits it as a rider does: the arms and legs are jointed, the hands follow the bars, and he stands on the pegs over rough ground.
 // In a spill (uRide.x = 2) he is thrown from it: he has a frame of his own then (uFall), about his middle, and his arms and legs fly.
+// Riding, he crouches over the springs for a jump, and in a trick tucks in or stretches out behind the bike (uFall, which is free then).
 // Local frame: x right, y up, z forward, the origin on the ground under the middle of the wheelbase.
 // Materials: 1 tyre, 2 bright steel, 3 the painted guards and tank, 4 seat, 5 cast alloy, 6 the white side panels, 7 black rubber
 // and plastic, 8 exhaust, 9 the lamp's glass, 18 tail lamp, 19 wood, 26 dark steel, 27 mirror; the rider: 10 jacket, 11 jeans,
 // 12 helmet, 13 goggles, 14 gloves, 15 the pack's canvas, 16 its leather, 17 the tube of plans, 28 boots, 29 the peak and the soles.
 export const RIDER = /* glsl */ `
-const vec3 RA = vec3(0.0, 0.31, -0.68), FA = vec3(0.0, 0.33, 0.72), HD = vec3(0.0, 0.93, 0.40);
+const vec3 HD = vec3(0.0, 0.93, 0.40);
+// How far the springs are down (m), and the axles: the frame is the sprung part's, so it is the axles that move in it. (Worked out from the frame's own values
+// wherever they are asked for: kept in variables they made every step of every march slower.)
+#define SPRING (uRide.x < 1.5 ? uFall.x : 0.0)
+#define RA vec3(0.0, 0.31 + SPRING, -0.68)
+#define FA vec3(0.0, 0.33 + SPRING, 0.72)
 bool gLite = false;      // set while a shadow is marched: the small parts are left out
 vec3 gHip, gSho, gHead, gHandL, gHandR, gElbL, gElbR, gKnee, gAnk;   // the rider's joints, worked out once a pixel (the legs are a pair: one is worked out, the other mirrored)
 vec3 gKneeL, gAnkL;      // thrown, his legs are not a pair: the left one's joints (given as if it were on the right)
@@ -45,10 +51,10 @@ vec3 bikeLocal(vec3 p){ return gBM * (p - uBike.xyz) + gBO; }
 vec3 manLocal(vec3 p){ return gRM * (p - uFall.xyz); }
 /** A ball that holds the bike, and its rider while he is on it: its middle in the world, and its size. It leans and pitches with the bike
  *  (riderPose first): one that stood upright over the tyres' line lost the top of a standing rider's helmet in a hard turn. */
-vec4 bikeBall(){ return uRide.x > 1.5 ? vec4(uBike.xyz + (vec3(0.0, 0.6, -0.1) - gBO) * gBM, 1.22) : vec4(uBike.xyz + (vec3(0.0, 0.85, 0.0) - gBO) * gBM, 1.3); }
+vec4 bikeBall(){ return uRide.x > 1.5 ? vec4(uBike.xyz + (vec3(0.0, 0.6, -0.1) - gBO) * gBM, 1.22) : vec4(uBike.xyz + (vec3(0.0, 0.85 + 0.1 * uFall.z, -0.45 * uFall.z) - gBO) * gBM, 1.3 + 0.35 * uFall.z); }
 void riderPose(){
   float up = uRide.y, cw = cos(uBikeK.w), sw = sin(uBikeK.w);
-  gBM = mat3(bikeDir(vec3(1.0, 0.0, 0.0)), bikeDir(vec3(0.0, 1.0, 0.0)), bikeDir(vec3(0.0, 0.0, 1.0))); gBO = vec3(0.0, 0.32 - 0.32 * cos(uBikeK.y), -0.32 * sin(uBikeK.y));
+  gBM = mat3(bikeDir(vec3(1.0, 0.0, 0.0)), bikeDir(vec3(0.0, 1.0, 0.0)), bikeDir(vec3(0.0, 0.0, 1.0))); gBO = vec3(0.0, 0.32 - 0.32 * cos(uBikeK.y) + SPRING, -0.32 * sin(uBikeK.y));
   // The shutter is open for half a frame. Each ray sees the wheels at a moment of its own in that time and the picture's memory runs the
   // moments together, so a wheel turning fast is a blur, and what is on it (the spokes, the knobs, the mud) still goes round in it.
   gSpin = uBikeK.z + (ign(gl_FragCoord.xy + 31.0, uFrame) - 0.5) * min(abs(uRide.w) * 0.027, 0.8); gTurn = uBikeK.w * 0.6;
@@ -67,10 +73,12 @@ void riderPose(){
     return;
   }
   gHip = vec3(0.0, 0.985 + 0.17 * up, -0.30 + 0.13 * up); gSho = vec3(0.0, 1.43 + 0.12 * up, -0.02 + 0.11 * up); gHead = gSho + vec3(0.0, 0.245, 0.07);
+  float cr = uFall.y, st = uFall.z;                                      // crouched over the springs, or tucked in as the bike goes round; and stretched out behind it, only his hands still on it
+  gHip = mix(mix(gHip, vec3(0.0, 1.0, -0.36), cr), vec3(0.0, 1.41, -0.63), st); gSho = mix(mix(gSho, vec3(0.0, 1.33, 0.06), cr), vec3(0.0, 1.36, -0.10), st); gHead = gSho + mix(vec3(0.0, 0.245, 0.07 + 0.04 * cr), vec3(0.0, 0.215, 0.14), st);
   vec3 g = vec3(0.345, 0.165, -0.10);                                    // a grip, from the steering head: the hands go round with the bars
   gHandR = HD + vec3(g.x * cw + g.z * sw, g.y, -g.x * sw + g.z * cw); gHandL = HD + vec3(-g.x * cw + g.z * sw, g.y, g.x * sw + g.z * cw);
   gElbR = ik(gSho + vec3(0.185, -0.025, 0.0), gHandR, 0.29, 0.275, vec3(0.75, -0.5, -0.4)); gElbL = ik(gSho + vec3(-0.185, -0.025, 0.0), gHandL, 0.29, 0.275, vec3(-0.75, -0.5, -0.4));
-  gAnk = vec3(0.172, 0.445, -0.075); gKnee = ik(gHip + vec3(0.095, -0.04, 0.03), gAnk, 0.43, 0.42, vec3(0.3, 0.3, 1.0));
+  gAnk = mix(vec3(0.172, 0.445, -0.075), vec3(0.16, 1.42, -1.40), st); gAnk.z -= 0.5 * st * (1.0 - st); gKnee = ik(gHip + vec3(0.095, -0.04, 0.03), gAnk, 0.43, 0.42, mix(vec3(0.3, 0.3, 1.0), vec3(0.2, -1.0, 0.1), st));
 }
 /** A wheel in its own frame, the axle along x: a knobbly tyre on a spoked rim round a drum. R and rs: the tyre's ring and its section. */
 void wheelSD(vec3 w, float R, float rs, float rim, inout vec2 r){
@@ -97,7 +105,7 @@ void legSD(vec3 q, vec3 kn, vec3 an, inout vec2 r){
   vec3 hj = gHip + vec3(0.095, -0.04, 0.03);
   U(sdRC(q, hj, kn, 0.094, 0.07), 11.0) U(sdRC(q, kn, an, 0.068, 0.052), 11.0)
   U(sdRC(q, mix(kn, an, 0.5), an + vec3(0.0, -0.02, 0.0), 0.064, 0.062), 28.0)                               // the boot's leg
-  vec3 ft = q - an - vec3(0.0, -0.065, 0.055);
+  vec3 ft = q - an; if (uRide.x < 1.5 && uFall.z > 0.0) ft.yz = rot(2.7 * uFall.z) * ft.yz; ft -= vec3(0.0, -0.065, 0.055);
   U(sdBox(ft, vec3(0.04, 0.03, 0.115)) - 0.022, 28.0)                                                       // its foot
   U(sdBox(ft - vec3(0.0, -0.05, 0.0), vec3(0.05, 0.008, 0.13)) - 0.006, 29.0)                               // the sole, and the heel
   U(sdBox(ft - vec3(0.0, -0.066, -0.095), vec3(0.047, 0.012, 0.035)) - 0.004, 29.0)
@@ -105,7 +113,7 @@ void legSD(vec3 q, vec3 kn, vec3 an, inout vec2 r){
 /** The rider, in the frame his joints are given in: the bike's while he rides it, his own once he is thrown from it. */
 void riderSD(vec3 q, inout vec2 r){
   bool off = uRide.x > 1.5; vec3 qa = vec3(abs(q.x), q.yz);
-  float d = off ? length(q) - 1.42 : sdBox(q - vec3(0.0, 1.12, 0.03), vec3(0.46, 0.84, 0.56));
+  float d = off ? length(q) - 1.42 : sdBox(q - vec3(0.0, 1.12, 0.03 - 0.5 * uFall.z), vec3(0.46, 0.84, 0.56 + 0.7 * uFall.z));
   if (d > 0.06) { U(d, 10.0) return; }
   vec3 ax = normalize(gSho - gHip);
   { vec3 qt = vec3(q.x * 0.78, q.yz), hp = gHip, sh2 = gSho;                                           // the trunk: broader than it is deep
@@ -151,7 +159,7 @@ vec2 bikeSD(vec3 q){
   if (d > 0.07) { U(d, 1.0) } else wheelSD(f - FA, 0.272, 0.048, 0.226, r);
   d = sdBox(f - vec3(0.0, 0.8, 0.52), vec3(0.43, 0.55, 0.36));
   if (d > 0.06) { U(d, 2.0) } else {
-    vec3 T0 = vec3(0.092, 1.0, 0.362), T1 = vec3(0.092, 0.33, 0.72);                                   // a fork leg, from the top clamp to the axle
+    vec3 T0 = vec3(0.092, 1.0, 0.362), T1 = vec3(0.092, FA.y, 0.72);                                  // a fork leg, from the top clamp to the axle
     U(sdCap(fa, T0, mix(T0, T1, 0.55), 0.0175), 2.0)                                                   // the stanchion
     U(sdCap(fa, mix(T0, T1, 0.5), T1, 0.025), 5.0)                                                     // the slider
     { vec3 ga = mix(T0, T1, 0.2), gb = mix(T0, T1, 0.52); float h = clamp(dot(fa - ga, gb - ga) / dot(gb - ga, gb - ga), 0.0, 1.0);
@@ -189,8 +197,8 @@ vec2 bikeSD(vec3 q){
     U(sdCap(qa, vec3(0.09, 0.795, -0.2), vec3(0.105, 0.8, -0.86), 0.014), 2.0)
     U(sdCap(qa, vec3(0.085, 0.5, -0.2), vec3(0.105, 0.8, -0.52), 0.014), 2.0)
     U(sdCap(qa, vec3(0.085, 0.5, -0.2), vec3(0.09, 0.795, -0.2), 0.014), 2.0)
-    U(sdCap(qa, vec3(0.085, 0.42, -0.17), vec3(0.098, 0.31, -0.68), 0.02), 2.0)                        // the swingarm
-    { vec3 s0 = vec3(0.125, 0.77, -0.47), s1 = vec3(0.118, 0.345, -0.66); float h = clamp(dot(qa - s0, s1 - s0) / dot(s1 - s0, s1 - s0), 0.0, 1.0);   // a shock each side, its spring round it
+    U(sdCap(qa, vec3(0.085, 0.42, -0.17), vec3(0.098, RA.y, -0.68), 0.02), 2.0)                        // the swingarm
+    { vec3 s0 = vec3(0.125, 0.77, -0.47), s1 = vec3(0.118, RA.y + 0.035, -0.66); float h = clamp(dot(qa - s0, s1 - s0) / dot(s1 - s0, s1 - s0), 0.0, 1.0);   // a shock each side, its spring round it
       U(sdCap(qa, s0, s1, 0.014), 2.0)
       U(sdCap(qa, mix(s0, s1, 0.14), mix(s0, s1, 0.84), 0.024 + (gLite ? 0.004 : 0.008 * smoothstep(-0.3, 0.3, sin(h * 105.0)))), 26.0) }
     // the engine: the crankcase and its side covers, the finned barrel and the head

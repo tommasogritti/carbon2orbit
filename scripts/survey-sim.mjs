@@ -1,6 +1,7 @@
 // The survey ride without a picture (src/survey/model.ts on the land of src/survey/land.json): bundles the rules on the fly,
 // rides the level with its bot at several frame rates, and prints what happened. Fails when the bot misses three stars,
-// or when the start, a mark or the site stands where a bike cannot (in the sea, in bush, on a face), or no way leads to it.
+// or when the start, a mark or the site stands where a bike cannot (in the sea, in bush, on a face), or no way leads to it;
+// when a pumped jump is not well higher than a hop, or a flip off one cannot be landed; or when the crabs on the shore go wrong.
 //   node scripts/survey-sim.mjs            the level as it is in src/content.ts
 //   node scripts/survey-sim.mjs --map      a character map of the land, with the marks on it
 //   node scripts/survey-sim.mjs --at x,z   what the land is at a place (and the best knoll and cliff-top near it)
@@ -12,7 +13,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const out = mkdtempSync(join(tmpdir(), 'survey-'));
-writeFileSync(join(out, 'entry.ts'), `export * from '${process.cwd()}/src/survey/model'; export * from '${process.cwd()}/src/survey/land'; export { LEVELS } from '${process.cwd()}/src/content';`);
+writeFileSync(join(out, 'entry.ts'), `export * from '${process.cwd()}/src/survey/model'; export * from '${process.cwd()}/src/survey/land'; export { Crabs, HID } from '${process.cwd()}/src/survey/crabs'; export { LEVELS } from '${process.cwd()}/src/content';`);
 await build({ logLevel: 'silent', build: { lib: { entry: join(out, 'entry.ts'), formats: ['es'], fileName: 'sim' }, outDir: out, emptyOutDir: false } });
 const S = await import(pathToFileURL(join(out, 'sim.js')).href);
 const arg = (k) => { const i = process.argv.indexOf(k); return i < 0 ? null : process.argv[i + 1] || ''; };
@@ -62,3 +63,18 @@ function ride(hz, uneven, say) {
 const one = arg('--hz') !== null || arg('--jitter') !== null, rides = one ? [[+arg('--hz') || 60, +arg('--jitter') || 0]] : [[60, 0], [30, 0], [120, 0], [144, 0], [60, 1], [120, 2]]; let bad = false;
 rides.forEach(([hz, uneven], i) => { const r = ride(hz, uneven, i === 0); console.log(`${i ? `at ${hz} frames a second${uneven ? ', uneven' : ''}: ` : ''}${r.line}`); if (!r.ok) bad = true; });
 if (bad) { console.error('the bot missed three stars'); process.exit(1); }
+if (!one) { // jumps and tricks, off level ground and at three frame rates: a tap, a full pump, a backflip let go of past the half, and one tried off a tap
+  let seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), runs = [], q = { ...p, flocks: [], herds: [] }, mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  for (let i = 0; runs.length < 60 && i < 60000; i++) { const x = p.site[0] - 300 + 1500 * rnd(), z = p.site[1] - 2900 + 2900 * rnd(), hd = 6.283 * rnd(), [h, c, gr] = S.at(L, x, z); let ok = h > 8 && c > 80 && gr < 0.2;
+    for (let d = 0; d < 60 && ok; d += 3) { const a = S.at(L, x + Math.sin(hd) * d, z - Math.cos(hd) * d); ok = Math.abs(a[0] - h) < 0.05 * d + 0.25 && a[2] < 0.4; } if (ok) runs.push([x, z, hd]); }
+  const jump = ([x, z, hd], hz, hold, flip) => { const g = new S.Survey(L, q), r = { air: 0, trick: '', spill: '' }; Object.assign(g, { x, z, hd, v: 15 }); g.by = g.y = S.heightAt(L, x, z); let up = false;
+    for (let i = 0; i < 5 * hz; i++) { const t = i / hz; g.step(1 / hz, { thr: g.v < 15 && !g.air ? 1 : 0, brake: up && flip && Math.abs(g.flip) < 3.6 ? 1 : 0, steer: 0, hop: t >= 1 - hold && t < 1, act: false, slide: up && flip && Math.abs(g.flip) < 3.6 });
+      if (g.air && t > 0.9) { up = true; r.air = g.airT; } for (const e of g.ev.splice(0)) { if (e.startsWith('trick:')) r.trick = e.slice(6); if (e.startsWith('spill:')) { r.spill = e.slice(6); return r; } } if (up && !g.air) break; } return r; };
+  for (const hz of [30, 60, 144]) { const clear = runs.filter((r) => !jump(r, hz, 0.6, false).spill), tap = mid(clear.map((r) => jump(r, hz, 0.05, false).air)), pump = mid(clear.map((r) => jump(r, hz, 0.6, false).air)), flips = clear.map((r) => jump(r, hz, 0.6, true)), short = clear.map((r) => jump(r, hz, 0.05, true)), n = flips.filter((r) => r.trick === 'BACKFLIP' && !r.spill).length, m = short.filter((r) => r.spill).length;
+    console.log(`jumps at ${hz} frames a second: a tap ${tap.toFixed(2)} s in the air, a full pump ${pump.toFixed(2)} s; a backflip off a pump landed ${n} times in ${clear.length}, off a tap spilled ${m} times in ${clear.length}`);
+    if (clear.length < 20 || pump < 1.5 * tap || n < 0.9 * clear.length || m < 0.9 * clear.length) { console.error('the jumps or the tricks have gone wrong'); process.exitCode = 1; } }
+  // the crabs, ridden through where they are thickest: none under a wheel (a frame or two in all is let go), none gone down into sand, and prints behind them
+  const C0 = new S.Crabs(L), spots = []; for (let z = -2900; z < 300; z += 20) for (let x = -700; x < 1100; x += 20) { const h = S.heightAt(L, x, z); if (h < 0.1 || h > 1) continue; C0.live.clear(); C0.look(x, z, true); const n = [...C0.live.values()].filter((c) => Math.hypot(c.x - x, c.z - z) < 8).length; if (n > 8) spots.push([x, z]); }
+  let hit = 0, steps = 0, dug = 0, prints = 0, rides = 0; for (let k = 0; k < 48 && spots.length; k++) { const [sx, sz] = spots[(k * 7) % spots.length], v = [4, 9, 16, 26][k % 4], hd = k * 0.71, fx = Math.sin(hd), fz = -Math.cos(hd), C = new S.Crabs(L); rides++;
+    for (let t = 0; t < 60 / v; t += 1 / 60) { const x = sx + fx * (v * t - 30), z = sz + fz * (v * t - 30); C.step(1 / 60, { x, z, crs: hd, v, up: 0 }, t + k); for (const c of C.live.values()) { steps++; if (c.act === S.HID && c.sand > 0.6 && c.lap.h > 0.1) dug++; for (const o of [0.7, -0.7]) if (Math.hypot(c.x - x - fx * o, c.z - z - fz * o) < 0.1 * c.size + 0.05 && c.sink < 0.6) hit++; } } prints += C.prints.made; }
+  console.log(`crabs: ${spots.length} places with nine or more, ${rides} rides through them: a wheel on one for ${hit} frames, one down in sand ${dug} of ${steps}, ${Math.round(prints / Math.max(1, rides))} prints a ride`); if (hit > 12 || dug > steps * 0.002 || (rides && prints < 100 * rides)) { console.error('the crabs have gone wrong'); process.exitCode = 1; } }

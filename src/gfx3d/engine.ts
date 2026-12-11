@@ -66,11 +66,11 @@ export interface Frame {
     tyre: [number, number, number, number];   // where the tyres meet the ground: the back one (x, z), the front one (x, z)
     track: [number, number, number, number];  // the square of ground their marks are kept for (setSurveyTrack): 1 / its side (per m), its middle (x, z), half its side (m)
     ride: [number, number, number, number];   // 1 with its rider, 2 with him thrown from it (fall), 0 without; up on the pegs 0..1; dust 0..1; speed (m/s)
-    fall?: [number, number, number, number];  // the rider thrown in a spill: his middle (x, y, z), the way he faces (rad)
+    fall?: [number, number, number, number];  // the rider thrown in a spill: his middle (x, y, z), the way he faces (rad). On the bike: how far its springs are down (m), how far he crouches 0..1, how far he is stretched out behind it 0..1
     fallK?: [number, number, number, number]; // and how far he has turned head over heels and rolled (rad), how far his arms and legs have waved (rad), how far he has come to rest 0..1
     clods?: { at: Float32Array; was: Float32Array; n: number; ball: [number, number, number, number] };   // what the back tyre throws up (survey/thrown.ts): the first n of 64 x (x, y, z, size) and 64 x (to its other end, what it is), and the ball that holds them
     marks: Float32Array;                      // 7 x (x, ground y, z, 0 waiting / 1 found / 2 the stake / 3 the tripod at the site); x > 1e5: none
-    stock: Float32Array; stockG: Float32Array;   // the sheep and cattle to draw: their rows (survey/stockPose.ts; survey.ts, uStockT), and their groups (uStockG)
+    crabG?: Float32Array; prints?: [number, number, number, number]; stock: Float32Array; stockG: Float32Array;   // the sheep and cattle to draw: their rows (survey/stockPose.ts; survey.ts, uStockT), and their groups (uStockG); and in the rows after theirs the crabs, with the ring that holds them (uCrabG), and the square of sand their prints are kept for (setSurveyPrints)
     birds?: Float32Array; birdK?: Float32Array;   // 5 x (x, y, z, heading) and 5 x (kind, beat, bank, glide) (src/survey/birds.ts); left out: none
     shade?: number;                           // 1 while the sun is on the bearing handed to setSurveySun: the land's shadows are then read from its table
     pad: [number, number, number, number];    // the flash-forward's pad: its deck and heading; x > 1e5 until it stands
@@ -358,6 +358,7 @@ export class Engine {
     tex('land', d.n, gl.RGBA, gl.RGBA32F, d.land); tex('far', d.fn, gl.RED, gl.R32F, d.far);
     if (d.sea) tex('sea', d.n, gl.RED, gl.R16F, d.sea); else tex('sea', 1, gl.RED, gl.R16F, new Float32Array([1]));   // (without it, all the sea is open)
     if (!this.vt.prop) { tex('prop', 1, gl.RGBA, gl.RGBA32F, new Float32Array([0, 0, 0, -1e4])); tex('propC', 1, gl.RED, gl.R32F, new Float32Array([-1e4])); }   // (until setSurveyProps: bare land)
+    if (!this.vt.print) this.setSurveyPrints(1, new Uint8Array([128, 0]));
     if (!this.vt.track) this.setSurveyTrack(1, new Uint8Array([0, 128, 128, 0]), []);   // (until the bike has ridden: unmarked ground)
     tex('sun', 1, gl.RGBA, gl.RGBA32F, new Float32Array([0, 1, 0, 1])); this.sunOn = false;   // (until setSurveySun: the shadows are marched)
     this.reset = true;
@@ -405,6 +406,17 @@ export class Engine {
     for (const [x, y, w, h] of patches) { gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf); }
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
     gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  /** The prints the crabs have left in the sand (survey/prints.ts): the whole of its square as a ride begins, and then the parts that have changed. */
+  setSurveyPrints(n: number, buf: Uint8Array, patches?: [x: number, y: number, w: number, h: number][]) {
+    const gl = this.gl; let t = this.vt.print; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (!t || !patches) {
+      if (t) gl.deleteTexture(t); t = this.vt.print = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, n, n, 0, gl.RG, gl.UNSIGNED_BYTE, buf);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, n);
+    for (const [x, y, w, h] of patches) { gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RG, gl.UNSIGNED_BYTE, buf); }
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
   }
   /** The survey's stock as they stand this frame (survey.ts, uStockT). */
   private setSurveyStock(data: Float32Array) {
@@ -556,7 +568,7 @@ export class Engine {
       uCloudN: Math.round(16 + 16 * this.quality), uAtmN: Math.round(8 + 6 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
       uWxK: sv.wx, uWxH: sv.wxh, uAir: [0, 0, 0, 0],
       uLandT: [S.land, 4], uFarT: [S.far, 5], uPropT: [S.prop, 6], uPropC: [S.propC, 7], uTrackT: [S.track, 8], uSunT: [S.sun, 9], uSeaT: [S.sea, 10], uShade: this.sunOn && sv.shade ? 1 : 0, uTrackB: sv.track, uTyre: sv.tyre, uLandB: [su.box[0], su.box[1], 1 / su.box[2], su.box[2]], uFarB: [su.fbox[0], su.fbox[1], 1 / su.fbox[2], su.fbox[2]], uLandK: [su.hmax, su.top, this.quality, sv.wind],
-      uBike: sv.bike, uBikeK: sv.bikeK, uRide: sv.ride, uFall: sv.fall || NONE4, uFallK: sv.fallK || NONE4, uClod: sv.clods?.at || NO_CLODS, uClodV: sv.clods?.was || NO_CLODS, uClodB: sv.clods?.ball || NONE4, uClodN: sv.clods?.n || 0, uMarks: sv.marks, uStockT: [this.setSurveyStock(sv.stock), 11], uStockG: sv.stockG, uBird: sv.birds || NO_BIRDS, uBirdK: sv.birdK || NO_BIRDS, uPadW: sv.pad, uBox: sv.box || [1e6, 0, 0, 0], uStar: sv.star || [1e6, 0, 0, 0], uWake: sv.wake || NO_WAKE, uWakeB: sv.wakeB || NONE4, uVeh: sv.veh, uSky: sv.sky,
+      uBike: sv.bike, uBikeK: sv.bikeK, uRide: sv.ride, uFall: sv.fall || NONE4, uFallK: sv.fallK || NONE4, uClod: sv.clods?.at || NO_CLODS, uClodV: sv.clods?.was || NO_CLODS, uClodB: sv.clods?.ball || NONE4, uClodN: sv.clods?.n || 0, uMarks: sv.marks, uStockT: [this.setSurveyStock(sv.stock), 11], uStockG: sv.stockG, uCrabG: sv.crabG || NONE4, uPrintT: [S.print, 12], uPrintB: sv.prints || NONE4, uBird: sv.birds || NO_BIRDS, uBirdK: sv.birdK || NO_BIRDS, uPadW: sv.pad, uBox: sv.box || [1e6, 0, 0, 0], uStar: sv.star || [1e6, 0, 0, 0], uWake: sv.wake || NO_WAKE, uWakeB: sv.wakeB || NONE4, uVeh: sv.veh, uSky: sv.sky,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (f.grain && this.progs.grain) { const gr = f.grain; this.use('grain', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],

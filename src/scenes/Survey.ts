@@ -9,6 +9,8 @@ import { Track, seat, TN, TC, type Seat } from '../survey/track';
 import { Spill, Sink, Roost, WATER, type Soil } from '../survey/thrown';
 import { Birds } from '../survey/birds';
 import { StockPose } from '../survey/stockPose';
+import { Crabs } from '../survey/crabs';
+import { PN } from '../survey/prints';
 import { RideScore } from '../survey/score';
 import { BikeSound } from '../survey/engine';
 import { landBox } from '../survey/minimap';
@@ -38,6 +40,7 @@ const DATA: Record<string, { load: () => Promise<{ default: unknown }>; credit: 
 };
 /** The last shot, where a level does not say: the pad's heading, the camera's place from the site, its field of view. Ignition comes GO seconds after the stake. */
 const SHOT = { pad: 0.75, cam: [129, 14, 77] as [number, number, number], fov: 38 }, GO = 16.4;
+const JUMP = TOUCH ? 'A' : 'Space', TRICK = TOUCH ? 'C' : 'Shift', BACK = TOUCH ? '▼' : '↓';   // what the keys are called where he plays
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
 const MOUNT = 8.7;   // from the pad's deck up to the rocket's origin (the middle of stage one), as in the launch levels
 
@@ -54,26 +57,28 @@ export class SurveyScene extends Phaser.Scene {
   ok = false; off = false; frames = 0; t = 0; ended = false; fin = -1; finCam?: { pos: V3; look: V3 }; go = -1; skip = false; run = 0;
   peg?: V3;   // the stake, where it went in: beside the bike
   camHd = 0; camY = 0; camMode = 0; camPos: V3 = [0, 0, 0]; camLook: V3 = [0, 0, 0]; fov = 62; f?: Frame;
-  birds?: Birds; marks = new Float32Array(28); herd = new StockPose();
+  birds?: Birds; crabs?: Crabs; marks = new Float32Array(28); herd = new StockPose();
   crate?: [number, number, number, number];   // the old shipping container (the easter egg): the middle of its floor and its heading
   star?: [number, number, number, number]; glint = 0; inSight = 0; sightT = 0;   // the Humanity Star on the shore (the second egg): its middle, sunk a little into the sand, and how much of it is in sight from the camera 0..1 (eased); when it was last looked for from the rim (see seen); and whether it was in sight last frame
   // the bike as the picture stands it, on its two tyres (survey/track.ts), and the marks they leave
   pose: Seat = { y: 0, pitch: 0, at: [0, 0, 0, 0], on: [true, true] }; seatK = 1; track?: Track; tyre0?: [number, number, number, number]; ran = [0, 0]; thump = 0; loose = 0;
   // what is thrown (survey/thrown.ts): the turf and stones behind the back tyre, and in a spill the bike and its rider; `eye` is what the camera follows
   roost = new Roost(); spill?: Spill; sink?: Sink; tear = 0; soil: Soil = [1, 0, 0, 0, 0]; bow = false;
+  squat = 0; squatV = 0; crouch = 0; big3 = 0; stood: [x: number, z: number] = [0, 0]; hintT = 8; hints = [0, 0];   // the springs (how far down, m, and how fast), how far he crouches, how long the bike has been well up (the camera hangs back), where the picture has the bike; and the two hints on jumps: when one is next looked for, how often each was given
   wake = new Float32Array(WAKES * 4); wakeI = 0; wakeDue = 0; wakeB: [number, number, number, number] = [0, 0, 0, 0]; mist = 0; eye: V3 = [0, 0, 0]; blink = 0;   // (wake: the rings on the water, stir; mist: how much fine spray the back tyre leaves hanging behind it in water, 0..1, eased)
   eng1?: BikeSound; sea?: Loop; rumble?: Loop; baaT = 4; score?: RideScore;
   hud!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; capT = 0; big!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text;
-  info!: Phaser.GameObjects.Text; spd!: Phaser.GameObjects.Text; pts: Phaser.GameObjects.Text[] = []; tags: Phaser.GameObjects.Text[] = []; icons: Phaser.GameObjects.Image[] = [];
+  info!: Phaser.GameObjects.Text; spd!: Phaser.GameObjects.Text; pumpT!: Phaser.GameObjects.Text; pts: Phaser.GameObjects.Text[] = []; tags: Phaser.GameObjects.Text[] = []; icons: Phaser.GameObjects.Image[] = [];
   mapFull?: HTMLCanvasElement; mapImg?: Phaser.GameObjects.Image; mapG?: Phaser.GameObjects.Graphics; mapN?: Phaser.GameObjects.Text; mapAt = [0, 0, 0, 0, 1, 0, 0];   // the map's left and top (game units), its first column and row of cells, game units a cell, its width and height
   constructor() { super('Survey'); }
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as Params; this.ok = false; this.off = false; this.frames = 0; this.t = 0; this.ended = false; this.fin = -1; this.finCam = undefined; this.go = -1; this.skip = false; this.crate = undefined; this.star = undefined; this.glint = 0; this.inSight = 0; this.peg = undefined;
     this.camMode = 0; this.pts = []; this.tags = []; this.icons = []; this.mapFull = undefined; this.mapImg = undefined; this.mapG = undefined; this.mapN = undefined; this.capT = 0; this.baaT = 4; this.bot = undefined; this.box = undefined; this.track = undefined; this.tyre0 = undefined; this.seatK = 1; this.ran = [0, 0]; this.thump = 0; this.loose = 0;
+    this.squat = 0; this.squatV = 0; this.crouch = 0; this.big3 = 0; this.hintT = 8; this.hints = [0, 0];
     this.roost = new Roost(); this.wake = new Float32Array(WAKES * 4); this.wakeB = [0, 0, 0, 0]; this.mist = 0; this.spill = undefined; this.sink = undefined; this.tear = 0; this.blink = 0; this.score = undefined;
   }
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
-    return { title: 'The open ride', rows: [['↑', 'Throttle'], ['↓', 'Brake'], ['← →', 'Steer'], ['Space', 'Hop; at the site, stopped, drive in the stake'], ['Shift or C', 'Slide: hold it and steer to swing the back wheel round, for a tight turn at speed. Let go and the tyres bite again. Too far round and the bike goes down: steer against it to hold it'], ['Humps', 'The humps and banks with bare, worn tops throw the bike into the air when it is going fast. A hop at the crest throws it further: too far, and it comes down too hard'], ['Enter', 'Change the camera'], ['Pick-up', 'Knobbly tyres: the wet gully floors cannot hold you, and they bite for a higher hop. They last 40 seconds.'], ['Map', `${TOUCH ? 'Top' : 'Bottom'} right, the whole peninsula, north up: the arrow is you, the pale wedge the way you look. Amber flags: the marks still to find, the largest the nearest; the ring: the site. A red box, a white star, a blue square and green dots: things hidden on the land. Blue is water (pale: shallow enough to ride), red-brown a face too steep to ride, dark green scrub that stops the bike. The red line round it is where the ride ends.`]],
+    return { title: 'The open ride', rows: [['↑', 'Throttle'], ['↓', 'Brake'], ['← →', 'Steer'], ['Space', 'Jump. A tap is a hop. Hold it and he crouches and presses the springs down (the bar fills in half a second): let go and they throw the bike up, highest at the very top of a hump. Held on past the top, almost half of it is lost. At the site, stopped: drive in the stake'], [TOUCH ? 'In the air: C' : 'In the air: Shift or C', 'Tricks. Hold it with ↓ for a backflip, with ↑ (pressed again) for a front flip, with ← → to spin flat round; on its own he stretches out behind the bike. A turn takes about a second. Let go and the bike levels itself: it has to be nearly straight when it lands, or he is off. Tricks are for the fun of it: the stars do not count them'], ['Shift or C', 'On the ground, slide: hold it and steer to swing the back wheel round, for a tight turn at speed. Let go and the tyres bite again. Too far round and the bike goes down: steer against it to hold it'], ['Humps', 'The humps and banks with bare, worn tops throw the bike into the air when it is going fast. A hop or a pump at the crest throws it further: off a high one onto a flat, it can come down too hard'], ['Enter', 'Change the camera'], ['Pick-up', 'Knobbly tyres: the wet gully floors cannot hold you, and they bite for a higher hop. They last 40 seconds.'], ['Map', `${TOUCH ? 'Top' : 'Bottom'} right, the whole peninsula, north up: the arrow is you, the pale wedge the way you look. Amber flags: the marks still to find, the largest the nearest; the ring: the site. A red box, a white star, a blue square and green dots: things hidden on the land. Blue is water (pale: shallow enough to ride), red-brown a face too steep to ride, dark green scrub that stops the bike. The red line round it is where the ride ends.`]],
       note: `Ride to every survey mark, in any order, then to the site, where a tripod stands. Keep back from the cliff edges. The shore under them can be ridden where it lies dry, and water slowly, the deeper the slower: past the seat it drowns the engine; the cliffs break in places, and west of the site a grassy ramp runs down to it. The scrub in the gullies is too thick to ride through, and a tree or a rock stops the bike, or throws you if you hit it fast; shrubs, flax and toetoe give way and slow you. Three stars for no spills inside ${Math.round(this.p.par / 60)} minutes: the sun is on the horizon when the time is up.\n${(DATA[this.p.data || 'mahia'] || DATA.mahia).credit}` };
   }
   create() {
@@ -100,7 +105,7 @@ export class SurveyScene extends Phaser.Scene {
     });
   }
   begin() {
-    const m = (this.m = new Survey(this.land, this.p)); this.birds = new Birds(this.land); if (AUTO) this.bot = new Bot(m);
+    const m = (this.m = new Survey(this.land, this.p)); this.birds = new Birds(this.land); this.crabs = new Crabs(this.land); this.eng.setSurveyPrints(PN, this.crabs.prints.buf); if (AUTO) this.bot = new Bot(m);
     this.eng.setSurveyProps(m.props);
     this.track = new Track(m.x, m.z); this.eng.setSurveyTrack(TN, this.track.buf, this.track.patches()); this.wheels(0, { thr: 0, brake: 0, steer: 0, hop: false, act: false });
     this.camHd = m.hd; this.camY = m.y; this.eye = [m.x, m.y, m.z]; this.mount();
@@ -116,6 +121,7 @@ export class SurveyScene extends Phaser.Scene {
     this.cap = T(this, W / 2, 34, '', AMBER, 7.4, '700').setOrigin(0.5).setAlign('center').setShadow(0, 0.6, '#000000', 2.5);
     this.big = T(this, W / 2, H - 46, '', '#ffffff', 10.5, '700').setOrigin(0.5).setAlign('center').setShadow(0, 0.7, '#000000', 3).setAlpha(0);
     this.sub = T(this, W / 2, H - 31, '', '#ffe98a', 6.4, '600').setOrigin(0.5).setAlign('center').setShadow(0, 0.6, '#000000', 2.5).setAlpha(0);
+    this.pumpT = T(this, W / 2, H - 23, '', AMBER, 5, '700').setOrigin(0.5, 1).setShadow(0, 0.5, '#000000', 2).setVisible(false);
     for (const c of ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']) this.pts.push(T(this, 0, 0, c, c.length === 1 ? '#ffffff' : DIM, c.length === 1 ? 5.4 : 4.4, '700').setOrigin(0.5, 0));
     for (let i = 0; i < 6; i++) this.tags.push(T(this, 0, 0, '', i < 5 ? AMBER : '#ffffff', 4.6, '700').setOrigin(0.5, 1).setShadow(0, 0.5, '#000000', 2));
     const icon = (key: string) => this.add.image(0, 0, this.textures.exists(key) ? key : '__DEFAULT').setVisible(false);
@@ -178,24 +184,26 @@ export class SurveyScene extends Phaser.Scene {
     const dt = Math.min(delta / 1000, 0.05), m = this.m; this.t += dt;
     if (this.fin >= 0) { this.birds?.hide(); return void this.finale(dt); }
     this.birds?.step(dt, this.camPos[0], this.camPos[2], this.camHd);
-    const inp: Input = this.bot ? this.bot.step(dt) : { thr: held('up') ? 1 : 0, brake: held('down') ? 1 : 0, steer: (held('right') ? 1 : 0) - (held('left') ? 1 : 0), hop: just('a'), act: just('a'), slide: held('c') };
+    const inp: Input = this.bot ? this.bot.step(dt) : { thr: held('up') ? 1 : 0, brake: held('down') ? 1 : 0, steer: (held('right') ? 1 : 0) - (held('left') ? 1 : 0), hop: held('a') || just('a'), act: just('a'), slide: held('c') };
     if (just('b')) { this.camMode = (this.camMode + 1) % 3; snd.move(); }
     m.step(dt, inp);
     for (const e of m.ev.splice(0)) this.event(e);
     const sp = m.stun > 0 ? this.spill : undefined;
     if (sp) { sp.step(dt); for (const e of sp.ev.splice(0)) if (e === 'thud') snd.thud(); else snd.bikeKnock(); }
     const sk = m.stun > 0 ? this.sink : undefined; if (sk) sk.step(dt);
+    this.crabs?.step(dt, { x: m.x, z: m.z, crs: m.hd - m.slip + (m.v < 0 ? Math.PI : 0), v: m.stun > 0 ? 0 : Math.abs(m.v), up: m.air ? m.y - heightAt(this.land, m.x, m.z) : 0 }, this.t); this.sand();
     this.wheels(dt, inp); this.throw(dt, inp); this.stir(dt); this.seen(dt); this.blink = Math.max(0, this.blink - dt / 0.35);
     // the camera: behind the bike and a little above, swinging round after it, never under the ground. In a spill it stays back
     // where it was, steps aside to see past what was hit, and closes in on the rider as he goes
     const [back, up, ahead] = this.camMode === 0 ? [5.4, 2.0, 5] : this.camMode === 1 ? [10.5, 4.4, 8] : [3.3, 1.55, 9], e = this.eye;
+    this.big3 += ((m.air && m.airT > 0.25 ? 1 : 0) - this.big3) * Math.min(1, dt * (m.air ? 3 : 4)); const hang = this.camMode < 2 ? this.big3 : 0;   // well up in the air it hangs back, to show the bike going round
     if (sp) { const k = Math.min(1, dt * 3), to = [m.x + Math.cos(m.hd) * sp.side * 1.8, 0, m.z + Math.sin(m.hd) * sp.side * 1.8]; to[1] = heightAt(this.land, to[0], to[2]); for (let i = 0; i < 3; i++) e[i] += (to[i] - e[i]) * k; }
     else if (sk) { e[0] = sk.bike[0]; e[1] = Math.max(sk.bike[1], 0); e[2] = sk.bike[2]; }
     else { e[0] = m.x; e[1] = m.y; e[2] = m.z; }
     this.camHd += wrap(m.hd - 0.75 * m.slip - this.camHd) * Math.min(1, dt * (sp ? 0.6 : 3.4));   // in a slide it keeps to the way the bike is going, so the bike is seen turned across it
     this.camY += (e[1] - this.camY) * Math.min(1, dt * 7);
     const fx = Math.sin(this.camHd), fz = -Math.cos(this.camHd), bx = Math.sin(m.hd - 0.75 * m.slip), bz = -Math.cos(m.hd - 0.75 * m.slip);
-    const px = e[0] - fx * back, pz = e[2] - fz * back, py = Math.max(this.camY + up, heightAt(this.land, px, pz) + 1.15, heightAt(this.land, e[0] - fx * back * 0.5, e[2] - fz * back * 0.5) + 1.0);
+    const off = back + 1.7 * hang, px = e[0] - fx * off, pz = e[2] - fz * off, py = Math.max(this.camY + up + 0.2 * hang, heightAt(this.land, px, pz) + 1.15, heightAt(this.land, e[0] - fx * back * 0.5, e[2] - fz * back * 0.5) + 1.0);
     this.camPos = [px, py, pz];
     if (sp) { const k = Math.min(1, dt * 7), to = [mix(sp.bike[0], sp.man[0], 0.7), mix(sp.bike[1] + 0.6, sp.man[1], 0.7), mix(sp.bike[2], sp.man[2], 0.7)]; this.camLook = this.camLook.map((c, i) => c + (to[i] - c) * k) as V3; }
     else this.camLook = [e[0] + bx * ahead, e[1] + 1.45 + ahead * Math.tan(m.pitch) * 0.5, e[2] + bz * ahead];
@@ -207,17 +215,26 @@ export class SurveyScene extends Phaser.Scene {
     this.score?.set({ heat: clamp(Math.abs(m.v) / 22, 0, 1), found: m.nFound, marks: m.found.length, down: m.stun > 0, staked: this.fin >= 0 });   // the stake can go in earlier in this frame
     if ((this.baaT -= dt) < 0) { this.baaT = 5 + 7 * Math.random(); if (m.stock.all.some((s) => !s.kind && Math.hypot(s.x - m.x, s.z - m.z) < 60)) snd.baa(); }
     if ((this.capT -= dt) < 0) this.cap.setText('');
-    this.drawHud();
+    this.hint(dt); this.drawHud();
+  }
+  /** The two things nobody finds by himself, said when they are of use: before a hump, how to jump it; after a long flight, what could
+   *  have been done up there. Each a few times at most, and never once he has done it. */
+  hint(dt: number) {
+    const m = this.m; if (this.bot || (this.hintT -= dt) > 0) return; this.hintT = 0.25;
+    if (this.hints[0] >= 3 || m.air || m.stun > 0 || m.v < 9 || m.pump > 0 || this.capT > 0) return;
+    const fl = m.leap(m.v, 2.4); if (!fl || fl.air < 0.5 || fl.off < 0.8 * m.v || fl.hit > 9) return;
+    this.hints[0]++; this.hintT = 12; this.say(`A hump ahead: hold ${JUMP} now, let go at the top`, 2.6);
   }
   event(e: string) {
     const m = this.m, [k, v] = e.split(':');
     if (k === 'mark') { snd.pickup(); const left = m.found.length - m.nFound; this.say(`SURVEY ${m.nFound}/${m.found.length} · ${this.p.marks[+v][2]}` + (left ? '' : '\nNow to the site: stop by the tripod and press Space'), left ? 4 : 7); }
-    else if (k === 'spill') { this.fall(v); this.say({ sea: 'Too deep! The water drowned the engine', cliff: 'Over the edge!', hard: 'Came down too hard', sheep: 'Into the mob! Slow right down near stock', cow: 'Into the herd! Slow right down near stock', tree: 'Into a tree!', rock: 'Onto a rock!', scrub: 'Into the scrub! It is too thick to ride through', slide: 'Slid out! Too far round and the bike goes down: let go of the slide sooner, or steer against it' }[v] || 'Off!', 3); }
+    else if (k === 'spill') { this.fall(v); this.say({ sea: 'Too deep! The water drowned the engine', cliff: 'Over the edge!', hard: 'Came down too hard', trick: m.stretch > 0.65 ? `Still stretched out! Let go of ${TRICK} before the bike lands` : `Not the right way up! Let go of ${TRICK} sooner: the bike levels itself`, sheep: 'Into the mob! Slow right down near stock', cow: 'Into the herd! Slow right down near stock', tree: 'Into a tree!', rock: 'Onto a rock!', scrub: 'Into the scrub! It is too thick to ride through', slide: 'Slid out! Too far round and the bike goes down: let go of the slide sooner, or steer against it' }[v] || 'Off!', 3); }
     else if (k === 'wall') { snd.land(); this.say('The scrub is too thick to ride through: go round', 3); }
     else if (k === 'bump') { snd.land(); this.say({ rock: 'A rock: go round it', tree: 'A tree: go round it' }[v] || 'Go round it', 2); }
     else if (k === 'back') { this.spill = undefined; this.sink = undefined; this.roost.clear(); this.blink = 1; this.camHd = m.hd; this.camY = m.y; this.fov = 60; this.eng.cut(); }   // up again, where the bike last stood safe: the picture blinks across the jump
-    else if (k === 'hop') snd.bikeHop();
-    else if (k === 'land') { snd.bikeLand(clamp(+v / 11, 0, 1)); this.thump = 0.22; if (m.airT >= 0.8 && this.capT <= 0) this.say(`${m.airT.toFixed(1)} s in the air`, 1.6); const hx = Math.sin(m.hd), hz = -Math.cos(m.hd); this.roost.burst(18, this.pose.at[0], m.y, this.pose.at[1], -hx, -hz, 2.5 + 0.3 * +v, [hx * m.v, 0, hz * m.v], this.soil); }
+    else if (k === 'hop') { snd.bikeHop(); if (+v > 0.3) this.hints[0] = 9; this.squatV -= 0.6 + 1.6 * +v; }
+    else if (k === 'trick') { (v.includes('+') || /^[DTQ7]/.test(v) ? snd.power : snd.pickup)(); this.hints[1] = 9; this.say(`${v}!\n${m.airT.toFixed(1)} s in the air`, 2.4); }
+    else if (k === 'land') { snd.bikeLand(clamp(+v / 11, 0, 1)); this.thump = 0.22; this.squatV += 0.2 * +v; if (m.airT >= 0.8 && (this.capT <= 0 || m.airT > 1.1)) { const tell = m.airT > 1.1 && this.hints[1] < 3 && !this.bot; if (tell) this.hints[1]++; this.say(`${m.airT.toFixed(1)} s in the air` + (tell ? `\nLong enough for a backflip: up there, hold ${TRICK} and ${BACK}` : ''), tell ? 4 : 1.6); } const hx = Math.sin(m.hd), hz = -Math.cos(m.hd); this.roost.burst(18, this.pose.at[0], m.y, this.pose.at[1], -hx, -hz, 2.5 + 0.3 * +v, [hx * m.v, 0, hz * m.v], this.soil); }
     else if (k === 'egg') { snd.egg(); this.say('Easter egg!', 3); } else if (k === 'egg2') { snd.egg(); this.say('Easter egg! The Humanity Star', 3); } else if (k === 'secret') { snd.secret(); this.say('Blueprint found! Secret unlocked', 3); }
     else if (k === 'power') { snd.power(); this.say('KNOBBLY TYRES', 3); } else if (k === 'powerOff') snd.powerEnd();
     else if (k === 'stake') { snd.secret(); this.time.delayedCall(500, () => snd.land()); this.fin = 0; this.finCam = { pos: [...this.camPos], look: [...this.camLook] }; this.cap.setText(''); this.eng1?.set(0, 0); this.score?.set({ heat: 0, found: m.nFound, marks: m.found.length, down: false, staked: true }); this.roost.clear();
@@ -226,7 +243,7 @@ export class SurveyScene extends Phaser.Scene {
   /** A spill: the bike goes over and its rider is thrown (survey/thrown.ts), with the sound of what it went into and a burst of the ground it tore up.
    *  In deep water nobody is thrown: the engine drowns and the bike comes to a stop and settles (Sink), with a wash of water off its front. */
   fall(why: string) {
-    const m = this.m, [v0, vy] = m.fell, hx = Math.sin(m.hd), hz = -Math.cos(m.hd), f = { x: m.x, y: this.pose.y, z: m.z, hd: m.hd, crs: m.hd - m.fellSlip, lean: m.lean, pitch: this.pose.pitch, v: v0, vy, why, hitAt: m.hitAt };
+    const m = this.m, [v0, vy] = m.fell, hx = Math.sin(m.hd), hz = -Math.cos(m.hd), f = { x: this.stood[0], y: this.pose.y, z: this.stood[1], hd: m.hd + m.twist, crs: m.hd - m.fellSlip, lean: m.lean, pitch: this.pose.pitch, v: v0, vy, why, hitAt: m.hitAt };
     if (why === 'sea') { this.sink = new Sink(this.land, f); snd.bikeCrash(why, Math.abs(v0)); this.ring(m.x, m.z, 1.5);
       this.roost.burst(Math.round(10 + 5 * Math.abs(v0)), m.x + hx * 0.9, 0, m.z + hz * 0.9, hx, hz, 1.2 + 0.25 * Math.abs(v0), [hx * v0 * 0.3, 0, hz * v0 * 0.3], WATER); return; }
     this.spill = new Spill(this.land, f);
@@ -294,7 +311,13 @@ export class SurveyScene extends Phaser.Scene {
     const m = this.m, L = this.land, tr = this.track!, down = !m.air && m.stun <= 0;
     this.seatK = down && this.seatK > 0.99 ? 1 : this.seatK + ((down ? 1 : 0) - this.seatK) * Math.min(1, dt * 18);
     const s = seat(L, m.x, m.z, m.hd, m.lean, m.steer);   // in the air the bike is the rules' own; it comes down onto its tyres
-    const p = (this.pose = this.seatK >= 1 ? s : seat(L, m.x, m.z, m.hd, m.lean, m.steer, [mix(m.y, s.y, this.seatK), mix(m.pitch, s.pitch, this.seatK)]));
+    // going round in a trick, it turns about its own middle (MID over the point it pitches about), which keeps to the flight
+    const over = wrap(m.flip), hd = m.hd + m.twist, a1 = m.pitch + over, MID = 0.43, fwd = over ? MID * (Math.sin(a1) - Math.sin(m.pitch)) : 0, x = m.x + Math.sin(hd) * fwd, z = m.z - Math.cos(hd) * fwd;
+    const p = (this.pose = this.seatK >= 1 ? s : seat(L, x, z, hd, m.lean, m.steer, [mix(m.y + MID * (Math.cos(m.pitch) - Math.cos(a1)), s.y, this.seatK), mix(a1, s.pitch, this.seatK)]));
+    if (m.stun <= 0) this.stood = this.seatK >= 1 ? [m.x, m.z] : [x, z];
+    // the springs: pressed down for a jump, let out in the air, and taking up a landing; and the rider over them: crouched with them, tucked in as the bike goes round
+    for (let i = 0; i < 4; i++) { const q = dt / 4; this.squatV += (((m.stun > 0 ? 0 : m.air ? -0.045 : 0.085 * m.pump) - this.squat) * 260 - 19 * this.squatV) * q; this.squat = clamp(this.squat + this.squatV * q, -0.055, 0.1); }
+    this.crouch += ((m.stun > 0 ? 0 : m.air ? 0.7 * clamp(Math.abs(over) * 2 + Math.abs(wrap(m.twist)), 0, 1) : Math.max(m.pump, clamp(this.squat / 0.08, 0, 1) * 0.8)) - this.crouch) * Math.min(1, dt * 15);
     tr.move(m.x, m.z); this.thump = Math.max(0, this.thump - dt);
     const a = this.tyre0, b = p.at, v = Math.abs(m.v); let tear = 0; this.tear = 0;
     if (a && m.stun <= 0 && Math.hypot(b[0] - a[0], b[1] - a[1]) < 3) {
@@ -313,6 +336,8 @@ export class SurveyScene extends Phaser.Scene {
     this.tyre0 = [...b];
     const ch = tr.patches(); if (ch.length) this.eng.setSurveyTrack(TN, tr.buf, ch);
   }
+  /** The prints in the sand, for the picture: whatever of them has changed. */
+  sand() { const p = this.crabs?.prints; if (p) { const ch = p.patches(); if (ch.length) this.eng.setSurveyPrints(PN, p.buf, ch); } }
   /** Where a point of the world falls on the screen (game units), and how far in front of the camera it is. */
   project(x: number, y: number, z: number): [number, number, number] {
     const c = this.camPos, f = norm([this.camLook[0] - c[0], this.camLook[1] - c[1], this.camLook[2] - c[2]]), r = norm([-f[2], 0, f[0]]), u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
@@ -322,9 +347,12 @@ export class SurveyScene extends Phaser.Scene {
   drawHud() {
     const m = this.m, g = this.hud, p = this.p; g.clear();
     const secs = Math.floor(m.t), left = p.par - m.t;
-    this.info.setText(`SURVEY ${m.nFound}/${m.found.length}\n${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} / ${Math.floor(p.par / 60)}:${String(p.par % 60).padStart(2, '0')}${m.crashes ? `\n${m.crashes} spill${m.crashes > 1 ? 's' : ''}` : ''}`);
+    this.info.setText(`SURVEY ${m.nFound}/${m.found.length}\n${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} / ${Math.floor(p.par / 60)}:${String(p.par % 60).padStart(2, '0')}${m.crashes ? `\n${m.crashes} spill${m.crashes > 1 ? 's' : ''}` : ''}${m.tricks ? `\n${m.tricks} trick${m.tricks > 1 ? 's' : ''}` : ''}`);
     this.info.setColor(left < 0 ? '#ff9a7a' : left < 30 ? AMBER : '#ffffff');
     this.spd.setText(`${Math.round(Math.abs(m.v) * 3.6)} km/h${m.power ? `   KNOBBLY ${Math.ceil(m.powerT)}` : ''}${m.bog ? '   BOGGED' : ''}`);
+    // the pump, while the springs are down: how far, and what to do about it
+    { const on = m.pump > 0.12 && !m.air, w = 46, x = W / 2 - w / 2, y = H - 20, full = m.pump >= 1; this.pumpT.setVisible(on);
+      if (on) { g.fillStyle(0x05070a, 0.55).fillRoundedRect(x - 1.5, y - 1.5, w + 3, 6, 2); g.fillStyle(full ? 0xffffff : 0xffcf6b, 1).fillRect(x, y, w * m.pump, 3); this.pumpT.setText(full ? 'LET GO TO JUMP' : 'PUMP').setColor(full ? '#ffffff' : AMBER); } }
     // the strip of bearings: 120° of the horizon, the marks still to find and the site on it
     const cx = W / 2, y0 = 6, half = 62, span = 60 * RAD, hd = this.camHd;
     g.fillStyle(0x05070a, 0.42).fillRoundedRect(cx - half - 4, y0 - 2, half * 2 + 8, 15, 2.5);
@@ -395,7 +423,7 @@ export class SurveyScene extends Phaser.Scene {
   finale(dt: number) {
     const t = (this.fin += dt), st = this.p.story;
     if (!this.skip && t > 1 && (just('a') || just('b'))) this.skip = true;
-    this.hud.clear(); this.info.setText(''); this.spd.setText(''); this.tags.forEach((o) => o.setVisible(false)); this.pts.forEach((o) => o.setVisible(false)); this.icons.forEach((o) => o.setVisible(false)); this.mapImg?.setVisible(false); this.mapG?.clear(); this.mapN?.setVisible(false);
+    this.hud.clear(); this.pumpT.setVisible(false); this.info.setText(''); this.spd.setText(''); this.tags.forEach((o) => o.setVisible(false)); this.pts.forEach((o) => o.setVisible(false)); this.icons.forEach((o) => o.setVisible(false)); this.mapImg?.setVisible(false); this.mapG?.clear(); this.mapN?.setVisible(false);
     const line = (a: number, b: number, big: string, sub: string) => { if (t >= a && t < b) { const k = Math.min(sstep(a, a + 0.6, t), 1 - sstep(b - 0.6, b, t)); this.big.setText(big).setAlpha(k); this.sub.setText(sub).setAlpha(k); } };
     this.big.setAlpha(0); this.sub.setAlpha(0);
     [[0.4, 4.6], [7.4, 11.6], [12.6, 16.8]].forEach(([a, b], i) => { if (st.lines[i]) line(a, b, st.lines[i][0], st.lines[i][1]); });
@@ -407,7 +435,7 @@ export class SurveyScene extends Phaser.Scene {
   end() {
     if (this.ended) return; this.ended = true; const m = this.m, s = Math.round(m.t), c = m.crashes, stars = m.stars;
     this.eng1?.stop(); this.rumble?.stop(); this.score?.stop(1.2); this.score = undefined;
-    const told = `The stake is in after ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${c ? `, with ${c} spill${c > 1 ? 's' : ''}` : ' without a spill'}. ${this.p.story.end}`;
+    const told = `The stake is in after ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${c ? `, with ${c} spill${c > 1 ? 's' : ''}` : ' without a spill'}. ${m.tricks ? `On the way ${m.tricks === 1 ? 'one trick' : `${m.tricks} tricks`} landed (${m.tricks === 1 ? '' : 'the best: '}${m.bestTrick.toLowerCase()}), the longest flight ${m.bestAir.toFixed(1)} seconds. ` : ''}${this.p.story.end}`;
     this.time.delayedCall(500, () => finish(this, this.def, { success: true, stars, egg: m.egg, egg2: m.egg2, secret: m.secret, title: this.p.story.title, text: told + (stars < 3 ? ` Three stars for no spills inside ${Math.round(this.p.par / 60)} minutes.` : '') }));
   }
 
@@ -417,7 +445,7 @@ export class SurveyScene extends Phaser.Scene {
     let az = RIDE_SUN.az, el = mix(RIDE_SUN.el0, RIDE_SUN.el1, k), turn = 0, stars = 0, drift = 0, shade = 1;
     let camP = this.camPos, look = this.camLook, fov = this.fov, roll = -m.lean * 0.1, shake = 0, flash = 0;
     const sp = m.stun > 0 && this.fin < 0 ? this.spill : undefined, sk = m.stun > 0 && this.fin < 0 ? this.sink : undefined, dip = m.stun > 0 ? sstep(0.28, 0.04, m.stun) : sstep(0, 1, this.blink);
-    let bike: [number, number, number, number] = sp ? [sp.bike[0], sp.bike[1], sp.bike[2], sp.hd] : sk ? [sk.bike[0], sk.bike[1], sk.bike[2], sk.hd] : [m.x, this.pose.y, m.z, m.hd], pad: [number, number, number, number] = [1e6, 0, 0, 0], veh: [number, number, number, number] = [1e6, 0, 0, 0];
+    let bike: [number, number, number, number] = sp ? [sp.bike[0], sp.bike[1], sp.bike[2], sp.hd] : sk ? [sk.bike[0], sk.bike[1], sk.bike[2], sk.hd] : [this.stood[0], this.pose.y, this.stood[1], m.hd + m.twist], pad: [number, number, number, number] = [1e6, 0, 0, 0], veh: [number, number, number, number] = [1e6, 0, 0, 0];
     let plume: [number, number, number, number] = [0, 0, 0, 1], smoke = -1, tilt = 0, staked = m.staked, marksOn = true;
     const sx = p.site[0], sz = p.site[1], sy = heightAt(L, sx, sz), shot = { ...SHOT, ...p.shot }, padH = shot.pad;
     if (this.fin >= 0 && this.finCam) {
@@ -456,6 +484,7 @@ export class SurveyScene extends Phaser.Scene {
     marks.set(marksOn && staked && this.peg ? [...this.peg, 2] : [1e6, 0, 0, 0], 20);
     marks.set(marksOn && m.allFound ? [sx + 2.2, heightAt(L, sx + 2.2, sz - 1.2), sz - 1.2, 3] : [1e6, 0, 0, 0], 24);
     this.herd.set(bike[0] > 1e5 ? null : m.stock, L, this.t, camP[0], camP[2]);   // the stock nearest the camera, as they stand
+    const crabs = this.fin < 0 ? this.crabs : undefined; crabs?.draw(this.herd.rows, camP[0], camP[2], Math.atan2(look[0] - camP[0], camP[2] - look[2]));
     const low = sstep(9, 0, el), night = sstep(-2, -14, el);
     // the lens's focus: in the shots that are composed, on what the eye is on, and what stands nearer or further soft (the stake
     // close to, with the country it looks out on behind it; the rider going over; the rocket on its pad, the grass at the crane's foot)
@@ -468,7 +497,7 @@ export class SurveyScene extends Phaser.Scene {
       grade: [0.26, 1.1, 1, 0.38], tone: [[0.93, 0.985, 1.1, 0.004 + 0.01 * low * (1 - night)], [1.07, 0.985, 0.87, 0.7]],   // cool shadows, lifted a little as the sun goes down (the sky's light from the side does the rest), warm lights
       lens: [this.fin >= 0 ? 0 : 0.2 * sstep(8, VMAX, Math.abs(m.v)), fd, dof, 0],
       survey: {
-        bike, box: marksOn ? this.crate : undefined, star: marksOn ? this.star : undefined, wake: this.wake, wakeB: this.wakeB, bikeK: sp ? [sp.lean, sp.pitch, (m.spin + sp.spin) % TAU, m.steer] : sk ? [sk.lean, sk.pitch, (m.spin + sk.spin) % TAU, m.steer] : [m.lean, this.pose.pitch, m.spin % TAU, m.steer], tyre: bike[0] > 1e5 || sp || sk ? [1e6, 0, 1e6, 0] : [this.pose.on[0] ? this.pose.at[0] : 1e6, this.pose.at[1], this.pose.on[1] ? this.pose.at[2] : 1e6, this.pose.at[3]], track: this.track ? [1 / (TN * TC), this.track.cx, this.track.cz, (TN * TC) / 2] : [1, 0, 0, 0], ride: [sp ? 2 : 1, m.stand, m.dust * (0.4 + 0.6 * this.loose) * (1 - Math.min(1, this.mist * 3)), sp ? sp.wheel : sk ? sk.wheel : m.v], fall: sp && [sp.man[0], sp.man[1], sp.man[2], sp.yaw], fallK: sp && [sp.flip, sp.roll, sp.wave, sp.lie], clods: this.fin < 0 ? this.roost : undefined, marks, stock: this.herd.rows, stockG: this.herd.rings, birds: this.birds?.at, birdK: this.birds?.how, shade, pad, veh, plume, smoke, tilt, frost: 0.5,
+        bike, box: marksOn ? this.crate : undefined, star: marksOn ? this.star : undefined, wake: this.wake, wakeB: this.wakeB, bikeK: sp ? [sp.lean, sp.pitch, (m.spin + sp.spin) % TAU, m.steer] : sk ? [sk.lean, sk.pitch, (m.spin + sk.spin) % TAU, m.steer] : [m.lean, this.pose.pitch, m.spin % TAU, m.steer], tyre: bike[0] > 1e5 || sp || sk ? [1e6, 0, 1e6, 0] : [this.pose.on[0] ? this.pose.at[0] : 1e6, this.pose.at[1], this.pose.on[1] ? this.pose.at[2] : 1e6, this.pose.at[3]], track: this.track ? [1 / (TN * TC), this.track.cx, this.track.cz, (TN * TC) / 2] : [1, 0, 0, 0], ride: [sp ? 2 : 1, m.stand, m.dust * (0.4 + 0.6 * this.loose) * (1 - Math.min(1, this.mist * 3)), sp ? sp.wheel : sk ? sk.wheel : m.v], fall: sp ? [sp.man[0], sp.man[1], sp.man[2], sp.yaw] : sk ? undefined : [this.squat, this.crouch, m.stretch, 0], fallK: sp && [sp.flip, sp.roll, sp.wave, sp.lie], clods: this.fin < 0 ? this.roost : undefined, marks, stock: this.herd.rows, stockG: this.herd.rings, crabG: crabs?.ring, prints: this.crabs?.prints.box, birds: this.birds?.at, birdK: this.birds?.how, shade, pad, veh, plume, smoke, tilt, frost: 0.5,
         sky: [0.75, 0.8, stars, turn], wx: [0.3, 1, 0.12, 0], wxh: [7, 0.85, 0, 0], wind: 0.8,
       },
     };

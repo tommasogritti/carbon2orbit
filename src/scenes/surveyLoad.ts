@@ -17,6 +17,9 @@ const TIPS = [
   'Water slows the bike, the deeper the slower. Past the seat it drowns the engine.',
   TOUCH ? 'Hold C and steer to swing the back wheel round, for a tight turn at speed.' : 'Hold Shift (or C) and steer to swing the back wheel round, for a tight turn at speed.',
   'The humps with bare, worn tops throw the bike into the air when it is going fast.',
+  `To jump higher, hold ${TOUCH ? 'A' : 'Space'} before the top of a hump and let go as you reach it.`,
+  `In the air, hold ${TOUCH ? 'C and ▼' : 'Shift and ↓'} for a backflip. Let go past halfway and the bike comes round straight.`,
+  'Purple rock crabs live on the shore. They come out over the sand to feed, and run for the rocks when a bike comes.',
   `The map ${TOUCH ? 'at the top' : 'at the bottom'} right shows the marks still to find. The red line round it is where the ride ends.`,
 ];
 /** The map's longer side on the card (game units), how long the survey line takes to cross it (s: three times as fast once the ride
