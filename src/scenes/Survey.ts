@@ -40,6 +40,8 @@ const DATA: Record<string, { load: () => Promise<{ default: unknown }>; credit: 
 };
 /** The last shot, where a level does not say: the pad's heading, the camera's place from the site, its field of view. Ignition comes GO seconds after the stake. */
 const SHOT = { pad: 0.75, cam: [129, 14, 77] as [number, number, number], fov: 38 }, GO = 16.4;
+/** How many jumps on a touch screen say how to do a trick (see update). */
+const TRICK_TELLS = 3;
 /** A thumb on the touch stick steers in proportion: nothing in the middle fifth, full lock from about three quarters across. */
 const steerFrom = (st: { x: number } | null) => (st ? Math.sign(st.x) * Math.min(1, Math.max(0, Math.abs(st.x) - 0.12) / 0.6) : null);
 const JUMP = TOUCH ? 'A' : 'Space', TRICK = TOUCH ? 'C' : 'Shift', [GO_ON, BACK, LEFT, RIGHT] = TOUCH ? ['▲', '▼', '◀', '▶'] : ['↑', '↓', '←', '→'];   // what the keys are called where he plays
@@ -71,7 +73,9 @@ export class SurveyScene extends Phaser.Scene {
   squat = 0; squatV = 0; crouch = 0; big3 = 0; stood: [x: number, z: number] = [0, 0]; nudgeT = 8; nudges = [0, 0]; hintI = 0;   // the springs (how far down, m, and how fast), how far he crouches, how long the bike has been well up (the camera hangs back), where the picture has the bike; the two captions on jumps (nudge): when one is next looked for, how often each was given; and which card of the hints is up (hint)
   wake = new Float32Array(WAKES * 4); wakeI = 0; wakeDue = 0; wakeB: [number, number, number, number] = [0, 0, 0, 0]; mist = 0; eye: V3 = [0, 0, 0]; blink = 0;   // (wake: the rings on the water, stir; mist: how much fine spray the back tyre leaves hanging behind it in water, 0..1, eased)
   eng1?: BikeSound; sea?: Loop; rumble?: Loop; baaT = 4; score?: RideScore;
-  hud!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; capT = 0; big!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text;
+  hud!: Phaser.GameObjects.Graphics; cap!: Phaser.GameObjects.Text; capT = 0;
+  /** On a touch screen, how many jumps have said how to do a trick, and whether this one has (a pad has no keys to read off). */
+  trickTold = 0; trickThisJump = false; big!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text;
   info!: Phaser.GameObjects.Text; spd!: Phaser.GameObjects.Text; pumpT!: Phaser.GameObjects.Text; pts: Phaser.GameObjects.Text[] = []; tags: Phaser.GameObjects.Text[] = []; icons: Phaser.GameObjects.Image[] = [];
   mapFull?: HTMLCanvasElement; mapImg?: Phaser.GameObjects.Image; mapG?: Phaser.GameObjects.Graphics; mapN?: Phaser.GameObjects.Text; mapAt = [0, 0, 0, 0, 1, 0, 0];   // the map's left and top (game units), its first column and row of cells, game units a cell, its width and height
   constructor() { super('Survey'); }
@@ -79,7 +83,7 @@ export class SurveyScene extends Phaser.Scene {
   touchStick = true;
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as Params; this.ok = false; this.off = false; this.frames = 0; this.t = 0; this.ended = false; this.fin = -1; this.finCam = undefined; this.go = -1; this.skip = false; this.crate = undefined; this.star = undefined; this.glint = 0; this.inSight = 0; this.peg = undefined;
-    this.camMode = 0; this.pts = []; this.tags = []; this.icons = []; this.mapFull = undefined; this.mapImg = undefined; this.mapG = undefined; this.mapN = undefined; this.capT = 0; this.baaT = 4; this.bot = undefined; this.box = undefined; this.track = undefined; this.tyre0 = undefined; this.seatK = 1; this.ran = [0, 0]; this.thump = 0; this.loose = 0;
+    this.camMode = 0; this.pts = []; this.tags = []; this.icons = []; this.mapFull = undefined; this.mapImg = undefined; this.mapG = undefined; this.mapN = undefined; this.capT = 0; this.trickTold = 0; this.trickThisJump = false; this.baaT = 4; this.bot = undefined; this.box = undefined; this.track = undefined; this.tyre0 = undefined; this.seatK = 1; this.ran = [0, 0]; this.thump = 0; this.loose = 0;
     this.squat = 0; this.squatV = 0; this.crouch = 0; this.big3 = 0; this.nudgeT = 8; this.nudges = [0, 0]; this.hintI = 0;
     this.roost = new Roost(); this.wake = new Float32Array(WAKES * 4); this.wakeB = [0, 0, 0, 0]; this.mist = 0; this.spill = undefined; this.sink = undefined; this.tear = 0; this.blink = 0; this.score = undefined;
   }
@@ -226,6 +230,9 @@ export class SurveyScene extends Phaser.Scene {
     if (just('b')) { this.camMode = (this.camMode + 1) % 3; snd.move(); }
     m.step(dt, inp);
     for (const e of m.ev.splice(0)) this.event(e);
+    // A touch screen shows no keys, so the first few good jumps say how to do a trick, until the player has done one.
+    if (!m.air) this.trickThisJump = false;
+    else if (TOUCH && !this.bot && !this.trickThisJump && this.trickTold < TRICK_TELLS && !m.tricks && m.airT > 0.15 && m.vy > 1) { this.trickThisJump = true; this.trickTold++; this.say(`Hold ${TRICK} in the air for a trick: ${BACK} backflip · ${LEFT} ${RIGHT} spin\n${GO_ON} pressed again: front flip · let go of ${TRICK} to land`, 2.6); }
     const sp = m.stun > 0 ? this.spill : undefined;
     if (sp) { sp.step(dt); for (const e of sp.ev.splice(0)) if (e === 'thud') snd.thud(); else snd.bikeKnock(); }
     const sk = m.stun > 0 ? this.sink : undefined; if (sk) sk.step(dt);
