@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, T, held, just, finish, cam, xgOn, who, overlayOpen, SCENE_FOR, OWN_MUSIC, type Hint } from '../core';
+import { W, H, T, held, just, stick, finish, cam, xgOn, who, overlayOpen, SCENE_FOR, OWN_MUSIC, type Hint } from '../core';
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
 import { can3d, getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
@@ -40,6 +40,8 @@ const DATA: Record<string, { load: () => Promise<{ default: unknown }>; credit: 
 };
 /** The last shot, where a level does not say: the pad's heading, the camera's place from the site, its field of view. Ignition comes GO seconds after the stake. */
 const SHOT = { pad: 0.75, cam: [129, 14, 77] as [number, number, number], fov: 38 }, GO = 16.4;
+/** A thumb on the touch stick steers in proportion: nothing in the middle fifth, full lock from about three quarters across. */
+const steerFrom = (st: { x: number } | null) => (st ? Math.sign(st.x) * Math.min(1, Math.max(0, Math.abs(st.x) - 0.12) / 0.6) : null);
 const JUMP = TOUCH ? 'A' : 'Space', TRICK = TOUCH ? 'C' : 'Shift', [GO_ON, BACK, LEFT, RIGHT] = TOUCH ? ['▲', '▼', '◀', '▶'] : ['↑', '↓', '←', '→'];   // what the keys are called where he plays
 const QUARTERS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
@@ -73,6 +75,8 @@ export class SurveyScene extends Phaser.Scene {
   info!: Phaser.GameObjects.Text; spd!: Phaser.GameObjects.Text; pumpT!: Phaser.GameObjects.Text; pts: Phaser.GameObjects.Text[] = []; tags: Phaser.GameObjects.Text[] = []; icons: Phaser.GameObjects.Image[] = [];
   mapFull?: HTMLCanvasElement; mapImg?: Phaser.GameObjects.Image; mapG?: Phaser.GameObjects.Graphics; mapN?: Phaser.GameObjects.Text; mapAt = [0, 0, 0, 0, 1, 0, 0];   // the map's left and top (game units), its first column and row of cells, game units a cell, its width and height
   constructor() { super('Survey'); }
+  /** On a touch screen the D-pad is a stick (touchPad.ts): the top half is throttle, and he steers as far as the thumb is across. */
+  touchStick = true;
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as Params; this.ok = false; this.off = false; this.frames = 0; this.t = 0; this.ended = false; this.fin = -1; this.finCam = undefined; this.go = -1; this.skip = false; this.crate = undefined; this.star = undefined; this.glint = 0; this.inSight = 0; this.peg = undefined;
     this.camMode = 0; this.pts = []; this.tags = []; this.icons = []; this.mapFull = undefined; this.mapImg = undefined; this.mapG = undefined; this.mapN = undefined; this.capT = 0; this.baaT = 4; this.bot = undefined; this.box = undefined; this.track = undefined; this.tyre0 = undefined; this.seatK = 1; this.ran = [0, 0]; this.thump = 0; this.loose = 0;
@@ -82,7 +86,7 @@ export class SurveyScene extends Phaser.Scene {
   /** The hint card (I, or the 💡 button; core.ts, showHint). First where to go from here, with the keys under it; then, each press
    *  on, a backflip step by step, and what is still to be found. It starts from the first again each time it is opened. */
   hint(): Hint | undefined {
-    const keys: Hint['rows'] = [[`${GO_ON} ${BACK}`, 'Throttle and brake'], [`${LEFT} ${RIGHT}`, 'Steer'], [JUMP, 'Jump. For a high one, hold it for half a second first and let go at the top of a hump'], [TRICK, `On the ground, with ${LEFT} ${RIGHT}: slide. In the air: tricks (the next hint)`], [TOUCH ? 'B' : 'Enter', 'Change the camera']];
+    const keys: Hint['rows'] = [[`${GO_ON} ${BACK}`, 'Throttle and brake'], [`${LEFT} ${RIGHT}`, TOUCH ? 'Steer: the further across your thumb, the harder he turns. Keep it in the top half and the throttle stays open' : 'Steer'], [JUMP, 'Jump. For a high one, hold it for half a second first and let go at the top of a hump'], [TRICK, `On the ground, with ${LEFT} ${RIGHT}: slide. In the air: tricks (the next hint)`], [TOUCH ? 'B' : 'Enter', 'Change the camera']];
     if (!this.ok) return { title: 'The land is still loading', text: 'These are the keys for when it is there.', rows: keys };
     if (this.fin >= 0) return { title: 'The stake is in', text: `There is nothing left to do but watch. ${JUMP} skips to the end.` };
     const m = this.m, p = this.p, L = this.land, left = p.marks.filter((_, i) => !m.found[i]);
@@ -113,7 +117,7 @@ export class SurveyScene extends Phaser.Scene {
     return at;
   }
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
-    return { title: 'The open ride', rows: [['↑', 'Throttle'], ['↓', 'Brake'], ['← →', 'Steer'], ['Space', 'Jump. A tap is a hop. Hold it and he crouches and presses the springs down (the bar fills in half a second): let go and they throw the bike up, highest at the very top of a hump. Held on past the top, almost half of it is lost. At the site, stopped: drive in the stake'], [TOUCH ? 'In the air: C' : 'In the air: Shift or C', 'Tricks. Hold it with ↓ for a backflip, with ↑ (pressed again) for a front flip, with ← → to spin flat round; on its own he stretches out behind the bike. A turn takes about a second. Let go and the bike levels itself: it has to be nearly straight when it lands, or he is off. Tricks are for the fun of it: the stars do not count them'], ['Shift or C', 'On the ground, slide: hold it and steer to swing the back wheel round, for a tight turn at speed. Let go and the tyres bite again. Too far round and the bike goes down: steer against it to hold it'], ['Humps', 'The humps and banks with bare, worn tops throw the bike into the air when it is going fast. A hop or a pump at the crest throws it further: off a high one onto a flat, it can come down too hard'], ['Enter', 'Change the camera'], ['Pick-up', 'Knobbly tyres: the wet gully floors cannot hold you, and they bite for a higher hop. They last 40 seconds.'], ['Map', `${TOUCH ? 'Top' : 'Bottom'} right, the whole peninsula, north up: the arrow is you, the pale wedge the way you look. Amber flags: the marks still to find, the largest the nearest; the ring: the site. A red box, a white star, a blue square and green dots: things hidden on the land. Blue is water (pale: shallow enough to ride), red-brown a face too steep to ride, dark green scrub that stops the bike. The red line round it is where the ride ends.`]],
+    return { title: 'The open ride', rows: [['↑', 'Throttle'], ['↓', 'Brake'], ['← →', TOUCH ? 'Steer: the further across your thumb, the harder he turns. In the top half of the pad the throttle stays open, in the bottom half the brake' : 'Steer'], ['Space', 'Jump. A tap is a hop. Hold it and he crouches and presses the springs down (the bar fills in half a second): let go and they throw the bike up, highest at the very top of a hump. Held on past the top, almost half of it is lost. At the site, stopped: drive in the stake'], [TOUCH ? 'In the air: C' : 'In the air: Shift or C', 'Tricks. Hold it with ↓ for a backflip, with ↑ (pressed again) for a front flip, with ← → to spin flat round; on its own he stretches out behind the bike. A turn takes about a second. Let go and the bike levels itself: it has to be nearly straight when it lands, or he is off. Tricks are for the fun of it: the stars do not count them'], ['Shift or C', 'On the ground, slide: hold it and steer to swing the back wheel round, for a tight turn at speed. Let go and the tyres bite again. Too far round and the bike goes down: steer against it to hold it'], ['Humps', 'The humps and banks with bare, worn tops throw the bike into the air when it is going fast. A hop or a pump at the crest throws it further: off a high one onto a flat, it can come down too hard'], ['Enter', 'Change the camera'], ['Pick-up', 'Knobbly tyres: the wet gully floors cannot hold you, and they bite for a higher hop. They last 40 seconds.'], ['Map', `${TOUCH ? 'Top' : 'Bottom'} right, the whole peninsula, north up: the arrow is you, the pale wedge the way you look. Amber flags: the marks still to find, the largest the nearest; the ring: the site. A red box, a white star, a blue square and green dots: things hidden on the land. Blue is water (pale: shallow enough to ride), red-brown a face too steep to ride, dark green scrub that stops the bike. The red line round it is where the ride ends.`]],
       note: `Ride to every survey mark, in any order, then to the site, where a tripod stands. Keep back from the cliff edges. The shore under them can be ridden where it lies dry, and water slowly, the deeper the slower: past the seat it drowns the engine; the cliffs break in places, and west of the site a grassy ramp runs down to it. The scrub in the gullies is too thick to ride through, and a tree or a rock stops the bike, or throws you if you hit it fast; shrubs, flax and toetoe give way and slow you. Three stars for no spills inside ${Math.round(this.p.par / 60)} minutes: the sun is on the horizon when the time is up.\n${(DATA[this.p.data || 'mahia'] || DATA.mahia).credit}` };
   }
   create() {
@@ -169,7 +173,6 @@ export class SurveyScene extends Phaser.Scene {
       if (this.textures.exists(key)) this.textures.remove(key); this.textures.addCanvas(key, cv);
       const x = W - 5 - w, y = TOUCH ? 32 : H - 5 - h; this.mapAt = [x, y, i0, j0, sc, w, h];
       this.mapImg = this.add.image(x, y, key).setOrigin(0).setDisplaySize(w, h).setAlpha(0.9); this.mapG = this.add.graphics(); this.mapN = T(this, x + 3, y + 3.1, 'N', '#ffffff', 4, '700').setOrigin(0.5); }
-    const slideKey = document.querySelector<HTMLButtonElement>('#touch [data-k="c"]'); if (slideKey) { slideKey.hidden = false; this.events.once('shutdown', () => (slideKey.hidden = true)); }   // the slide's touch button (C) is this level's alone
     this.eng1 = new BikeSound(); this.eng1.set(0, 0); this.sea = loop('sea'); this.sea.set(0.25); music.stop(0.3); this.score = new RideScore(); this.score.start();
     this.say(`${COUNT[m.found.length] || m.found.length} survey mark${m.found.length === 1 ? '' : 's'}, then the stake at the site`, 6);
     (window as any).__survey = this;   // for checking it by hand: the rules (m), the engine's timings (eng), shot()
@@ -219,7 +222,7 @@ export class SurveyScene extends Phaser.Scene {
     const dt = Math.min(delta / 1000, 0.05), m = this.m; this.t += dt;
     if (this.fin >= 0) { this.birds?.hide(); return void this.finale(dt); }
     this.birds?.step(dt, this.camPos[0], this.camPos[2], this.camHd);
-    const inp: Input = this.bot ? this.bot.step(dt) : { thr: held('up') ? 1 : 0, brake: held('down') ? 1 : 0, steer: (held('right') ? 1 : 0) - (held('left') ? 1 : 0), hop: held('a') || just('a'), act: just('a'), slide: held('c') };
+    const inp: Input = this.bot ? this.bot.step(dt) : { thr: held('up') ? 1 : 0, brake: held('down') ? 1 : 0, steer: steerFrom(stick()) ?? (held('right') ? 1 : 0) - (held('left') ? 1 : 0), hop: held('a') || just('a'), act: just('a'), slide: held('c') };
     if (just('b')) { this.camMode = (this.camMode + 1) % 3; snd.move(); }
     m.step(dt, inp);
     for (const e of m.ev.splice(0)) this.event(e);

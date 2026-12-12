@@ -2,7 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <!-- Opened from the home screen, the game has the whole screen: an iPhone lets no page do that from a browser tab. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Carbon to Orbit" />
     <title>Carbon to Orbit: a free Rocket Lab fan game in your browser</title>
     <meta name="description" content="A free, unofficial Rocket Lab game you play in the browser: 25 levels from a Dunedin workshop to Electron and Neutron, with platforming, launch control and mini-games. Open-source fan project." />
     <link rel="canonical" href="https://carbon2orbit.com/" />
@@ -61,10 +66,11 @@
       <button id="pick" title="Free play: pick any level (P)" aria-label="Free play: pick any level from a list" hidden>☰</button>
       <button id="hint" title="Hint (I)" aria-label="Show a hint" hidden>💡</button>
       <button id="gfx" title="Graphics: SD, HD or XG (G)" aria-label="Switch between standard, high and extreme graphics">XG</button>
+      <button id="more" title="More: full screen, soundtrack, graphics, speed" aria-label="More buttons" aria-expanded="false">⋯</button>
       <div id="speed" aria-label="Game speed"><button data-d="1" title="Faster (+)" aria-label="Faster">+</button><span>×1</span><button data-d="-1" title="Slower (−)" aria-label="Slower">−</button></div>
       <div id="touch" hidden>
-        <div class="tgroup"><button data-k="left">◀</button><button data-k="right">▶</button><button data-k="up">▲</button><button data-k="down">▼</button></div>
-        <div class="tgroup"><button data-k="c" hidden>C</button><button data-k="b">B</button><button data-k="a">A</button></div>
+        <div id="dpad" aria-label="Arrows"><i data-k="up">▲</i><i data-k="left">◀</i><i data-k="right">▶</i><i data-k="down">▼</i></div>
+        <div id="acts" aria-label="Action buttons"><i data-k="c">C</i><i data-k="b">B</i><i data-k="a">A</i></div>
       </div>
     </div>
     <footer>Fan project, not affiliated with Rocket Lab.<span class="lic"> Code MIT · content CC BY-SA 4.0 · mission patches © Rocket Lab · photo credits on each card.</span> <button id="about-btn" title="What this game is">About</button><button id="credits" title="Who made the game, and where the source is (C on the title screen and the map)">Credits</button><button id="free" title="Free play: every level open, pick any from a list, nothing scored (P)">Free play</button><button id="dev" title="Developer mode opens every level and lets K skip one">Developer mode: off</button></footer>

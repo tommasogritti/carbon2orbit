@@ -3,7 +3,7 @@ import '@fontsource/chakra-petch/500.css';
 import '@fontsource/chakra-petch/600.css';
 import '@fontsource/chakra-petch/700.css';
 import './style.css';
-import { W, H, initInput, save, resetSave, closeCard, SCENE_FOR, PATCHES, speed, trackRun, overlayOpen, noteLevelGfx } from './core';
+import { W, H, initInput, save, resetSave, closeCard, SCENE_FOR, PATCHES, speed, trackRun, overlayOpen, noteLevelGfx, pageLinks } from './core';
 import { makeArt, drawnWhenAsked, D } from './art';
 import { makeBackdrops } from './backdrops';
 import { recStream, unlock, audioState, renderMusic } from './audio';
@@ -72,6 +72,8 @@ Promise.all(['500', '600', '700'].map((w) => document.fonts.load(`${w} 16px "Cha
   document.getElementById('credits')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); showCredits(game); });
   for (const id of ['free', 'pick']) document.getElementById(id)?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); freePlay(game); });
   document.getElementById('about-btn')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); showAbout(game); });
+  // From the home screen there is no footer: the help card gives its links instead.
+  pageLinks.push({ label: 'About', alt: true, fn: () => showAbout(game) }, { label: 'Credits', alt: true, fn: () => showCredits(game) }, { label: 'Free play', alt: true, fn: () => freePlay(game) });
   // Dev-only gameplay recorder: ?rec=<name> captures the canvas; the clip is saved by the dev server when the level ends.
   // &recmix=sfx records the sound effects without the music, for footage that is cut to its own music afterwards.
   const recName = new URLSearchParams(location.search).get('rec');

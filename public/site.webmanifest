@@ -4,7 +4,9 @@
   "description": "A free, unofficial Rocket Lab fan game in your browser.",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
   "background_color": "#0b0d14",
   "theme_color": "#0b0d14",
   "icons": [

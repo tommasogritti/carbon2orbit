@@ -6,6 +6,7 @@ import { D, S, UI, BUSTS } from './art';
 import { beep, snd, music, stopLoops, unlock, muted, setMuted, nextSoundtrack } from './audio';
 import { count, type Played } from './stats';
 import { can3d } from './gfx3d/engine';
+import { initTouch, touchKeys, type Key } from './touchPad';
 
 /** `?clean=1` leaves Rocket Lab's mission patches and the optional local photos out, for footage without their artwork. */
 const CLEAN = new URLSearchParams(location.search).has('clean');
@@ -62,15 +63,26 @@ export function T(s: Phaser.Scene, x: number, y: number, str: string, color = '#
 }
 
 // ---------- input: keyboard + on-screen pad, with edge detection ----------
-type Key = 'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 'c';   // c: a third button for the scenes that ask for one (the open ride's slide); its touch button shows only there
+// Key (touchPad.ts): c is a third button for the scenes that ask for one (the open ride's slide); its touch button shows only there
 export const pad: Record<Key, boolean> = { left: false, right: false, up: false, down: false, a: false, b: false, c: false };
 const latch: Record<Key, boolean> = { ...pad }; // set on keydown, cleared after each game step, so very short taps still register
 let lockUntil = 0;
+/** The touch pad (touchPad.ts), once initInput has set it up. */
+let touchPad: ReturnType<typeof initTouch> | undefined;
+/** A touch screen: the pad shows, and the corner buttons take their touch layout (style.css). */
+export const TOUCH_SCREEN = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** Opened from the home screen (or installed): no browser around the game, so no footer and no full-screen button. */
+export const STANDALONE = typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || (navigator as any).standalone === true);
+/** An iPhone or iPod: every browser there is Safari underneath, and none lets a page fill the screen. */
+const IPHONE = /iPhone|iPod/.test(navigator.userAgent);
+/** Links the footer gives, for the help card to give when there is no footer (main.ts fills it). */
+export const pageLinks: Btn[] = [];
 const MAP: Record<string, Key> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up',
   ArrowDown: 'down', KeyS: 'down', Space: 'a', KeyZ: 'a', Enter: 'b', KeyX: 'b', ShiftLeft: 'c', ShiftRight: 'c', KeyC: 'c',
 };
 export function initInput(game: Phaser.Game) {
+  devGame = game;
   const mute = document.getElementById('mute')!;
   mute.textContent = muted() ? '🔇' : '🔊';
   mute.addEventListener('click', () => { unlock(); setMuted(!muted()); mute.blur(); });
@@ -85,7 +97,8 @@ export function initInput(game: Phaser.Game) {
   document.querySelectorAll<HTMLElement>('#speed button').forEach((b) => b.addEventListener('click', () => { b.blur(); setSpeed(Number(b.dataset.d)); }));
   showSpeed();
   // F, or the corner button, fills the screen. The whole stage goes full screen, so cards still show on top of the game.
-  const full = () => { if (game.scale.fullscreen.available) game.scale.toggleFullscreen(); };
+  // An iPhone has no full screen for a page in any browser: the button says how to get it (from the home screen).
+  const full = () => { if (game.scale.fullscreen.available) game.scale.toggleFullscreen(); else if (!overlayOpen()) homeScreenCard(game); };
   hotkeys.KeyF = full;
   document.getElementById('full')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); full(); });
   // T, or the note button, steps through the soundtracks; the new one's name shows for a moment. Where that would change nothing
@@ -147,17 +160,57 @@ export function initInput(game: Phaser.Game) {
   window.addEventListener('keyup', (e) => { const k = MAP[e.code]; if (k) pad[k] = false; });
   window.addEventListener('blur', () => { for (const k in pad) pad[k as Key] = false; });
   game.events.on('poststep', () => { for (const k in latch) latch[k as Key] = false; });
-  const touch = document.getElementById('touch')!;
-  if (matchMedia('(pointer: coarse)').matches) touch.hidden = false;
-  touch.querySelectorAll('button').forEach((b) => {
-    const k = b.dataset.k as Key;
-    b.addEventListener('pointerdown', (e) => { pad[k] = true; latch[k] = true; e.preventDefault(); });
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => (pad[k] = false));
+  window.addEventListener('blur', () => touchPad?.release());
+  if (TOUCH_SCREEN) initTouchScreen(game);
+}
+function initTouchScreen(game: Phaser.Game) {
+  document.body.classList.add('touch');
+  if (STANDALONE) document.body.classList.add('standalone');
+  document.getElementById('touch')!.hidden = false;
+  touchPad = initTouch(pad, latch);
+  // Each scene shows only the keys it reads; a card over the game hides the pad, so a finger meant for the card's
+  // buttons cannot press one by mistake.
+  game.events.on('prestep', () => {
+    const sc = game.scene.getScenes(true)[0];
+    const own = sc as any;
+    touchPad!.show(sc && !overlayOpen() ? own.touchKeys?.() || touchKeys(sc.scene.key) : [], !!own?.touchStick);
   });
+  // ⋯ opens the tray of buttons used least (full screen, soundtrack, graphics, speed); a touch anywhere else closes it.
+  const more = document.getElementById('more')!;
+  const tray = (on: boolean) => { document.body.classList.toggle('tray', on); more.setAttribute('aria-expanded', String(on)); };
+  more.addEventListener('click', () => { more.blur(); tray(!document.body.classList.contains('tray')); });
+  window.addEventListener('pointerdown', (e) => { const t = e.target as Element | null; if (!t?.closest('#more, #full, #track, #gfx, #speed')) tray(false); }, { capture: true });
+  // iOS ignores user-scalable=no: a pinch would zoom the page under the game.
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  // On an iPhone in a browser tab, say once how to play full screen.
+  if (IPHONE && !STANDALONE) {
+    let told = false; try { told = localStorage.getItem('carbon-to-orbit-told-home') === '1'; } catch { /* private mode */ }
+    if (!told) window.setTimeout(() => { toast('Full screen: Share ⬆ → Add to Home Screen', 6000); try { localStorage.setItem('carbon-to-orbit-told-home', '1'); } catch { /* private mode */ } }, 3500);
+  }
+}
+/** How to play full screen where the page cannot do it itself: from an icon on the home screen. */
+function homeScreenCard(game: Phaser.Game) {
+  const sc = game.scene.getScenes(true)[0] as any;
+  sc?.scene.pause(); snd.select();
+  const chrome = /CriOS/.test(navigator.userAgent), ios = IPHONE || /iPad/.test(navigator.userAgent);
+  const how = ios
+    ? `<ol><li>Tap <b>Share</b> ${chrome ? '(the ⬆ square at the right of the address bar)' : '(the ⬆ square in the toolbar)'}.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open the game from its new icon. It fills the screen, with no address bar or toolbar, and your progress comes with it.</li></ol>`
+    : `<p>Your browser's menu may offer <b>Add to Home screen</b> or <b>Install app</b>: the game then opens from its own icon and fills the screen.</p>`;
+  showCard(`<div class="kicker">FULL SCREEN</div><h1>Play from your home screen</h1><p>${ios ? 'On an iPhone no browser lets a web page fill the screen. A game opened from the home screen can.' : 'This browser cannot fill the screen with a page.'}</p>${how}`,
+    [{ label: 'Back to the game', fn: () => sc?.scene.resume() }]);
 }
 const live = () => performance.now() > lockUntil && !overlayOpen();
-export const held = (k: Key) => live() && pad[k];
-export const just = (k: Key) => live() && latch[k];
+/** Developer mode checks touchPad.ts's list of the keys each scene reads: a key it leaves out would have no touch button. */
+let devGame: Phaser.Game | undefined; const devWarned = new Set<string>();
+const devCheck = (k: Key) => {
+  const sc = devGame?.scene.getScenes(true)[0]; if (!sc) return;
+  const id = sc.scene.key + ':' + k;
+  if (!devWarned.has(id) && !touchKeys(sc.scene.key).includes(k)) { devWarned.add(id); console.warn(`Scene ${sc.scene.key} reads '${k}', which TOUCH_KEYS in touchPad.ts leaves out: a touch screen has no button for it.`); }
+};
+/** The touch pad's D-pad as a stick, for a scene that steers by how far the thumb is from the centre; null with no thumb on it. */
+export const stick = () => (live() ? touchPad?.stick() ?? null : null);
+export const held = (k: Key) => { if (import.meta.env.DEV) devCheck(k); return live() && pad[k]; };
+export const just = (k: Key) => { if (import.meta.env.DEV) devCheck(k); return live() && latch[k]; };
 
 // ---------- sound: see audio.ts. `sfx` is the old plain-beep helper, kept for a few call sites.
 export const sfx = beep;
@@ -207,7 +260,7 @@ const overlay = () => document.getElementById('overlay')!;
 let confirmFn: (() => void) | undefined;
 export const overlayOpen = () => !overlay().hidden;
 function overlayConfirm() { const f = confirmFn; if (f) f(); }
-export function closeCard() { if (overlayOpen()) snd.move(); overlay().hidden = true; overlay().innerHTML = ''; confirmFn = undefined; lockUntil = performance.now() + 250; for (const k in pad) pad[k as Key] = false; }
+export function closeCard() { if (overlayOpen()) snd.move(); overlay().hidden = true; overlay().innerHTML = ''; confirmFn = undefined; lockUntil = performance.now() + 250; touchPad?.release(); for (const k in pad) pad[k as Key] = false; }
 export interface Btn { label: string; fn: () => void; alt?: boolean }
 export function showCard(html: string, btns: Btn[], photo?: LevelDef['photo']) {
   const o = overlay();
@@ -229,14 +282,15 @@ export function showCard(html: string, btns: Btn[], photo?: LevelDef['photo']) {
   });
   confirmFn = () => { closeCard(); btns[0].fn(); };
   o.hidden = false;
+  document.body.classList.remove('tray'); document.getElementById('more')?.setAttribute('aria-expanded', 'false');   // the ⋯ tray (touch screens) closes under a card
 }
 /** A line of text at the top of the stage that fades away by itself. */
 let toastTimer: number | undefined;
-export function toast(text: string) {
+export function toast(text: string, ms = 2400) {
   let el = document.getElementById('toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.getElementById('stage')!.appendChild(el); }
   el.textContent = text; el.classList.add('on');
-  clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el.classList.remove('on'), 2400);
+  clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el.classList.remove('on'), ms);
 }
 // ---------- graphics: high uses the hi-fi layer (hifi.ts) wherever a level has a look; G or the HD button ----------
 const GFX_KEY = 'carbon-to-orbit-graphics';
@@ -319,7 +373,9 @@ let trackNote = '';
 export const OWN_MUSIC = 'This level plays its own music', NO_MUSIC = 'This level has no music', TRACK_TITLE = 'Next soundtrack (T)';
 /** The scene whose hint card is up (it is paused), or undefined. */
 let hintSc: any;
-const kbd = (s: string) => s.replace(/(←|→|↑|↓|◀|▶|▲|▼|Space|Enter|Esc|Shift|\b[A-Z]\b)/g, '<kbd>$1</kbd>');
+/** Keys named as the touch pad's buttons (scenes/guide.ts's keyWords does the same for the scenes' own text). */
+const padWords = (s: string) => s.replace(/\bSpace\b/g, 'A').replace(/\bEnter\b/g, 'B').replace(/\bShift\b/g, 'C').replace(/←/g, '◀').replace(/→/g, '▶').replace(/↑/g, '▲').replace(/↓/g, '▼').replace(/\bPress\b/g, 'Tap').replace(/\bpress\b/g, 'tap');
+const kbd = (s: string) => s.replace(/(←|→|↑|↓|◀|▶|▲|▼|Space|Enter|Esc|Shift|⋯|💡|🔊|⌂|♪|⛶|^\?$|\bXG\b|\b[A-Z]\b)/g, '<kbd>$1</kbd>');
 const keyTable = (rows: [keys: string, does: string][]) => `<table class="keys">${rows.map(([k, t]) => `<tr><td>${kbd(k)}</td><td>${t}</td></tr>`).join('')}</table>`;
 /** Ask before leaving a level for the map: the run so far is not saved. */
 export function leaveLevel(game: Phaser.Game) {
@@ -356,11 +412,15 @@ export function showHelp(game: Phaser.Game) {
   const sc = game.scene.getScenes(true)[0] as any;
   const h: Help | undefined = sc && (sc.help?.() || CONTROLS[sc.scene.key]);
   if (!h) return;
-  const rows: [string, string][] = [...h.rows, ['+ −', 'Game speed in a level: faster scores more, slower scores less'], ['H', 'Show or hide this panel'], ['M', 'Sound on or off'], ['T', trackNote ? `Next soundtrack: not here. ${trackNote}` : 'Next soundtrack: four to choose from'], ['Esc', 'In a level: back to the map (asks first)'], ...((sc.hint ? [['I', 'A hint for where you are now']] : []) as [string, string][]), ['G', 'Graphics: SD (standard, for slower computers), HD (high) or XG (3D in the levels that have it)'], ...(DEV ? [['K', 'Developer mode: skip this level'] as [string, string]] : [])];
+  const soundtrack = trackNote ? `Next soundtrack: not here. ${trackNote}` : 'Next soundtrack: four to choose from', graphics = 'Graphics: SD (standard, for slower computers), HD (high) or XG (3D in the levels that have it)';
+  // On a touch screen the keys are named as the pad's buttons, and the page's own buttons stand for the other keys.
+  const rows: [string, string][] = TOUCH_SCREEN
+    ? [...h.rows.map(([k, t]) => [padWords(k), padWords(t)] as [string, string]), ['⋯ + −', 'Game speed in a level: faster scores more, slower scores less'], ['?', 'Show or hide this panel'], ['🔊', 'Sound on or off'], ['⋯ ♪', soundtrack], ['⌂', 'In a level: back to the map (asks first)'], ...((sc.hint ? [['💡', 'A hint for where you are now']] : []) as [string, string][]), ['⋯ XG', graphics], ...(STANDALONE ? [] : [['⋯ ⛶', IPHONE ? 'Full screen: how to play from your home screen' : 'Full screen on or off'] as [string, string]])]
+    : [...h.rows, ['+ −', 'Game speed in a level: faster scores more, slower scores less'], ['H', 'Show or hide this panel'], ['M', 'Sound on or off'], ['T', soundtrack], ['Esc', 'In a level: back to the map (asks first)'], ...((sc.hint ? [['I', 'A hint for where you are now']] : []) as [string, string][]), ['G', graphics], ...(DEV ? [['K', 'Developer mode: skip this level'] as [string, string]] : [])];
   sc.scene.pause(); helpOpen = true; snd.select();
   const back = () => { helpOpen = false; sc.scene.resume(); };
-  showCard(`<div class="kicker">CONTROLS · GAME PAUSED</div>${h.lead || ''}<h1>${h.title}</h1>${keyTable(rows)}${h.note ? `<p class="how">${h.note}</p>` : ''}<p class="src">Arrows also work as W A S D, Space as Z, Enter as X.</p>`,
-    [{ label: 'Back to the game', fn: back }, ...(h.btns || []).map((b) => ({ ...b, fn: () => { back(); b.fn(); } }))]);
+  showCard(`<div class="kicker">CONTROLS · GAME PAUSED</div>${h.lead || ''}<h1>${h.title}</h1>${keyTable(rows)}${h.note ? `<p class="how">${TOUCH_SCREEN ? padWords(h.note) : h.note}</p>` : ''}${TOUCH_SCREEN ? '<p class="src">Slide your thumb round the arrows, or from B onto A: there is no need to lift it.</p>' : '<p class="src">Arrows also work as W A S D, Space as Z, Enter as X.</p>'}`,
+    [{ label: 'Back to the game', fn: back }, ...[...(h.btns || []), ...(STANDALONE ? pageLinks : [])].map((b) => ({ ...b, fn: () => { back(); b.fn(); } }))]);
 }
 
 export const KIND_LABEL: Record<string, string> = { platform: 'PLATFORM', launch: 'LAUNCH CONTROL', minigame: 'MINI-GAME', card: 'STORY CARD', person: 'PERSON' };

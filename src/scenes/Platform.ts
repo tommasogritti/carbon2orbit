@@ -63,6 +63,9 @@ export class PlatformScene extends Phaser.Scene {
   x3?: Platform3D;
   doors: Door[] = []; clock?: Phaser.GameObjects.Text; lowerI = 0; screen?: { rocket: Phaser.GameObjects.Image; x: number; y: number };
   constructor() { super('Platform'); }
+  /** The touch pad's buttons (touchPad.ts): ◀ ▶ and A, and B where a running mate takes photos. ▲ is a second jump key, left off
+   *  the pad because a thumb running sideways pressed it by mistake. */
+  touchKeys() { return this.mate ? ['left', 'right', 'a', 'b'] as const : ['left', 'right', 'a'] as const; }
   init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.got = 0; this.egg = false; this.done = false; this.stun = 0; this.falls = 0; this.safe = { x: 24, y: 100 }; this.sheepList = []; this.foes = []; this.droppers = []; this.belts = []; this.fires = []; this.doors = []; this.clock = undefined; this.screen = undefined; this.lowerI = 0; this.inv = 0; this.bopped = 0; this.hits = []; this.botWait = 0; this.power = ''; this.powerT = 0; this.dbl = false; this.secret = false; this.buddy = undefined; this.mate = undefined; this.eggObj = this.secretObj = undefined; this.x3 = undefined; }
   create() {
     const p = this.p, LW = p.width * TS, th = p.theme as string;
