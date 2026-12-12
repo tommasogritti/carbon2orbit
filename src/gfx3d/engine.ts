@@ -521,6 +521,7 @@ export class Engine {
     const camAlt = f.alt + f.cam[1] / 1000, camXZ = [f.travel[0] + f.cam[0] / 1000 + 600, f.travel[1] + f.cam[2] / 1000 + 900];
     if (this.timer && !this.pending && !this.query) { this.query = gl.createQuery(); gl.beginQuery(this.timer.TIME_ELAPSED_EXT, this.query!); }
     const at = performance.now(), gap = at - this.shown; this.shown = at; if (gap > 2 && gap < 250) this.gaps.push(gap);
+    if (!this.timer) this.adaptByGaps(); else if (this.gaps.length > 600) this.gaps.splice(0, 300);   // (the timer's readings come in late, and may not come at all)
     const [h0, h1] = this.frame % 2 ? [this.hist[0], this.hist[1]] : [this.hist[1], this.hist[0]], pv = this.prev || { m, cam: f.cam }, dt = this.last < 0 || this.reset ? 1 / 60 : Math.min(Math.max(f.time - this.last, 0), 0.1); // the scene's own clock: the display may refresh at 60, 120 or anything else
     const dv = f.drive, du = this.du, D = this.dt;
     const eye: V3 = dv ? [dv.truck[0] + f.cam[0], dv.truck[1] + f.cam[1], dv.truck[2] + f.cam[2]] : f.cam;
@@ -629,6 +630,47 @@ export class Engine {
     this.gaps.length = 0; this.gpuMs = ms;
     if (ms > 12.5) { if (this.scale > 0.28) this.scale = Math.max(0.28, this.scale * Math.max(0.7, Math.sqrt(11 / ms))); else this.quality = Math.max(0, this.quality - 0.25); }
     else if (ms < 7.5) { if (this.quality < 1) this.quality = Math.min(1, this.quality + 0.25); else if (this.scale < 1) this.scale = Math.min(1, this.scale * 1.08); }
+  }
+  /** Where there is no graphics-card timer (Safari, and so every browser on an iPhone or iPad), the time from one frame to the
+   *  next is the only measure, and it stops at the screen's refresh: it shows a card that is falling behind, but not how much
+   *  room one has to spare. So the scale (then the quality) comes down when frames come late, and goes up only after a run of
+   *  frames on time (4 to 16 s), waiting twice as long after a raise that brought late frames within 4 s. A phone that heats
+   *  up slows its graphics card after some minutes: without this it kept the same load, and its frame rate fell.
+   *  Late frames are judged by the mean time of a block of 30 (without its two slowest), which grows with the share of
+   *  refreshes missed; the middle time would not, since a card that misses one in three still shows the refresh there.
+   *  A change is judged a block later (the next block still has it settling in). A step down that brings no gain means the
+   *  time goes elsewhere (the game's own code, another tab): fewer pixels would only blur the picture, so it is taken back,
+   *  and tried again later. `beat` is the screen's refresh: the shortest middle time of a block seen so far.
+   *  Measured headless on an M4 Pro with the timer hidden (Dec 2026): four times the ride's GPU work drops it from 0.65 to
+   *  0.28 in 10 s and lifts 28 fps to 90; 25 ms of extra script per frame leaves it where it was; both return in about 80 s. */
+  private beat = 0; private onTime = 0; private calm = 4; private raised = 0; private stepped = 0; private futile = 0; private before: [number, number] = [0, 0]; private settle = 0;
+  private adaptByGaps() {
+    if (this.gaps.length < 30) return;
+    const g = this.gaps.sort((a, b) => a - b), mid = g[15];
+    let slow = 0; for (let i = 0; i < 28; i++) slow += g[i]; slow /= 28;   // the mean, without the two slowest (a hitch is not a trend)
+    this.gaps.length = 0;
+    this.beat = Math.min(Math.max(this.beat ? Math.min(this.beat, mid) : mid, 6.5), 17.5);
+    this.gpuMs = slow;
+    if (this.raised) this.raised++;
+    if (this.settle > 0) { this.settle--; return; }   // the block after a change still has the change in it (new targets, frames in flight)
+    if (this.futile > 0) { this.futile--; return; }
+    if (slow > this.beat * 1.2) {
+      if (this.stepped && slow > this.stepped * 0.93) { [this.scale, this.quality] = this.before; this.stepped = 0; this.futile = 40; return; }   // the last step down did not help: take it back, and hold for a while
+      this.before = [this.scale, this.quality];
+      if (this.scale > 0.28) this.scale = Math.max(0.28, this.scale * Math.max(0.75, Math.sqrt(this.beat / slow)));
+      else if (this.quality > 0) this.quality = Math.max(0, this.quality - 0.25);
+      else return;
+      if (this.raised && this.raised * 30 * this.beat < 4000) this.calm = Math.min(this.calm * 2, 16);   // the last raise was too much: wait longer before the next
+      this.raised = 0; this.onTime = 0; this.stepped = slow; this.settle = 1;
+    } else {
+      this.stepped = 0;
+      if (slow < this.beat * 1.06 && ++this.onTime * 30 * this.beat > this.calm * 1000) {
+        this.onTime = 0; if (this.raised) this.calm = Math.max(4, this.calm / 2);   // the last raise held: the next may come sooner
+        this.settle = 1;
+        if (this.quality < 1) { this.quality = Math.min(1, this.quality + 0.25); this.raised = 1; }
+        else if (this.scale < 1) { this.scale = Math.min(1, this.scale * 1.1); this.raised = 1; }
+      }
+    }
   }
   /** Start the history again: after a cut, so nothing of the last shot ghosts into the next. */
   cut() { this.reset = true; }
