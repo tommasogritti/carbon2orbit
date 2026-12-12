@@ -1,8 +1,12 @@
-html, body { margin: 0; height: 100%; background: #0b0d14; color: #c9d1e3; font-family: system-ui, sans-serif; overflow: hidden; }
-#stage { position: fixed; inset: 0 0 22px 0; display: flex; align-items: center; justify-content: center; }
+html, body { margin: 0; height: 100%; background: #0b0d14; color: #c9d1e3; font-family: system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+/* The stage keeps clear of a phone's notch, rounded corners and home bar (viewport-fit=cover in index.html). */
+#stage { position: fixed; top: env(safe-area-inset-top); right: env(safe-area-inset-right); bottom: calc(22px + env(safe-area-inset-bottom)); left: env(safe-area-inset-left); display: flex; align-items: center; justify-content: center; }
+/* Opened from the home screen there is no footer: the stage has the whole screen, and the help card links to About and Credits. */
+body.standalone #stage { bottom: env(safe-area-inset-bottom); }
+body.standalone footer, body.standalone #full { display: none; }
 #game { width: 100%; height: 100%; }
 #game canvas { display: block; background: #05060c; }
-footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-height: 22px; font-size: 11px; text-align: center; color: #7f8aa3; background: #07080d; }
+footer { position: fixed; bottom: 0; left: 0; right: 0; height: calc(22px + env(safe-area-inset-bottom)); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; line-height: 22px; white-space: nowrap; overflow: hidden; font-size: 11px; text-align: center; color: #7f8aa3; background: #07080d; }
 #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 7, 12, 0.72); z-index: 5; padding: 12px; box-sizing: border-box; }
 #overlay[hidden] { display: none; }
 .card { width: min(860px, 100%); max-height: 100%; overflow: auto; background: linear-gradient(180deg, #1a2034, #121625); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; box-shadow: 0 24px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(216,69,46,.5); padding: 18px 20px; box-sizing: border-box; display: grid; grid-template-columns: 1fr; gap: 14px; }
@@ -28,7 +32,7 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
 .card button { font-family: "Chakra Petch", system-ui, sans-serif; font-weight: 700; font-size: 15px; letter-spacing: .5px; padding: 10px 16px; border-radius: 6px; background: #d8452e; color: #fff; border: 0; box-shadow: 0 4px 0 #7d2416; cursor: pointer; }
 .card button.alt { background: #2c3550; box-shadow: 0 4px 0 #171c2c; }
 .card .stars { font-size: 26px; color: #f2b632; letter-spacing: 4px; }
-.card ul { margin: 0 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+.card ul, .card ol { margin: 0 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.5; }
 .card .badge { display: inline-block; font-family: "Chakra Petch", system-ui, sans-serif; font-weight: 700; font-size: 12px; padding: 3px 7px; margin-right: 6px; border-radius: 4px; color: #10131c; }
 .k-platform { background: #6fcf6f; } .k-launch { background: #ff7a5c; } .k-minigame { background: #f2d14a; } .k-card { background: #7fb4ff; } .k-locked { background: #8b93a7; } .k-person { background: #c9a8ff; } .k-free { background: #c9a8ff; }
 /* the free-play list: every node as a button, grouped by kind */
@@ -51,9 +55,33 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
 .card button.sort { font-size: 13px; padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.18); box-shadow: none; color: #dfe6f7; }
 .card button.sort:hover, .card button.sort:focus-visible { border-color: rgba(255,255,255,.5); outline: none; }
 .card button.sort.on { background: #c9a8ff; border-color: #c9a8ff; color: #10131c; }
-#touch { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: space-between; padding: 0 10px; z-index: 4; pointer-events: none; }
-#touch[hidden], #touch button[hidden] { display: none; }
-#touch button { pointer-events: auto; width: 54px; height: 54px; margin: 3px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); background: rgba(255,255,255,.12); color: #fff; font-size: 18px; touch-action: none; user-select: none; }
+/* The touch pad (touchPad.ts): a D-pad that follows the thumb on the left, A, B and C on the right. Sizes follow the
+   screen's height, so a phone on its side gets a pad it can hit and still sees the game between the two. */
+#touch { --dp: clamp(108px, 40vh, 164px); --ab: clamp(52px, 20vh, 76px); position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+#touch[hidden], #touch [hidden] { display: none !important; }
+#touch, #touch * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#dpad { position: absolute; left: 8px; bottom: 8px; width: var(--dp); height: var(--dp); border-radius: 50%; pointer-events: auto; touch-action: none;
+  background: radial-gradient(circle, rgba(11,14,24,.2) 0 22%, rgba(11,14,24,.34) 23% 68%, rgba(11,14,24,.2) 69%); border: 2px solid rgba(255,255,255,.35); box-sizing: border-box; }
+#dpad.row { height: calc(var(--dp) * .62); border-radius: 999px; bottom: 10px; }
+#dpad.col { width: calc(var(--dp) * .62); border-radius: 999px; }
+#dpad i { position: absolute; display: flex; align-items: center; justify-content: center; width: 34%; height: 34%; font-style: normal; font-size: calc(var(--dp) * .17); color: rgba(255,255,255,.85); text-shadow: 0 1px 2px rgba(0,0,0,.6); border-radius: 50%; transition: background .06s; }
+#dpad.col i { width: 56%; height: 34%; } #dpad.row i { width: 34%; height: 56%; }
+#dpad [data-k="up"] { left: 50%; top: 4%; transform: translateX(-50%); }
+#dpad [data-k="down"] { left: 50%; bottom: 4%; transform: translateX(-50%); }
+#dpad [data-k="left"] { top: 50%; left: 4%; transform: translateY(-50%); }
+#dpad [data-k="right"] { top: 50%; right: 4%; transform: translateY(-50%); }
+#dpad.col [data-k="up"] { top: 6%; } #dpad.col [data-k="down"] { bottom: 6%; }
+#dpad i.on { background: rgba(255,233,138,.42); color: #fff; }
+/* As a stick (a ride): the band across the middle steers alone; above it is throttle, below it the brake. */
+#dpad.stick::before { content: ''; position: absolute; left: 6%; right: 6%; top: 40%; height: 24%; border-top: 1px dashed rgba(255,255,255,.28); border-bottom: 1px dashed rgba(255,255,255,.28); pointer-events: none; }
+/* The action area is larger than its buttons: a thumb that lands a little off still takes the nearest one. */
+#acts { position: absolute; right: 4px; bottom: 4px; width: calc(var(--ab) * 2.5); height: calc(var(--ab) * 2); pointer-events: auto; touch-action: none; }
+#acts i { position: absolute; display: flex; align-items: center; justify-content: center; width: var(--ab); height: var(--ab); border-radius: 50%; box-sizing: border-box; font: 700 calc(var(--ab) * .34)/1 "Chakra Petch", system-ui, sans-serif; font-style: normal; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); border: 2px solid rgba(255,255,255,.5); background: rgba(11,14,24,.32); transition: background .06s, transform .06s; }
+#acts [data-k="a"] { right: 6px; bottom: 8px; border-color: rgba(255,140,110,.75); background: rgba(216,69,46,.3); }
+#acts [data-k="b"] { right: calc(var(--ab) + 12px); bottom: calc(var(--ab) * .62); }
+#acts [data-k="c"] { right: calc(var(--ab) * 2 + 16px); bottom: calc(var(--ab) * 1.1); width: calc(var(--ab) * .8); height: calc(var(--ab) * .8); }
+#acts[data-n="1"] [data-k="a"] { width: calc(var(--ab) * 1.15); height: calc(var(--ab) * 1.15); }
+#acts i.on { background: rgba(255,233,138,.5); transform: scale(.94); }
 @media (max-width: 620px) { .card.has-photo { grid-template-columns: 1fr; } .card figure img { max-height: 160px; } }
 .cast { display: flex; gap: 12px; align-items: center; background: #1c2235; border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
 .cast img { width: 84px; height: 94px; object-fit: cover; object-position: top; border-radius: 8px; flex: none; }
@@ -153,3 +181,21 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: 22px; line-heigh
   #speed { width: 32px; } #speed button { height: 21px; font-size: 15px; } #speed span { padding: 1px 0; }
   #mute { top: 4px; } #help { top: 39px; } #full { top: 74px; } #track { top: 109px; } #gfx { top: 144px; } #speed { top: 179px; } #home, #pick { top: 251px; } #hint { top: 286px; }
 }
+
+/* On a touch screen the corner buttons are a short column at the right edge (on a phone wider than 16:9 it sits in the
+   black bar beside the game), clear of the pad; the ones used least (full screen, soundtrack, graphics, speed) wait
+   behind ⋯ and open in a row beside it (core.ts). */
+#more { display: none; }
+body.touch #more { display: block; position: absolute; right: 6px; z-index: 6; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(11,14,24,.75); color: #fff; font-size: 18px; line-height: 1; padding: 0; }
+body.touch #home, body.touch #pick, body.touch #hint, body.touch #help, body.touch #mute, body.touch #more,
+body.touch #full, body.touch #track, body.touch #gfx { width: 34px; height: 34px; right: 6px; font-size: 16px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+body.touch #more[aria-expanded="true"] { color: #ffe98a; border-color: rgba(255,233,138,.6); }
+body.touch #home, body.touch #pick { top: 6px; } body.touch #help { top: 44px; } body.touch #mute { top: 82px; } body.touch #more { top: 120px; } body.touch #hint { top: 158px; }
+body.touch #full, body.touch #track, body.touch #gfx, body.touch #speed { display: none; }
+body.touch.tray #full, body.touch.tray #track, body.touch.tray #gfx { display: block; top: 120px; }
+body.touch.tray #speed { display: flex; flex-direction: row; top: 120px; right: 46px; width: auto; height: 34px; border-radius: 17px; }
+body.touch.tray #speed button { width: 32px; height: 34px; }
+body.touch.tray #speed span { min-width: 30px; padding: 0; display: flex; flex-direction: column; justify-content: center; align-self: stretch; }
+body.touch.tray #speed span small { min-height: 0; }
+body.touch.tray #speed span small:empty { display: none; }
+body.touch.tray #gfx { right: 148px; } body.touch.tray #track { right: 186px; } body.touch.tray #full { right: 224px; }
