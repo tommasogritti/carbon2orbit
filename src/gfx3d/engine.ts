@@ -10,6 +10,7 @@ import { PLAT } from './platform';
 import { platIndoor } from './platformIndoor';
 import { PURSUIT } from './pursuit';
 import { EYES } from './eyes';
+import { HOVER } from './hover';
 import { HULL } from './hull';
 import { GRAIN } from './grain';
 import { FITOUT } from './fitout';
@@ -52,6 +53,22 @@ export interface Frame {
     spent: [number, number, number, number];  // the spent rocket falling away; 1 while in sight
     fence: [number, number, number, number];  // a fence on the hill: a point on it and its direction (x, z); zero for none
     fireB: [number, number, number, number];  // the box round the burning ground: half-width round the fire's centre, lowest and highest y of its wisps
+  };
+  /** A first flight in an eVTOL (scenes/hover3d.ts): a California valley in the land's own metres; `cam` is in them, `alt` is 0. */
+  hover?: {
+    craft: [number, number, number, number];   // the aircraft: the middle under its skids, and its props' angle
+    craftM: number[];                            // its body to the world (columns: right, up, ahead)
+    craftK: [number, number, number, number];   // the motors' speed; the downwash on the ground; the skids' height over the ground; 0 (quality, set here)
+    craft2: [number, number, number, number];   // the parked aircraft: x, y, z, heading
+    mats: [number, number, number, number]; matK: [number, number, number, number];   // the mats' middles; their heights, the landing ring lit, the scene's seconds
+    gate: Float32Array; gateH: Float32Array; gateY: Float32Array;   // eight vec4s each (see gfx3d/hover.ts)
+    pole: Float32Array; cow: Float32Array; cowA: Float32Array;      // 28, 20 and 20 vec4s
+    camp: Float32Array; tank: [number, number, number, number]; egg: [number, number, number, number]; fence: Float32Array;
+    bale: Float32Array;                          // the hay bales: twelve vec4s, x, y, z, heading (over 50: none)
+    sock: [number, number, number, number];      // the windsock's pole: x, ground y, z, its height
+    trail: Float32Array;                         // the grass it flattened: sixteen vec4s, x, z, how flat still, radius
+    wind: [number, number, number, number]; dust: [number, number, number, number]; nav: [number, number, number, number];
+    veh: V3;                                     // the aircraft's position, for taking its going off its pixels
   };
   /** Return On Investment's yard (scenes/fitout3d.ts): one world for both acts, in the scene's act-one units. Its own program (gfx3d/fitout.ts); its paint and lettering come through setPlat(). */
   fitout?: {
@@ -156,6 +173,7 @@ export interface Frame {
 const NONE4 = [0, 0, 0, 0], NO_CLODS = new Float32Array(64 * 4), NO_WAKE = new Float32Array(24 * 4), NO_BIRDS = new Float32Array(5 * 4);
 /** The survey level's land, laid out by src/survey/land.ts: n x n over its square and fn x fn over the far country (`box`: x0, z0, size). */
 export interface SurveyTex { n: number; land: Float32Array; box: [number, number, number]; fn: number; far: Float32Array; fbox: [number, number, number]; hmax: number; top: number; sea?: Float32Array }   // (sea: how open each cell is to the swell, n x n)
+export interface HoverTex { n: number; land: Float32Array; cover: Uint8Array; aux: Float32Array; oak: Float32Array; gn: number; box: [number, number, number]; top: number; oak0: [number, number]; oakY: [number, number]; path: Float32Array }
 export interface EyesTex { n: number; land: Float32Array; cover: Uint8Array; road: Float32Array; box: [number, number, number]; hmax: number; top: number }
 /** The textures of one stretch of road, laid out by src/drive/world.ts. */
 /** The map's textures, laid out by scenes/map3d.ts from the HD look's land (looks/map.ts). */
@@ -331,10 +349,12 @@ export class Engine {
   }
   /** Build the pursuit's program (once). */
   pursuit() { if (!this.progs.pursuit) this.progs.pursuit = this.program(PURSUIT, 'pursuit'); }
-  private et: Record<string, WebGLTexture> = {}; private eu?: EyesTex;
+  private et: Record<string, WebGLTexture> = {}; private eu?: EyesTex; private ht: Record<string, WebGLTexture> = {}; private hu?: HoverTex;
   private vt: Record<string, WebGLTexture> = {}; private vu?: SurveyTex; private vtN = 0;
   /** Build the eyes level's program (once; it throws if it does not compile). */
   eyes() { if (!this.progs.eyes) this.progs.eyes = this.program(EYES, 'eyes'); }
+  /** Build the hover level's program (once; it throws if it does not compile). */
+  hover() { if (!this.progs.hover) this.progs.hover = this.program(HOVER, 'hover'); }
   private svB?: Building;
   /** Hand the survey level's program to the graphics card and return at once: it is a big one, and the level lays out its land
    *  meanwhile. surveyReady() says, without waiting, whether survey() would now return at once (always true where the browser cannot say). */
@@ -431,6 +451,23 @@ export class Engine {
   hull() { if (!this.progs.hull) this.progs.hull = this.program(HULL, 'hull'); }
   /** Build the grey bar's program (once; it throws if it does not compile). */
   grain() { if (!this.progs.grain) this.progs.grain = this.program(GRAIN, 'grain'); }
+  /** Hand the hover level its land and its oaks. */
+  setHover(d: HoverTex) {
+    const gl = this.gl; this.hover(); this.hu = d;
+    const tex = (key: string, w: number, h: number, fmt: number, ifmt: number, type: number, data: ArrayBufferView, filter: number) => {
+      if (this.ht[key]) gl.deleteTexture(this.ht[key]);
+      const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.ht[key] = t;
+    };
+    tex('land', d.n, d.n, gl.RGBA, gl.RGBA32F, gl.FLOAT, d.land, gl.LINEAR);
+    tex('cover', d.n, d.n, gl.RGBA, gl.RGBA8, gl.UNSIGNED_BYTE, d.cover, gl.LINEAR);
+    tex('aux', d.n, d.n, gl.RGBA, gl.RGBA32F, gl.FLOAT, d.aux, gl.LINEAR);
+    tex('oak', d.gn * 2, d.gn, gl.RGBA, gl.RGBA32F, gl.FLOAT, d.oak, gl.NEAREST);
+    this.reset = true;
+  }
   /** Hand the eyes level its land. */
   setEyes(d: EyesTex) {
     const gl = this.gl; this.eyes(); this.eu = d;
@@ -545,6 +582,15 @@ export class Engine {
       uGround: pl.ground, uPlats: pl.plats, uFire: pl.fire, uSignA: pl.signA, uSignB: pl.signB, uSignUV: pl.signUV, uSignBox: pl.signBox, uSignT: [this.signT, 4], uPlatK: pl.k, uWxK: pl.wx, uWxH: pl.sky, uPipe: pl.pipe, uHero: pl.hero, uMoon: pl.moon || [0, 1, 0, 0], uDbg: (window as any).__platDbg || 0,
       uPrevT: [h0.tex, 14], uPrevCM: pv.m, uPrevEye: pv.eye || eye, uPrevTan: pv.tan || tan, uPrevOk: this.reset || !this.prev ? 0 : 1,
     }, ['uCloudN', 'uAtmN', 'uMode']); }
+    else if (f.hover && this.progs.hover && this.hu) { const hv = f.hover, E = this.ht, hu = this.hu; this.use('hover', {
+      uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.cam[0], f.cam[2]], uSun: f.sun,
+      uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: 0,
+      uCloudN: Math.round(24 + 24 * this.quality), uAtmN: Math.round(8 + 8 * this.quality), uN3: [this.n3, 0, true], uWx: [this.wx, 1], uN2: [this.n2, 2],
+      uWxK: [0.3, 1, 0.05, 0], uWxH: [0, 0, 0, 0], uAir: [0, 0, 0, 0],
+      uLandT: [E.land, 4], uCoverT: [E.cover, 5], uAuxT: [E.aux, 6], uOakT: [E.oak, 7], uLandB: [hu.box[0], hu.box[1], 1 / hu.box[2], hu.box[2]], uLandK: [hu.top, hu.oak0[0], hu.oak0[1], hu.gn], uOakK: [hu.oakY[0], hu.oakY[1], 0, 0], uPath: hu.path,
+      uCraft: hv.craft, uCraftM: hv.craftM, uCraftK: [hv.craftK[0], hv.craftK[1], hv.craftK[2], this.quality], uDbg: (window as any).__hvDbg || 0, uCraft2: hv.craft2, uMats: hv.mats, uMatK: hv.matK,
+      uGate: hv.gate, uGateH: hv.gateH, uGateY: hv.gateY, uPole: hv.pole, uCow: hv.cow, uCowA: hv.cowA, uCamp: hv.camp, uWake: hv.trail, uTank: hv.tank, uBale: hv.bale, uSock: hv.sock, uEgg: hv.egg, uFence: hv.fence, uWind: hv.wind, uDust: hv.dust, uNav: hv.nav,
+    }, ['uCloudN', 'uAtmN', 'uMode']); }
     else if (f.eyes && this.progs.eyes && this.eu) { const ey = f.eyes, E = this.et, eu = this.eu; this.use('eyes', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.cam[0], f.cam[2]], uSun: f.sun,
       uMode: 0, uSite: [0, 0, 0, -1], uSplash: -1, uShip: [1e6, 0, 0], uSea: 0,
@@ -596,8 +642,8 @@ export class Engine {
     const camD = sub(f.cam, pv.cam), worldD: V3 = [camD[0] + f.speed[0] * 1000 * dt, camD[1] - f.drop * dt, camD[2] + f.speed[1] * 1000 * dt];
     // the survey's bike goes through the world with the camera after it: how far it went since the last frame drawn, so TAA and the
     // lens take that off its pixels (none after a cut, or a jump of more than 4 m: it was put somewhere new)
-    const sb = f.survey && f.survey.bike[0] < 1e5 ? f.survey.bike : undefined, pb = this.prevBike;
-    let vehD = [0, 0, 0, f.survey ? 1 : 0];
+    const sb = f.survey && f.survey.bike[0] < 1e5 ? f.survey.bike : f.hover ? f.hover.veh : undefined, pb = this.prevBike;
+    let vehD = [0, 0, 0, f.survey || f.hover ? 1 : 0];
     if (sb && pb && !this.reset) { const d = [sb[0] - pb[0], sb[1] - pb[1], sb[2] - pb[2]]; if (Math.hypot(d[0], d[1], d[2]) < 4) vehD = [d[0], d[1], d[2], 1]; }
     this.use('taa', { uCur: [st.tex, 0], uHist: [h0.tex, 1], uCurRes: [st.w, st.h], uJit: jit, uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uAspect: W / H, uReset: this.reset ? 1 : 0, uVehD: vehD });
     this.draw(h1); this.prev = { m, cam: f.cam, eye, tan }; this.prevBike = sb ? [sb[0], sb[1], sb[2]] : undefined; this.reset = false;
@@ -607,7 +653,7 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hull || f.grain || f.fitout || f.survey ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hover || f.hull || f.grain || f.fitout || f.survey ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
       uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0], uVehD: vehD });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }
@@ -641,6 +687,7 @@ export class Engine {
    *  A change is judged a block later (the next block still has it settling in). A step down that brings no gain means the
    *  time goes elsewhere (the game's own code, another tab): fewer pixels would only blur the picture, so it is taken back,
    *  and tried again later. `beat` is the screen's refresh: the shortest middle time of a block seen so far.
+   *  A block is late past 1.1 of the refresh (1.2 until 13 Dec 2026, which let a 60 Hz phone miss one frame in five unanswered: 50 fps).
    *  Measured headless on an M4 Pro with the timer hidden (Dec 2026): four times the ride's GPU work drops it from 0.65 to
    *  0.28 in 10 s and lifts 28 fps to 90; 25 ms of extra script per frame leaves it where it was; both return in about 80 s. */
   private beat = 0; private onTime = 0; private calm = 4; private raised = 0; private stepped = 0; private futile = 0; private before: [number, number] = [0, 0]; private settle = 0;
@@ -654,7 +701,7 @@ export class Engine {
     if (this.raised) this.raised++;
     if (this.settle > 0) { this.settle--; return; }   // the block after a change still has the change in it (new targets, frames in flight)
     if (this.futile > 0) { this.futile--; return; }
-    if (slow > this.beat * 1.2) {
+    if (slow > this.beat * 1.1) {
       if (this.stepped && slow > this.stepped * 0.93) { [this.scale, this.quality] = this.before; this.stepped = 0; this.futile = 40; return; }   // the last step down did not help: take it back, and hold for a while
       this.before = [this.scale, this.quality];
       if (this.scale > 0.28) this.scale = Math.max(0.28, this.scale * Math.max(0.75, Math.sqrt(this.beat / slow)));

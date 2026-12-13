@@ -6,7 +6,7 @@ import './style.css';
 import { W, H, initInput, save, resetSave, closeCard, SCENE_FOR, PATCHES, speed, trackRun, overlayOpen, noteLevelGfx, pageLinks } from './core';
 import { makeArt, drawnWhenAsked, D } from './art';
 import { makeBackdrops } from './backdrops';
-import { recStream, unlock, audioState, renderMusic } from './audio';
+import { recStream, unlock, audioState, renderMusic, renderLoop, renderFx, setEvtolVoice, snd } from './audio';
 import { byId, LEVELS } from './content';
 import { MapScene, openLevel, freePlay } from './scenes/Map';
 import { PlatformScene } from './scenes/Platform';
@@ -39,6 +39,7 @@ import { DescentScene } from './scenes/Descent';
 import { CatchScene } from './scenes/Catch';
 import { DriveScene } from './scenes/Drive';
 import { EyesScene } from './scenes/Eyes';
+import { HoverScene } from './scenes/Hover';
 import { ResonanceScene } from './scenes/Resonance';
 import { SurveyScene } from './scenes/Survey';
 import { GrainScene } from './scenes/Grain';
@@ -64,7 +65,7 @@ Promise.all(['500', '600', '700'].map((w) => document.fonts.load(`${w} 16px "Cha
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, fullscreenTarget: 'stage' },
     render: { antialias: true, roundPixels: false, transparent: true }, // a canvas that can be clear: the XG map shows the 3D picture under it (scenes/map3d.ts); every scene still clears it to the colour below
     physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 620 } } },
-    scene: [Boot, TitleScene, MapScene, PlatformScene, LaunchScene, HotfireScene, HeliScene, OrbitRaiseScene, SprintScene, FaultFinderScene, SplashdownScene, CruiseScene, CountdownRaceScene, RideScene, OrbitOpsScene, DualCountScene, ArcLabScene, EditBayScene, SlotFinderScene, HatTrickScene, FitOutScene, SandbarScene, ChillDownScene, DescentScene, CatchScene, DriveScene, WhiteboardScene, RoadTripScene, PursuitScene, EyesScene, ResonanceScene, GrainScene, SurveyScene],
+    scene: [Boot, TitleScene, MapScene, PlatformScene, LaunchScene, HotfireScene, HeliScene, OrbitRaiseScene, SprintScene, FaultFinderScene, SplashdownScene, CruiseScene, CountdownRaceScene, RideScene, OrbitOpsScene, DualCountScene, ArcLabScene, EditBayScene, SlotFinderScene, HatTrickScene, FitOutScene, SandbarScene, ChillDownScene, DescentScene, CatchScene, DriveScene, WhiteboardScene, RoadTripScene, PursuitScene, EyesScene, HoverScene, ResonanceScene, GrainScene, SurveyScene],
   });
   const opaque = () => { const r = game.renderer as any; if (r?.config) r.config.backgroundColor = Phaser.Display.Color.ValueToColor('#05060c'); };
   if (game.renderer) opaque(); else game.events.once('boot', opaque);
@@ -123,6 +124,9 @@ Promise.all(['500', '600', '700'].map((w) => document.fonts.load(`${w} 16px "Cha
     scene: () => game.scene.getScenes(true)[0],
     // Dev-only: render a soundtrack offline to recordings/<name>.wav, e.g. renderMusic('synthwave', [['map', 4], ['launch', 4, 0], ['launch', 4, 1], ['launch', 8, 2]], 'preview')
     renderMusic: import.meta.env.DEV ? async (track: string, plan: [string, number, number?][], name: string, tail?: number) => { const wav = await renderMusic(track, plan, tail); await fetch(`/__rec?ext=wav&name=${name}`, { method: 'POST', body: wav }); return `saved ${name}.wav, ${(wav.size / 192000).toFixed(1)} s`; } : undefined,
+    // Dev-only: an engine loop rendered offline to recordings/<name>.wav, driven by [seconds, level, tone] points; the eVTOL's voice is picked first (A, B, C)
+    renderFx: import.meta.env.DEV ? async (what: 'chime', name: string) => { const wav = await renderFx((i) => (snd as any)[what](i), [0.1, 0.8, 1.5, 2.2, 2.9, 3.6, 4.3], 6); await fetch(`/__rec?ext=wav&name=${name}`, { method: 'POST', body: wav }); return `saved ${name}.wav`; } : undefined,
+    renderLoop: import.meta.env.DEV ? async (kind: string, plan: [number, number, number][], dur: number, name: string, voice?: 'A' | 'B' | 'C') => { if (voice) setEvtolVoice(voice); const wav = await renderLoop(kind as never, plan, dur); await fetch(`/__rec?ext=wav&name=${name}`, { method: 'POST', body: wav }); return `saved ${name}.wav`; } : undefined,
     go: (id: string) => { closeCard(); const d = byId(id); game.scene.getScenes(true).forEach((s) => s.scene.stop()); game.scene.start(SCENE_FOR[d.mechanic!], { def: d }); },
   };
 });

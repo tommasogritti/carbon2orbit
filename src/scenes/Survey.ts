@@ -15,7 +15,7 @@ import { RideScore } from '../survey/score';
 import { BikeSound } from '../survey/engine';
 import { landBox } from '../survey/minimap';
 import { TOUCH } from './guide';
-import { LoadCard, fullMap } from './surveyLoad';
+import { surveyCard, surveyMap, fullMap } from './surveyLoad';
 /** How many sets of rings the water keeps, and for how long each (s): see stir. */
 const WAKES = 24, WAKE_T = 3.2;
 /** The map in the corner: the whole land, in a box this many game units on its longer side. */
@@ -131,13 +131,13 @@ export class SurveyScene extends Phaser.Scene {
     // (a level left and started again while this one loads must not find it finishing behind its back)
     const data = DATA[this.p.data || 'mahia'] || DATA.mahia, run = ++this.run, stale = () => run !== this.run || !this.scene.isActive();
     // while it loads, a card (surveyLoad.ts): the job, a tip, the land's map once it is laid out, and how far it has got
-    const n = this.p.marks.length, card = new LoadCard(this, this.def, data.credit, `Ride to the ${(COUNT[n] || String(n)).toLowerCase()} survey marks, in any order, then to the site, and drive in the stake.`);
+    const n = this.p.marks.length, card = surveyCard(this, this.def, data.credit, `Ride to the ${(COUNT[n] || String(n)).toLowerCase()} survey marks, in any order, then to the site, and drive in the stake.`);
     this.time.delayedCall(60, async () => {
       try {
         this.eng = getEngine(); this.eng.surveyStart();   // the picture's program compiles while the land is fetched and laid out
         const raw = (await data.load()).default as unknown as Raw; if (stale()) return;
         card.stage(1);
-        this.land = await buildLandOff(raw, clearOf(this.p)); if (stale()) return; this.mapFull = fullMap(this.land); card.map(this.land, this.p, this.mapFull);
+        this.land = await buildLandOff(raw, clearOf(this.p)); if (stale()) return; this.mapFull = fullMap(this.land); surveyMap(card, this.land, this.p, this.mapFull);
         card.stage(2);
         while (!this.eng.surveyReady()) { await new Promise((r) => setTimeout(r, 40)); if (stale()) return; }
         card.stage(3); await card.shown(); if (stale()) return;
