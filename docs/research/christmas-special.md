@@ -1,6 +1,6 @@
 # Christmas special: "Sleigh Stage" (design, 15 Dec 2026)
 
-A seasonal bonus level in three parts: a summer-Christmas run at Māhia, a gift-delivery launch where the kick stage is the sleigh, and a link that sends a gift to a friend. Status: **step 1 built (15 Dec 2026); steps 2–5 to do.** Target: live on carbon2orbit.com by 20 December.
+A seasonal bonus level in three parts: a summer-Christmas run at Māhia, a gift-delivery launch where the kick stage is the sleigh, and a link that sends a gift to a friend. Status: **steps 1 and 2 built (15 Dec 2026); steps 3–5 to do.** Target: live on carbon2orbit.com by 20 December.
 
 ## 1. What it is, and what it is not
 
@@ -53,8 +53,8 @@ After the result card, a **"Send a gift"** card appears:
 `g` is the gift id, from a fixed list. `m` and `f` are the message and the from-name, `s` the stars and `c` the chimneys hit.
 
 - It goes in the **fragment** (`#`), which browsers never send to the server or to Cloudflare Web Analytics, so the message stays between the two people.
-- **When the recipient opens the link,** boot sees `#gift=`, skips the title screen and shows a card: *Sam launched you something.* Then it plays the same launch with the gift as the payload, flown by the level's own bot (`auto`) at double speed with a skip button, so there's no need to record or replay inputs. The kick stage releases the gift over the recipient's chimney, it unwraps, and the message appears.
-- The recipient gets two buttons: **Send one back** (to Act 1, or straight to Act 3 if they've played it) and **Play the game** (the title screen).
+- **When the recipient opens the link,** boot sees `#gift=` and opens the title screen with a card on it: *Sam launched you something.* Then it plays the same launch with the gift as the payload, flown by the level's own bot (`auto`) at double speed with a skip button, so there's no need to record or replay inputs. The kick stage releases the gift over the recipient's chimney, it unwraps, and the message appears.
+- The recipient gets two buttons: **Send one back** (the map, opened on Sleigh Stage's intro card) and **Play the game** (the title screen). Both clear the fragment.
 - **Safety:** the message is shown with `textContent` only, so no HTML and no links. Control characters are stripped and the length is clamped on decode. A malformed or unknown payload falls back to the title screen. No real person is named or depicted in any gift.
 
 ## 3. What makes people share it
@@ -68,7 +68,7 @@ After the result card, a **"Send a gift"** card appears:
 ## 4. Where it sits
 
 - **List:** `SEASONAL` in `src/content.ts` (with `inSeason()` and the level's `season: 12`), parent `its-business-time`, at map (275, 255), at sea east of Māhia and at least 17 units from every other node. `byId` finds it, so `?level=sleigh-stage` works. It is left out of `ALL()`.
-- **When it shows:** from 1 to 31 December (local date), and only once `its-business-time` is open. A new player would not reach it for several levels, so step 2 adds a December entry point on the title screen next to the gift links. It always shows in developer mode and always opens with `?level=sleigh-stage`. Outside December the node is hidden, but gift links still open, so late opens work.
+- **When it shows:** from 1 to 31 December (local date), and only once `its-business-time` is open. A new player would not reach it for several levels, so in December the title screen has a line, "HOLIDAY SPECIAL: SLEIGH STAGE · PRESS X" (click or X), that opens its intro card. It always shows in developer mode and always opens with `?level=sleigh-stage`. Outside December the node is hidden, but gift links still open, so late opens work.
 - **On the map** (`src/scenes/Map.ts`, `festive()`): a red-and-green trail, a gold glow and a HOLIDAY SPECIAL label. It has its own entry in the free-play list, a HOLIDAY SPECIAL badge on the intro card (`.k-holiday` in `src/style.css`), and "HOLIDAY LAUNCH CONTROL" on the node's line.
 - **Graphics:** in HD the LC-1 evening look `lc1-desert` (`EVE_LOOK` in `src/gfxTiers.ts`, flown as `dusk`); in XG the 3D site at dusk.
 - **Sources** for the intro and fact cards: Te Ara or Wikipedia on the pōhutukawa, the existing LC-1 and Curie sources, and one December fact already sourced in `content.ts`, "Running Out Of Fingers", Electron's 10th flight, in December 2019.
@@ -76,7 +76,18 @@ After the result card, a **"Send a gift"** card appears:
 ## 5. Build order (each step ends playable)
 
 1. ~~Level def, the December gate, and Act 2 with gifts as plain deploys.~~ **Done 15 Dec 2026.** The bot finishes with three stars in SD and in XG (`?level=sleigh-stage&auto=1&fast=8`), and `its-business-time` still gets three. `npm run build` and `npm run readme -- --check` pass. Act 2 is the whole level for now. Act 1 is chained in front with `params.then` in step 3.
-2. Gift link encode and decode, the recipient view (bot flight plus unwrap card), and share or copy.
+2. ~~Gift link encode and decode, the recipient view (bot flight plus unwrap card), and share or copy.~~ **Done 15 Dec 2026**, in `src/gift.ts`:
+   - **Link.** `#gift=` + base64url JSON `{ v, g, m, f, s }`. The chimney count `c` is left for step 4. Gift ids follow the level's deploy list: pavlova, marmite, jandals, rutherford, jersey, socks.
+   - **Wiring.** Core reaches the gift code through `hooks` in `src/core.ts`, so it never imports `gift.ts`. `finish()` ends a watched flight (`def._gift`) on the unwrap card, saving and counting nothing. A level with `params.gifts` offers **Send a present** first on its result card.
+   - **Watching.** The launch bot runs whenever `def._gift` is set (`AUTO` in `Launch.ts`), at ×4 through `watchAt()`, which is not saved. A **Skip to the present** button sits over the flight.
+   - **Sharing.** On touch screens it uses `navigator.share`; elsewhere it copies to the clipboard. If both fail, the link is on the card to copy.
+   - **Presents.** Each one is drawn in code (`presentPic`).
+   - **Tested** in a hidden Browser pane with `fast`:
+     - send, then open the link, watch, unwrap and send one back, in SD; watch in XG; and skip during the flight;
+     - a message with HTML and a U+202E override, which comes out as plain text with the override gone;
+     - out-of-range stars (clamped) and a broken payload (the title screen, with the fragment cleared);
+     - the bots for Sleigh Stage and It's Business Time: three stars each, and It's Business Time has no send button.
+   - **Not yet tested:** a real phone's share sheet, and how long the flight takes to watch at ×4 in a visible tab (estimated at under a minute).
 3. Act 1, the `mahia-xmas` theme: re-dressed layers, props, and the seagull and pavlova.
 4. Chimney windows (`over`) in the deploy step, with `npm run sim` checked.
 5. The festive OG image and the bells music variant. The clip export is a stretch.

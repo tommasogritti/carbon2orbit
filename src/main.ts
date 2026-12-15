@@ -8,6 +8,7 @@ import { makeArt, drawnWhenAsked, D } from './art';
 import { makeBackdrops } from './backdrops';
 import { recStream, unlock, audioState, renderMusic, renderLoop, renderFx, setEvtolVoice, snd } from './audio';
 import { byId, LEVELS } from './content';
+import { giftAtBoot } from './gift';
 import { MapScene, openLevel, freePlay } from './scenes/Map';
 import { PlatformScene } from './scenes/Platform';
 import { LaunchScene } from './scenes/Launch';
@@ -53,7 +54,9 @@ class Boot extends Phaser.Scene {
     noteLevelGfx(this.game); // every scene exists by now
     const q = new URLSearchParams(location.search);
     const lvl = q.get('level');
-    if (lvl && byId(lvl)) this.scene.start(SCENE_FOR[byId(lvl).mechanic!], { def: byId(lvl) });
+    const gift = giftAtBoot();
+    if (gift) this.scene.start('Title', { gift }); // a gift link: the title screen, opened on the present's card
+    else if (lvl && byId(lvl)) this.scene.start(SCENE_FOR[byId(lvl).mechanic!], { def: byId(lvl) });
     else if (q.has('notitle')) this.scene.start('Map', { title: false });
     else this.scene.start('Title');
   }

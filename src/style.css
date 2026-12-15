@@ -199,3 +199,15 @@ body.touch.tray #speed span { min-width: 30px; padding: 0; display: flex; flex-d
 body.touch.tray #speed span small { min-height: 0; }
 body.touch.tray #speed span small:empty { display: none; }
 body.touch.tray #gfx { right: 148px; } body.touch.tray #track { right: 186px; } body.touch.tray #full { right: 224px; }
+
+/* the holiday special's gift cards (src/gift.ts) */
+.card .gift { display: flex; gap: 18px; align-items: center; }
+.card .gift img { width: 150px; height: 150px; flex: none; }
+.card .gift-msg { font-size: 22px; line-height: 1.3; color: #fff; font-family: "Chakra Petch", system-ui, sans-serif; overflow-wrap: anywhere; }
+.card .gift-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.card button.pick.gift-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; }
+.card button.pick.gift-pick img { width: 64px; height: 64px; }
+.card button.pick.gift-pick.on { outline: 2px solid #ffd36a; background: #2a2f45; }
+.card .lb-name input#gift-m, .card .lb-name input#gift-f, .card .lb-name input#gift-url { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 0; }
+#gift-skip { position: absolute; right: 12px; bottom: 12px; z-index: 4; font: 700 14px "Chakra Petch", system-ui, sans-serif; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,.3); background: rgba(12,15,26,.85); color: #ffd36a; cursor: pointer; }
+@media (max-width: 560px) { .card .gift { flex-direction: column; } }

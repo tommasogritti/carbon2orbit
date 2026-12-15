@@ -30,6 +30,8 @@ export interface LevelDef {
   params?: any;
   /** Set by the engine while a level in several acts is being played (see `then` in core.finish): the worst stars so far, and whether the egg has been earned. */
   _stars?: number; _egg?: boolean;
+  /** Set while a holiday special's gift link is being watched (src/gift.ts): the bot flies it, and it ends on the unwrapping. */
+  _gift?: { v: 1; g: string; m: string; f: string; s: number };
 }
 /** How many easter eggs a level holds. */
 export const eggsIn = (d: LevelDef) => (d.egg ? 1 : 0) + (d.egg2 ? 1 : 0);
@@ -1230,6 +1232,7 @@ export const SEASONAL: LevelDef[] = [
     params: {
       vehicle: 'electron', site: 'mahia', dusk: true, goal: { orbit: true, orbit_km: 500, inject_km: 210 }, twist: 'kick-stage', payload: 'Presents · six gifts',
       deploy: ['Pavlova · Gisborne', 'Marmite · Wairoa', 'Jandals · Dunedin', 'Toy Rutherford · Auckland', 'Jersey · Long Beach', 'Socks · Wallops Island'],
+      gifts: true, // after it: the send-a-present card (src/gift.ts)
       sail: 'The sack · it stays on the sleigh', sailNote: 'The empty sack stayed on the kick stage, ready for next year.',
     },
   },

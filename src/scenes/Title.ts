@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { W, H, T, just, img, cam, hotkeys, overlayOpen, free, xgOn } from '../core';
-import { freePlay } from './Map';
+import { freePlay, openLevel } from './Map';
+import { SEASONAL, inSeason } from '../content';
+import { receiveGift, Gift } from '../gift';
 import { S } from '../art';
 import { music, stopLoops, snd } from '../audio';
 import { VERSION, SEASON } from '../version';
@@ -18,13 +20,14 @@ export class TitleScene extends Phaser.Scene {
   /** In XG, what stands in for the 3D picture until it is up (night()). */
   wait?: Phaser.GameObjects.Image[];
   constructor() { super('Title'); }
-  create() {
+  create(data?: { gift?: Gift }) {
     cam(this); this.t = 0; this.leaving = false;
     this.hf = this.rocket = this.flame = this.smoke = this.body = this.tags = this.wait = undefined; // Phaser keeps the scene between starts: nothing of the last picture (G from HD to XG) may be left
     stopLoops(); music.play('map');
     this.x3 = xgOn() && !Title3D.broken ? this.make3d() : undefined;
     if (!this.x3) this.world(); else { this.night(); this.star(); }
     this.words();
+    if (data?.gift) receiveGift(this, data.gift);
   }
   /** The 3D title, or nothing if the renderer cannot start here (then the title is the HD one). */
   make3d() { try { return new Title3D(this, (ms) => this.dawn(ms)); } catch (e) { console.error(e); return undefined; } }
@@ -94,11 +97,20 @@ export class TitleScene extends Phaser.Scene {
     T(this, 6, H - 5, `v${VERSION} · season ${SEASON}`, '#8fa3c8', 4.8, '700').setOrigin(0, 1).setShadow(0, 1, '#000000', 3);
     T(this, W / 2, H - 5, 'H controls   L leaderboard   C credits   F full screen   M sound', '#b8c6e6', 4.8, '700').setOrigin(0.5, 1).setShadow(0, 1, '#000000', 3);
     T(this, W - 6, H - 5, 'Not affiliated with Rocket Lab', '#8fa3c8', 4.8, '700').setOrigin(1, 1).setShadow(0, 1, '#000000', 3);
+    // in its month, a holiday special has a way in from here, so a new player need not walk the map to reach it
+    const special = SEASONAL.find((d) => inSeason(d));
+    if (special) {
+      const open = () => { if (!overlayOpen()) { snd.select(); openLevel(this, special); } };
+      const s = T(this, W / 2, 162, `HOLIDAY SPECIAL: ${special.title.toUpperCase()} · PRESS X`, '#ffd36a', 6.2, '700').setOrigin(0.5).setLetterSpacing(0.6).setShadow(0, 1, '#000000', 4).setInteractive({ useHandCursor: true });
+      s.on('pointerdown', open);
+      this.tweens.add({ targets: s, scale: 1.05, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      hotkeys.KeyX = open;
+    }
     hotkeys.KeyL = () => showBoard();
     hotkeys.KeyC = () => showCredits(this.game);
     hotkeys.KeyP = () => freePlay(this.game);
-    this.events.once('shutdown', () => { hotkeys.KeyL = undefined; hotkeys.KeyC = undefined; hotkeys.KeyP = undefined; });
-    this.input.on('pointerdown', () => this.start());
+    this.events.once('shutdown', () => { hotkeys.KeyL = undefined; hotkeys.KeyC = undefined; hotkeys.KeyP = undefined; hotkeys.KeyX = undefined; });
+    this.input.on('pointerdown', (_p: unknown, over: unknown[]) => { if (!over.length) this.start(); }); // a click on the holiday line opens that instead
     if (hf) { hf.shade(this.body!, 4, 2); hf.tag(this.tags!); hf.set({ x: this.rocket!.x, y: this.rocket!.y, on: 0 }); hf.ready({ hud: this.children.list.slice(worldN) }); }
   }
   /** One climb, bottom-left to top-right, then again after a pause. */

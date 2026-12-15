@@ -333,7 +333,10 @@ function toggleGfx(game: Phaser.Game) {
 export const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
 const SPEED_KEY = 'carbon-to-orbit-speed';
 let speedIx = (() => { try { const i = SPEEDS.indexOf(Number(localStorage.getItem(SPEED_KEY))); return i < 0 ? 2 : i; } catch { return 2; } })();
-export const speed = () => SPEEDS[speedIx];
+/** A speed set by the game rather than the player, while a gift link's launch is watched (src/gift.ts); 0 = none. Not saved. */
+let watchSpeed = 0;
+export function watchAt(v: number) { watchSpeed = v; }
+export const speed = () => watchSpeed || SPEEDS[speedIx];
 const pct = (f: number) => (f === 1 ? 'score ×1' : `score ×${f}`);
 function showSpeed() {
   const el = document.querySelector('#speed span'); if (!el) return;
@@ -448,10 +451,13 @@ export function who(s: Phaser.Scene, def: LevelDef, x: number, y: number, young 
   return parts as Phaser.GameObjects.GameObject[];
 }
 
+/** What src/gift.ts plugs into the end of a level, so that core does not import it: the unwrapping at the end of a watched gift, and the send card after a holiday special that offers one (`params.gifts`). */
+export const hooks: { giftArrived?: (scene: Phaser.Scene, g: NonNullable<LevelDef['_gift']>) => void; sendGift?: (scene: Phaser.Scene, stars: number, back: () => void) => void } = {};
 /** Shared end-of-level flow: save, show the result card, return to the map. */
 export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean; stars?: number; title: string; text: string; egg?: boolean; egg2?: boolean; secret?: boolean }) {
   // A level can be told in several acts: `params.then` names the next mechanic and its params. A successful act hands
   // over to the next one with a short card in between; stars are the worst of the acts, and nothing is saved until the last.
+  if (def._gift && hooks.giftArrived) return void hooks.giftArrived(scene, def._gift); // a gift link, watched: nothing is saved or counted
   const nxt = def.params?.then as { mechanic: string; params: any; intro?: string; how?: string } | undefined;
   if (r.success && nxt) {
     stopLoops(); music.stop(0.3);
@@ -489,7 +495,8 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
   const html = `${r.success ? patchImg(def.id) : ''}<div class="kicker">${def.title.toUpperCase()} · ${r.success ? 'MISSION SUCCESS' : 'ANOMALY'}</div><h1>${r.title}</h1>${stars}<p>${r.text}</p>${r.success ? `<p class="fact"><b>What really happened:</b> ${def.after}</p>` : ''}${speedLine}${r.success ? watchLink(def) : ''}${egg}${r.success ? secret : ''}`;
   const back = () => scene.scene.start('Map', { title: false }); // without data Phaser reuses the boot data and the title card comes back
   const retry = () => scene.scene.start(scene.scene.key, { def });
-  showCard(html, r.success ? [{ label: 'Back to map', fn: back }, { label: 'Play again', fn: retry, alt: true }] : [{ label: 'Try again', fn: retry }, { label: 'Back to map', fn: back, alt: true }]);
+  const send = r.success && def.params?.gifts && hooks.sendGift ? [{ label: 'Send a present', fn: () => hooks.sendGift!(scene, r.stars || 1, back) }] : [];
+  showCard(html, r.success ? [...send, { label: 'Back to map', fn: back, alt: !!send.length }, { label: 'Play again', fn: retry, alt: true }] : [{ label: 'Try again', fn: retry }, { label: 'Back to map', fn: back, alt: true }]);
   (window as any).__g2o.last = { id: def.id, ...r };
   setTimeout(() => (window as any).__g2o.recStop?.(), 2200); // dev recorder, if running: leave room for the jingle
 }

@@ -10,7 +10,9 @@ import { can3d } from '../gfx3d/engine';
 import { Launch3D, SITES_3D } from './launch3d';
 import { launchLook } from '../gfxTiers';
 
-const AUTO = new URLSearchParams(location.search).has('auto');
+/** The autopilot: `?auto` (the level's bot), or a gift link being watched (src/gift.ts). Set again by each start of the scene. */
+const AUTO_URL = new URLSearchParams(location.search).has('auto');
+let AUTO = AUTO_URL;
 const DEG = Math.PI / 180, RX = 154; // the rocket's screen column
 const gY = (a: number) => 70 * Math.log2(1 + a * 1.5); // screen offset of the ground at altitude a (km)
 const km = (m: number) => (m / 1000).toFixed(0);
@@ -55,6 +57,7 @@ export class LaunchScene extends Phaser.Scene {
   dep?: { i: number; ang: number; rate: number; since: number; rushed: number; names: string[]; icon: Phaser.GameObjects.Image; g: Phaser.GameObjects.Graphics; sail?: boolean; end: number };
   constructor() { super('Launch'); }
   init(d: { def: LevelDef }) {
+    AUTO = AUTO_URL || !!d.def._gift;
     this.def = d.def; this.p = d.def.params; this.v = L.VEHICLES[this.p.vehicle]; this.ung = !!this.v.unguided;
     this.ended = false; this.kick = undefined; this.streaks = []; this.clouds = []; this.lab = []; this.val = []; this.poll = []; this.tl = [];
     this.count = 12; this.pollT = 0; this.holdT = 0; this.missed = false; this.scrubbed = !this.p.scrub; this.lastC = 99; this.warp = 1; this.trail = []; this.trailT = 0; this.said = {}; this.alarmT = 0; this.why = ''; this.sawQ = 0; this.seco0 = undefined; this.stageDelay = 0; this.aftsT = 0; this.aftsMin = 1; this.aftsTxt = undefined; this.pi = 0; this.planLog = []; this.planBot = { burning: false, t: 0 };
