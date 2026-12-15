@@ -310,6 +310,8 @@ The draft therefore has every row playable except the locked Neutron teaser: 6 p
 
 Dates in the table are UTC dates; where the local date differs (Pics Or It Didn't Happen was the morning of 5 July at Māhia; Scout's Arrow was the evening of 17 June at Wallops) the level text says so.
 
+**Holiday specials (added 15 Dec 2026).** These are not chapters and have no row above. They sit in `SEASONAL` in `src/content.ts`, not in `BONUS`. A special hangs off its parent node during its `season` month, once that node is open (always in developer mode, and always with `?level=<id>`). It is left out of `ALL()`, so it never counts toward stars, points or the leaderboard, and adding or removing one needs no season bump. Its intro card carries a HOLIDAY SPECIAL badge and says that nothing in it happened, but every fact it states still has a source (X4). The first is `sleigh-stage`, "Sleigh Stage": a Christmas Eve launch from LC-1 at dusk, in which the kick stage hands out six presents. It branches off `its-business-time`. Its design and the steps still to build are in `docs/research/christmas-special.md`.
+
 ### 9.1 Easter-egg and lore bank (use these; add sources when used)
 
 - **People:** Peter Beck (curly hair, black tee; never went to university; toolmaker apprentice; knighted 2024); Kerryn Morris; Mark Rocket; Sir Stephen Tindall; Sir Michael Fay; Vinod Khosla; Ky "Rocketman" Michaelson; Adam Spice (CFO); the launch webcast hosts.

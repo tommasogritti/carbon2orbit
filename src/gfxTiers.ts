@@ -36,6 +36,7 @@ const EVE_LOOK: Record<string, string> = {
   'lc-2': 'wallops-dusk',
   haste: 'wallops-night',
   'paschens-law': 'lc1-desert',
+  'sleigh-stage': 'lc1-desert', // the holiday special: a midsummer evening at LC-1
 };
 /** The hi-fi look a launch takes (a key of `LOOKS`), or undefined for the plain look. */
 export function launchLook(id: string, p: { site?: string; night?: boolean; dusk?: boolean }) {

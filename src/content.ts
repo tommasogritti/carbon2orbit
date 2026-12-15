@@ -6,6 +6,7 @@ export interface LevelDef {
   kind: Kind;
   mechanic?: 'hover' | 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
   parent?: string; // bonus nodes only: the map node they branch from
+  season?: number; // holiday specials (SEASONAL): the month, 1–12, in which the node is on the map
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
   status: 'flown' | 'in-progress' | 'announced';
   title: string;
@@ -1211,5 +1212,29 @@ export const PEOPLE: LevelDef[] = [
     sources: ['https://rocketlabcorp.com/about/team/', 'https://rocketlabcorp.com/updates/rocket-lab-appoints-adam-spice-as-chief-financial-officer', 'https://www.maxlinear.com/news/press-releases/2018/maxlinear-announces-the-departure-of-its-cfo-and-r', WP + 'Rocket_Lab'],
   },
 ];
+/**
+ * Holiday specials: not chapters. Nothing in them happened, and each says so on its intro card; the facts on its cards are
+ * still sourced. A special is on the map only in its `season` month (always with `?level=<id>`, and in developer mode),
+ * and it is left out of ALL(), so it never counts toward stars, points or the leaderboard's maximum.
+ * Design: docs/research/christmas-special.md.
+ */
+export const SEASONAL: LevelDef[] = [
+  {
+    id: 'sleigh-stage', kind: 'launch', mechanic: 'launch', status: 'flown', parent: 'its-business-time', season: 12,
+    title: 'Sleigh Stage', date: '2026-12-24', place: 'LC-1, Māhia · a holiday special', map: { x: 275, y: 255 },
+    intro: 'A holiday special: nothing in it happened, though the facts on the cards did. It is Christmas Eve on the Māhia Peninsula, and in Aotearoa that means summer: a long warm evening, the pōhutukawa red along the cliffs, and a sack of presents under Electron’s fairing. Tonight the kick stage is the sleigh. Get the presents to orbit and hand out every one.',
+    how: 'Fly it as you always do: Enter holds the count, ← → on the flight-director cue, ↑ ↓ throttle through Max-Q, Space for each sequence event, Enter for SECO at 500 km apogee, hold Space to circularise with Curie at apogee, Enter when the orbit is round. Then hand out the presents: ← → turn the kick stage until the white dispenser line sits on the green marker, let the body rate settle, and Space releases the next gift. Every release kicks the stage, so steady it again. A gift released off the line costs a star.',
+    fact: 'The pōhutukawa flowers in December, which is why New Zealanders call it their Christmas tree. Electron has launched in December before: its tenth flight, “Running Out Of Fingers”, lifted off from Māhia on 6 December 2019.',
+    after: 'Nothing: Electron has never carried presents, and Curie, the kick stage’s engine, has never pulled a sleigh. The rest is true. Christmas in New Zealand falls in summer, and Launch Complex 1 stands at the tip of the Māhia Peninsula, on the east coast of the North Island. A kick stage really does hand out its payloads one at a time, each in its own direction, as on “It’s Business Time” in November 2018. (The presents, the towns they are for, and the sack are the game’s own.)',
+    sources: [WP + 'Metrosideros_excelsa', WP + 'Christmas_in_New_Zealand', WP + 'Rocket_Lab_Launch_Complex_1', WP + 'List_of_Electron_launches', RL + 'missions/launches/its-business-time/'],
+    params: {
+      vehicle: 'electron', site: 'mahia', dusk: true, goal: { orbit: true, orbit_km: 500, inject_km: 210 }, twist: 'kick-stage', payload: 'Presents · six gifts',
+      deploy: ['Pavlova · Gisborne', 'Marmite · Wairoa', 'Jandals · Dunedin', 'Toy Rutherford · Auckland', 'Jersey · Long Beach', 'Socks · Wallops Island'],
+      sail: 'The sack · it stays on the sleigh', sailNote: 'The empty sack stayed on the kick stage, ready for next year.',
+    },
+  },
+];
+/** Whether a holiday special is on the map today (local date). */
+export const inSeason = (d: LevelDef, now = new Date()) => d.season === now.getMonth() + 1;
 export const ALL = () => [...LEVELS, ...BONUS, ...PEOPLE];
-export const byId = (id: string) => ALL().find((l) => l.id === id)!;
+export const byId = (id: string) => [...ALL(), ...SEASONAL].find((l) => l.id === id)!;

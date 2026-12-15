@@ -34,7 +34,7 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; height: calc(22px + env(
 .card .stars { font-size: 26px; color: #f2b632; letter-spacing: 4px; }
 .card ul, .card ol { margin: 0 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.5; }
 .card .badge { display: inline-block; font-family: "Chakra Petch", system-ui, sans-serif; font-weight: 700; font-size: 12px; padding: 3px 7px; margin-right: 6px; border-radius: 4px; color: #10131c; }
-.k-platform { background: #6fcf6f; } .k-launch { background: #ff7a5c; } .k-minigame { background: #f2d14a; } .k-card { background: #7fb4ff; } .k-locked { background: #8b93a7; } .k-person { background: #c9a8ff; } .k-free { background: #c9a8ff; }
+.k-platform { background: #6fcf6f; } .k-launch { background: #ff7a5c; } .k-minigame { background: #f2d14a; } .k-card { background: #7fb4ff; } .k-locked { background: #8b93a7; } .k-person { background: #c9a8ff; } .k-free { background: #c9a8ff; } .k-holiday { background: linear-gradient(90deg, #ff6b6b, #ffd36a); }
 /* the free-play list: every node as a button, grouped by kind */
 .card .picker h2 { font-family: "Chakra Petch", system-ui, sans-serif; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; color: #8d97b0; margin: 14px 0 6px; }
 .card .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }

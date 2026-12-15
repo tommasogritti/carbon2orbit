@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { W, H, T, just, save, persist, DEV, free, setFree, showCard, closeCard, overlayOpen, toast, srcLinks, watchLink, patchImg, cardPhoto, KIND_LABEL, SCENE_FOR, img, panel, hero, hotkeys, xgOn, gfxMode } from '../core';
 import { D, S, MAPW, MAPH, BUSTS, DIAGRAMS } from '../art';
-import { LEVELS, BONUS, PEOPLE, CHARACTERS, LevelDef, eggsIn } from '../content';
+import { LEVELS, BONUS, PEOPLE, SEASONAL, CHARACTERS, LevelDef, eggsIn, inSeason } from '../content';
 import { snd, music, stopLoops } from '../audio';
 import { tally, showBoard } from '../leaderboard';
 import { count } from '../stats';
@@ -23,14 +23,17 @@ export const isOpen = (i: number) => DEV || free.on || LEVELS.slice(0, i).every(
 const found = () => BONUS.filter((b) => DEV || free.on || save.unlocks[b.id]);
 /** People stand beside the path once you have reached the node they branch from. */
 const folk = () => PEOPLE.filter((p) => isOpen(LEVELS.findIndex((l) => l.id === p.parent)));
-const branches = () => [...found(), ...folk()];
+/** Holiday specials hang off their node in their month, once that node is open (developer mode: always). Never scored. */
+const festive = () => SEASONAL.filter((d) => isOpen(LEVELS.findIndex((l) => l.id === d.parent)) && (DEV || inSeason(d)));
+const isFestive = (d: LevelDef) => SEASONAL.includes(d);
+const branches = () => [...found(), ...folk(), ...festive()];
 const nodes = () => [...LEVELS, ...branches()];
 const parentOf = (b: LevelDef) => LEVELS.find((l) => l.id === b.parent)!;
 
 export function openLevel(scene: Phaser.Scene, def: LevelDef) {
   const locked = !playable(def);
   const kind = locked ? 'locked' : def.kind;
-  const head = `${patchImg(def.id)}<div class="kicker">${free.on ? '<span class="badge k-free">FREE PLAY</span>' : ''}<span class="badge k-${kind}">${locked ? 'COMING ' + def.date.toUpperCase() : KIND_LABEL[def.kind]}</span>${def.status === 'in-progress' ? '<span class="badge k-locked">STORY STILL UNFOLDING</span>' : ''}${def.date} · ${def.place}</div><h1>${def.title}</h1><p>${def.intro}</p><p class="fact"><b>Did you know?</b> ${def.fact}</p>`;
+  const head = `${patchImg(def.id)}<div class="kicker">${free.on ? '<span class="badge k-free">FREE PLAY</span>' : ''}${isFestive(def) ? '<span class="badge k-holiday">HOLIDAY SPECIAL</span>' : ''}<span class="badge k-${kind}">${locked ? 'COMING ' + def.date.toUpperCase() : KIND_LABEL[def.kind]}</span>${def.status === 'in-progress' ? '<span class="badge k-locked">STORY STILL UNFOLDING</span>' : ''}${def.date} · ${def.place}</div><h1>${def.title}</h1><p>${def.intro}</p><p class="fact"><b>Did you know?</b> ${def.fact}</p>`;
   const back = { label: 'Back to map', fn: () => {}, alt: true };
   if (def.kind === 'person') { // meeting someone: facts and a picture, never invented speech
     const pic = def.photo || (def.portrait !== undefined ? { file: '', page: '', src: BUSTS[def.portrait], caption: def.title + ', as drawn in the game.', credit: def.portraitCredit || 'Likeness from the photo on Rocket Lab’s team page; no freely licensed photo is available.' } : undefined);
@@ -91,14 +94,14 @@ export function showPicker(scene: MapScene) {
   const byKind = (): [string, LevelDef[]][] => [
     ['Platform levels', LEVELS.filter((d) => d.kind === 'platform')], ['Launch control', LEVELS.filter((d) => d.kind === 'launch')],
     ['Mini-games', LEVELS.filter((d) => d.kind === 'minigame')], ['Story cards', LEVELS.filter((d) => d.kind === 'card')],
-    ['Secrets', BONUS], ['People to meet', PEOPLE],
+    ['Secrets', BONUS], ['People to meet', PEOPLE], ...(festive().length ? [['Holiday special', festive()] as [string, LevelDef[]]] : []),
   ];
   const byDate = (): [string, LevelDef[]][] => { // one timeline, a heading per year; same-date nodes keep story order
-    const all = [...LEVELS, ...BONUS, ...PEOPLE].sort((a, b) => when(a) - when(b)), out: [string, LevelDef[]][] = [];
+    const all = [...LEVELS, ...BONUS, ...PEOPLE, ...festive()].sort((a, b) => when(a) - when(b)), out: [string, LevelDef[]][] = [];
     for (const d of all) { const y = year(d); if (out.at(-1)?.[0] === y) out.at(-1)![1].push(d); else out.push([y, [d]]); }
     return out;
   };
-  const kindName = (d: LevelDef) => (BONUS.includes(d) ? 'secret' : KIND_LABEL[d.kind].toLowerCase());
+  const kindName = (d: LevelDef) => (BONUS.includes(d) ? 'secret' : isFestive(d) ? 'holiday special' : KIND_LABEL[d.kind].toLowerCase());
   const list = () => (pickOrder === 'kind' ? byKind() : byDate())
     .map(([name, ds]) => `<h2>${name}</h2><div class="picks">${ds.map((d) => chip(d, pickOrder === 'kind' ? year(d) : kindName(d))).join('')}</div>`).join('');
   const seg = (o: typeof pickOrder, label: string) => `<button class="sort${pickOrder === o ? ' on' : ''}" data-order="${o}" aria-pressed="${pickOrder === o}">${label}</button>`;
@@ -179,6 +182,15 @@ export class MapScene extends Phaser.Scene {
       img(this, b.map.x, b.map.y, 'n_' + b.kind).setDepth(3);
       if (save.done[b.id]) lift(img(this, b.map.x + 6.5, b.map.y - 6.5, 'check').setDepth(4), -6.5);
       else lift(T(this, b.map.x, b.map.y + 13, 'SECRET', '#bfe9ff', 5, '700').setOrigin(0.5).setDepth(4).setShadow(0, 1, '#000', 2), 13);
+    }
+    for (const f of festive()) { // holiday specials: a red-and-green trail, a gold glow, and no stars to the leaderboard
+      const a = parentOf(f).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, f.map.x, f.map.y) / 5);
+      if (!x3?.skyTrail(a, f.map, 0xe8414a, 1)) for (let k = 1; k < n; k++) { const q = arc(a, f.map, k / n), c = k % 2 ? 0xe8414a : 0x4fc46a; pg.fillStyle(0x0b0c12, 0.5).fillCircle(q.x, q.y + 0.5, 1.3); pg.fillStyle(c).fillCircle(q.x, q.y, 0.95); lit?.fillStyle(c, 0.14).fillCircle(q.x, q.y, 2); }
+      const glow = img(this, f.map.x, f.map.y, 'puff').setScale(S * 2.2).setTint(0xffd36a).setBlendMode('ADD').setDepth(2);
+      this.tweens.add({ targets: glow, alpha: 0.35, scale: S * 2.8, duration: 700, yoyo: true, repeat: -1 });
+      img(this, f.map.x, f.map.y, 'n_' + f.kind).setDepth(3);
+      if (save.done[f.id]) lift(img(this, f.map.x + 6.5, f.map.y - 6.5, 'check').setDepth(4), -6.5);
+      else lift(T(this, f.map.x, f.map.y + 13, 'HOLIDAY SPECIAL', '#ffd9d9', 5, '700').setOrigin(0.5).setDepth(4).setShadow(0, 1, '#000', 2), 13);
     }
     for (const p of folk()) { // people: a violet trail and a small figure
       const a = parentOf(p).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, p.map.x, p.map.y) / 5);
@@ -304,7 +316,7 @@ export class MapScene extends Phaser.Scene {
     const stars = save.done[d.id] && d.kind !== 'card' ? '   ' + '★'.repeat(save.done[d.id]) + '☆'.repeat(3 - save.done[d.id]) : '';
     this.banner.setText(d.title).setFontSize(d.title.length > 30 ? 8.5 : 11);
     this.badge.setTexture(d.kind === 'person' ? (d.portrait !== undefined ? d.portrait + 'peter_chip' : 'n_person') : playable(d) ? 'n_' + d.kind : 'n_locked').setScale(d.kind === 'person' && d.portrait !== undefined ? S * 0.8 : S * 1.25);
-    this.sub.setText(`${d.date.slice(0, 24)}  ·  ${d.place}  ·  ${d.kind === 'person' ? (save.met[d.id] ? 'MET' : 'SOMEONE TO MEET') : (d.parent ? 'SECRET ' : '') + (playable(d) ? KIND_LABEL[d.kind] : 'LOCKED')}${d.kind === 'person' ? '' : stars}`);
+    this.sub.setText(`${d.date.slice(0, 24)}  ·  ${d.place}  ·  ${d.kind === 'person' ? (save.met[d.id] ? 'MET' : 'SOMEONE TO MEET') : (isFestive(d) ? 'HOLIDAY ' : d.parent ? 'SECRET ' : '') + (playable(d) ? KIND_LABEL[d.kind] : 'LOCKED')}${d.kind === 'person' ? '' : stars}`);
     this.ring.setPosition(d.map.x, d.map.y - 0.5);
   }
   /** Developer mode: mark the node under the marker as done without playing it. */
