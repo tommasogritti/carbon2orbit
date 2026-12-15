@@ -479,14 +479,15 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
     save.pts[def.id] = Math.max(before, earned);
     save.done[def.id] = Math.max(save.done[def.id] || 0, r.stars || 1);
   }
-  const speedLine = !r.success ? '' : scored ? `<p class="src">Played at ×${avg.toFixed(2).replace(/\.?0+$/, '')} speed on average: ${factor === 1 ? `${earned} points` : `score ×${factor} = ${earned} points`}${save.pts[def.id] > earned ? ` (your best here is ${save.pts[def.id]})` : ''}. Press + or − in a level to change speed.</p>` : `<p class="src">Free play: this run is not scored or saved. Press P on the map to pick another level, or to leave free play.</p>`;
-  if (r.egg && def.egg && scored) save.eggs[def.id] = true;
-  if (r.egg2 && def.egg2 && scored) save.eggs[def.id + '+2'] = true;
+  const speedLine = !r.success ? '' : def.season ? `<p class="src">A holiday special: it is not scored, and it does not count toward the leaderboard.</p>` : scored ? `<p class="src">Played at ×${avg.toFixed(2).replace(/\.?0+$/, '')} speed on average: ${factor === 1 ? `${earned} points` : `score ×${factor} = ${earned} points`}${save.pts[def.id] > earned ? ` (your best here is ${save.pts[def.id]})` : ''}. Press + or − in a level to change speed.</p>` : `<p class="src">Free play: this run is not scored or saved. Press P on the map to pick another level, or to leave free play.</p>`;
+  const keepEgg = scored && !def.season; // a holiday special's egg is shown but never saved: the score counts every saved egg
+  if (r.egg && def.egg && keepEgg) save.eggs[def.id] = true;
+  if (r.egg2 && def.egg2 && keepEgg) save.eggs[def.id + '+2'] = true;
   const fresh = !!(scored && r.success && r.secret && def.unlocks && !save.unlocks[def.unlocks]);
   if (scored && r.success && r.secret && def.unlocks) save.unlocks[def.unlocks] = true;
   if (scored) { save.at = def.id; persist(); } else free.at = def.id;
   const stars = r.success ? `<div class="stars">${'★'.repeat(r.stars || 1)}${'☆'.repeat(3 - (r.stars || 1))}</div>` : '';
-  const eggFound = scored ? save.eggs[def.id] : r.egg;
+  const eggFound = keepEgg ? save.eggs[def.id] : r.egg;
   const egg2Found = scored ? save.eggs[def.id + '+2'] : r.egg2, both = def.egg && def.egg2;
   const egg = (def.egg ? (eggFound ? `<p class="fact"><b>Easter egg found:</b> ${def.egg}</p>` : `<p class="src">There is an easter egg hidden in this level…</p>`) : '')
     + (def.egg2 ? (egg2Found ? `<p class="fact"><b>Easter egg found:</b> ${def.egg2}</p>` : `<p class="src">There is ${both ? 'another' : 'an'} easter egg hidden in this level…</p>`) : '');

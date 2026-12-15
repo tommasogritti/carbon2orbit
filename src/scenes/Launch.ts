@@ -9,6 +9,8 @@ import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
 import { Launch3D, SITES_3D } from './launch3d';
 import { launchLook } from '../gfxTiers';
+import { dressSite } from '../xmas';
+import { XmasOrbit } from '../xmasOrbit';
 
 /** The autopilot: `?auto` (the level's bot), or a gift link being watched (src/gift.ts). Set again by each start of the scene. */
 const AUTO_URL = new URLSearchParams(location.search).has('auto');
@@ -53,6 +55,7 @@ export class LaunchScene extends Phaser.Scene {
   nose = 15; mach = 0; noseMax = 15; // nose-tip temperature (°C) and Mach number, for the sounding rocket's readouts
   elev = 82; windBase = 0; armed = false; pred?: L.Ballistic; predT = 0; zone: [number, number] = [35, 65];
   kick?: { g: Phaser.GameObjects.Graphics; craft: Phaser.GameObjects.Image; info: Txt; tip: Txt; passes: number; lastTAp: number; burning: boolean; botDone: boolean; done: boolean; burned: boolean };
+  dressed: Phaser.GameObjects.Image[] = []; xo?: XmasOrbit; xov?: { tx: Phaser.Textures.CanvasTexture; im: Phaser.GameObjects.Image }; lastTh = 0;
   kickT: Txt[] = []; sc?: Scrub; aftsT = 0; aftsMin = 1; kr = [30, 0.055]; kRings: number[] = []; pi = 0; planLog: { name: string; ap: number; pe: number; err: number }[] = []; planBot = { burning: false, t: 0 }; aftsTxt?: Txt; secoV = 0; tlKeys: [string, string, number][] = [];
   dep?: { i: number; ang: number; rate: number; since: number; rushed: number; names: string[]; icon: Phaser.GameObjects.Image; g: Phaser.GameObjects.Graphics; sail?: boolean; end: number };
   constructor() { super('Launch'); }
@@ -61,7 +64,7 @@ export class LaunchScene extends Phaser.Scene {
     this.def = d.def; this.p = d.def.params; this.v = L.VEHICLES[this.p.vehicle]; this.ung = !!this.v.unguided;
     this.ended = false; this.kick = undefined; this.streaks = []; this.clouds = []; this.lab = []; this.val = []; this.poll = []; this.tl = [];
     this.count = 12; this.pollT = 0; this.holdT = 0; this.missed = false; this.scrubbed = !this.p.scrub; this.lastC = 99; this.warp = 1; this.trail = []; this.trailT = 0; this.said = {}; this.alarmT = 0; this.why = ''; this.sawQ = 0; this.seco0 = undefined; this.stageDelay = 0; this.aftsT = 0; this.aftsMin = 1; this.aftsTxt = undefined; this.pi = 0; this.planLog = []; this.planBot = { burning: false, t: 0 };
-    const plan = this.p.plan as PlanStep[] | undefined; this.kRings = plan ? [...new Set(plan.filter((q) => q.do === 'circ').map((q) => q.alt! * 1000))] : []; this.kr = plan ? [25, 0.042] : [30, 0.055]; this.secoV = 0; this.dep = undefined;
+    const plan = this.p.plan as PlanStep[] | undefined; this.kRings = plan ? [...new Set(plan.filter((q) => q.do === 'circ').map((q) => q.alt! * 1000))] : []; this.kr = plan ? [25, 0.042] : [30, 0.055]; this.secoV = 0; this.dep = undefined; this.xo = undefined; this.xov = undefined;
     this.sc = this.p.scrub === true ? STILL_TESTING : this.p.scrub;
     this.nogo = !this.ung && !this.p.scrub && Math.random() < 0.6 ? { i: Math.floor(Math.random() * STATIONS.length), at: 3.6 + Math.random() * 3, shown: false, done: false } : undefined;
     if (this.ung) {
@@ -88,6 +91,7 @@ export class LaunchScene extends Phaser.Scene {
     [[1.2, 40, 1], [2.2, 250, 2], [3.6, 120, 3], [5.5, 280, 1], [7.5, 60, 2], [10, 200, 3]].forEach(([alt, x, k]) => this.clouds.push({ o: img(this, x, -50, K('cloud' + k)).setAlpha(night ? 0.35 : dusk ? 0.8 : 0.95).setTint(dusk && !hf ? 0xffc8b0 : 0xffffff), alt }));
     this.ground = img(this, RX + 6, 136, K('site_' + this.p.site)).setOrigin(0.5, 100 / 150);
     if (hf) { /* an evening look brings the site already in the dark and under its lamps */ } else if (night) this.ground.setTint(0x7088c8); else if (dusk) this.ground.setTint(0xd9b4c0);
+    this.dressed = this.p.gifts ? dressSite(this, this.ground, hf ? 0x9a92b0 : night ? 0x7088c8 : dusk ? 0xd9b4c0 : 0xffffff) : []; // the holiday special: the pad dressed for Christmas
     const rnd = new Phaser.Math.RandomDataGenerator([this.def.id]);
     for (let i = 0; i < 16; i++) this.streaks.push(this.add.rectangle(rnd.between(0, W), rnd.between(0, H), 0.4, 7, 0xffffff, 0.4));
     this.smoke = this.add.particles(RX, 135, 'puff', { speedX: { min: -70, max: 70 }, speedY: { min: -14, max: 4 }, lifespan: 1500, scale: { start: S * 0.6, end: S * 2.6 }, alpha: { start: 0.75, end: 0 }, tint: night ? 0xaab4d4 : 0xf4f2ea, frequency: 22, emitting: false });
@@ -361,6 +365,7 @@ export class LaunchScene extends Phaser.Scene {
     this.rocket.y = ry; this.rocket.rotation = Math.PI / 2 - s.pitch;
     const base = ry + gY(a);
     this.ground.y = base; this.ground.setVisible(base < H + 110);
+    for (const o of this.dressed) { o.y = base; o.setVisible(this.ground.visible); }
     this.hf?.set({ alt: a, base, ry, rot: this.rocket.rotation, burn: burning ? s.throttle : 0, up: up ? 1 : 0, nz: up ? 13 * this.rocket.scale : 0, q: v.qLimit ? s.q / v.qLimit : 0 });
     for (const c of this.clouds) { c.o.y = base - gY(c.alt) - 20; c.o.setVisible(c.o.y > -30 && c.o.y < H + 30); }
     const k = clamp((a - 8) / 80, 0, 1);
@@ -513,7 +518,7 @@ export class LaunchScene extends Phaser.Scene {
     const k = this.kick!, s = this.s, v = this.v; if (k.done) return;
     if (this.p.plan) return this.planUpdate(dt);
     let o = L.orbit(s);
-    if (this.dep) { L.step(s, dt * 20); o = L.orbit(s); this.kickPicture(o); return this.deployUpdate(dt, o); }
+    if (this.dep) { L.step(s, dt * 20); o = L.orbit(s); this.kickPicture(o); if (this.xo) this.xo.dir = this.lastDir(); this.xmasDraw(dt); return this.deployUpdate(dt, o); }
     const st = v.stages[2], need = L.vCirc(o.ap) - Math.sqrt(L.MU * (2 / (L.RE + o.ap) - 1 / o.a)), burn = need / (st.thrustVac / s.m);
     let want = held('a');
     if (AUTO) { if (!k.botDone && !k.burning && o.tAp <= burn / 2) k.burning = true; if (k.burning && (o.pe >= Math.min(o.ap - 2e3, this.m.ha) || s.prop <= 0)) { k.burning = false; k.botDone = true; } want = k.burning; }
@@ -608,6 +613,23 @@ export class LaunchScene extends Phaser.Scene {
     this.kickT[0].setText('KICK STAGE · DEPLOY'); this.kickT[1].setText('One customer at a time, each in its own direction'); this.call.setDepth(45).setY(H - 23).setFontSize(6.5);
     this.dep = { i: 0, ang: -40, rate: 0, since: 0, rushed: 0, names: this.p.deploy as string[], icon: img(this, W - 52, 96, 'curie').setScale(S * 2.6).setDepth(44), g: this.add.graphics().setDepth(43), end: 0 };
     k.tip.setText(''); snd.select();
+    if (this.p.gifts) { // the holiday special: presents on the stage, Father Christmas going by, and each present seen down through re-entry
+      const n = (this.p.deploy as string[]).length; this.dep.icon.setTexture('xmas_curie' + n).setScale(S * 2.2); k.craft.setTexture('xmas_curie' + n);
+      this.xo = new XmasOrbit(this.p.deploy as string[]); this.xo.dir = this.lastDir();
+      if (this.textures.exists('xmas_ov')) this.textures.remove('xmas_ov');
+      if (!this.x3) { const tx = this.textures.createCanvas('xmas_ov', W * 4, H * 4)!; this.xov = { tx, im: this.add.image(0, 0, 'xmas_ov').setOrigin(0).setScale(S).setDepth(46) }; }
+      this.time.delayedCall(600, () => { this.xo?.startSanta(); this.kickT[1].setText('Father Christmas is on the same orbit tonight. Give him a wave!'); });
+    }
+  }
+  /** Which way round the stage is going on the orbit picture: 1 clockwise, -1 the other way. */
+  lastDir() { const s = this.s, th = Math.atan2(s.x, s.y), d = Phaser.Math.Angle.Wrap(th - this.lastTh); this.lastTh = th; return Math.abs(d) < 1e-7 ? this.xo?.dir ?? 1 : d > 0 ? 1 : -1; }
+  /** Draws the holiday special's orbit overlay (in 2D: XG draws it on its own console canvas). */
+  xmasDraw(dt: number) {
+    const xo = this.xo; if (!xo) return; xo.step(dt);
+    if (!this.xov) return;
+    const { tx } = this.xov, c = tx.context; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tx.width, tx.height); c.setTransform(4, 0, 0, 4, 0, 0);
+    xo.drawSky(c, { w: W, h: H, k: 1, earth: [176, 98, this.kr[0]], rd: (km) => this.kr[0] + km * this.kr[1] });
+    xo.drawCam(c, W, H, 1); tx.refresh();
   }
   deployUpdate(dt: number, o: L.Orbit) {
     const k = this.kick!, d = this.dep!, g = d.g.clear(), cx = W - 52, cy = 96, R = 30, n = d.names.length;
@@ -624,6 +646,7 @@ export class LaunchScene extends Phaser.Scene {
           const a = (d.ang - 90) * DEG, sat = this.add.rectangle(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 3.2, 2.2, [0x7fd0ff, 0xffe98a, 0x7cc56b, 0xff9a7a][d.i % 4]).setStrokeStyle(0.3, 0x0b0c12).setDepth(44).setRotation(a);
           this.tweens.add({ targets: sat, x: cx + Math.cos(a) * 44, y: cy + Math.sin(a) * 44, alpha: 0, angle: sat.angle + 90, duration: 2600, onComplete: () => sat.destroy() });
           this.say(ready ? `${d.names[d.i]} · separation confirmed` : `${d.names[d.i]} away, off the commanded line: recontact risk`);
+          if (this.xo) { const s = this.s; this.xo.release(d.i, Math.atan2(s.x, s.y), s.alt / 1000); d.icon.setTexture('xmas_curie' + (n - d.i - 1)); k.craft.setTexture('xmas_curie' + (n - d.i - 1)); }
           d.i++; d.since = 0; d.rate += (d.i % 2 ? -1 : 1) * (55 + Math.random() * 35); // the spring pushes back on the stage
         }
       }
@@ -632,6 +655,7 @@ export class LaunchScene extends Phaser.Scene {
       d.end += dt; d.rate *= 1 - Math.min(1, dt * 3); d.ang += d.rate * dt;
       if (this.p.sail && !d.sail && d.end > 0.7) { d.sail = true; snd.click(); this.say(this.p.sail as string); }
       k.tip.setText('');
+      if (this.xo) { if (d.end > 2.2 && !this.xo.skyBusy) this.xo.startCam(); if (!this.xo.camDone()) return; this.xov?.im.setVisible(false); }
       if (d.end > (this.p.sail ? 2.6 : 1.1)) { k.done = true; this.end(); return this.result(o, k.passes); }
     }
     // the stage, its dispenser axis (white) and the commanded release direction (green)

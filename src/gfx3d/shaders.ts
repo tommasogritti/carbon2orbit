@@ -105,6 +105,7 @@ uniform vec4 uSite;             // 0 no land, 1 a headland with cliffs, 2 a flat
 uniform float uBoom;            // seconds since the vehicle broke up; negative before
 uniform float uFrost, uTilt;      // frost on the liquid-oxygen tanks, 0..1; how far the strongback has leant back, radians
 uniform float uPay;              // what rides on the kick stage: 0 one satellite with two panels, 1 a dispenser of CubeSats, 3 a radar satellite with its antenna furled, 4 three microsatellites
+uniform float uXmas;             // the holiday special: presents on the kick stage, and the pad dressed for Christmas (a tree, a wreath, fairy lights)
 uniform vec2 uKick;             // the kick stage on its own: 0 no, 1 with its payload, 2 without; and how far the last payload let go has drifted, m (negative: none)
 uniform int uCloudN, uAtmN;
 uniform sampler3D uN3; uniform sampler2D uWx, uN2;
@@ -116,6 +117,7 @@ uniform sampler2D uPatchT; uniform float uPatchA;   // the mission patch on the 
 const float RG = 6360.0, RT = 6460.0;
 const vec3 BR = vec3(5.802e-3, 13.558e-3, 33.1e-3); const float BM = 3.996e-3, BMA = 4.4e-3; const vec3 BO = vec3(0.650e-3, 1.881e-3, 0.085e-3);
 const float CB = 0.9, CTOP = 8.5, SIG = 22.0;
+const vec3 XTREE = vec3(10.0, 0.0, -4.0);   // where the holiday special's tree stands, metres from the pad's deck
 vec3 Cc; float Rc; vec3 gA; vec3 gBx, gBz;
 float gDay;
 float hullB(float x); float ggx(float nh, float a); float sdEll(vec3 p, vec3 r); float cloudShadow(vec3 p); vec3 lampsE(vec3 pm, vec3 N);
@@ -398,8 +400,24 @@ vec2 capsule(vec3 p){
   return vec2(d, p.y > 0.0 ? 8.0 : 10.0);
 }
 /** The payload, standing on the kick stage's plate (p from the plate). one: just a single satellite of that kind, for the one drifting off. */
+/** Presents, for the holiday special: wrapped boxes stacked on the plate, each with a ribbon both ways and a bow; one, for the one drifting off. Paper is material 20 + i/10, ribbon 21 + i/10. */
+vec2 gifts(vec3 p, float one){
+  vec2 r = vec2(1e9, 20.0);
+  for (int i = 0; i < 6; i++) {
+    if (one > 0.5 && i > 0) break;
+    vec4 b = one > 0.5 ? vec4(0.0, 0.46, 0.0, 0.16) : i == 0 ? vec4(-0.19, 0.17, -0.14, 0.17) : i == 1 ? vec4(0.21, 0.14, -0.13, 0.14) : i == 2 ? vec4(0.02, 0.15, 0.23, 0.15) : i == 3 ? vec4(-0.06, 0.48, -0.06, 0.15) : i == 4 ? vec4(0.19, 0.4, 0.17, 0.11) : vec4(0.0, 0.74, 0.02, 0.11);
+    float a = float(i) * 0.7; vec3 q = p - b.xyz; q.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * q.xz;
+    float h = b.w, f = float(i) * 0.1;
+    float bx = sdBox(q, vec3(h, h * 0.92, h * 1.08)) - 0.008; if (bx < r.x) r = vec2(bx, 20.0 + f);
+    float rb = max(sdBox(q, vec3(h + 0.008, h * 0.92 + 0.008, h * 1.08 + 0.008)), min(abs(q.x), abs(q.z)) - h * 0.14); if (rb < r.x) r = vec2(rb, 21.0 + f);
+    vec3 w = q - vec3(0.0, h * 0.92 + h * 0.16, 0.0); w.x = abs(w.x) - h * 0.2;
+    float bow = sdEll(w, vec3(h * 0.24, h * 0.16, h * 0.12)); if (bow < r.x) r = vec2(bow, 21.0 + f);
+  }
+  return r;
+}
 vec2 payload(vec3 p, float one){
   vec2 r = vec2(1e9, 8.0);
+  if (uXmas > 0.5) return gifts(p, one);
   if (uPay > 6.5) { float r = length(p.xz); return vec2(max(max((r - (0.36 - p.y * 0.3)) * 0.95, -p.y), p.y - 0.95) - 0.02, 2.0); }   // a test article nobody has described: a plain dark shroud
   if (uPay > 5.5) { float bx = sdBox(p - vec3(0.0, 0.07, 0.0), vec3(0.2, 0.07, 0.2)) - 0.01; return vec2(min(bx, sdCyl(p - vec3(0.24, 0.1, 0.24), 0.05, 0.1)), 4.0); }   // no satellite: instruments bolted to the plate
   if (uPay > 4.5) return capsule(vec3(p.x, 0.2 - p.y, p.z));                  // a capsule, heat shield outward
@@ -705,7 +723,49 @@ vec2 mapPad(vec3 p){
   U(min(length(b - vec3(-19.0, 6.6, 2.0)) - 1.5, sdCyl(b - vec3(-19.0, 4.7, 2.0), 0.25, 0.6)), 5.0)
   if (uMode != 3) U(sdSeg(vec3(p.x, p.y, abs(p.z - 24.0) - 2.4), vec3(-22.0, 2.4, 0.0), vec3(-34.0, 2.4, 0.0)) - 1.7, 5.0)   // propellant tanks on saddles (in the drive, which brings one, the saddles stand empty)
   U(sdBox(vec3(abs(p.x + 28.0) - 4.0, p.y - 0.5, abs(p.z - 24.0) - 2.4), vec3(0.25, 0.5, 1.5)), 1.0)
+  if (uXmas > 0.5) {                                                          // the holiday special: the pad dressed for Christmas
+    vec3 T = p - XTREE;                                                       // a tree beside the pad, in four tiers, a star on top and presents under it
+    if (sdCyl(T - vec3(0.0, 4.2, 0.0), 3.0, 4.4) < r.x) {
+      U(sdCyl(T - vec3(0.0, 0.6, 0.0), 0.28, 0.6), 23.0)
+      float rt = length(T.xz), tr = 1e9;
+      for (int i = 0; i < 4; i++) { float fi = float(i), y0 = 1.0 + fi * 1.45, h = 3.3 - fi * 0.4, R = 2.6 - fi * 0.55, k = R / h; tr = min(tr, max((rt - R * (1.0 - (T.y - y0) / h)) / sqrt(1.0 + k * k), max(y0 - T.y, T.y - y0 - h))); }
+      U(tr, 20.0)
+      U(length(T - vec3(0.0, 7.6, 0.0)) - 0.32, 22.0)
+      U(sdBox(T - vec3(1.6, 0.3, 1.9), vec3(0.4, 0.3, 0.35)) - 0.02, 24.0) U(sdBox(T - vec3(2.4, 0.22, 1.2), vec3(0.28, 0.22, 0.3)) - 0.02, 24.1) U(sdBox(T - vec3(-1.4, 0.26, 2.2), vec3(0.32, 0.26, 0.32)) - 0.02, 24.2)
+    }
+    vec3 w = p - vec3(-58.8, 9.2, -34.0);                                     // a wreath on the hangar, over the door that faces the pad, with a red bow
+    U(length(vec2(length(w.yz) - 1.3, w.x)) - 0.34, 25.0)
+    U(sdEll(vec3(w.x - 0.2, w.y + 1.3, abs(w.z) - 0.32), vec3(0.18, 0.26, 0.36)), 26.0)
+    vec3 l = vec3(p.x + 18.0, p.y, abs(p.z) - 16.0);                          // strings of lights from the top of each lamp mast, out to the ground: a tree of lights
+    if (sdCyl(l - vec3(0.0, 10.0, 0.0), 6.0, 10.5) < r.x) {
+      float a = atan(l.z, l.x), sec = PI / 6.0, aa = mod(a + sec * 0.5, sec) - sec * 0.5, rl = length(l.xz);
+      U(sdSeg(vec3(rl * cos(aa), l.y, rl * sin(aa)), vec3(0.0, 19.6, 0.0), vec3(5.4, 0.25, 0.0)) - 0.05, 27.0)
+    }
+  }
   return r;
+}
+/** The fairy lights of the holiday special, as light given off: bulbs on the tree, its star, a string up the strongback, the strings off the lamp masts and the hangar's eaves. They twinkle. */
+vec3 bulbC(float h){ float k = floor(fract(h) * 5.0); return k < 1.0 ? vec3(1.0, 0.12, 0.08) : k < 2.0 ? vec3(0.15, 1.0, 0.25) : k < 3.0 ? vec3(1.0, 0.7, 0.2) : k < 4.0 ? vec3(0.2, 0.45, 1.0) : vec3(1.0, 0.92, 0.8); }
+vec3 xmasGlow(vec3 p, float m, vec3 N){
+  float tw = 0.0; vec3 E = vec3(0.0);
+  if (m > 19.5 && m < 20.5) {                                                 // bulbs on the tree, wound round it
+    vec3 T = p - XTREE; vec2 g = vec2(atan(T.z, T.x) * (3.2 - T.y * 0.32), T.y) / 0.62, c = floor(g), f = fract(g) - 0.5;
+    float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.55);
+    if (h < 0.7) E += bulbC(h * 7.3) * smoothstep(0.2, 0.06, length(f)) * (0.6 + 0.4 * sin(uTime * 3.0 + h * 40.0)) * 60.0;
+  }
+  if (m > 21.5 && m < 22.5) E += vec3(1.0, 0.78, 0.35) * (55.0 + 10.0 * sin(uTime * 2.0));
+  if (m > 26.5) { float y = p.y / 1.1, h = fract(sin(floor(y) * 91.7 + floor(atan(p.z, p.x + 18.0) * 2.0) * 13.1) * 4375.5); E += bulbC(h) * smoothstep(0.12, 0.05, abs(fract(y) - 0.5)) * (0.5 + 0.5 * sin(uTime * 2.4 + h * 30.0)) * 14.0; }
+  if (m > 1.5 && m < 2.5) {                                                   // a string wound up the strongback
+    vec3 t = p - vec3(-2.6, 2.2, 0.0); float ct = cos(uTilt), st = sin(uTilt); t.xy = mat2(ct, st, -st, ct) * t.xy;
+    float y = t.y / 0.75, c = floor(y), side = abs(N.x) > 0.5 ? t.z : t.x + 0.25, zc = 0.3 * sin(c * 1.9);
+    float h = fract(sin(c * 17.3) * 4375.5);
+    E += bulbC(h) * smoothstep(0.16, 0.06, length(vec2((fract(y) - 0.5) * 0.75, side - zc))) * step(t.y, 16.0) * (0.6 + 0.4 * sin(uTime * 3.4 + c)) * 50.0;
+  }
+  if (m > 6.5 && m < 7.5) {                                                   // along the hangar's eaves
+    vec3 b = p - vec3(-74.0, 0.0, -34.0); float x = b.x / 0.9, h = fract(sin(floor(x) * 7.7) * 4375.5);
+    E += bulbC(h) * smoothstep(0.3, 0.1, abs(fract(x) - 0.5)) * smoothstep(0.35, 0.1, abs(abs(b.z) - 9.4)) * (0.6 + 0.4 * sin(uTime * 2.0 + h * 20.0)) * 40.0;
+  }
+  return E * mix(1.0, 0.35, gDay);
 }
 vec3 shadePad(vec3 p, vec3 pm, vec3 rd, float m){
   vec2 e = vec2(0.012, 0.0);
@@ -728,6 +788,15 @@ vec3 shadePad(vec3 p, vec3 pm, vec3 rd, float m){
   }
   else if (m < 5.5) { base = vec3(0.80, 0.81, 0.80) * (0.9 + 0.15 * n); rough = 0.35; }
   else if (m < 6.5) base = vec3(0.2);
+  else if (m > 19.5) {                                                                                               // the holiday special's dressing
+    if (m < 20.5) { base = vec3(0.02, 0.11, 0.05) * (0.7 + 0.6 * n2); rough = 0.8; }                               // the tree's needles
+    else if (m < 22.5) base = vec3(0.9, 0.7, 0.2);
+    else if (m < 23.5) base = vec3(0.18, 0.1, 0.05);
+    else if (m < 24.5) { float k = fract(m) * 10.0; base = k < 0.5 ? vec3(0.6, 0.03, 0.04) : k < 1.5 ? vec3(0.05, 0.16, 0.5) : vec3(0.7, 0.55, 0.1); base = mix(base, vec3(0.85, 0.7, 0.25), step(abs(p.x - XTREE.x - (k < 0.5 ? 1.6 : k < 1.5 ? 2.4 : -1.4)), 0.06)); rough = 0.5; }
+    else if (m < 25.5) { base = vec3(0.03, 0.15, 0.06) * (0.7 + 0.6 * n2); rough = 0.85; }
+    else if (m < 26.5) { base = vec3(0.6, 0.03, 0.04); rough = 0.4; }
+    else base = vec3(0.05);
+  }
   else if (m > 7.5) { base = vec3(0.62, 0.06, 0.04); rough = 0.45; }                                              // red safety rails
   else { vec3 b = p - vec3(-74.0, 0.0, -34.0); float rib = 0.5 + 0.5 * cos(b.x * 15.7); base = vec3(0.30, 0.33, 0.36) * (0.85 + 0.15 * rib) * (0.85 + 0.3 * n); N = normalize(N + vec3(rib - 0.5, 0.0, 0.0) * 0.3); rough = 0.4; }
   float sh = 1.0, t = 0.2; for (int i = 0; i < 16; i++) { float d = min(mapPad(p + N * 0.04 + uSun * t).x, map(pm + N * 0.04 + uSun * t).x); sh = min(sh, 8.0 * d / t); t += clamp(d, 0.12, 3.0); if (sh < 0.02 || t > 40.0) break; } sh = clamp(sh, 0.0, 1.0);
@@ -737,6 +806,7 @@ vec3 shadePad(vec3 p, vec3 pm, vec3 rd, float m){
   vec3 col = base / PI * E + 0.04 * min(ggx(max(dot(N, H), 0.0), rough), 60.0) * 0.25 / max(nv, 0.25) * nl * sh * sunC;
   col += skyAt(up, reflect(rd, N)) * (0.04 + 0.96 * pow(1.0 - nv, 5.0)) * mix(0.12, 1.0, glass) * ao;
   if (m > 5.5 && m < 6.5) col += vec3(1.0, 0.9, 0.72) * uSite.z * 9.0;
+  if (uXmas > 0.5) col += xmasGlow(p, m, N);
   return col;
 }
 
@@ -777,6 +847,12 @@ vec3 shadeVeh(vec3 p, vec3 rd, float m){
   else if (m < 10.5) {
     base = vec3(0.78, 0.79, 0.8) * (0.9 + 0.2 * n); rough = 0.45; coat = 0.25;                                // white paint
     if (uMode == 2) { float sc = uScorch * (0.75 + 0.5 * n); base = mix(base, vec3(0.085, 0.08, 0.08) * (0.7 + 0.6 * n), min(sc, 1.0)); rough = mix(rough, 0.85, min(sc, 1.0)); coat *= 1.0 - min(sc, 1.0); }   // the shield comes back charred dark grey
+  } else if (m > 19.5) {                                                       // the holiday special's presents: wrapping paper, a ribbon and a bow
+    int gi = int(fract(m) * 10.0 + 0.5); bool rib = m > 20.95;
+    vec3 paper = gi == 0 ? vec3(0.62, 0.03, 0.04) : gi == 1 ? vec3(0.03, 0.26, 0.09) : gi == 2 ? vec3(0.05, 0.16, 0.5) : gi == 3 ? vec3(0.75, 0.72, 0.66) : gi == 4 ? vec3(0.34, 0.06, 0.32) : vec3(0.7, 0.5, 0.08);
+    vec3 ribbon = gi == 0 || gi == 4 ? vec3(0.85, 0.66, 0.2) : gi == 1 || gi == 3 ? vec3(0.66, 0.03, 0.05) : gi == 2 ? vec3(0.85, 0.8, 0.7) : vec3(0.6, 0.04, 0.05);
+    float dots = step(0.42, length(fract(pb.xz * 9.0 + pb.y * 4.0) - 0.5)) * 0.25 + 0.75;            // a printed pattern on the paper
+    base = rib ? ribbon : paper * dots; metal = rib && (gi == 0 || gi == 4) ? 1.0 : 0.0; rough = rib ? 0.28 : 0.55; coat = rib ? 0.6 : 0.15;
   } else { base = mix(vec3(0.27, 0.21, 0.16), vec3(0.03, 0.025, 0.02), uScorch) * (0.75 + 0.5 * n); rough = 0.9; coat = 0.0; }   // the heat shield: tan, then char
   float sh = shadow(p + N * 0.02, uSun), ao = occl(p, N), nl = dot(N, uSun), nv = max(dot(N, V), 0.03);
   vec3 sunC = sunT(uAlt, uSun.y) * SUN, H = normalize(uSun + V); float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0);

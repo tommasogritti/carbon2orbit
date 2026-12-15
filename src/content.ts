@@ -1086,6 +1086,8 @@ export interface Character {
   trait?: 'reporter' | 'host';
   /** For a running mate: who they are and why they are in this level, shown on the level's intro card. */
   note?: string;
+  /** A made-up character (the holiday special's crew elf): nobody real, so no likeness to source. */
+  fictional?: boolean;
 }
 export const CHARACTERS: Character[] = [
   { id: 'peter', pre: '', name: 'Peter Beck', role: 'Founder and CEO', since: 1995, likeness: 'A tall mop of tight dark curls, a broad face, black top and jeans.' },
@@ -1094,6 +1096,7 @@ export const CHARACTERS: Character[] = [
   { id: 'madison', pre: 'm', name: 'Madison Malone', role: 'NZ Herald · host of Markets with Madison', since: 2023, trait: 'host', likeness: 'Long, straight brown hair parted in the centre and worn loose past the shoulders, darker at the crown and lighter in the lengths; a round, full face with a soft chin; hazel eyes under defined dark brows; a broad smile that shows her teeth; a black crew-neck tee. Here, on a winter morning, she has a black jacket over it and carries a small handheld camera with a light on it.', note: 'In 2024 a senior business journalist at the NZ Herald and the host of its investment show <i>Markets with Madison</i> (she was bylined Madison Reidy when it began, in February 2023). Rocket Lab gave the show exclusive access to its mission control in Auckland for this launch, and her report from inside the room was published on 23 June 2024. She appears with her agreement. Her walk in from the street, her jacket and the camera she carries are the game’s own; the game gives her no words.' },
   { id: 'iglesias', pre: 'ci', name: 'Mrs. Iglesias', role: 'creator of the YouTube channel Space Lab', since: 2026, likeness: 'A big mane of loose, springy curls past the shoulders, dark at the roots and auburn to golden in the lengths; dark sunglasses; a wide smile that shows her teeth; a black tee.' },
   { id: 'shaun', pre: 's', name: 'Shaun D’Mello', role: 'an engineer at Rocket Lab since 2014, today Vice President, Neutron', since: 2014, likeness: 'Short dark hair, close at the sides and brushed up on top; clean-shaven; a rounded face with dark brows; blazer over an open-neck white shirt.' },
+  { id: 'elf', pre: 'e', name: 'the crew elf', role: 'Launch crew · Christmas Eve', since: 2026, fictional: true, likeness: 'A red elf hat with a white brim, pointed ears, an orange hi-vis vest over a green tee, khaki shorts and jandals.' },
 ];
 
 /** People you can meet: small nodes off the main path. Facts only, no invented quotes. */
@@ -1222,18 +1225,35 @@ export const PEOPLE: LevelDef[] = [
  */
 export const SEASONAL: LevelDef[] = [
   {
-    id: 'sleigh-stage', kind: 'launch', mechanic: 'launch', status: 'flown', parent: 'its-business-time', season: 12,
+    id: 'sleigh-stage', kind: 'platform', mechanic: 'platform', status: 'flown', parent: 'its-business-time', season: 12, hero: 'elf', role: 'Launch crew · Christmas Eve',
     title: 'Sleigh Stage', date: '2026-12-24', place: 'LC-1, Māhia · a holiday special', map: { x: 275, y: 255 },
-    intro: 'A holiday special: nothing in it happened, though the facts on the cards did. It is Christmas Eve on the Māhia Peninsula, and in Aotearoa that means summer: a long warm evening, the pōhutukawa red along the cliffs, and a sack of presents under Electron’s fairing. Tonight the kick stage is the sleigh. Get the presents to orbit and hand out every one.',
-    how: 'Fly it as you always do: Enter holds the count, ← → on the flight-director cue, ↑ ↓ throttle through Max-Q, Space for each sequence event, Enter for SECO at 500 km apogee, hold Space to circularise with Curie at apogee, Enter when the orbit is round. Then hand out the presents: ← → turn the kick stage until the white dispenser line sits on the green marker, let the body rate settle, and Space releases the next gift. Every release kicks the stage, so steady it again. A gift released off the line costs a star.',
+    intro: 'A holiday special: nothing in it happened, though the facts on the cards did. It is Christmas Eve on the Māhia Peninsula, and in Aotearoa that means summer: a long warm evening, the pōhutukawa red along the cliffs, a barbecue going at the gate. Tonight the kick stage is the sleigh. First get the presents down the coast and into it; then fly them to orbit and hand out every one.',
+    how: 'Arrows to run, Space to jump. Collect the five presents and get them to the sleigh at the far end. Pick up the pavlova last: in this heat it goes soft 15 seconds after you lift it, and a soft pavlova costs a star. Jump on gulls and rams to see them off; the sheep just bump you. Don’t fall in the sea. Three stars: no falls, a firm pavlova, and the sleigh reached inside 75 seconds.',
     fact: 'The pōhutukawa flowers in December, which is why New Zealanders call it their Christmas tree. Electron has launched in December before: its tenth flight, “Running Out Of Fingers”, lifted off from Māhia on 6 December 2019.',
-    after: 'Nothing: Electron has never carried presents, and Curie, the kick stage’s engine, has never pulled a sleigh. The rest is true. Christmas in New Zealand falls in summer, and Launch Complex 1 stands at the tip of the Māhia Peninsula, on the east coast of the North Island. A kick stage really does hand out its payloads one at a time, each in its own direction, as on “It’s Business Time” in November 2018. (The presents, the towns they are for, and the sack are the game’s own.)',
-    sources: [WP + 'Metrosideros_excelsa', WP + 'Christmas_in_New_Zealand', WP + 'Rocket_Lab_Launch_Complex_1', WP + 'List_of_Electron_launches', RL + 'missions/launches/its-business-time/'],
+    after: 'Nothing: Electron has never carried presents, and Curie, the kick stage’s engine, has never pulled a sleigh. The rest is true. Christmas in New Zealand falls in summer, and Launch Complex 1 stands at the tip of the Māhia Peninsula, on the east coast of the North Island. A kick stage really does hand out its payloads one at a time, each in its own direction, as on “It’s Business Time” in November 2018. The pavlova is named after the ballerina Anna Pavlova, and Australia and New Zealand have long argued over which of them it belongs to. (The crew elf, the presents, the towns they are for and the sack are the game’s own.)',
+    egg: 'A jar of New Zealand Marmite. In November 2011 Sanitarium shut down the only production line for it, at its Christchurch factory, after the earthquake of 22 February 2011 cracked a cooling tower there. Its stocks ran out in March 2012, a shortage that became known as “Marmageddon”, and Marmite came back to the shops on 20 March 2013.',
+    sources: [WP + 'Metrosideros_excelsa', WP + 'Christmas_in_New_Zealand', WP + 'Rocket_Lab_Launch_Complex_1', WP + 'List_of_Electron_launches', RL + 'missions/launches/its-business-time/', WP + 'Pavlova', WP + 'Marmite_(New_Zealand)'],
     params: {
-      vehicle: 'electron', site: 'mahia', dusk: true, goal: { orbit: true, orbit_km: 500, inject_km: 210 }, twist: 'kick-stage', payload: 'Presents · six gifts',
-      deploy: ['Pavlova · Gisborne', 'Marmite · Wairoa', 'Jandals · Dunedin', 'Toy Rutherford · Auckland', 'Jersey · Long Beach', 'Socks · Wallops Island'],
-      gifts: true, // after it: the send-a-present card (src/gift.ts)
-      sail: 'The sack · it stays on the sleigh', sailNote: 'The empty sack stayed on the kick stage, ready for next year.',
+      // Act 1: down the coast at Māhia to the sleigh (Platform, theme mahia-xmas; the art is src/xmas.ts). The land is Road to Māhia's.
+      theme: 'mahia-xmas', width: 72,
+      ground: [[0, 10, 9], [11, 18, 8], [21, 30, 9], [33, 40, 8], [41, 50, 9], [53, 71, 9]],
+      plats: [[16, 6, 2], [20, 2, 2], [22, 7, 3], [35, 6, 2], [46, 7, 3], [56, 7, 2]],
+      parts: [[14, 6, 'Jandals', 'xmas_p_jandals'], [23, 6, 'Toy Rutherford', 'xmas_p_toyrutherford'], [38, 6, 'Jersey', 'xmas_p_jersey'], [47, 6, 'Socks', 'xmas_p_socks'], [57, 6, 'Pavlova', 'xmas_p_pavlova']],
+      melt: { part: 'Pavlova', secs: 15, label: 'PAVLOVA', say: 'The pavlova has gone soft!', soft: 'The pavlova went soft in the heat on the way.', firm: 'The pavlova went aboard firm.' },
+      hazards: [], sheep: [44], egg: [36, 4], goal: 67,
+      enemies: [['gull', 5, 9], ['gull', 26, 32], ['ram', 24, 28], ['gull', 33, 45], ['ram', 61, 64]],
+      signs: [[2, 'board:MERRY CHRISTMAS|Meri Kirihimete'], [6, 'xmas_bbq'], [9, 'xmas_chilly'], [13, 'xmas_pohutukawa'], [24, 'xmas_cricket'], [29, 'xmas_snowman'], [42, 'xmas_pohutukawa'], [54, 'sign'], [60, 'xmas_pohutukawa']],
+      then: {
+        mechanic: 'launch',
+        intro: 'The presents are aboard. As the long summer evening comes down, Electron stands on the pad at Launch Complex 1 with the sleigh under its fairing. Fly them up, and hand them out.',
+        how: 'Fly it as you always do: Enter holds the count, ← → on the flight-director cue, ↑ ↓ throttle through Max-Q, Space for each sequence event, Enter for SECO at 500 km apogee, hold Space to circularise with Curie at apogee, Enter when the orbit is round. Then hand out the presents: ← → turn the kick stage until the white dispenser line sits on the green marker, let the body rate settle, and Space releases the next gift. Every release kicks the stage, so steady it again. A gift released off the line costs a star.',
+        params: {
+          vehicle: 'electron', site: 'mahia', dusk: true, goal: { orbit: true, orbit_km: 500, inject_km: 210 }, twist: 'kick-stage', payload: 'Presents · six gifts',
+          deploy: ['Pavlova · Gisborne', 'Marmite · Wairoa', 'Jandals · Dunedin', 'Toy Rutherford · Auckland', 'Jersey · Long Beach', 'Socks · Wallops Island'],
+          gifts: true, // after it: the send-a-present card (src/gift.ts)
+          sail: 'The sack · it stays on the sleigh', sailNote: 'The empty sack stayed on the kick stage, ready for next year.',
+        },
+      },
     },
   },
 ];

@@ -9,6 +9,7 @@ import { makeBackdrops } from './backdrops';
 import { recStream, unlock, audioState, renderMusic, renderLoop, renderFx, setEvtolVoice, snd } from './audio';
 import { byId, LEVELS } from './content';
 import { giftAtBoot } from './gift';
+import { makeXmas } from './xmas';
 import { MapScene, openLevel, freePlay } from './scenes/Map';
 import { PlatformScene } from './scenes/Platform';
 import { LaunchScene } from './scenes/Launch';
@@ -50,13 +51,17 @@ class Boot extends Phaser.Scene {
   constructor() { super('Boot'); }
   preload() { for (const [id, url] of Object.entries(PATCHES)) this.load.image('patch_' + id, url); } // mission patches, for the fairing decal
   create() {
-    drawnWhenAsked(this, () => { makeArt(this); makeCreators(this); makeBackdrops(this); makeRoadTrip(this); }); // each texture is drawn the first time a screen asks for it (art.ts)
+    drawnWhenAsked(this, () => { makeArt(this); makeCreators(this); makeBackdrops(this); makeRoadTrip(this); makeXmas(this); }); // each texture is drawn the first time a screen asks for it (art.ts)
     noteLevelGfx(this.game); // every scene exists by now
     const q = new URLSearchParams(location.search);
     const lvl = q.get('level');
     const gift = giftAtBoot();
     if (gift) this.scene.start('Title', { gift }); // a gift link: the title screen, opened on the present's card
-    else if (lvl && byId(lvl)) this.scene.start(SCENE_FOR[byId(lvl).mechanic!], { def: byId(lvl) });
+    else if (lvl && byId(lvl)) {
+      let def = byId(lvl); const nxt = def.params?.then; // `&act=2`: straight to a level's second act (for checking it)
+      if (q.get('act') === '2' && nxt) def = { ...def, mechanic: nxt.mechanic, how: nxt.how || def.how, params: nxt.params, _stars: 3 };
+      this.scene.start(SCENE_FOR[def.mechanic!], { def });
+    }
     else if (q.has('notitle')) this.scene.start('Map', { title: false });
     else this.scene.start('Title');
   }

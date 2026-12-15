@@ -57,8 +57,8 @@ function presentPic(id: string) {
 const sleigh = () => byId('sleigh-stage');
 /** The level as the recipient watches it: the one present aboard, flown by the bot. */
 function giftDef(g: Gift): LevelDef {
-  const d = sleigh();
-  return { ...d, _gift: g, params: { ...d.params, payload: GIFTS[g.g].name + ' · a present', deploy: [GIFTS[g.g].name + ' · for you'], sail: undefined, sailNote: undefined } };
+  const d = sleigh(), act = d.params.then; // the launch is the level's second act
+  return { ...d, mechanic: act.mechanic, how: act.how, _gift: g, params: { ...act.params, payload: GIFTS[g.g].name + ' · a present', deploy: [GIFTS[g.g].name + ' · for you'], sail: undefined, sailNote: undefined } };
 }
 const clearHash = () => history.replaceState(null, '', location.pathname + location.search);
 let skipBtn: HTMLButtonElement | undefined;

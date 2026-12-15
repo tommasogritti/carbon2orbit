@@ -310,7 +310,7 @@ The draft therefore has every row playable except the locked Neutron teaser: 6 p
 
 Dates in the table are UTC dates; where the local date differs (Pics Or It Didn't Happen was the morning of 5 July at Māhia; Scout's Arrow was the evening of 17 June at Wallops) the level text says so.
 
-**Holiday specials (added 15 Dec 2026).** These are not chapters and have no row above. They sit in `SEASONAL` in `src/content.ts`, not in `BONUS`. A special hangs off its parent node during its `season` month, once that node is open (always in developer mode, and always with `?level=<id>`). It is left out of `ALL()`, so it never counts toward stars, points or the leaderboard, and adding or removing one needs no season bump. Its intro card carries a HOLIDAY SPECIAL badge and says that nothing in it happened, but every fact it states still has a source (X4). The first is `sleigh-stage`, "Sleigh Stage": a Christmas Eve launch from LC-1 at dusk, in which the kick stage hands out six presents. It branches off `its-business-time`. Its design and the steps still to build are in `docs/research/christmas-special.md`.
+**Holiday specials (added 15 Dec 2026).** These are not chapters and have no row above. They sit in `SEASONAL` in `src/content.ts`, not in `BONUS`. A special hangs off its parent node during its `season` month, once that node is open (always in developer mode, and always with `?level=<id>`). It is left out of `ALL()`, so it never counts toward stars, points or the leaderboard, and adding or removing one needs no season bump. Its intro card carries a HOLIDAY SPECIAL badge and says that nothing in it happened, but every fact it states still has a source (X4). The first is `sleigh-stage`, "Sleigh Stage", in two acts. First a platform walk down the coast at Māhia on a summer Christmas Eve, played as a made-up crew elf (`Character.fictional`). Then a launch from LC-1 at dusk, in which the kick stage hands out six presents. Afterwards you can send a present by link (`src/gift.ts`). It branches off `its-business-time`. Its design and the steps still to build are in `docs/research/christmas-special.md`.
 
 ### 9.1 Easter-egg and lore bank (use these; add sources when used)
 
@@ -360,7 +360,8 @@ Launch control is written for players who know the vocabulary. It is a real (if 
   width: number;                           // level width in 16 px tiles (height is fixed at 11)
   ground: [x0: number, x1: number, row: number][];   // solid spans; gaps are pits
   plats: [x: number, row: number, w: number][];      // floating platforms
-  parts: [x: number, row: number, name: string][];   // collectibles, all required to finish
+  parts: [x: number, row: number, name: string, texture?: string][];   // collectibles, all required to finish; a texture of its own, or the plain 'part'
+  melt?: { part: string; secs: number; label: string; say: string; soft: string; firm: string };   // a part that melts once carried: reach the goal within secs, or the level is capped at two stars (Sleigh Stage's pavlova)
   hazards: number[];                       // ground tiles that send you back to the last safe spot
   sheep: number[];                         // patrolling animals: knock-back, no damage
   enemies: [kind: string, x0: number, x1: number][];   // see below; patrol between tiles x0 and x1

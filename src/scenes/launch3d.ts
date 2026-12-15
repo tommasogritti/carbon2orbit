@@ -94,7 +94,7 @@ export class Launch3D {
       alt: s.alt / 1000, travel: [this.kTravel + 900, 140], drop: 0, speed: [45, 0],
       sun, body: [...bx, ...by, ...bz], vel: [0, 1, 0], hot: 0, scorch: 0, glow: this.thr * 0.6, rcs: [0, 0, 0, 0],
       chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null, exposure: lerp(0.27, 1.7, dark), flash: boom >= 0 ? Math.exp(-boom * 5) * 0.6 : 0,
-      launch: { s1: null, fairing: 99, plume: [this.thr, 1, 2], pad: [-1e7, -s.alt, 0], site: 0, padKm: 0, lamps: 0, smoke: -1, boom, kick: [this.nRel >= n ? 2 : 1, rel >= 0 && rel < 22 ? rel : -1], pay: PAYLOAD[sc.def.id] || 0 },
+      launch: { s1: null, fairing: 99, plume: [this.thr, 1, 2], pad: [-1e7, -s.alt, 0], site: 0, padKm: 0, lamps: 0, smoke: -1, boom, kick: [this.nRel >= n ? 2 : 1, rel >= 0 && rel < 22 ? rel : -1], pay: PAYLOAD[sc.def.id] || 0, xmas: sc.p.gifts ? 1 : 0 },
     };
   }
   frame(): Frame {
@@ -123,7 +123,7 @@ export class Launch3D {
       sun: light.sun, body: [...bx, ...by, ...bz], vel: [0, 1, 0], hot: 0, scorch: 0, glow: this.thr * 0.7, rcs: [0, 0, 0, 0],
       chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
       exposure: light.exp * (1 - 0.35 * this.thr * low * (light.exp > 1 ? 1 : 0.25)), flash: boom >= 0 ? Math.exp(-boom * 5) * 0.6 : 0,
-      launch: { s1, fairing: this.tFair < 0 ? -1 : t - this.tFair, plume: [this.thr, up ? 1 : 1 - Math.exp(-s.alt / 15e3), up ? 1 : 0], pad, site: site.kind, padKm: site.padKm, lamps: light.lamps, smoke: age, boom, pay: PAYLOAD[sc.def.id] || 0, frost: 1 - sstep(4e3, 45e3, s.alt), tilt: this.tGo < 0 ? 0 : 0.26 * sstep(0, 1.6, t - this.tGo) },
+      launch: { s1, fairing: this.tFair < 0 ? -1 : t - this.tFair, plume: [this.thr, up ? 1 : 1 - Math.exp(-s.alt / 15e3), up ? 1 : 0], pad, site: site.kind, padKm: site.padKm, lamps: light.lamps, smoke: age, boom, pay: PAYLOAD[sc.def.id] || 0, xmas: sc.p.gifts ? 1 : 0, frost: 1 - sstep(4e3, 45e3, s.alt), tilt: this.tGo < 0 ? 0 : 0.26 * sstep(0, 1.6, t - this.tGo) },
     };
   }
   present() {
@@ -163,6 +163,7 @@ export class Launch3D {
         const px = cx + Math.sin(th) * RD(s.alt), py = cy - Math.cos(th) * RD(s.alt);
         if (s.lit) { c.fillStyle = 'rgba(255,179,71,.9)'; c.beginPath(); c.arc(px, py, 8 + Math.random() * 3, 0, 7); c.fill(); }
         c.fillStyle = WH; c.beginPath(); c.arc(px, py, 4.5, 0, 7); c.fill();
+        sc.xo?.drawSky(c, { w: 1280, h: 720, k: 4, earth: [cx, cy, sc.kr[0] * f], rd: (km) => RD(km * 1000) }); // the holiday special: Father Christmas going by, and the presents falling away
       }
       if (d) {                                                                // the dispenser's heading, the commanded one, and the body rate
         const cx = 1070, cy = 590, R = 62, n = d.names.length, tg = DEPLOY_DIR[d.i % DEPLOY_DIR.length], diff = Phaser.Math.Angle.WrapDegrees(tg - d.ang);
@@ -177,6 +178,7 @@ export class Launch3D {
       if (sc.banner) txt(sc.banner, 640, 130, 24, GR, 'center', 700, 2);
       if (sc.call.text) txt(sc.call.text, 640, 640, 15, AM, 'center', 600, 0.5);
       txt(kk.tip.text, 640, 676, 19, String(kk.tip.style.color || WH), 'center', 700, 0.5);
+      sc.xo?.drawCam(c, 1280, 720, 4);                                        // and the gift cam, over everything
       return;
     }
     // clock and telemetry

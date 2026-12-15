@@ -51,6 +51,8 @@ const THEMES: Record<string, { music: string; amb: 'hiss' | 'sea'; layers: [stri
   mahia: { music: 'mahia', amb: 'sea', layers: [['bg_mahia_far', 520], ['bg_mahia_mid', 760]], hifi: 'mahia', tiles: 'mahia', goal: 'pad_empty', egg: 'gnome', pit: 'Splash!', drop: ['welder', 'spark', 'Sparks!'], title: 'Pad hardware delivered', text: (t) => `Everything reached the tip of the peninsula in ${t} s. Launch Complex 1 can open.` },
   factory: { music: 'factory', amb: 'hiss', layers: [['bg_factory', 760]], hifi: 'factory', tiles: 'factory', goal: 'rosie', egg: 'engine100', pit: 'Into the cable trench!', drop: ['trimmer', 'offcut', 'Hit by a carbon offcut!'], title: 'Rosie is running', text: (t) => `Everything loaded onto Rosie’s bed in ${t} s. She marks, cuts, drills, mills and sands it: a rocket’s worth of carbon composite in 12 hours, where the hand work took more than 400.` },
   control: { music: 'launch', amb: 'hiss', layers: [['bg_control', 760]], hifi: 'control', tiles: 'control', goal: 'mc_desk', egg: 'egg_moon', pit: 'Mind the step!', drop: ['welder', 'spark', 'Sparks!'], count: 75, title: 'Lift-off: 06:13 NZST', text: (t) => `${Number(t) < 75 ? `In the room in ${t} s, before T−0.` : `In at ${t} s: Electron was already climbing on the big screen.`} Flight 50 lifts off from Launch Complex 1 and puts five Kinéis satellites into a 635 km orbit, in singles and in pairs.` },
+  // the holiday special (Sleigh Stage): Māhia on a summer Christmas Eve, the same land and light, dressed for it with props (src/xmas.ts)
+  'mahia-xmas': { music: 'mahia', amb: 'sea', layers: [['bg_mahia_far', 520], ['bg_mahia_mid', 760]], hifi: 'mahia-xmas', tiles: 'mahia', goal: 'xmas_sleigh', egg: 'xmas_marmite', pit: 'Splash!', drop: ['welder', 'spark', 'Sparks!'], title: 'The sleigh is packed', text: (t) => `All five presents aboard in ${t} s. Down at the pad, Electron waits with its fairing open.` },
   stennis: { music: 'delta', amb: 'sea', layers: [['bg_stennis_far', 520], ['bg_stennis_mid', 760]], hifi: 'stennis', tiles: 'stennis', goal: 'lc3', egg: 'eureka', pit: 'Splash!', drop: ['cryoline', 'icicle', 'Hit by falling ice!'], title: 'Everything but the rocket', text: (t) => `Delivered to Wallops in ${t} s. The engine runs, the pad is open and a replacement dome is being made. What is left is the part nobody can hurry: assemble the tank, fill it, chill it, and only then name a date.` },
   listing: { music: 'heli', amb: 'hiss', layers: [['bg_listing', 760]], hifi: 'listing', tiles: 'workshop', goal: 'bell', egg: 'blender', pit: 'Fell into a funding gap!', drop: ['tickerbox', 'candle', 'Hit by a red candle!'], title: 'RKLB is trading', text: (t) => `The whole listing delivered in ${t} s. Peter Beck rings the opening bell by video link, and VACQ becomes RKLB.` },
 };
@@ -61,12 +63,14 @@ export class PlatformScene extends Phaser.Scene {
   hf?: HiFi; deco: Phaser.GameObjects.Image[] = []; amb?: Loop; jet?: Loop; power: Fit | 'C' = ''; buddy?: Phaser.GameObjects.Image; buddyPre = ''; powerT = 0; powerMax = 1; dbl = false; secret = false; pwHud!: Phaser.GameObjects.Graphics; pwIcon!: Phaser.GameObjects.Image; pwText!: Phaser.GameObjects.Text; jetFx?: Phaser.GameObjects.Particles.ParticleEmitter; wasDown = true; inv = 0; bopped = 0; belts: { x0: number; x1: number; y: number; dir: number; o: Phaser.GameObjects.TileSprite }[] = []; fires: { x: number; gy: number; t: number; fx: Phaser.GameObjects.Particles.ParticleEmitter; lamp: Phaser.GameObjects.Arc; on: boolean }[] = []; roar?: Loop; jetFxM?: Phaser.GameObjects.Particles.ParticleEmitter; foes: Foe[] = []; droppers: { x: number; t: number; gy: number; live: Phaser.Physics.Arcade.Image[]; hold?: number }[] = []; mate?: Reporter; eggObj?: Phaser.Physics.Arcade.Image; secretObj?: Phaser.Physics.Arcade.Image; pre = ''; got = 0; egg = false; hud!: Phaser.GameObjects.Text; msg!: Phaser.GameObjects.Text; safe = { x: 24, y: 100 }; done = false; stun = 0; t0 = 0; falls = 0;
   /** XG graphics: the set drawn in 3D under the scene (platform3d.ts), for a theme in PLATFORM_3D (gfxTiers.ts). */
   x3?: Platform3D;
+  /** A part that melts once carried (`params.melt`): seconds left, and whether it went soft. */
+  meltT = 0; melted = false;
   doors: Door[] = []; clock?: Phaser.GameObjects.Text; lowerI = 0; screen?: { rocket: Phaser.GameObjects.Image; x: number; y: number };
   constructor() { super('Platform'); }
   /** The touch pad's buttons (touchPad.ts): ◀ ▶ and A, and B where a running mate takes photos. ▲ is a second jump key, left off
    *  the pad because a thumb running sideways pressed it by mistake. */
   touchKeys() { return this.mate ? ['left', 'right', 'a', 'b'] as const : ['left', 'right', 'a'] as const; }
-  init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.got = 0; this.egg = false; this.done = false; this.stun = 0; this.falls = 0; this.safe = { x: 24, y: 100 }; this.sheepList = []; this.foes = []; this.droppers = []; this.belts = []; this.fires = []; this.doors = []; this.clock = undefined; this.screen = undefined; this.lowerI = 0; this.inv = 0; this.bopped = 0; this.hits = []; this.botWait = 0; this.power = ''; this.powerT = 0; this.dbl = false; this.secret = false; this.buddy = undefined; this.mate = undefined; this.eggObj = this.secretObj = undefined; this.x3 = undefined; }
+  init(d: { def: LevelDef }) { this.def = d.def; this.p = d.def.params; this.got = 0; this.meltT = 0; this.melted = false; this.egg = false; this.done = false; this.stun = 0; this.falls = 0; this.safe = { x: 24, y: 100 }; this.sheepList = []; this.foes = []; this.droppers = []; this.belts = []; this.fires = []; this.doors = []; this.clock = undefined; this.screen = undefined; this.lowerI = 0; this.inv = 0; this.bopped = 0; this.hits = []; this.botWait = 0; this.power = ''; this.powerT = 0; this.dbl = false; this.secret = false; this.buddy = undefined; this.mate = undefined; this.eggObj = this.secretObj = undefined; this.x3 = undefined; }
   create() {
     const p = this.p, LW = p.width * TS, th = p.theme as string;
     const TH = THEMES[th];
@@ -86,7 +90,7 @@ export class PlatformScene extends Phaser.Scene {
     // a layer w units wide scrolls just fast enough to show all of itself over the level; factor f needs an offset of HX * (1 - f)
     const layer = (key: string, w: number, depth: number) => { const f = (w - W) / (LW - W); return img(this, HX * (1 - f), 0, key).setOrigin(0).setScrollFactor(f, 1).setDepth(depth); };
     if (x3) { /* the 3D set is the backdrop */ } else if (hf) hf.backdrop(); else TH.layers.forEach(([key, w], i) => layer(key, w, -10 + i));
-    if (th === 'mahia' && !x3) for (let i = 0; i < 5; i++) { const c = img(this, HX * 0.65 + 60 + i * 150, 22 + (i % 3) * 12, 'cloud' + (1 + (i % 3))).setScrollFactor(0.35, 1).setAlpha(0.9).setDepth(-9.5); hf?.tag({ ['cloud' + i]: c }); this.tweens.add({ targets: c, x: c.x + 30, duration: 20000 + i * 4000, yoyo: true, repeat: -1 }); }
+    if ((th === 'mahia' || th === 'mahia-xmas') && !x3) for (let i = 0; i < 5; i++) { const c = img(this, HX * 0.65 + 60 + i * 150, 22 + (i % 3) * 12, 'cloud' + (1 + (i % 3))).setScrollFactor(0.35, 1).setAlpha(0.9).setDepth(-9.5); hf?.tag({ ['cloud' + i]: c }); this.tweens.add({ targets: c, x: c.x + 30, duration: 20000 + i * 4000, yoyo: true, repeat: -1 }); }
     this.solids = this.physics.add.staticGroup();
     for (const [x0, x1, row] of p.ground as number[][])
       for (let x = x0; x <= x1; x++) for (let y = row; y < 12; y++)
@@ -150,10 +154,10 @@ export class PlatformScene extends Phaser.Scene {
     for (const d of this.doors) this.physics.add.collider(this.me, d.zone);
     this.cameras.main.startFollow(this.me, false, 0.12, 0.12, -40, 20);
     // parts
-    for (const [tx, ty, name] of p.parts as [number, number, string][]) {
-      const it = this.physics.add.staticImage(tx * TS + 8, ty * TS + 8, 'part').setScale(S).refreshBody();
+    for (const [tx, ty, name, key] of p.parts as [number, number, string, string?][]) { // a part may name its own texture (the holiday special's presents)
+      const it = this.physics.add.staticImage(tx * TS + 8, ty * TS + 8, key || 'part').setScale(S).refreshBody();
       this.tweens.add({ targets: it, y: it.y - 3, angle: 20, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); hf?.glow(it, 0xffd76a, 2.2);
-      this.physics.add.overlap(this.me, it, () => { this.burst(it.x, it.y, 0xffe98a); it.destroy(); this.got++; snd.pickup(); this.say(name + '!'); this.refresh(); });
+      this.physics.add.overlap(this.me, it, () => { this.burst(it.x, it.y, 0xffe98a); it.destroy(); this.got++; snd.pickup(); this.say(name + '!'); if (p.melt?.part === name) this.meltT = p.melt.secs; this.refresh(); });
     }
     // easter egg
     const e = (this.eggObj = this.physics.add.staticImage(p.egg[0] * TS + 8, p.egg[1] * TS + 8, TH.egg).setScale(S).refreshBody());
@@ -202,10 +206,10 @@ export class PlatformScene extends Phaser.Scene {
         } }
       if (this.screen) this.liftoff();
       const secs = this.t0;
-      const stars = this.falls === 0 && secs < 75 ? 3 : this.falls <= 2 ? 2 : 1;
+      const stars = Math.min(this.melted ? 2 : 3, this.falls === 0 && secs < 75 ? 3 : this.falls <= 2 ? 2 : 1); // a part that melts (`melt`) costs a star if it went soft
       this.time.delayedCall(this.screen ? 4600 : 1400, () => finish(this, this.def, {
         success: true, stars, egg: this.egg, secret: this.secret,
-        title: TH.title, text: TH.text(secs.toFixed(0)) + (this.bopped ? ` Troublemakers seen off: ${this.bopped}.` : ''),
+        title: TH.title, text: TH.text(secs.toFixed(0)) + (this.bopped ? ` Troublemakers seen off: ${this.bopped}.` : '') + (p.melt ? ' ' + (this.melted ? p.melt.soft : p.melt.firm) : ''),
       }));
     });
     fix(panel(this, 4, 4, 150, 14)).setDepth(10);
@@ -313,7 +317,7 @@ export class PlatformScene extends Phaser.Scene {
     e.explode(14); this.time.delayedCall(600, () => e.destroy());
   }
   say(s: string) { this.msg.setText(s).setAlpha(1); this.tweens.killTweensOf(this.msg); this.tweens.add({ targets: this.msg, alpha: 0, delay: 1100, duration: 400 }); }
-  refresh() { this.hud.setText(`PARTS ${this.got}/${this.p.parts.length}   ${this.def.title.toUpperCase()}`); }
+  refresh() { this.hud.setText(this.meltT > 0 ? `PARTS ${this.got}/${this.p.parts.length}   ${this.p.melt.label} ${Math.ceil(this.meltT)} s` : `PARTS ${this.got}/${this.p.parts.length}   ${this.def.title.toUpperCase()}`); }
   /** Power-ups change how Peter looks and what he can do, for a few seconds. */
   tough() { return this.power === 'S' || this.power === 'H' || this.power === 'T' || this.power === 'F' || this.power === 'W'; }
   /** Conveyor speed under a point at foot level, signed; 0 when not on a belt. */
@@ -540,6 +544,11 @@ export class PlatformScene extends Phaser.Scene {
     this.inv = Math.max(0, this.inv - dms / 1000); this.me.setAlpha(this.inv > 0 && Math.floor(this.time.now / 80) % 2 ? 0.35 : 1);
     this.foeStep(Math.min(0.05, dms / 1000));
     this.doorStep(Math.min(0.05, dms / 1000));
+    if (this.meltT > 0) { // carrying something that melts: reach the goal before it goes soft
+      const was = Math.ceil(this.meltT); this.meltT = Math.max(0, this.meltT - dms / 1000);
+      if (this.meltT === 0) { this.melted = true; this.say(this.p.melt.say); snd.deny(); this.refresh(); } else if (Math.ceil(this.meltT) !== was) this.refresh();
+      this.hud.setColor(this.meltT > 0 && this.meltT < 4 ? '#ff9a6a' : '#ffffff');
+    }
     if (this.clock) { // T− counts down to the three-star time; after it, T+
       const left = THEMES[this.p.theme].count! - this.t0, a = Math.abs(left), mm = Math.floor(a / 60), ss = Math.floor(a % 60);
       this.clock.setText(`${left >= 0 ? 'T−' : 'T+'}${mm}:${String(ss).padStart(2, '0')}  ·  06:13 NZST`).setColor(left < 0 ? '#9aa3b5' : left < 10 ? (Math.floor(this.t0 * 4) % 2 ? '#ff6a50' : '#ffe98a') : '#7cf08a');

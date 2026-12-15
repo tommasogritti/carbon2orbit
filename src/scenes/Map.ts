@@ -45,7 +45,7 @@ export function openLevel(scene: Phaser.Scene, def: LevelDef) {
     showCard(head + diagram + watchLink(def) + srcLinks(def.sources), [{ label: locked ? 'Back to map' : 'Continue', fn: () => { if (!locked && !free.on) { save.done[def.id] = 3; persist(); scene.scene.restart({ title: false }); } } }], cardPhoto(def));
   } else {
     const lead = CHARACTERS.find((c) => c.id === def.hero); // a level played as someone other than Peter says so up front
-    const cast = lead ? `<div class="cast"><img class="toon" src="${BUSTS[lead.pre]}" alt="Cartoon of ${lead.name}"><div><b>In this level you play ${lead.name}</b>, ${lead.role}. ${lead.likeness}<br><span class="src">Drawn likeness; no freely licensed photo is available.</span></div></div>` : '';
+    const cast = lead ? `<div class="cast"><img class="toon" src="${BUSTS[lead.pre]}" alt="Cartoon of ${lead.name}"><div><b>In this level you play ${lead.name}</b>, ${lead.role}. ${lead.likeness}<br><span class="src">${lead.fictional ? 'A made-up character for the holiday special: nobody real.' : 'Drawn likeness; no freely licensed photo is available.'}</span></div></div>` : '';
     const mate = CHARACTERS.find((c) => c.id === def.params?.buddy && c.id !== 'peter'); // a running mate from the story is introduced too
     const mateCast = mate ? `<div class="cast"><img class="toon" src="${BUSTS[mate.pre]}" alt="Cartoon of ${mate.name}"><div><b>Running mate: ${mate.name}.</b> ${mate.note || mate.role} ${mate.likeness}<br><span class="src">Drawn likeness; no photo is used.</span></div></div>` : '';
     const skip = { label: 'Skip (dev)', alt: true, fn: () => { save.done[def.id] = save.done[def.id] || 1; save.at = def.id; persist(); scene.scene.restart({ title: false }); } };

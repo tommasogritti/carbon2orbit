@@ -8,6 +8,7 @@ import { mercuryLook } from './looks/mercury';
 import { standLook } from './looks/stand';
 import { farmLook } from './looks/farm';
 import { mahiaLook } from './looks/mahia';
+import { xmasLook } from './looks/xmas';
 import { lc1Looks } from './looks/lc1';
 import { factoryLook } from './looks/factory';
 import { controlLook } from './looks/control';
@@ -266,7 +267,7 @@ const listingLook: Look = {
 let sat: Phaser.GameObjects.Image | undefined;
 const sat0 = (hf: HiFi) => HX * (1 - (WALL - 320) / (hf.world.LW - 320));
 
-export const LOOKS: Record<string, Look> = { listing: listingLook, workshop: workshopLook, mercury: mercuryLook, stand: standLook, farm: farmLook, mahia: mahiaLook, ...lc1Looks, factory: factoryLook, control: controlLook, review: reviewLook, map: mapLook, title: titleLook,
+export const LOOKS: Record<string, Look> = { listing: listingLook, workshop: workshopLook, mercury: mercuryLook, stand: standLook, farm: farmLook, mahia: mahiaLook, 'mahia-xmas': xmasLook, ...lc1Looks, factory: factoryLook, control: controlLook, review: reviewLook, map: mapLook, title: titleLook,
   twopads: twopadsLook,
   bay: bayLook,
   baywalk: bayWalkLook,
