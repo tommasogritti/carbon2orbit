@@ -9,7 +9,7 @@ import { LOOKS } from '../hifiLooks';
 import { can3d } from '../gfx3d/engine';
 import { Launch3D, SITES_3D } from './launch3d';
 import { launchLook } from '../gfxTiers';
-import { dressSite, giftIndex, snowfall, candyRocket, climbSky } from '../xmas';
+import { dressSite, giftIndex, snowfall, candyRocket, climbSky, ELF } from '../xmas';
 import { XmasOrbit } from '../xmasOrbit';
 
 /** The autopilot: `?auto` (the level's bot), or a gift link being watched (src/gift.ts). Set again by each start of the scene. */
@@ -238,6 +238,7 @@ export class LaunchScene extends Phaser.Scene {
     if (s.stage === 0) return !s.lit ? 1.5 : s.t < 5 ? 2 : 5;
     if (this.v.suborbital && s.ev.seco !== undefined) { const above = s.alt - this.m.relAlt!; return s.vr < 0 && above < 5e3 ? 1 : s.vr < 0 && above < 16e3 ? 3 : 8; } // coast to the release point
     if (!s.lit || s.starved) return 1.5;
+    if (this.p.gifts && !s.fairing) { const left = L.vInject(this.m) - s.vt; return left < 90 ? 1 : left < 260 ? 3 : !s.swapped && s.batt < 0.13 ? 6 : 32; } // the holiday special: from the fairing to SECO in a hurry, slowing only for the hot-swap and the cut-off
     if (L.vInject(this.m) - s.vt < 260) return 1; // the last seconds before SECO play in real time
     if (s.t - s.ev.ses < 2) return 2;
     return 8;
@@ -666,7 +667,7 @@ export class LaunchScene extends Phaser.Scene {
     if (this.p.gifts) { // the holiday special: presents on the stage, each falling to the North Pole, and the gift cam there
       if (WATCHED) watchAt(1); // the climb was flown fast; the presents and the gift cam at their own pace
       const n = (this.p.deploy as string[]).length; this.dep.icon.setTexture(this.stackKey(n)).setScale(S * 2.2); k.craft.setTexture(this.stackKey(n));
-      this.xo = new XmasOrbit(this.p.deploy as string[]); this.xo.dir = this.lastDir();
+      this.xo = new XmasOrbit(this.p.deploy as string[], ['epeter0', ...[0, 1, 2, 3, 4, 5].map((i) => 'epeterw' + i)].filter((k) => this.textures.exists(k)).map((k) => this.textures.get(k).getSourceImage() as CanvasImageSource)); this.xo.hold = true; // the act ends on the gift cam's last picture, never a fade back to the stage this.xo.dir = this.lastDir();
       if (this.textures.exists('xmas_ov')) this.textures.remove('xmas_ov');
       { // a canvas over the scene, half size on touch screens; drawn only on frames that are shown, and only while something is on it
         const R = TOUCH_SCREEN ? 2 : 4, tx = this.textures.createCanvas('xmas_ov', W * R, H * R)!, draw = (renderer: unknown) => { if (renderer) this.xmasPaint(); }; // a skipped step (game speed) fires this too, with no renderer
@@ -679,7 +680,10 @@ export class LaunchScene extends Phaser.Scene {
     }
   }
   /** The kick stage's picture with `left` presents still aboard: the level's six, or a gift link's one. */
-  stackKey(left: number) { const names = this.p.deploy as string[]; return names.length > 1 || !left ? 'xmas_curie' + left : 'xmas_curie_g' + Math.max(0, giftIndex(names[0])); }
+  stackKey(left: number) {
+    const names = this.p.deploy as string[], rider = names[names.length - 1] === ELF && left > 0; // the crew elf goes last, so it is aboard while anything is
+    return names.length > 1 || !left ? 'xmas_curie' + (left - (rider ? 1 : 0)) + (rider ? 'e' : '') : 'xmas_curie_g' + Math.max(0, giftIndex(names[0]));
+  }
   /** Which way round the stage is going on the orbit picture: 1 clockwise, -1 the other way. */
   lastDir() { const s = this.s, th = Math.atan2(s.x, s.y), d = Phaser.Math.Angle.Wrap(th - this.lastTh); this.lastTh = th; return Math.abs(d) < 1e-7 ? this.xo?.dir ?? 1 : d > 0 ? 1 : -1; }
   /** What skips the gift cam, and what waves on it, shown on it (not to someone watching a gift: the keys do nothing for them). */
@@ -689,7 +693,7 @@ export class LaunchScene extends Phaser.Scene {
   xmasDraw(dt: number) { this.xo?.step(dt); }
   xmasPaint() {
     const xo = this.xo, ov = this.xov; if (!xo || !ov) return;
-    const live = xo.skyBusy || xo.camLive; if (!live && ov.blank) return;
+    const live = xo.skyBusy || xo.camLive || (xo.hold && xo.cam >= 0); if (!live && ov.blank) return;
     const { tx, R } = ov, c = tx.context; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tx.width, tx.height); c.setTransform(R, 0, 0, R, 0, 0);
     if (live) { xo.drawSky(c, { w: W, h: H, k: 1, earth: [176, 98, this.kr[0]], rd: (km) => this.kr[0] + km * this.kr[1] }); xo.drawCam(c, W, H, this.camHint(), this.waveHint()); }
     ov.blank = !live; tx.refresh();
@@ -719,7 +723,7 @@ export class LaunchScene extends Phaser.Scene {
       if (this.p.sail && !d.sail && d.end > 0.7) { d.sail = true; snd.click(); this.say(this.p.sail as string); }
       k.tip.setText('');
       // the gift cam: on a touch screen a tap low skips it, a tap on the sky waves
-      if (this.xo) { if (d.end > 2.2 && !this.xo.skyBusy) this.xo.startCam(); if (just('a') || just('b') || (!WATCHED && this.input.activePointer.isDown && (!TOUCH_SCREEN || this.input.activePointer.y >= this.scale.height / 2))) this.xo.skipCam(); if (!this.xo.camDone()) return; this.xov?.im.setVisible(false); }
+      if (this.xo) { if (d.end > 2.2 && !this.xo.skyBusy) this.xo.startCam(); if (just('a') || just('b') || (!WATCHED && this.input.activePointer.isDown && (!TOUCH_SCREEN || this.input.activePointer.y >= this.scale.height / 2))) this.xo.skipCam(); if (!this.xo.camDone()) return; } // its last picture stays up until the card (hold): no second look at the stage
       if (d.end > (this.p.sail ? 2.6 : 1.1)) { k.done = true; this.end(); return this.result(o, k.passes); }
     }
     // the stage, its dispenser axis (white) and the commanded release direction (green)
@@ -754,7 +758,7 @@ export class LaunchScene extends Phaser.Scene {
       const roll = T(this, W + 4, H - 30, 'It’s a Test  ·  Still Testing  ·  It’s Business Time  ·  Make It Rain  ·  Look Ma, No Hands  ·  Running Out Of Fingers  ·  Don’t Stop Me Now  ·  Return To Sender  ·  They Go Up So Fast  ·  Running Out Of Toes  ·  There And Back Again  ·  Catch Me If You Can  ·  Baby Come Back  ·  No Time Toulouse  ·  The Mountain God Rises', '#ffe98a', 7).setDepth(46);
       this.tweens.add({ targets: roll, x: -roll.width, duration: 24000 });
     }
-    this.time.delayedCall(this.p.hundred ? 5200 : 1900, () => finish(this, this.def, { success: true, stars, egg: this.p.hundred ? stars === 3 : first, title: this.p.hundred ? 'One hundred Electrons' : 'Orbit!', text }));
+    this.time.delayedCall(this.p.hundred ? 5200 : this.xo ? 250 : 1900, () => finish(this, this.def, { success: true, stars, egg: this.p.hundred ? stars === 3 : first, title: this.p.hundred ? 'One hundred Electrons' : 'Orbit!', text }));
   }
   fail(text: string) {
     if (this.s.fail === 'afts') { // thrust termination: the engines are cut and the vehicle falls; nothing blows up

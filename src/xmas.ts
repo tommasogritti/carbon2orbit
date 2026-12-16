@@ -17,6 +17,8 @@ export const GIFT_TABLE = [
   { id: 'socks', name: 'Socks', a: 'a pair of socks', box: '#c8102e', ribbon: '#ffffff' },
 ];
 /** The secret present: found by emptying the sack in the Chimney Run (`coalFound`), sendable after that. */
+/** The crew elf, as the last payload on Sleigh Stage's kick stage: it rides out to the North Pole and comes down by parachute (xmasOrbit.ts). */
+export const ELF = 'Crew elf';
 export const COAL = { id: 'coal', name: 'Lump of coal', a: 'a lump of coal', box: '#15161c', ribbon: '#ffd36a' };
 export const coalFound = () => { try { return localStorage.getItem('c2o_coal') === '1'; } catch { return false; } };
 /** Which present a deploy entry names ('Pavlova', or a gift link's 'Pavlova · for Sam'): its place in the table (6 for the coal), or -1. */
@@ -191,12 +193,14 @@ export function makeXmas(scene: Phaser.Scene) {
   tex(scene, 'xmas_site_b', 320, 150, (c) => siteBulbs(c, 1));
   // the kick stage with its presents stacked on it, 0 to 6 of them (the deploy dial shows the stack going down): the top one is
   // the next to go, so with n aboard the stack is the table's last n, the first of them on top; 'xmas_curie_g<i>' carries present i alone
-  const stack = (key: string, wraps: { box: string; ribbon: string }[]) => tex(scene, key, 12, 16, (c) => {
+  // 'xmas_curie<n>e' has the crew elf riding beside the stack, on the stage's rim
+  const stack = (key: string, wraps: { box: string; ribbon: string }[], rider = false) => tex(scene, key, 12, 16, (c) => {
     rr(c, 3, 9, 6, 4, 1, lg(c, 0, 9, 0, 13, [0, '#f2d14a'], [1, '#a8801c']), OUT, 0.3); poly(c, [5, 13, 7, 13, 8, 16, 4, 16], '#6a6f7e', OUT, 0.25);
     const at: [number, number, number][] = [[3.4, 6.6, 2.6], [6.4, 6.8, 2.4], [8.6, 7, 2], [4.4, 4.2, 2.4], [7.2, 4.4, 2.2], [5.8, 1.8, 2.2]];
     wraps.forEach(({ box, ribbon: rib }, i) => { const [x, y, w] = at[i]; rr(c, x - w / 2, y, w, w * 0.9, 0.3, box, OUT, 0.25); line(c, x, y, x, y + w * 0.9, rib, 0.45); line(c, x - w / 2, y + w * 0.45, x + w / 2, y + w * 0.45, rib, 0.35); });
+    if (rider) { c.save(); c.translate(8.1, 3.4); c.scale(0.165, 0.165); elf(c, 0.12); c.restore(); }
   });
-  for (let n = 0; n <= 6; n++) stack('xmas_curie' + n, GIFT_TABLE.slice(6 - n).reverse());
+  for (let n = 0; n <= 6; n++) { stack('xmas_curie' + n, GIFT_TABLE.slice(6 - n).reverse()); stack('xmas_curie' + n + 'e', GIFT_TABLE.slice(6 - n).reverse(), true); }
   [...GIFT_TABLE, COAL].forEach((g, i) => stack('xmas_curie_g' + i, [g]));
 }
 

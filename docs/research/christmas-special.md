@@ -327,3 +327,13 @@ A third Fable review, all fixed:
 - **"Ho ho ho"** (`laugh` in `src/audio.ts`) is now a sung voice instead of a filtered sawtooth buzz: a glottal pulse through the formants of a deep "o", a breathy "h" before each syllable, a pitch that falls through the laugh, vibrato, jitter, a chest resonance and a short room, then sleigh bells.
 - **The closing carol** (`snd.carol`, played with the result card) is arranged: the tune on a music box, a waltz bass and chords under it, sleigh bells on the beat, and a rolled C major chord with a low C and a last shake of bells to end.
 
+## A quicker climb, and no second look at the stage (16 Dec 2026)
+
+- **Fairing to SECO** runs at ×32 in the special (`warpFor` in `Launch.ts`), slowing to ×6 while the hot-swap is due, ×3 in the last 260 m/s and real time in the last 90 m/s. With the bot it went from 48.6 s to 13.9 s, and SECO still lands on the 500 km apogee.
+- **After the gift cam** the act used to fade back to the kick stage in orbit for about two seconds before the card. Now the cam keeps its last picture (`XmasOrbit.hold`) and the card follows in a quarter of a second.
+- **The flash at the end of the gift cam.** The cam faded out over its last half second, so the kick stage in orbit showed through before the card. The cam now holds from the start of the act (`hold` set in `deployStart`) and never fades out.
+
+## The crew elf rides to the Pole (16 Dec 2026)
+
+On the owner's request the crew elf is the seventh and last payload (`ELF` in `src/xmas.ts`, last in the Act 2 `deploy` list). It rides beside the presents on the kick stage (the `xmas_curie<n>e` textures, on the orbit picture and the deploy dial), is released like a present, falls to the Pole on the orbit picture, and on the gift cam comes down under a green parachute and lands by Father Christmas at the igloo door, where it waves. So the elf who rides the sleigh in Act 3 got there the same way the presents did. The cam's caption is "SIX PRESENTS AND AN ELF", and the copy of Acts 2 and 3 says seven parachutes. A gift link still carries one present and no elf.
+
