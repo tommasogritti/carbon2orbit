@@ -30,7 +30,6 @@ const STATIONS = ['PROP', 'AVIONICS', 'GNC', 'RANGE', 'WEATHER'];
 const NOGO = ['LOX temperature out of limits', 'telemetry dropout', 'IMU alignment not converged', 'vessel in the hazard area', 'upper-level winds out of limits'];
 /** The holiday special's go/no-go poll: the same five calls, by the North Pole's own stations. */
 const XSTATIONS = ['COCOA', 'TINSEL', 'ELVES', 'REINDEER', 'SNOW'];
-const XNOGO = ['cocoa too hot to drink', 'tinsel tangled in the umbilicals', 'an elf asleep in the fairing', 'that reindeer is a sheep', 'a snowdrift across the igloo’s door'];
 /** And its callouts, in place of launch control's (the HUD keeps the real event names: the level teaches them). */
 const XSAY: Record<string, string> = {
   'Lift-off!': 'Lift-off! Ho ho GO!', 'Ignition · engines at full thrust': 'Ignition · nine Rutherfords, jingling', 'Tower clear · begin pitch-over': 'Tower clear · sleigh bells on',
@@ -61,7 +60,7 @@ export class LaunchScene extends Phaser.Scene {
   rocket!: Phaser.GameObjects.Container; s1!: Phaser.GameObjects.Image; s2?: Phaser.GameObjects.Image; flame!: Emitter; flame2!: Emitter; smoke!: Emitter;
   g!: Phaser.GameObjects.Graphics; clockT!: Txt; tele!: Txt; call!: Txt; prompt!: Txt; hint!: Txt; warpT!: Txt; dialT!: Txt; plotT!: Txt[]; lab: Txt[] = []; val: Txt[] = []; poll: Txt[] = []; tl: Txt[] = [];
   rumble!: Loop; sea!: Loop; patch?: Phaser.GameObjects.Image; hf?: HiFi; x3?: Launch3D; banner = '';
-  ended = false; count = 12; pollT = 0; holdT = 0; resume = ''; nogo?: { i: number; at: number; shown: boolean; done: boolean }; missed = false; scrubbed = true; lastC = 99;
+  ended = false; count = 12; pollT = 0; holdT = 0; resume = ''; nogo?: { i: number; at: number; shown: boolean; done: boolean }; missed = false; scrubbed = true; lastC = 99; sheepT = false;
   warp = 1; trail: { d: number; a: number }[] = []; trailT = 0; said: Record<string, boolean> = {}; alarmT = 0; why = ''; sawQ = 0; seco0?: L.Orbit; margin = 0; stageDelay = 0;
   // sounding rocket
   nose = 15; mach = 0; noseMax = 15; // nose-tip temperature (°C) and Mach number, for the sounding rocket's readouts
@@ -76,10 +75,10 @@ export class LaunchScene extends Phaser.Scene {
     AUTO = AUTO_URL || !!d.def._gift; WATCHED = !!d.def._gift;
     this.def = d.def; this.p = d.def.params; this.v = L.VEHICLES[this.p.vehicle]; this.ung = !!this.v.unguided;
     this.ended = false; this.kick = undefined; this.streaks = []; this.clouds = []; this.lab = []; this.val = []; this.poll = []; this.tl = [];
-    this.count = 12; this.pollT = 0; this.holdT = 0; this.missed = false; this.scrubbed = !this.p.scrub; this.lastC = 99; this.warp = 1; this.trail = []; this.trailT = 0; this.said = {}; this.alarmT = 0; this.why = ''; this.sawQ = 0; this.seco0 = undefined; this.stageDelay = 0; this.aftsT = 0; this.aftsMin = 1; this.aftsTxt = undefined; this.pi = 0; this.planLog = []; this.planBot = { burning: false, t: 0 };
+    this.count = 12; this.pollT = 0; this.holdT = 0; this.missed = false; this.scrubbed = !this.p.scrub; this.lastC = 99; this.sheepT = false; this.warp = 1; this.trail = []; this.trailT = 0; this.said = {}; this.alarmT = 0; this.why = ''; this.sawQ = 0; this.seco0 = undefined; this.stageDelay = 0; this.aftsT = 0; this.aftsMin = 1; this.aftsTxt = undefined; this.pi = 0; this.planLog = []; this.planBot = { burning: false, t: 0 };
     const plan = this.p.plan as PlanStep[] | undefined; this.kRings = plan ? [...new Set(plan.filter((q) => q.do === 'circ').map((q) => q.alt! * 1000))] : []; this.kr = plan ? [25, 0.042] : [30, 0.055]; this.secoV = 0; this.dep = undefined; this.xo = undefined; this.xov = undefined;
     this.sc = this.p.scrub === true ? STILL_TESTING : this.p.scrub;
-    this.nogo = !this.ung && !this.p.scrub && Math.random() < 0.6 ? { i: Math.floor(Math.random() * STATIONS.length), at: 3.6 + Math.random() * 3, shown: false, done: false } : undefined;
+    this.nogo = !this.ung && !this.p.scrub && !this.p.gifts && Math.random() < 0.6 ? { i: Math.floor(Math.random() * STATIONS.length), at: 3.6 + Math.random() * 3, shown: false, done: false } : undefined;
     if (this.ung) {
       this.nose = 15; this.mach = 0; this.noseMax = 15; this.elev = 80; this.armed = false; this.count = 5; this.windBase = (Math.random() * 2 - 1) * 3; this.pred = undefined; this.predT = 0; this.zone = this.p.goal.zone_km || [35, 65];
       this.s = L.newSim(this.v, this.elev * DEG);
@@ -194,9 +193,10 @@ export class LaunchScene extends Phaser.Scene {
     this.count -= dt; this.pollT += dt;
     const c = Math.ceil(this.count);
     if (c !== this.lastC) { this.lastC = c; if (c <= 3 && c > 0) snd.count(); else if (c > 3 && this.station(Math.min(4, Math.floor(this.pollT / 0.8) - 1)) === 'go' && this.pollT < 4.9) snd.tick(); }
-    if (n && !n.shown && this.count <= n.at) { n.shown = true; snd.alarm(); this.say(`${this.stations()[n.i]} is NO-GO · ${(this.p.gifts ? XNOGO : NOGO)[n.i]}`); if (this.p.gifts && n.i === 3) this.sheepOnPad(); }
+    if (n && !n.shown && this.count <= n.at) { n.shown = true; snd.alarm(); this.say(`${this.stations()[n.i]} is NO-GO · ${NOGO[n.i]}`); }
+    if (this.p.gifts && this.lastC === 7 && !this.sheepT) { this.sheepT = true; this.sheepOnPad(); } // no holds at Christmas: the sheep just has a look round the pad
     const bad = !!n && n.shown && !n.done;
-    if (just('b') || (AUTO && bad && this.count < n!.at - 0.6)) return this.hold(bad ? `Hold called · ${this.stations()[n!.i]} is working it` : s.lit ? 'Abort after ignition · engines safed' : 'Hold called · all stations were GO');
+    if ((just('b') && !this.p.gifts) || (AUTO && bad && this.count < n!.at - 0.6)) return this.hold(bad ? `Hold called · ${this.stations()[n!.i]} is working it` : s.lit ? 'Abort after ignition · engines safed' : 'Hold called · all stations were GO');
     if (bad && this.count <= 2.3) { this.missed = true; return this.hold(`Auto-sequencer abort · ${this.stations()[n!.i]} was NO-GO and nobody called it`); }
     if (this.count <= 2 && !s.lit) { L.ignite(s); snd.ignition(); this.say('Ignition · engines at full thrust'); }
     const sc = this.sc;
@@ -486,11 +486,11 @@ export class LaunchScene extends Phaser.Scene {
     for (const d of [-1, 1]) { const f = this.add.ellipse(this.rocket.x + 14, this.rocket.y - 8, 5, 14, 0x191a21).setStrokeStyle(0.3, 0x444655); this.tweens.add({ targets: f, x: f.x + d * 46 - 30, y: H + 20, angle: d * 220, duration: 1700, onComplete: () => f.destroy() }); }
   }
   /** The holiday special's fairing comes off like a Christmas cracker: a snap, red and gold halves, confetti and a paper crown. */
-  /** The holiday special's REINDEER NO-GO: the reindeer on the range is a sheep in felt antlers (the Act 1 stowaway), out for a look and trotting back to the rocket. */
+  /** The holiday special's count: at T-7 the Act 1 stowaway, a sheep in felt antlers, trots out for a look and back to the rocket. */
   sheepOnPad() {
     const sh = this.add.image(RX - 52, 139, 'sheep').setScale(S).setDepth(30), ant = this.add.image(0, 0, 'xmas_antlers').setScale(S).setDepth(30.1);
     const put = () => ant.setPosition(sh.x + 0.34 * sh.displayWidth, sh.y - 0.48 * sh.displayHeight);
-    put(); this.time.delayedCall(600, () => snd.baa()); // after the alarm, not under it; it walks between the side panels
+    put(); this.time.delayedCall(600, () => snd.baa()); // it walks between the side panels
     this.tweens.add({ targets: sh, x: RX - 2, duration: 1500, onUpdate: () => { sh.y = 139 - Math.abs(Math.sin(sh.x * 0.25)) * 1.2; put(); }, onComplete: () => this.tweens.add({ targets: [sh, ant], alpha: 0, scale: S * 0.6, duration: 300, onComplete: () => { sh.destroy(); ant.destroy(); } }) }); // back aboard
   }
   /** Now and then (always, after ELVES was NO-GO), an elf was asleep in the fairing: out he tumbles, and down he goes under a parachute. */

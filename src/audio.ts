@@ -257,19 +257,8 @@ export const snd = {
   // the holiday special
   /** Sleigh bells shaken for about a second. */
   sleigh: () => { const c = ac(); for (let i = 0; i < 9; i++) sleighBells(c.currentTime + 0.02 + i * 0.11 + Math.random() * 0.02, i % 2 ? 1.6 : 2.6, sfxBus); },
-  /** "Ho ho ho": three falling growls, a buzz through two vowel resonances (about 500 and 900 Hz), with bells. */
-  hoho: () => {
-    const c = ac();
-    for (let i = 0; i < 3; i++) {
-      const t = c.currentTime + 0.05 + i * 0.32, o = c.createOscillator(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain(), mix = c.createGain();
-      o.type = 'sawtooth'; o.frequency.setValueAtTime(150 - i * 8, t); o.frequency.exponentialRampToValueAtTime(105 - i * 8, t + 0.26);
-      f1.type = 'bandpass'; f1.frequency.value = 520; f1.Q.value = 6; f2.type = 'bandpass'; f2.frequency.value = 880; f2.Q.value = 7; mix.gain.value = 1;
-      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.1, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-      o.connect(f1).connect(mix); o.connect(f2).connect(mix); mix.connect(g).connect(sfxBus); o.start(t); o.stop(t + 0.32);
-      noise({ dur: 0.08, vol: 0.05, type: 'bandpass', f: 1800, q: 1, at: 0.05 + i * 0.32 }); // the "h"
-    }
-    snd.sleigh();
-  },
+  /** "Ho ho ho!": a deep, warm laugh (see `laugh`), then sleigh bells. */
+  hoho: () => { laugh(ac().currentTime + 0.03, 1); for (let i = 0; i < 8; i++) sleighBells(ac().currentTime + 0.75 + i * 0.12 + Math.random() * 0.02, (i % 2 ? 1.2 : 2) * (1 - i / 12), sfxBus); },
   /** A note of a carol on a church bell: the Chimney Run's chimneys ring the tune. */
   /** A light bell, one oscillator: for runs of many notes at once (the Chimney Run's replay). */
   kick: (v = 1) => tone({ f: 110, to: 45, dur: 0.12, type: 'sine', vol: 0.2 * v, bus: musicBus }), // a soft bass drum, for when the band is in full swing
@@ -281,12 +270,24 @@ export const snd = {
   bass: (m: number) => { tone({ f: hz(m), dur: 0.9, type: 'triangle', vol: 0.22, lp: 700, bus: musicBus }); tone({ f: hz(m + 12), dur: 1.8, type: 'sine', vol: 0.035, bus: musicBus, a: 0.08 }); },
   /** A Christmas cracker pulled: a sharp snap and a little paper rustle. */
   cracker: () => { noise({ dur: 0.05, vol: 0.5, type: 'highpass', f: 1200, a: 0.001 }); tone({ f: 2400, to: 300, dur: 0.06, type: 'square', vol: 0.06, lp: 4000 }); noise({ dur: 0.4, vol: 0.05, type: 'bandpass', f: 3500, q: 0.8, at: 0.05 }); },
-  /** "We Wish You a Merry Christmas" (English, traditional), its first lines on bells, for a delivery. */
+  /** "We Wish You a Merry Christmas" (English, traditional), its first lines, for a delivery: the tune on a music box, a waltz
+   * bass and chords under it (C · F · D7 · G · E7 · Am · G7 · C), sleigh bells on the beat, and a rolled chord to end. */
   carol: () => {
-    const q = 0.26, notes: [number, number][] = [[67, 1], [72, 1], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5], [69, 1], [69, 1], [69, 1], [74, 1], [74, 0.5], [76, 0.5], [74, 0.5], [72, 0.5], [71, 1], [67, 1], [67, 1], [76, 1], [76, 0.5], [77, 0.5], [76, 0.5], [74, 0.5], [72, 1], [69, 1], [67, 0.5], [67, 0.5], [69, 1], [74, 1], [71, 1], [72, 3]];
+    const b = 0.3, mel: [number, number][] = [[67, 1], [72, 1], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5], [69, 1], [69, 1], [69, 1], [74, 1], [74, 0.5], [76, 0.5], [74, 0.5], [72, 0.5], [71, 1], [67, 1], [67, 1], [76, 1], [76, 0.5], [77, 0.5], [76, 0.5], [74, 0.5], [72, 1], [69, 1], [67, 0.5], [67, 0.5], [69, 1], [74, 1], [71, 1], [72, 3]];
+    const bars: [number, number[]][] = [[48, [64, 67, 72]], [41, [65, 69, 72]], [50, [66, 69, 72]], [43, [62, 67, 71]], [40, [64, 68, 71]], [45, [64, 69, 72]], [43, [65, 67, 71]]];
     let at = 0;
-    for (const [m, d] of notes) { const f = hz(m + 12); tone({ f, dur: Math.max(0.5, d * q * 2.4), type: 'sine', vol: 0.12, at, bus: musicBus, a: 0.004 }); tone({ f: f * 2.01, dur: 0.4, type: 'sine', vol: 0.03, at, bus: musicBus }); at += d * q; }
-    tone({ f: hz(48), dur: 1.6, vol: 0.18, at: at - 3 * q, bus: musicBus });
+    for (const [m, d] of mel) { musicBox(hz(m + 12), at, Math.max(0.6, d * b * 3), 0.11); at += d * b; }
+    bars.forEach(([root, ch], k) => {
+      const t0 = b * (1 + 3 * k);
+      tone({ f: hz(root), dur: 3 * b, type: 'triangle', vol: 0.2, lp: 600, at: t0, bus: musicBus, a: 0.01 }); // oom
+      for (const beat of [1, 2]) for (const m of ch) musicBox(hz(m), t0 + beat * b, 0.45, 0.028); // pah, pah
+    });
+    for (let k = 0; k < 24; k++) sleighBells(ac().currentTime + b * (k + 1), k % 3 === 0 ? 1.3 : 0.7, musicBus);
+    // the last bar: a chord rolled up the keyboard, a low C under it, and a shake of bells that dies away
+    const end = b * 22;
+    [48, 55, 60, 64, 67, 72, 76, 79, 84].forEach((m, i) => musicBox(hz(m), end + i * 0.035, 2.6, i < 3 ? 0.05 : 0.06));
+    tone({ f: hz(36), dur: 2.6, type: 'sine', vol: 0.22, at: end, bus: musicBus, a: 0.02 });
+    for (let i = 0; i < 14; i++) sleighBells(ac().currentTime + end + 0.05 + i * 0.09, 1.6 * (1 - i / 15), musicBus);
   },
   // results
   win: () => {
@@ -681,6 +682,56 @@ function cue(name: string, c: BaseAudioContext, dest: AudioNode, track = trackId
   return song && { name, bpm: song.bpm, steps: 16, play: (st, at, spb) => classicStep(song, st, at, spb, dest) };
 }
 
+/** A music-box or celesta note on the music bus: a bright strike that rings and fades, a little stretched in its partials. */
+function musicBox(f: number, at: number, dur: number, vol: number) {
+  tone({ f, dur, type: 'sine', vol, a: 0.003, at, bus: musicBus });
+  tone({ f: f * 2.005, dur: dur * 0.45, type: 'sine', vol: vol * 0.32, a: 0.002, at, bus: musicBus });
+  tone({ f: f * 3.01, dur: dur * 0.18, type: 'sine', vol: vol * 0.12, a: 0.002, at, bus: musicBus });
+  tone({ f: f * 4.2, dur: 0.06, type: 'sine', vol: vol * 0.08, a: 0.001, at, bus: musicBus }); // the tine's click
+}
+/**
+ * Father Christmas laughing, "HO, ho, HOOO": a sung voice, not a buzz. Each syllable is a glottal pulse (a periodic wave whose
+ * harmonics fall off like a voice's) shaped by the formants of a deep "o" (about 430, 760, 2500 and 3300 Hz), with a breathy
+ * "h" of noise through the same formants before it, a pitch that drops through the syllable and across the laugh, a little
+ * vibrato and jitter, a chest resonance, and a short room behind it. Every node is unplugged when its syllable ends.
+ */
+function laugh(t0: number, v: number) {
+  const c = ac(), n = 48, re = new Float32Array(n), im = new Float32Array(n);
+  for (let k = 1; k < n; k++) im[k] = Math.pow(k, -1.25) * (k % 2 ? 1 : 0.8);
+  const wave = c.createPeriodicWave(re, im);
+  // the room: a short tail shared by the three syllables
+  const room = c.createDelay(0.2), fb = c.createGain(), rlp = c.createBiquadFilter(), wet = c.createGain();
+  room.delayTime.value = 0.067; fb.gain.value = 0.32; rlp.type = 'lowpass'; rlp.frequency.value = 2200; wet.gain.value = 0.22;
+  room.connect(rlp).connect(fb).connect(room); rlp.connect(wet).connect(sfxBus);
+  const syl: [at: number, len: number, f0: number, f1: number, vol: number][] = [[0, 0.24, 128, 108, 1], [0.33, 0.22, 120, 100, 0.85], [0.64, 0.5, 124, 84, 1.05]];
+  let last = t0;
+  for (const [at, len, fa, fb2, vol] of syl) {
+    const t = t0 + at, vt = t + 0.05, end = vt + len, all: AudioNode[] = [];
+    const mk = <T extends AudioNode>(x: T) => { all.push(x); return x; };
+    const sum = mk(c.createGain()), out = mk(c.createGain()); sum.gain.value = 1;
+    for (const [f, q, g] of [[430, 5, 1], [760, 7, 0.55], [2500, 10, 0.14], [3300, 12, 0.07]] as const) {
+      const bp = mk(c.createBiquadFilter()), gg = mk(c.createGain()); bp.type = 'bandpass'; bp.frequency.setValueAtTime(f * 1.06, vt); bp.frequency.linearRampToValueAtTime(f * 0.94, end); bp.Q.value = q; gg.gain.value = g * 3.2;
+      sum.connect(bp).connect(gg).connect(out);
+    }
+    const chest = mk(c.createBiquadFilter()), cg = mk(c.createGain()); chest.type = 'lowpass'; chest.frequency.value = 260; cg.gain.value = 0.5; sum.connect(chest).connect(cg).connect(out);
+    // the voice
+    const o = mk(c.createOscillator()), og = mk(c.createGain()), vib = mk(c.createOscillator()), vg = mk(c.createGain()), jit = mk(c.createBufferSource()), jf = mk(c.createBiquadFilter()), jg = mk(c.createGain());
+    o.setPeriodicWave(wave); o.frequency.setValueAtTime(fa, vt); o.frequency.exponentialRampToValueAtTime(fb2, end);
+    vib.frequency.value = 5.2; vg.gain.value = fa * 0.012; vib.connect(vg).connect(o.frequency);
+    jit.buffer = noiseBuf; jit.loop = true; jf.type = 'lowpass'; jf.frequency.value = 30; jg.gain.value = fa * 0.04; jit.connect(jf).connect(jg).connect(o.frequency);
+    og.gain.setValueAtTime(0.0001, vt); og.gain.linearRampToValueAtTime(0.5 * vol, vt + 0.035); og.gain.setValueAtTime(0.5 * vol, end - len * 0.45); og.gain.exponentialRampToValueAtTime(0.0001, end);
+    o.connect(og).connect(sum);
+    // the "h", breath through the same mouth, running into the vowel
+    const h = mk(c.createBufferSource()), hg = mk(c.createGain()), hp = mk(c.createBiquadFilter()); h.buffer = noiseBuf; h.loop = true; hp.type = 'highpass'; hp.frequency.value = 300;
+    hg.gain.setValueAtTime(0.0001, t); hg.gain.linearRampToValueAtTime(0.5 * vol, t + 0.04); hg.gain.exponentialRampToValueAtTime(0.03 * vol, vt + 0.06); hg.gain.exponentialRampToValueAtTime(0.0001, end);
+    h.connect(hp).connect(hg).connect(sum);
+    out.gain.value = 0.16 * v; out.connect(sfxBus); out.connect(room);
+    for (const x of [o, vib, jit, h]) { x.start(t, x === jit || x === h ? Math.random() : 0); x.stop(end + 0.05); }
+    o.onended = () => setTimeout(() => all.forEach((x) => x.disconnect()), 200);
+    last = end;
+  }
+  setTimeout(() => [room, fb, rlp, wet].forEach((x) => x.disconnect()), (last - c.currentTime + 1.5) * 1000);
+}
 function voicePad(f: number, t: number, dur: number, vol: number, bus: AudioNode) {
   const c = ac(), lp = c.createBiquadFilter(), g = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 1100;
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.25); g.gain.setValueAtTime(vol, t + dur - 0.1); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.3);

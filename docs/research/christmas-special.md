@@ -321,3 +321,9 @@ A third Fable review, all fixed:
 - **The call.** A fixed tag, "A MADE-UP CALL · HOLIDAY SPECIAL". The kick-stage claim is Father Christmas's question, not Peter Beck's promise ("A polar orbit goes right past it. We can try."). The hat line reads "Last time I said never, I ate my hat. So: yes." The Neutron video is in the level's sources. The closing card is shorter and starts "None of it."
 - **The last chimney is Launch Complex 1.** The final note of Jingle Bells goes down a stovepipe on the LC-1 hangar (snow on the roof, a MERI KIRIHIMETE · LC-1 banner, a wreath), with Electron in its strongback beside it and a Santa hat on the strongback: "ONE FOR THE CREW!". The final card owns the round trip: "The presents left Māhia at dusk and were back by midnight, by way of orbit and the North Pole. Nobody suggested the road."
 
+## No holds, a real laugh and a music-box carol (16 Dec 2026)
+
+- **No holds.** On the owner's request the special's launch never holds: no station goes NO-GO and Enter does not call a hold, so "HOLD HOLD HOLD" never shows. The festive NO-GO reasons are gone; the sheep in antlers still trots round the pad at T-7, without the alarm.
+- **"Ho ho ho"** (`laugh` in `src/audio.ts`) is now a sung voice instead of a filtered sawtooth buzz: a glottal pulse through the formants of a deep "o", a breathy "h" before each syllable, a pitch that falls through the laugh, vibrato, jitter, a chest resonance and a short room, then sleigh bells.
+- **The closing carol** (`snd.carol`, played with the result card) is arranged: the tune on a music box, a waltz bass and chords under it, sleigh bells on the beat, and a rolled C major chord with a low C and a last shake of bells to end.
+
