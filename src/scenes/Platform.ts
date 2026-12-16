@@ -85,9 +85,10 @@ export class PlatformScene extends Phaser.Scene {
     const me = hero(this.def, !!TH.young), pre = (this.pre = me.pre); // Peter is the 1990s apprentice in the workshop; a level's own lead comes as they are
     this.t0 = 0; // seconds of play so far: counted in update, so time spent paused (controls panel) is not charged
     stopLoops();
-    if (th === 'mahia-xmas') this.coldOpen(TH.music); else music.play(TH.music);
-    if (th === 'mahia-xmas' && callDue()) { this.scene.launch('XmasCall', { back: this.scene.key }); this.scene.pause(); } // first, Father Christmas rings Peter Beck (XmasCall.ts); the act waits
+    const call = th === 'mahia-xmas' && callDue(); // first, Father Christmas rings Peter Beck (XmasCall.ts); the act waits for it
+    if (th === 'mahia-xmas') this.coldOpen(TH.music, call); else music.play(TH.music);
     this.amb = loop(TH.amb); if (TH.amb === 'sea') this.amb.set(0.7);
+    if (call) { music.stop(0.4); const amb = this.amb; amb.set(0); this.events.once('resume', () => amb.set(0.7)); this.scene.launch('XmasCall', { back: this.scene.key }); this.scene.pause(); } // no map tune and no Māhia sea at the North Pole
     this.physics.world.setBounds(0, -200, LW, H + 400);
     this.cameras.main.setZoom(D).setBounds(0, 0, LW, H);
     // far backdrop with slow parallax; a scroll factor f needs an offset of HX * (1 - f) under the zoomed camera
@@ -252,6 +253,7 @@ export class PlatformScene extends Phaser.Scene {
     if (host) rows.push(['Enter or X', `With ${mate!.name}: roll her camera for ${ROLL_SECS} s. Troublemakers in front of the lens get out of the shot, and a ruru flies off`]);
     if (rep) rows.push(['Enter or X', `With ${mate!.name}: take a photo. The flash stops every troublemaker in view for ${FLASH_SECS} s (walk into one and it still counts)`]);
     const notes = [has('S') ? 'The suit and helmet make you untouchable.' : '', has('H') ? 'The hard hat and hi-vis make you untouchable.' : '', has('T') ? 'The clean-room suit makes you untouchable.' : '', has('F') ? 'The cryo kit makes you untouchable.' : '', has('W') ? 'The winter layers make you untouchable.' : '', (this.p.doors || []).length ? 'Access doors open only now and then: wait for one, or bring someone with access.' : '', TH0(this.p.theme).count ? `Be at the goal before the count at the top reaches T−0 for three stars.` : '', has('L') ? 'Carbon light lets you jump far higher and fall slowly.' : '', has('C') && mate ? (host ? `The bubble with ${mate.name.split(' ')[0]}’s face brings ${mate.name} along for ${HOST_SECS} s, as well as any other power-up: her access opens every door as you reach it.` : rep ? `The bubble with ${mate.name.split(' ')[0]}’s face brings ${mate.name} along for ${MATE_SECS} s, as well as any other power-up: his notebook marks where the hidden things are, with an arrow at the edge of the screen when they are out of sight.` : `The bubble with ${mate.name.split(' ')[0]}’s face brings ${mate.name} in to run ahead and clear the way.`) : ''].filter(Boolean).join(' ');
+    if (this.p.melt) return { title: this.def.title, rows, note: `Collect all ${this.p.parts.length} presents, then reach the Sleigh Stage at the far end. The ${this.p.melt.part.toLowerCase()} goes soft ${this.p.melt.secs} s after you lift it: from then, run for it. ${notes}` }; // the holiday special
     return { title: this.def.title, rows, note: `Collect all ${this.p.parts.length} parts, then reach the goal. Bubbles are power-ups; the bar shows how long one lasts. ${notes}` };
   }
   /** Waypoints for the ?auto=1 bot: every pickup in order (via a stepping-stone platform where needed), then the goal. */
@@ -333,12 +335,13 @@ export class PlatformScene extends Phaser.Scene {
     this.tweens.killTweensOf(k); k.setTint(0xfff0c8); this.tweens.add({ targets: k, scaleY: k.scaleY * 0.45, scaleX: k.scaleX * 1.15, duration: 600, ease: 'Bounce.easeOut' });
     this.drip = this.time.addEvent({ delay: 400, loop: true, callback: () => { if (!k.active || !k.visible || k.scale < 0.01) return; const d = this.add.rectangle(k.x, k.y + 2, 1.2, 1.2, 0xffffff).setDepth(k.depth); this.tweens.add({ targets: d, y: d.y + 12, alpha: 0, duration: 600, onComplete: () => d.destroy() }); } });
   }
-  /** Christmas Eve, the first two seconds: the sea, sleigh bells, the sleigh across the sky and his greeting, then the band.
-   * The controls are live from the first frame, so it costs the player nothing. */
-  coldOpen(tune: Parameters<typeof music.play>[0]) {
-    this.time.delayedCall(200, () => snd.sleigh()); // the call from the North Pole comes in
+  /** Christmas Eve, the first two seconds: the sea, sleigh bells and a line, then the band. After the phone call the line is
+   * short (the call has said it all); on a replay with no call it says why we are here. The controls are live from the
+   * first frame, so it costs the player nothing. */
+  coldOpen(tune: Parameters<typeof music.play>[0], called: boolean) {
+    this.time.delayedCall(200, () => snd.sleigh());
     this.time.delayedCall(1800, () => { if (!this.done) music.play(tune); });
-    this.time.delayedCall(60, () => { this.msg.setText('North Pole calling Māhia: five presents short. The sleigh leaves tonight.').setAlpha(1); this.tweens.killTweensOf(this.msg); this.tweens.add({ targets: this.msg, alpha: 0, delay: 2500, duration: 500 }); });
+    this.time.delayedCall(60, () => { this.msg.setAlign('center').setText(called ? 'Five presents. One Sleigh Stage. Go!' : 'North Pole calling Māhia: five presents short.\nThe sleigh leaves tonight.').setAlpha(1); this.tweens.killTweensOf(this.msg); this.tweens.add({ targets: this.msg, alpha: 0, delay: 2500, duration: 500 }); });
   }
   /** Christmas, at the sleigh: the presents in the line hop into the sack one by one, each with a bell; then a sheep in antlers
    * trots up and hops aboard. Returns how much longer the act should run (ms). */

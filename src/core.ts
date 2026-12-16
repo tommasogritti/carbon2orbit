@@ -471,12 +471,12 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
     return showCard(`<div class="kicker">${def.season ? '<span class="badge k-holiday">HOLIDAY SPECIAL</span>' : ''}${def.title.toUpperCase()} · NEXT ACT</div><h1>${r.title}</h1><p>${r.text}</p>${def.season ? xmasJoke() : ''}${nxt.intro ? `<p class="fact">${nxt.intro}</p>` : ''}${nxt.how ? `<p class="how">How to play: ${nxt.how}</p>` : ''}`, [{ label: 'Continue', fn: go }]);
   }
   if (r.success && def._stars !== undefined) r = { ...r, stars: Math.min(def._stars, r.stars || 1), egg: r.egg || def._egg };
-  if (!DEV) count(r.success ? 'finish' : 'fail', def.id, { free: free.on, gfx: levelGfx ?? gfxMode() }, r.success ? r.stars || 1 : 0);
+  if (!DEV && !def._rival) count(r.success ? 'finish' : 'fail', def.id, { free: free.on, gfx: levelGfx ?? gfxMode() }, r.success ? r.stars || 1 : 0);
   stopLoops(); music.stop(0.3); if (r.success) (def.season ? snd.carol : snd.win)(); else snd.lose();
   // points for the level: stars × 100, scaled by the average game speed it was played at; the best run is kept
   const avg = runAverage(), factor = speedFactor(avg) as number, earned = r.success ? (levelPoints(r.stars || 1, avg) as number) : 0;
   run.frames = 0; run.steps = 0;
-  const scored = !free.on; // free play keeps nothing: the save is left exactly as it was
+  const scored = !free.on && !def._rival; // free play keeps nothing, nor does out-ring (a gift link's Chimney Run alone): the save is left exactly as it was
   if (r.success && scored) {
     const before = save.pts[def.id] ?? (save.done[def.id] || 0) * 100;
     save.pts[def.id] = Math.max(before, earned);

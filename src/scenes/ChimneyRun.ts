@@ -1,5 +1,5 @@
 // The Chimney Run: Sleigh Stage's third act (docs/research/christmas-special.md, "Going overboard", round 2). Father
-// Christmas has scooped up the parachutes and the elf rides on the back of his sleigh over a snowy town at night. One
+// Christmas has the presents from the North Pole, and the elf rides on the back of his sleigh over a snowy town at night. One
 // button throws a present; it falls on a parabola, and the gold ring shows where it will land. Each present down a
 // chimney rings the next note of Jingle Bells, so a clean run plays the tune; a miss leaves a hole in it. It never fails.
 //
@@ -86,6 +86,32 @@ function makeArt(scene: Phaser.Scene) {
       }
     });
   }
+  // the last chimney: Launch Complex 1's hangar, dressed for Christmas, with a stovepipe for a chimney (top at y 40, x 8 to 14),
+  // and Electron in the strongback beside it, a Santa hat on the strongback. 70 x 90; its ground is the houses' ground.
+  for (const lit of [0, 1]) tex(scene, lit ? 'cr_lc1_lit' : 'cr_lc1', 70, 90, (c) => {
+    if (!lit) {
+      // Electron on the pad, black, in its strongback (a lattice), a Santa hat on top
+      c.fillStyle = '#2a2e3c'; c.fillRect(48, 86, 20, 4);
+      c.strokeStyle = '#5b6275'; c.lineWidth = 0.6; c.strokeRect(60.5, 24, 3.5, 62); for (let y = 24; y < 86; y += 4) { c.beginPath(); c.moveTo(60.5, y); c.lineTo(64, y + 4); c.moveTo(64, y); c.lineTo(60.5, y + 4); c.stroke(); }
+      c.fillStyle = '#14161c'; c.fillRect(55, 30, 4.4, 56); c.beginPath(); c.moveTo(55, 30); c.quadraticCurveTo(57.2, 21, 59.4, 30); c.fill(); c.fillStyle = '#e9ecf2'; c.fillRect(55, 52, 4.4, 0.8);
+      c.fillStyle = '#d8202a'; c.beginPath(); c.moveTo(60, 24); c.quadraticCurveTo(62.5, 17, 67, 19.5); c.lineTo(65.5, 21); c.lineTo(64.6, 24); c.closePath(); c.fill(); c.fillStyle = '#ffffff'; c.fillRect(59.6, 23.2, 5, 1.4); c.beginPath(); c.arc(67, 19.6, 1, 0, Math.PI * 2); c.fill();
+      // the hangar: a pitched metal roof under snow, ribbed walls, a roller door, the stovepipe
+      c.fillStyle = '#5a5e68'; c.fillRect(8, 40, 6, 16); c.fillStyle = '#f4f8ff'; c.beginPath(); (c as any).roundRect(7.2, 39.6, 7.6, 2.2, 1); c.fill();
+      c.fillStyle = '#9aa2ae'; c.fillRect(0, 60, 46, 30); c.fillStyle = 'rgba(0,0,0,.12)'; for (let x = 1; x < 46; x += 2.4) c.fillRect(x, 60, 0.6, 30);
+      c.fillStyle = '#6a7280'; c.beginPath(); c.moveTo(-1, 61); c.lineTo(23, 50); c.lineTo(47, 61); c.closePath(); c.fill();
+      c.fillStyle = '#f4f8ff'; c.beginPath(); c.moveTo(-1.5, 61); c.lineTo(23, 49); c.lineTo(47.5, 61); c.lineTo(45, 61.5); c.lineTo(23, 52); c.lineTo(1, 61.5); c.closePath(); c.fill();
+      c.fillStyle = '#7a828e'; c.fillRect(25, 72, 16, 18); c.fillStyle = 'rgba(0,0,0,.2)'; for (let y = 73; y < 90; y += 1.6) c.fillRect(25, y, 16, 0.4);
+      c.fillStyle = '#3a4466'; for (const x of [4, 12]) c.fillRect(x, 74, 5, 5);
+      c.fillStyle = '#c8142e'; c.fillRect(3, 64, 40, 5); c.font = '700 3.4px "Chakra Petch", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffe98a'; c.fillText('MERI KIRIHIMETE · LC-1', 23, 66.6);
+      c.strokeStyle = '#1f7a3a'; c.lineWidth = 1.2; c.beginPath(); c.arc(33, 76, 2.4, 0, Math.PI * 2); c.stroke(); c.fillStyle = '#ff2a35'; c.fillRect(32.4, 78, 1.2, 1);
+    } else {
+      const g = c.createRadialGradient(23, 76, 0, 23, 76, 30); g.addColorStop(0, 'rgba(255,200,110,.5)'); g.addColorStop(1, 'rgba(255,200,110,0)'); c.fillStyle = g; c.fillRect(0, 46, 50, 44);
+      c.fillStyle = '#ffd98a'; for (const x of [4, 12]) c.fillRect(x, 74, 5, 5); c.fillStyle = 'rgba(255,217,138,.55)'; c.fillRect(25, 72, 16, 18);
+      const cols = ['#ff4a3a', '#5aff6a', '#ffd36a', '#6aa8ff']; for (let k = 0; k < 13; k++) { const u = k / 12; c.fillStyle = cols[k % 4]; c.beginPath(); c.arc(u * 46, 61.5 - Math.sin(u * Math.PI) * 11 + 0.8, 0.8, 0, Math.PI * 2); c.fill(); }
+      for (let k = 0; k < 10; k++) { c.fillStyle = cols[k % 4]; c.beginPath(); c.arc(k % 2 ? 64 : 60.5, 28 + k * 6, 0.8, 0, Math.PI * 2); c.fill(); } // lights up the strongback
+      const sg = c.createRadialGradient(57.2, 26, 0, 57.2, 26, 8); sg.addColorStop(0, 'rgba(255,233,138,.7)'); sg.addColorStop(1, 'rgba(255,233,138,0)'); c.fillStyle = sg; c.fillRect(49, 18, 16, 16);
+    }
+  });
   // the town tree, for the long notes' gaps in the street: snow on its tiers, bulbs, a gold star
   tex(scene, 'cr_tree', 24, 44, (c) => {
     c.fillStyle = '#4a3020'; c.fillRect(10.5, 36, 3, 8);
@@ -110,11 +136,12 @@ export class ChimneyRunScene extends Phaser.Scene {
     this.far = this.add.tileSprite(0, 0, 320 * 4, 180 * 4, 'cr_hills_far').setOrigin(0).setScale(S);
     this.near = this.add.tileSprite(0, 0, 320 * 4, 180 * 4, 'cr_hills').setOrigin(0).setScale(S);
     this.cs = chimneys(); this.sack = this.cs.length + SPARE;
-    for (const c of this.cs) { c.img = this.add.image(c.x, TOP, `cr_house${c.house}`).setOrigin(20 / 30, 0).setScale(S); c.lit = this.add.image(c.x, TOP, `cr_house${c.house}_lit`).setOrigin(20 / 30, 0).setScale(S).setAlpha(0).setBlendMode('ADD'); }
+    const lastC = this.cs[this.cs.length - 1];
+    for (const c of this.cs) { const lc = c === lastC, key = lc ? 'cr_lc1' : `cr_house${c.house}`, ox = lc ? 11 / 70 : 20 / 30, oy = lc ? 40 / 90 : 0; c.img = this.add.image(c.x, TOP, key).setOrigin(ox, oy).setScale(S); c.lit = this.add.image(c.x, TOP, key + '_lit').setOrigin(ox, oy).setScale(S).setAlpha(0).setBlendMode('ADD'); }
     this.trees = []; this.cs.forEach((c, i) => { const nx = this.cs[i + 1]; if (nx && nx.x - c.x > 100) for (const f of [0.38, 0.62]) this.trees.push([c.x + (nx.x - c.x) * f, this.add.image(0, 176, 'cr_tree').setOrigin(0.5, 1).setScale(S)]); }); // a long note leaves a gap in the street: trees fill it
     // the end of the street: houses past the last chimney, dark until the finale lights them (the town stops there to sing)
     const end = this.cs[this.cs.length - 1]; this.extra = [];
-    for (let k = 1; k <= 7; k++) { const x = end.x + 34 * k + (k % 2) * 6, h = (end.house + k) % HOUSES; this.extra.push([x, this.add.image(x, TOP, `cr_house${h}`).setOrigin(20 / 30, 0).setScale(S)], [x, this.add.image(x, TOP, `cr_house${h}_lit`).setOrigin(20 / 30, 0).setScale(S).setAlpha(0).setBlendMode('ADD')]); }
+    for (let k = 1; k <= 7; k++) { const x = end.x + 40 + 34 * k + (k % 2) * 6, h = (end.house + k) % HOUSES; this.extra.push([x, this.add.image(x, TOP, `cr_house${h}`).setOrigin(20 / 30, 0).setScale(S)], [x, this.add.image(x, TOP, `cr_house${h}_lit`).setOrigin(20 / 30, 0).setScale(S).setAlpha(0).setBlendMode('ADD')]); }
     this.add.rectangle(0, 170, W, 10, 0xe8f0ff).setOrigin(0); // the snow in the street
     this.puff = this.add.particles(0, 0, 'puff', { speedY: { min: -30, max: -12 }, speedX: { min: -8, max: 8 }, lifespan: 1400, scale: { start: S * 0.4, end: S * 1.4 }, alpha: { start: 0.8, end: 0 }, tint: [0xffffff, 0xffd0e0], emitting: false });
     this.fire = this.add.particles(0, 0, 'cr_glow', { speed: { min: 20, max: 70 }, lifespan: 1400, gravityY: 20, scale: { start: S * 0.9, end: 0 }, tint: [0xff4a3a, 0x5aff6a, 0xffd36a, 0x6aa8ff, 0xffffff], blendMode: 'ADD', emitting: false });
@@ -171,7 +198,7 @@ export class ChimneyRunScene extends Phaser.Scene {
     // the world goes by
     this.far.tilePositionX = (camX * 0.25) * 4; this.near.tilePositionX = (camX * 0.5) * 4;
     for (const [tx, im] of [...this.trees, ...this.under, ...this.extra]) im.x = tx - camX;
-    for (const c of this.cs) { const x = c.x - camX; c.img!.x = x; c.lit!.x = x; const on = x > -30 && x < W + 30; c.img!.setVisible(on); c.lit!.setVisible(on); }
+    for (const c of this.cs) { const x = c.x - camX; c.img!.x = x; c.lit!.x = x; const on = x > -30 && x < W + 70; c.img!.setVisible(on); c.lit!.setVisible(on); }
     // the sleigh
     const k = this.sl.context; k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, this.sl.width, this.sl.height); k.setTransform(R, 0, 0, R, 0, 0); const bob = Math.sin(this.t * 2.2) * 1.5; sleigh(k as any, 60, 40 + bob, 0.8, this.t, true); this.sl.refresh(); this.elf.y = SLY - 2 + bob;
     // throwing: the player, or the bot when the next chimney's note is one fall away
@@ -193,7 +220,8 @@ export class ChimneyRunScene extends Phaser.Scene {
           this.tweens.add({ targets: [c.img, c.lit], scaleY: S * 1.07, duration: 110, yoyo: true }); // the house jumps for joy
           const dn = this.add.image(c.x - camX, TOP, g.img.texture.key).setScale(S * 1.1).setDepth(4); this.tweens.add({ targets: dn, y: TOP + 6, scale: 0, duration: 150, onUpdate: () => (dn.x = c.x - V * Math.min(this.t, this.stopT)), onComplete: () => dn.destroy() }); // and down the flue it goes
           if (this.streak > 0 && this.streak % 8 === 0) snd.baa(); // the fifth reindeer joins in
-          if (this.rival?.passed && this.hits === this.rival.k + 1) { /* the call above stands */ } else if (this.streak > 0 && this.streak % 8 === 0) this.say(['JINGLE ALL THE WAY!', 'WHAT FUN IT IS TO RIDE!', 'ON A ONE-HORSE OPEN SLEIGH!'][(this.streak / 8 - 1) % 3], 1.2);
+          if (c === this.cs[this.cs.length - 1]) { this.say('ONE FOR THE CREW!', 1.6); snd.hoho(); } // the last note goes down Launch Complex 1's stovepipe
+          else if (this.rival?.passed && this.hits === this.rival.k + 1) { /* the call above stands */ } else if (this.streak > 0 && this.streak % 8 === 0) this.say(['JINGLE ALL THE WAY!', 'WHAT FUN IT IS TO RIDE!', 'ON A ONE-HORSE OPEN SLEIGH!'][(this.streak / 8 - 1) % 3], 1.2);
           else if (this.rival && this.hits === this.rival.k && !this.rival.passed) this.say(`LEVEL WITH ${this.rival.n.toUpperCase().slice(0, 10)}!`, 1.2);
           else this.say(Math.abs(c.x - xl) <= HIT ? 'DOWN THE CHIMNEY!' : 'IN OFF THE RIM!');
           if (Math.abs(c.x - xl) <= HIT) { snd.ting(c.notes[0][1] + 12, 0.5); this.cameras.main.shake(50, 0.001); } // dead centre: a sparkle on top
@@ -249,7 +277,7 @@ export class ChimneyRunScene extends Phaser.Scene {
     while (this.sched.length && this.sched[0][0] <= this.t) this.sched.shift()![1]();
     if (this.fin && this.endT > 0 && this.t > this.fin.at + this.fin.sing + 4.6) {
       this.endT = -1; const n = this.cs.length, stars = this.hits >= n * 0.85 ? 3 : this.hits >= n * 0.55 ? 2 : 1;
-      finish(this, this.def, { success: true, stars, title: this.hits === n ? 'Every chimney in town' : 'Christmas, delivered', text: `${this.hits} of ${n} presents went down a chimney, and Jingle Bells rang out over Māhia${this.hits === n ? ' without a note missing' : ''}. ${this.hits === n ? 'Not one landed on a roof.' : 'The rest landed on roofs: they will be found in the morning.'}${this.treeHits.size === this.trees.length ? ' And there is a present under every tree in town.' : ''} Pulled by four reindeer and one sheep.${this.coal ? ' Someone got a lump of coal.' : ''}${this.rival ? ` ${this.hits > this.rival.k ? `You out-rang ${esc(this.rival.n)}, ${this.hits} to ${this.rival.k}.` : this.hits === this.rival.k ? `A dead heat with ${esc(this.rival.n)} at ${this.hits}: ring again.` : `${esc(this.rival.n)} keeps the bells, ${this.rival.k} to ${this.hits}. Send one back.`}` : ''}` });
+      finish(this, this.def, { success: true, stars, title: this.hits === n ? 'Every chimney in town' : 'Christmas, delivered', text: `${this.hits} of ${n} presents went down a chimney, and Jingle Bells rang out over Māhia${this.hits === n ? ' without a note missing' : ''}. ${this.hits === n ? 'Not one landed on a roof.' : 'The rest landed on roofs: they will be found in the morning.'}${this.treeHits.size === this.trees.length ? ' And there is a present under every tree in town.' : ''} Pulled by four reindeer and one sheep.${this.rival ? '' : ' The presents left Māhia at dusk and were back by midnight, by way of orbit and the North Pole. Nobody suggested the road.'}${this.coal ? ' Someone got a lump of coal.' : ''}${this.rival ? ` ${this.hits > this.rival.k ? `You out-rang ${esc(this.rival.n)}, ${this.hits} to ${this.rival.k}.` : this.hits === this.rival.k ? `A dead heat with ${esc(this.rival.n)} at ${this.hits}: ring again.` : `${esc(this.rival.n)} keeps the bells, ${this.rival.k} to ${this.hits}. Send one back.`}` : ''}` });
     }
   }
 }

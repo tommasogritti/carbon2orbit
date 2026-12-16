@@ -7,7 +7,7 @@
 // The Platform scene launches it over itself, paused, and it resumes Platform when the call ends or is skipped. It plays
 // once a page load.
 import Phaser from 'phaser';
-import { W, H, cam, just, TOUCH_SCREEN } from '../core';
+import { W, H, T, cam, just, TOUCH_SCREEN } from '../core';
 import { snd } from '../audio';
 import { fatherChristmas } from '../xmasOrbit';
 
@@ -21,10 +21,10 @@ const LINES: [Who, string][] = [
   ['fc', 'Peter! Father Christmas here. I have a problem.'],
   ['fc', 'Five presents are stuck at Māhia, and my sleigh leaves tonight.'],
   ['pb', 'Māhia? We have an Electron on the pad there right now.'],
-  ['fc', 'Can it get them to the North Pole in time?'],
-  ['pb', 'A polar orbit? The kick stage can drop them at your door.'],
+  ['fc', 'Could your kick stage drop them at my door?'],
+  ['pb', 'A polar orbit goes right past it. We can try.'],
   ['fc', 'Do you promise?'],
-  ['pb', 'I ate my hat once. I am not doing it twice.'],
+  ['pb', 'Last time I said never, I ate my hat. So: yes.'],
   ['pb', 'Our crew elf is loading them now. Leave the igloo light on.'],
   ['fc', 'HO HO HO! Merry Christmas, Rocket Lab!'],
 ];
@@ -37,18 +37,26 @@ export function callDue() { if (played) return false; played = true; return true
 export class XmasCallScene extends Phaser.Scene {
   constructor() { super('XmasCall'); }
   i = 0; t = 0; lt = 0; out = -1; back = '';
-  tx!: Phaser.Textures.CanvasTexture;
-  init(d: { back: string }) { this.i = 0; this.t = 0; this.lt = 0; this.out = -1; this.back = d.back; }
+  tx!: Phaser.Textures.CanvasTexture; txt: Phaser.GameObjects.Text[] = []; name!: Phaser.GameObjects.Text; say!: Phaser.GameObjects.Text; big!: Phaser.GameObjects.Text; sub!: Phaser.GameObjects.Text;
+  init(d: { back: string }) { this.i = 0; this.t = 0; this.lt = 0; this.out = -1; this.back = d.back; this.txt = []; }
   create() {
     cam(this);
     if (this.textures.exists('xmas_call')) this.textures.remove('xmas_call');
     this.tx = this.textures.createCanvas('xmas_call', W * R, H * R)!;
     this.add.image(0, 0, 'xmas_call').setOrigin(0).setScale(1 / R);
     this.events.once('shutdown', () => { if (this.textures.exists('xmas_call')) this.textures.remove('xmas_call'); });
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { if (p.y < this.scale.height * 0.15 && p.x > this.scale.width * 0.8) this.end(); else this.next(); });
+    // the words are Phaser text, so they stay sharp on a phone, where the pictures are drawn at half size
+    const t = (x: number, y: number, s: string, col: string, px: number, ox = 0) => { const o = T(this, x, y, s, col, px, '700').setOrigin(ox, 0.5); this.txt.push(o); return o; };
+    t(8, 9, 'NORTH POLE', '#ffe98a', 4.6); t(170, 9, 'AUCKLAND · CHRISTMAS EVE', '#ffe98a', 4.6);
+    t(8, 16, 'A MADE-UP CALL · HOLIDAY SPECIAL', '#ffffff', 3.8).setAlpha(0.75);
+    this.big = t(160, 152, '', '#ffffff', 9, 0.5); this.sub = t(160, 166, 'The North Pole is calling Auckland', '#aab4d4', 4.6, 0.5);
+    this.name = t(26, 147.5, '', '#ffffff', 4.4); this.say = t(26, 160, '', '#ffffff', 6.4);
+    if (!AUTO) t(312, 176, TOUCH_SCREEN ? 'TAP · NEXT     SKIP ›' : 'SPACE · NEXT    ENTER · SKIP', '#9aa3bf', 4.6, 1);
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { if (p.y > this.scale.height * 0.88 && p.x > this.scale.width * 0.78) this.end(); else this.next(); }); // the SKIP label's corner skips
     snd.phone();
   }
-  next() { if (this.out >= 0) return; if (this.i >= LINES.length - 1) return this.end(); this.i++; this.lt = 0; this.cue(); }
+  next() { if (this.out >= 0) return; const line = LINES[this.i][1]; if (this.lt * 45 < line.length) { this.lt = line.length / 45; return; } // a press while the line types finishes it
+    if (this.i >= LINES.length - 1) return this.end(); this.i++; this.lt = 0; this.cue(); }
   cue() { const [w] = LINES[this.i]; if (this.i === LINES.length - 1) snd.hoho(); else if (w !== 'ring') snd.click(); }
   end() { if (this.out < 0) this.out = this.t; }
   update(_: number, dms: number) {
@@ -69,17 +77,14 @@ export class XmasCallScene extends Phaser.Scene {
     auckland(this, c, t, who === 'pb');
     // the split, and the place names
     c.fillStyle = '#0b0c12'; c.beginPath(); c.moveTo(158, 0); c.lineTo(166, 0); c.lineTo(162, H); c.lineTo(154, H); c.closePath(); c.fill();
-    tag(c, 'NORTH POLE', 8, 9, '#ffe98a'); tag(c, 'AUCKLAND · CHRISTMAS EVE', 312, 9, '#ffe98a', 'right');
     // the subtitle
-    if (who === 'ring') { const on = Math.floor(this.lt * 3.3) % 2 === 0; tag(c, on ? '☎ RING RING' : '☎', 160, 152, '#ffffff', 'center', 9); tag(c, 'The North Pole is calling Auckland', 160, 166, '#aab4d4', 'center', 4.6); }
-    else {
-      c.fillStyle = 'rgba(7,9,15,.82)'; c.beginPath(); (c as any).roundRect(18, 140, 284, 32, 3); c.fill();
-      tag(c, who === 'fc' ? 'FATHER CHRISTMAS' : 'PETER BECK', 26, 147.5, who === 'fc' ? '#ff6a6a' : '#7fc4ff', 'left', 4.4);
-      const shown = line.slice(0, Math.ceil(this.lt * 45));
-      tag(c, shown, 26, 160, '#ffffff', 'left', 6.4);
-    }
-    tag(c, AUTO ? '' : TOUCH_SCREEN ? 'TAP · NEXT    SKIP ›' : 'SPACE · NEXT    ENTER · SKIP', 312, 176, '#7d86a3', 'right', 3.6);
+    const ring = who === 'ring';
+    this.big.setText(ring ? (Math.floor(this.lt * 3.3) % 2 === 0 ? '☎ RING RING' : '☎') : '').setVisible(ring); this.sub.setVisible(ring);
+    if (!ring) { c.fillStyle = 'rgba(7,9,15,.82)'; c.beginPath(); (c as any).roundRect(18, 140, 284, 32, 3); c.fill(); }
+    this.name.setText(ring ? '' : who === 'fc' ? 'FATHER CHRISTMAS' : 'PETER BECK').setColor(who === 'fc' ? '#ff6a6a' : '#7fc4ff');
+    this.say.setText(ring ? '' : line.slice(0, Math.ceil(this.lt * 45)));
     c.restore();
+    for (const o of this.txt) o.setAlpha(Math.max(0, a) * (o.y === 16 ? 0.75 : 1));
     this.tx.refresh();
   }
 }
@@ -100,13 +105,13 @@ function northPole(c: C, t: number, talking: boolean) {
   c.restore(); c.strokeStyle = '#e8eefb'; c.lineWidth = 2.4; c.beginPath(); c.arc(118, 46, 20, 0, 7); c.stroke();
   // the nice list, very long, pinned to the wall
   c.fillStyle = '#f4ead2'; c.fillRect(14, 22, 22, 70); c.strokeStyle = 'rgba(90,70,40,.5)'; c.lineWidth = 0.5; for (let y = 34; y < 90; y += 3.2) { c.beginPath(); c.moveTo(17, y); c.lineTo(17 + 10 + ((y * 7) % 6), y); c.stroke(); }
-  tag(c, 'NICE', 25, 27, '#c8102e', 'center', 4); tag(c, 'LIST', 25, 31, '#c8102e', 'center', 3.4);
+  tag(c, 'NICE', 25, 27.5, '#c8102e', 'center', 5); tag(c, 'LIST', 25, 32.5, '#c8102e', 'center', 4.4);
   // the floor, a table with the telephone's base, the empty sack
   c.fillStyle = '#c9d6ee'; c.fillRect(0, 128, 162, 60);
   c.fillStyle = '#7a4a22'; c.fillRect(96, 106, 34, 3); c.fillRect(99, 109, 2.4, 19); c.fillRect(124, 109, 2.4, 19);
   c.fillStyle = '#c8102e'; c.beginPath(); (c as any).roundRect(104, 99, 14, 7, 2); c.fill(); c.fillStyle = '#f4f4f4'; c.beginPath(); c.arc(111, 102.5, 2.2, 0, 7); c.fill();
   c.strokeStyle = '#1b1b22'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(104, 103); c.bezierCurveTo(90, 112, 84, 96, 78, 88); c.stroke(); // the cord, up to his ear
-  c.fillStyle = '#7a4a22'; c.beginPath(); c.ellipse(138, 124, 12, 5, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(130, 122); c.quadraticCurveTo(138, 112, 146, 122); c.fill(); tag(c, '5 MISSING', 138, 124, '#ffe98a', 'center', 3.2);
+  c.fillStyle = '#7a4a22'; c.beginPath(); c.ellipse(138, 124, 12, 5, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(130, 122); c.quadraticCurveTo(138, 112, 146, 122); c.fill(); tag(c, '5 MISSING', 138, 124, '#ffe98a', 'center', 4);
   c.save(); c.translate(64, 136); c.scale(3.1, 3.1); fatherChristmas(c, 0, 0, t, 0, true); c.restore();
   if (!talking) { c.fillStyle = 'rgba(5,8,20,.35)'; c.fillRect(0, 0, 162, H); }
   c.restore();
@@ -127,8 +132,8 @@ function auckland(sc: Phaser.Scene, c: C, t: number, talking: boolean) {
   // Peter Beck, from the game's portrait, with a phone to his ear
   const bust = sc.textures.get('peter_bust').getSourceImage() as HTMLCanvasElement;
   c.drawImage(bust, 210, 52 + Math.sin(t * 1.6) * 0.4, 76, 86);
-  c.save(); c.translate(267, 82); c.rotate(0.35); c.fillStyle = '#1b1d24'; c.strokeStyle = '#5b6275'; c.lineWidth = 0.5; c.beginPath(); (c as any).roundRect(-3, -9, 6, 18, 1.6); c.fill(); c.stroke(); c.restore();
-  c.fillStyle = '#e9b38f'; c.beginPath(); c.ellipse(265, 93, 4, 5, 0.3, 0, 7); c.fill(); // his hand on it
+  c.save(); c.translate(275, 84); c.rotate(0.3); c.fillStyle = '#1b1d24'; c.strokeStyle = '#5b6275'; c.lineWidth = 0.5; c.beginPath(); (c as any).roundRect(-3, -9, 6, 18, 1.6); c.fill(); c.stroke(); c.restore();
+  c.fillStyle = '#e9b38f'; c.beginPath(); c.ellipse(273, 95, 4, 5, 0.3, 0, 7); c.fill(); // his hand on it
   // the desk, a mug and a model Electron
   c.fillStyle = '#3a2a1e'; c.fillRect(158, 132, 162, 6); c.fillStyle = '#2a1e16'; c.fillRect(158, 138, 162, 50);
   c.fillStyle = '#f4f4f4'; c.fillRect(190, 122, 8, 10); c.strokeStyle = '#f4f4f4'; c.lineWidth = 1; c.beginPath(); c.arc(199, 127, 2.4, -1.4, 1.4); c.stroke();

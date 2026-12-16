@@ -1,6 +1,6 @@
 # Christmas special: "Sleigh Stage" (design, 15 Dec 2026)
 
-A seasonal bonus level in three parts: a summer-Christmas run at Māhia, a gift-delivery launch where the kick stage is the sleigh, and a link that sends a gift to a friend. Status: **steps 1 to 3 built (15 Dec 2026); steps 4 and 5 to do.** Target: live on carbon2orbit.com by 20 December.
+A seasonal bonus level in three parts: a summer-Christmas run at Māhia, a gift-delivery launch where the kick stage is the sleigh, and a link that sends a gift to a friend. Status: **all built (16 Dec 2026).** The story changed on 16 Dec: the presents now fly to Father Christmas at the North Pole (see "The emergency delivery" below), and the special has no XG. Where an older section says otherwise, the later one wins. Target: live on carbon2orbit.com by 20 December.
 
 ## 1. What it is, and what it is not
 
@@ -31,6 +31,8 @@ Built as one level using `params.then` (one act hands off to the next; nothing i
 - **Result card:** for a holiday special it says the run "is not scored, and it does not count toward the leaderboard", in place of the points line. The level's `after` adds the sourced pavlova fact: it is named after Anna Pavlova, and Australia and New Zealand dispute it.
 
 ### Act 2: Sleigh Stage (`launch` + `kick-stage` + `deploy`)
+
+*Superseded in part by "The emergency delivery (16 Dec 2026)": the presents now land at Father Christmas's igloo at the North Pole, the gift cam is 13.5 s, there is no XG and no 3D site, and Father Christmas no longer crosses the screen.*
 
 **Dressed for Christmas (built 15 Dec 2026, on the owner's request after step 3).** The Act 2 launch has its own Christmas dressing, all of it switched on by `params.gifts`, in every graphics tier:
 
@@ -89,7 +91,7 @@ After the result card, a **"Send a gift"** card appears:
 - **List:** `SEASONAL` in `src/content.ts` (with `inSeason()` and the level's `season: 12`), parent `its-business-time`, at map (275, 255), at sea east of Māhia and at least 17 units from every other node. `byId` finds it, so `?level=sleigh-stage` works. It is left out of `ALL()`.
 - **When it shows:** from 1 to 31 December (local date), and only once `its-business-time` is open. A new player would not reach it for several levels, so in December the title screen has a line, "HOLIDAY SPECIAL: SLEIGH STAGE · PRESS X" (click or X), that opens its intro card. It always shows in developer mode and always opens with `?level=sleigh-stage`. Outside December the node is hidden, but gift links still open, so late opens work.
 - **On the map** (`src/scenes/Map.ts`, `festive()`): a red-and-green trail, a gold glow and a HOLIDAY SPECIAL label. It has its own entry in the free-play list, a HOLIDAY SPECIAL badge on the intro card (`.k-holiday` in `src/style.css`), and "HOLIDAY LAUNCH CONTROL" on the node's line.
-- **Graphics:** in HD the LC-1 evening look `lc1-desert` (`EVE_LOOK` in `src/gfxTiers.ts`, flown as `dusk`); in XG the 3D site at dusk.
+- **Graphics:** in HD the LC-1 evening look `lc1-desert` (`EVE_LOOK` in `src/gfxTiers.ts`, flown as `dusk`). (XG was removed on 16 Dec 2026: with XG chosen it plays HD.)
 - **Sources** for the intro and fact cards: Te Ara or Wikipedia on the pōhutukawa, the existing LC-1 and Curie sources, and one December fact already sourced in `content.ts`, "Running Out Of Fingers", Electron's 10th flight, in December 2019.
 
 ## 5. Build order (each step ends playable)
@@ -306,8 +308,16 @@ The owner asked for two changes: drop XG from the special, and give the launch a
 - **The phone call** (`src/scenes/XmasCall.ts`). Before Act 1, Father Christmas rings Peter Beck from the North Pole and asks for help.
   - **The screen** is split. On the left is the inside of the igloo, with the nice list, an aurora through a round window, an empty sack tagged "5 MISSING", and Father Christmas on a red telephone. On the right is an office in Auckland on a summer evening, with Electron on the pad at Māhia on a screen and Peter Beck (the game's portrait) on the phone.
   - **The call** plays as eleven subtitled lines. The one who is not talking is dimmed.
-  - **Controls:** Space or a tap moves on, and Enter, or a tap on SKIP at the top right, skips. The bot lets it play at double pace.
+  - **Controls:** Space or a tap moves on (a press while a line types finishes it), and Enter, B, or a tap on SKIP at the bottom right, skips. The map tune and the sea are silent during the call. The bot lets it play at double pace.
   - It plays once a page load. The Platform scene launches it over itself, paused, so Act 1's clock does not run during the call.
   - **The owner's exception.** The owner asked for this on 16 Dec 2026, as the special's one exception to the rule that real people are given no invented speech. The words are made up and the level's `after` says so. The one real thing in the call is the hat: Beck ate an Electron cap on video in March 2021, as the going-public level tells. Nothing in the call is unkind or puts a claim about the company in his mouth.
 - **The fire on the gift cam** was a stack of hard triangles and looked blocky. `plasma()` now draws a tail of soft overlapping glows that cools from white through gold to red and wobbles. It has a hot bow in front and short spark streaks along it. It respects the cam's fade.
+
+## Fable review round C, and the last chimney (16 Dec 2026)
+
+A third Fable review, all fixed:
+- **Bugs.** The cold open's line ran off the screen; after the call it is now "Five presents. One Sleigh Stage. Go!", and on a replay the long line on two lines. The call's skip zone now sits under its SKIP label (bottom right), its words are Phaser text so they stay sharp on a phone, and a press mid-line finishes the line. No map tune or sea under the call. The gift cam runs 13.5 s, the reindeer line sits clear of the wave's greeting, and no wave after the sheep lands. Skipping the cam no longer plays every remaining sound at once. The gift cam's skip hint moved to the bottom bar, clear of the page's corner buttons. Out-ring (a gift link's Chimney Run alone) saves nothing, counts nothing and has its own short closing line. The fairy lights around the NORTH POLE board are strung once.
+- **Story.** Act 2's intro explains the sixth present (a jar of Marmite nobody will own up to packing). Father Christmas harnesses the sheep "after a long look", since he said "That is not a reindeer." It is "his sack" in Act 3. The pad sheep trots back aboard the rocket.
+- **The call.** A fixed tag, "A MADE-UP CALL · HOLIDAY SPECIAL". The kick-stage claim is Father Christmas's question, not Peter Beck's promise ("A polar orbit goes right past it. We can try."). The hat line reads "Last time I said never, I ate my hat. So: yes." The Neutron video is in the level's sources. The closing card is shorter and starts "None of it."
+- **The last chimney is Launch Complex 1.** The final note of Jingle Bells goes down a stovepipe on the LC-1 hangar (snow on the roof, a MERI KIRIHIMETE · LC-1 banner, a wreath), with Electron in its strongback beside it and a Santa hat on the strongback: "ONE FOR THE CREW!". The final card owns the round trip: "The presents left Māhia at dusk and were back by midnight, by way of orbit and the North Pole. Nobody suggested the road."
 

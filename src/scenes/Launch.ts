@@ -165,6 +165,7 @@ export class LaunchScene extends Phaser.Scene {
   help() {
     if (this.ung) return { title: 'Launch control · sounding rocket', rows: [['↑ ↓', 'Set the rail elevation (before the count ends)'], ['Space', 'Start the count; at burnout, release the dart'], ['Enter', 'Hold the count if the wind takes the prediction out of limits']] as [string, string][], note: 'The rocket is unguided. Get the predicted apogee over the 100 km line and the impact inside the green zone before you commit.' };
     if (this.kick && this.p.plan) return { title: 'Launch control · kick-stage flight plan', rows: [['Space', 'Hold to burn Curie for the current step of the plan'], ['Enter', 'With the engine off: confirm the step, or release the payload on a deploy step']] as [string, string][], note: 'The plan on the left lists each burn and release in order, with its target.' };
+    if (this.kick && this.dep && this.p.gifts) return { title: 'Launch control · presents for the North Pole', rows: [['← →', 'Turn the kick stage onto the commanded direction'], ['Space', 'Release the next present'], ['↑ (or tap the sky)', 'On the gift cam: wave to Father Christmas'], [TOUCH_SCREEN ? 'Tap low' : 'Space', 'On the gift cam: skip it']] as [string, string][], note: 'Let the stage settle on each heading before you release. A present let go off the line lands on the igloo.' };
     if (this.kick && this.dep) return { title: 'Launch control · payload deployment', rows: [['← →', 'Turn the kick stage onto the commanded direction'], ['Space', 'Release the next payload']] as [string, string][], note: 'Let the stage settle on each heading before you release.' };
     if (this.kick) return { title: 'Launch control · kick stage', rows: [['Space', 'Hold to burn Curie. Centre the burn on apogee, release when perigee meets apogee'], ['Enter', 'Deploy the payload']] as [string, string][], note: 'Miss the apogee pass and you wait one orbit for the next.' };
     if (this.v.suborbital) return { title: 'Launch control · suborbital test flight', rows: [['Enter', 'In the count: call a hold when a station goes NO-GO. Later: SECO at the target speed'], ['Space', 'At T-0: release the hold-downs. Then each event when prompted, and the test article inside the release window'], ['← →', 'Pitch: follow the green cue on the way up, keep the nose on the velocity vector on the way down'], ['↑ ↓', 'Throttle: ease off through Max-Q']] as [string, string][], note: 'This flight does not go to orbit: cut off on speed, coast over the top, and release at the stated altitude with almost no angle of attack.' };
@@ -485,12 +486,12 @@ export class LaunchScene extends Phaser.Scene {
     for (const d of [-1, 1]) { const f = this.add.ellipse(this.rocket.x + 14, this.rocket.y - 8, 5, 14, 0x191a21).setStrokeStyle(0.3, 0x444655); this.tweens.add({ targets: f, x: f.x + d * 46 - 30, y: H + 20, angle: d * 220, duration: 1700, onComplete: () => f.destroy() }); }
   }
   /** The holiday special's fairing comes off like a Christmas cracker: a snap, red and gold halves, confetti and a paper crown. */
-  /** The holiday special's REINDEER NO-GO: the reindeer on the range is a sheep in felt antlers, trotting across the pad. */
+  /** The holiday special's REINDEER NO-GO: the reindeer on the range is a sheep in felt antlers (the Act 1 stowaway), out for a look and trotting back to the rocket. */
   sheepOnPad() {
     const sh = this.add.image(RX - 52, 139, 'sheep').setScale(S).setDepth(30), ant = this.add.image(0, 0, 'xmas_antlers').setScale(S).setDepth(30.1);
     const put = () => ant.setPosition(sh.x + 0.34 * sh.displayWidth, sh.y - 0.48 * sh.displayHeight);
     put(); this.time.delayedCall(600, () => snd.baa()); // after the alarm, not under it; it walks between the side panels
-    this.tweens.add({ targets: sh, x: RX + 60, duration: 2200, onUpdate: () => { sh.y = 139 - Math.abs(Math.sin(sh.x * 0.25)) * 1.2; put(); }, onComplete: () => { sh.destroy(); ant.destroy(); } });
+    this.tweens.add({ targets: sh, x: RX - 2, duration: 1500, onUpdate: () => { sh.y = 139 - Math.abs(Math.sin(sh.x * 0.25)) * 1.2; put(); }, onComplete: () => this.tweens.add({ targets: [sh, ant], alpha: 0, scale: S * 0.6, duration: 300, onComplete: () => { sh.destroy(); ant.destroy(); } }) }); // back aboard
   }
   /** Now and then (always, after ELVES was NO-GO), an elf was asleep in the fairing: out he tumbles, and down he goes under a parachute. */
   sleepyElf(x: number, y: number) {
@@ -673,7 +674,7 @@ export class LaunchScene extends Phaser.Scene {
         this.game.events.on('prerender', draw);
         this.events.once('shutdown', () => { this.game.events.off('prerender', draw); if (this.textures.exists('xmas_ov')) this.textures.remove('xmas_ov'); this.xov = undefined; });
       }
-      this.kickT[1].setText('One present at a time · all bound for the North Pole');
+      this.kickT[1].setText(n > 1 ? 'One present at a time · all bound for the North Pole' : 'Your present · bound for the North Pole');
       img(this, 176, 98 - this.kr[0] * 0.74 - 3.5, 'xmas_pole').setScale(S).setDepth(44); T(this, 176, 98 - this.kr[0] * 0.74 - 11, 'NORTH POLE', '#ffe98a', 4, '700').setOrigin(0.5).setDepth(44); // where they are all going: Father Christmas's igloo
     }
   }

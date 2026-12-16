@@ -26,13 +26,13 @@ export class XmasOrbit {
   release(i: number, th: number, km: number, rushed = false) { this.rushed[i] = rushed; const [box, rib] = wrapOf(this.names[i]); this.falls.push({ name: this.names[i], box, rib, t0: this.t, th0: th, km0: km, landed: false }); }
   waved = -1;
   /** The player waved to Father Christmas on the gift cam: he cheers, calls out and showers stars. True if he was there to see it. */
-  wave() { const c = this.t - this.cam; if (this.cam < 0 || c < 0.6 || c > this.camLen() - 1 || this.waved >= 0) return false; this.waved = this.t; return true; }
+  wave() { const c = this.t - this.cam, n = this.names.length; if (this.cam < 0 || c < 0.6 || c > (n > 1 ? sheepAt(n) : this.camLen() - 1) || this.waved >= 0) return false; /* not over the sheep's punchline */ this.waved = this.t; return true; }
   startCam() { if (this.cam < 0) this.cam = this.t; }
   /** How long the gift cam runs: the level's six presents and then the stowaway; a gift link's one. */
-  camLen() { return this.names.length > 1 ? 12 : 7.6; }
+  camLen() { return this.names.length > 1 ? 13.5 : 7.6; }
   get camLive() { return this.cam >= 0 && !this.camDone(); }
   /** Cut the gift cam short (the player pressed to skip, two seconds in). */
-  skipCam() { if (this.camLive && this.t - this.cam > 2) this.cam = this.t - this.camLen(); }
+  skipCam() { if (this.camLive && this.t - this.cam > 2) { this.cam = this.t - this.camLen(); this.chutes = this.landed = this.names.length; this.baa = true; } } // and none of the sounds still to come
   camDone() { return this.cam >= 0 && this.t - this.cam >= this.camLen(); }
   /** A falling present still on the orbit picture: the gift cam waits for it. */
   get skyBusy() { return this.falls.some((f) => this.t - f.t0 < FALL_S + 0.2); }
@@ -155,7 +155,7 @@ export class XmasOrbit {
         const e = ease(clamp01(d)), x = SHEEP[0], y = 20 + (SHEEP[1] - 20) * e;
         if (d < 1) chute(c, x, y - 2, 5, Math.min(1, d * 6), '#3aa060');
         c.save(); c.translate(x, y); c.scale(0.8, 0.8); sheepArt(c, d < 1 ? this.t * 11 : 0); c.restore();
-        const ds = (d - 1) * DROP; if (ds > 0) { label(c, '…baa.', x, y - 10, 4, sstep(0, 0.2, ds) * (1 - sstep(1.6, 1.9, ds)), '#cfd6ea', 'center'); label(c, 'That is not a reindeer.', FC[0], 104, 4.2, sstep(0.5, 0.7, ds), '#ffe98a', 'center'); }
+        const ds = (d - 1) * DROP; if (ds > 0) { label(c, '…baa.', x, y - 10, 4, sstep(0, 0.2, ds) * (1 - sstep(1.6, 1.9, ds)), '#cfd6ea', 'center'); label(c, 'That is not a reindeer.', FC[0], 92, 4.2, sstep(0.5, 0.7, ds), '#ffe98a', 'center'); }
       }
     }
     // a wave: a shower of stars over Father Christmas, and his greeting
@@ -169,7 +169,7 @@ export class XmasOrbit {
     c.fillStyle = Math.floor(this.t * 2) % 2 ? '#ff3b30' : 'rgba(255,59,48,.35)'; c.beginPath(); c.arc(12.8, 7.6, 1.6, 0, 7); c.fill();
     label(c, 'GIFT CAM · NORTH POLE', 16, 7.6, 3.8, 1, '#ffffff');
     label(c, n > 1 ? `${WORDS[n - 1] || n} PRESENTS, FOR FATHER CHRISTMAS` : 'YOUR PRESENT, AT THE NORTH POLE', 160, 7.6, 4.6, 1, '#ffe98a', 'center');
-    if (hint) label(c, hint, 307, 7.6, 3.4, sstep(2, 2.4, t), '#aab4d4', 'right');
+    if (hint) label(c, hint, 307, 172.4, 3.4, sstep(2, 2.4, t), '#aab4d4', 'right'); // in the bottom bar, clear of the page's corner buttons
     const done = t > landAt(n - 1, n) + 0.3;
     const foot = done ? (n > 1 ? `All ${(WORDS[n - 1] || String(n)).toLowerCase()} in the snow. Next: the last mile, by sleigh.` : 'Father Christmas has it. He knows the way to your chimney.') : 'Wrapped in heat-shield paper. Mind the igloo.';
     label(c, foot, 160, 172.4, 3.8, sstep(1.4, 2, t), '#cfd6ea', 'center');
