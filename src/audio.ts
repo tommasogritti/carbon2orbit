@@ -273,21 +273,23 @@ export const snd = {
   /** "We Wish You a Merry Christmas" (English, traditional), its first lines, for a delivery: the tune on a music box, a waltz
    * bass and chords under it (C · F · D7 · G · E7 · Am · G7 · C), sleigh bells on the beat, and a rolled chord to end. */
   carol: () => {
+    stopCarol(0.05); const c = ac(), bus = c.createGain(); bus.connect(musicBus); carolGain = bus; // its own gain, so it can be faded when something else starts (stopCarol)
+    setTimeout(() => { if (carolGain === bus) carolGain = undefined; bus.disconnect(); }, 11000);
     const b = 0.3, mel: [number, number][] = [[67, 1], [72, 1], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5], [69, 1], [69, 1], [69, 1], [74, 1], [74, 0.5], [76, 0.5], [74, 0.5], [72, 0.5], [71, 1], [67, 1], [67, 1], [76, 1], [76, 0.5], [77, 0.5], [76, 0.5], [74, 0.5], [72, 1], [69, 1], [67, 0.5], [67, 0.5], [69, 1], [74, 1], [71, 1], [72, 3]];
     const bars: [number, number[]][] = [[48, [64, 67, 72]], [41, [65, 69, 72]], [50, [66, 69, 72]], [43, [62, 67, 71]], [40, [64, 68, 71]], [45, [64, 69, 72]], [43, [65, 67, 71]]];
     let at = 0;
-    for (const [m, d] of mel) { musicBox(hz(m + 12), at, Math.max(0.6, d * b * 3), 0.11); at += d * b; }
+    for (const [m, d] of mel) { musicBox(hz(m + 12), at, Math.max(0.6, d * b * 3), 0.11, bus); at += d * b; }
     bars.forEach(([root, ch], k) => {
       const t0 = b * (1 + 3 * k);
-      tone({ f: hz(root), dur: 3 * b, type: 'triangle', vol: 0.2, lp: 600, at: t0, bus: musicBus, a: 0.01 }); // oom
-      for (const beat of [1, 2]) for (const m of ch) musicBox(hz(m), t0 + beat * b, 0.45, 0.028); // pah, pah
+      tone({ f: hz(root), dur: 3 * b, type: 'triangle', vol: 0.2, lp: 600, at: t0, bus, a: 0.01 }); // oom
+      for (const beat of [1, 2]) for (const m of ch) musicBox(hz(m), t0 + beat * b, 0.45, 0.028, bus); // pah, pah
     });
-    for (let k = 0; k < 24; k++) sleighBells(ac().currentTime + b * (k + 1), k % 3 === 0 ? 1.3 : 0.7, musicBus);
+    for (let k = 0; k < 21; k++) sleighBells(c.currentTime + b * (k + 1), k % 3 === 0 ? 1.3 : 0.7, bus); // up to the last chord
     // the last bar: a chord rolled up the keyboard, a low C under it, and a shake of bells that dies away
     const end = b * 22;
-    [48, 55, 60, 64, 67, 72, 76, 79, 84].forEach((m, i) => musicBox(hz(m), end + i * 0.035, 2.6, i < 3 ? 0.05 : 0.06));
-    tone({ f: hz(36), dur: 2.6, type: 'sine', vol: 0.22, at: end, bus: musicBus, a: 0.02 });
-    for (let i = 0; i < 14; i++) sleighBells(ac().currentTime + end + 0.05 + i * 0.09, 1.6 * (1 - i / 15), musicBus);
+    [48, 55, 60, 64, 67, 72, 76, 79, 84].forEach((m, i) => musicBox(hz(m), end + i * 0.035, 2.6, i < 3 ? 0.05 : 0.06, bus));
+    tone({ f: hz(36), dur: 2.6, type: 'sine', vol: 0.22, at: end, bus, a: 0.02 });
+    for (let i = 0; i < 14; i++) sleighBells(c.currentTime + end + 0.05 + i * 0.09, 1.6 * (1 - i / 15), bus);
   },
   // results
   win: () => {
@@ -448,7 +450,10 @@ export function loop(kind: LoopKind): Loop {
   loops.add(me);
   return me;
 }
-export function stopLoops() { [...loops].forEach((l) => l.stop()); }
+export function stopLoops() { [...loops].forEach((l) => l.stop()); stopCarol(); }
+let carolGain: GainNode | undefined;
+/** Fade out the result card's carol (snd.carol), if it is still playing: another tune is about to start. */
+export function stopCarol(fade = 0.3) { const g = carolGain; if (!g || !ctx) return; carolGain = undefined; g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(0, ctx.currentTime, fade / 3); }
 
 // ---------------------------------------------------------------- music
 type Note = [step: number, midi: number, len: number];
@@ -683,11 +688,11 @@ function cue(name: string, c: BaseAudioContext, dest: AudioNode, track = trackId
 }
 
 /** A music-box or celesta note on the music bus: a bright strike that rings and fades, a little stretched in its partials. */
-function musicBox(f: number, at: number, dur: number, vol: number) {
-  tone({ f, dur, type: 'sine', vol, a: 0.003, at, bus: musicBus });
-  tone({ f: f * 2.005, dur: dur * 0.45, type: 'sine', vol: vol * 0.32, a: 0.002, at, bus: musicBus });
-  tone({ f: f * 3.01, dur: dur * 0.18, type: 'sine', vol: vol * 0.12, a: 0.002, at, bus: musicBus });
-  tone({ f: f * 4.2, dur: 0.06, type: 'sine', vol: vol * 0.08, a: 0.001, at, bus: musicBus }); // the tine's click
+function musicBox(f: number, at: number, dur: number, vol: number, bus: AudioNode = musicBus) {
+  tone({ f, dur, type: 'sine', vol, a: 0.003, at, bus });
+  tone({ f: f * 2.005, dur: dur * 0.45, type: 'sine', vol: vol * 0.32, a: 0.002, at, bus });
+  tone({ f: f * 3.01, dur: dur * 0.18, type: 'sine', vol: vol * 0.12, a: 0.002, at, bus });
+  tone({ f: f * 4.2, dur: 0.06, type: 'sine', vol: vol * 0.08, a: 0.001, at, bus }); // the tine's click
 }
 /**
  * Father Christmas laughing, "HO, ho, HOOO": a sung voice, not a buzz. Each syllable is a glottal pulse (a periodic wave whose
@@ -725,7 +730,7 @@ function laugh(t0: number, v: number) {
     const h = mk(c.createBufferSource()), hg = mk(c.createGain()), hp = mk(c.createBiquadFilter()); h.buffer = noiseBuf; h.loop = true; hp.type = 'highpass'; hp.frequency.value = 300;
     hg.gain.setValueAtTime(0.0001, t); hg.gain.linearRampToValueAtTime(0.5 * vol, t + 0.04); hg.gain.exponentialRampToValueAtTime(0.03 * vol, vt + 0.06); hg.gain.exponentialRampToValueAtTime(0.0001, end);
     h.connect(hp).connect(hg).connect(sum);
-    out.gain.value = 0.16 * v; out.connect(sfxBus); out.connect(room);
+    out.gain.value = 0.1 * v; /* about as loud as the bells and the baa around it */ out.connect(sfxBus); out.connect(room);
     for (const x of [o, vib, jit, h]) { x.start(t, x === jit || x === h ? Math.random() : 0); x.stop(end + 0.05); }
     o.onended = () => setTimeout(() => all.forEach((x) => x.disconnect()), 200);
     last = end;
@@ -784,7 +789,7 @@ function schedule() {
 export const music = {
   /** Start a song (no-op if it is already playing). */
   play(name: keyof typeof SONGS | string, level = 2) {
-    intensity = level;
+    intensity = level; stopCarol();
     if (playing?.name === name) return;
     this.stop(0.25);
     const c = ac(); if (!SONGS[name]) return;

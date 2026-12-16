@@ -66,7 +66,7 @@ export class LaunchScene extends Phaser.Scene {
   nose = 15; mach = 0; noseMax = 15; // nose-tip temperature (°C) and Mach number, for the sounding rocket's readouts
   elev = 82; windBase = 0; armed = false; pred?: L.Ballistic; predT = 0; zone: [number, number] = [35, 65];
   kick?: { g: Phaser.GameObjects.Graphics; craft: Phaser.GameObjects.Image; info: Txt; tip: Txt; passes: number; lastTAp: number; burning: boolean; botDone: boolean; done: boolean; burned: boolean };
-  dressed: Phaser.GameObjects.Image[] = []; glitter?: Phaser.GameObjects.Particles.ParticleEmitter; snow?: Phaser.GameObjects.Particles.ParticleEmitter; xo?: XmasOrbit; xov?: { tx: Phaser.Textures.CanvasTexture; im: Phaser.GameObjects.Image; R: number; blank: boolean }; lastTh = 0;
+  dressed: Phaser.GameObjects.Image[] = []; glitter?: Phaser.GameObjects.Particles.ParticleEmitter; snow?: Phaser.GameObjects.Particles.ParticleEmitter; xo?: XmasOrbit; xov?: { tx: Phaser.Textures.CanvasTexture; im: Phaser.GameObjects.Image; R: number; blank: boolean; final?: boolean; words: Phaser.GameObjects.Text[] }; lastTh = 0;
   kickT: Txt[] = []; sc?: Scrub; aftsT = 0; aftsMin = 1; kr = [30, 0.055]; kRings: number[] = []; pi = 0; planLog: { name: string; ap: number; pe: number; err: number }[] = []; planBot = { burning: false, t: 0 }; aftsTxt?: Txt; secoV = 0; tlKeys: [string, string, number][] = [];
   dep?: { i: number; ang: number; rate: number; since: number; rushed: number; names: string[]; icon: Phaser.GameObjects.Image; g: Phaser.GameObjects.Graphics; sail?: boolean; end: number };
   constructor() { super('Launch'); }
@@ -150,7 +150,7 @@ export class LaunchScene extends Phaser.Scene {
     this.call = T(this, RX, H - 13, '', '#ffe98a', 7.5, '700').setOrigin(0.5).setShadow(0, 1, '#000000', 3);
     this.prompt = T(this, RX, 41, '', '#ffffff', 8.5, '700').setOrigin(0.5).setDepth(21).setShadow(0, 1, '#000000', 4);
     this.hint = T(this, RX, 50.5, '', '#cfd6ea', 5.2, '700').setOrigin(0.5).setDepth(21).setShadow(0, 1, '#000000', 3).setAlign('center');
-    who(this, { ...this.def, role: this.def.role || 'CEO · calling the launch' }, 4, 52);
+    who(this, { ...this.def, role: this.p.gifts && (this.p.deploy as string[]).includes(ELF) ? 'Payload 7 of 7 · riding the kick stage' : this.def.role || 'CEO · calling the launch' }, 4, 52);
     this.say(this.ung ? 'Aim the rail against the wind' : 'Terminal count');
     if (hf) { hf.tag({ sky, dark: this.dark, stars: this.stars, earth: this.earth, ground: this.ground, smoke: this.smoke, rocket: this.rocket, flame: this.flame, flame2: this.flame2 }); hf.set({ rx: RX, alt: 0, base: 136, ry: 136, rot: 0, burn: 0, up: 0 }); hf.ready({ hud: this.children.list.slice(worldN), lateHud: true }); }
     this.x3 = undefined; this.banner = '';
@@ -168,6 +168,7 @@ export class LaunchScene extends Phaser.Scene {
     if (this.kick && this.dep) return { title: 'Launch control · payload deployment', rows: [['← →', 'Turn the kick stage onto the commanded direction'], ['Space', 'Release the next payload']] as [string, string][], note: 'Let the stage settle on each heading before you release.' };
     if (this.kick) return { title: 'Launch control · kick stage', rows: [['Space', 'Hold to burn Curie. Centre the burn on apogee, release when perigee meets apogee'], ['Enter', 'Deploy the payload']] as [string, string][], note: 'Miss the apogee pass and you wait one orbit for the next.' };
     if (this.v.suborbital) return { title: 'Launch control · suborbital test flight', rows: [['Enter', 'In the count: call a hold when a station goes NO-GO. Later: SECO at the target speed'], ['Space', 'At T-0: release the hold-downs. Then each event when prompted, and the test article inside the release window'], ['← →', 'Pitch: follow the green cue on the way up, keep the nose on the velocity vector on the way down'], ['↑ ↓', 'Throttle: ease off through Max-Q']] as [string, string][], note: 'This flight does not go to orbit: cut off on speed, coast over the top, and release at the stated altitude with almost no angle of attack.' };
+    if (this.p.gifts) return { title: 'Launch control · Sleigh Stage', rows: [['Space', 'At T-0: release the hold-downs; then each event when prompted'], ['← →', 'Pitch: keep the white needle on the green cue'], ['↑ ↓', 'Throttle (down through Max-Q)'], ['Enter', 'SECO at 500 km apogee, when prompted']] as [string, string][], note: 'No holds tonight: every station is GO for Christmas.' };
     return { title: 'Launch control', rows: [['Enter', 'In the count: call a hold when a station goes NO-GO'], ['Space', 'At T-0: release the hold-downs'], ['← →', 'Pitch: keep the white needle on the green cue'], ['↑ ↓', 'Throttle: ease off to stay under the dynamic-pressure limit through Max-Q'], ['Space', 'Command the next event when prompted: separation, stage-2 ignition, fairing, battery hot-swap'], ['Enter', 'SECO, when predicted apogee reaches the target']] as [string, string][], note: 'Flying off the cue in thick air builds Q-alpha load. The fairing is safe to drop once heating is below 1,135 W/m².' };
   }
   tEnd() { return (this.ref!.ev.release ?? this.ref!.ev.seco) * 1.04; }
@@ -201,7 +202,7 @@ export class LaunchScene extends Phaser.Scene {
     if (this.count <= 2 && !s.lit) { L.ignite(s); snd.ignition(); this.say('Ignition · engines at full thrust'); }
     const sc = this.sc;
     if (sc && !this.scrubbed && this.count <= sc.at && (!sc.lit || s.lit)) { this.scrubbed = true; this.hold(sc.text, sc.resume); if (!sc.lit) this.prompt.setText('SCRUB'); return; }
-    if (this.count > 0) { this.prompt.setText(c <= 10 ? 'T-' + c : ''); this.hint.setText(bad ? 'ENTER · CALL A HOLD' : c <= 10 ? 'ENTER holds the count' : 'Go/no-go poll'); }
+    if (this.count > 0) { this.prompt.setText(c <= 10 ? 'T-' + c : ''); this.hint.setText(bad ? 'ENTER · CALL A HOLD' : this.p.gifts ? 'Every station is GO for Christmas' : c <= 10 ? 'ENTER holds the count' : 'Go/no-go poll'); }
     else {
       this.prompt.setText('SPACE · ' + GO_LABEL.liftoff); this.hint.setText('Engines are burning propellant');
       if (just('a') || AUTO) { L.release(s); this.prompt.setText(''); this.hint.setText(''); this.say('Lift-off!'); snd.liftoff(); music.intensity(1); this.cameras.main.shake(500, 0.004); }
@@ -238,7 +239,7 @@ export class LaunchScene extends Phaser.Scene {
     if (s.stage === 0) return !s.lit ? 1.5 : s.t < 5 ? 2 : 5;
     if (this.v.suborbital && s.ev.seco !== undefined) { const above = s.alt - this.m.relAlt!; return s.vr < 0 && above < 5e3 ? 1 : s.vr < 0 && above < 16e3 ? 3 : 8; } // coast to the release point
     if (!s.lit || s.starved) return 1.5;
-    if (this.p.gifts && !s.fairing) { const left = L.vInject(this.m) - s.vt; return left < 90 ? 1 : left < 260 ? 3 : !s.swapped && s.batt < 0.13 ? 6 : 32; } // the holiday special: from the fairing to SECO in a hurry, slowing only for the hot-swap and the cut-off
+    if (this.p.gifts && !s.fairing) { const left = L.vInject(this.m) - s.vt; return left < 260 ? 1 : left < 420 ? 3 : left < 900 ? 10 : !s.swapped && s.batt < 0.13 ? 6 : 32; } // the holiday special: from the fairing to SECO in a hurry, slowing only for the hot-swap and the cut-off
     if (L.vInject(this.m) - s.vt < 260) return 1; // the last seconds before SECO play in real time
     if (s.t - s.ev.ses < 2) return 2;
     return 8;
@@ -315,7 +316,7 @@ export class LaunchScene extends Phaser.Scene {
     else if (next === 'release') { const r = this.m.relAlt! / 1000; pr = 'SPACE · ' + GO_LABEL.release; hi = s.vr >= 0 || s.alt / 1000 > r + 16 ? `← → keep the nose on the velocity vector\nrelease window ${r + 2.5}–${r - 2.5} km, on the way down` : `ALT ${(s.alt / 1000).toFixed(1)} km · window ${r + 2.5}–${r - 2.5} km\nangle of attack ${(Math.abs(s.alpha) / DEG).toFixed(1)}°`; }
     else if (next === 'fairing' && s.fmh < L.FMH_LIMIT * 4) { pr = 'SPACE · ' + GO_LABEL.fairing; hi = s.fmh > L.FMH_LIMIT ? `heating ${s.fmh.toFixed(0)} W/m² · wait for 1,135` : 'heating below 1,135 W/m²: clear to jettison'; }
     else if ((next === 'swap' && s.batt < 0.12) || s.starved) { pr = 'SPACE · ' + GO_LABEL.swap; hi = `battery ${(s.batt * 100).toFixed(0)}%`; }
-    if (s.stage === 1 && s.lit && !s.starved && L.vInject(this.m) - s.vt < 260) { const o = L.orbit(s); pr = 'ENTER · SECO'; hi = (this.m.vCut ? `speed ${fmt(s.vt)} m/s · target ${fmt(this.m.vCut)} m/s` : `apogee ${o.bound ? km(o.ap) : '∞'} km · target ${km(this.m.ha)} km`) + (s.throttle > 0.9 ? '\n↓ throttle down for a finer cut' : ''); }
+    if (s.stage === 1 && s.lit && !s.starved && L.vInject(this.m) - s.vt < (this.p.gifts ? 900 : 260)) { const o = L.orbit(s); pr = 'ENTER · SECO'; /* the special flies stage 2 fast: the prompt comes early, and the warp has come down by the cut */ hi = (this.m.vCut ? `speed ${fmt(s.vt)} m/s · target ${fmt(this.m.vCut)} m/s` : `apogee ${o.bound ? km(o.ap) : '∞'} km · target ${km(this.m.ha)} km`) + (s.throttle > 0.9 ? '\n↓ throttle down for a finer cut' : ''); }
     this.prompt.setText(pr); this.hint.setText(hi);
     // endings
     if (this.p.twist === 'scripted-no-orbit' && s.stage === 1 && s.alt >= 224e3) return this.telemetryLoss();
@@ -494,22 +495,22 @@ export class LaunchScene extends Phaser.Scene {
     put(); this.time.delayedCall(600, () => snd.baa()); // it walks between the side panels
     this.tweens.add({ targets: sh, x: RX - 2, duration: 1500, onUpdate: () => { sh.y = 139 - Math.abs(Math.sin(sh.x * 0.25)) * 1.2; put(); }, onComplete: () => this.tweens.add({ targets: [sh, ant], alpha: 0, scale: S * 0.6, duration: 300, onComplete: () => { sh.destroy(); ant.destroy(); } }) }); // back aboard
   }
-  /** Now and then (always, after ELVES was NO-GO), an elf was asleep in the fairing: out he tumbles, and down he goes under a parachute. */
+  /** One flight in three, a second elf (not the crew elf, who is on the kick stage; this one is tinted blue-green) was asleep in the fairing: out he tumbles, and down he goes under a parachute. */
   sleepyElf(x: number, y: number) {
-    const elf = this.add.image(x, y, 'epeter0').setScale(S * 0.65).setDepth(21), z = this.add.text(x + 4, y - 9, 'z z', { fontFamily: 'Chakra Petch, system-ui', fontSize: '22px', color: '#ffffff' }).setScale(S).setDepth(21);
+    const elf = this.add.image(x, y, 'epeter0').setScale(S * 0.65).setDepth(21).setTint(0x9fd8ff), z = this.add.text(x + 4, y - 9, 'z z', { fontFamily: 'Chakra Petch, system-ui', fontSize: '22px', color: '#ffffff' }).setScale(S).setDepth(21);
     this.tweens.add({ targets: [elf, z], angle: 360, x: x - 14, y: y + 10, duration: 1200, onComplete: () => {
       z.destroy(); const chute = this.add.ellipse(elf.x, elf.y - 14, 20, 10, 0xe8414a).setStrokeStyle(0.5, 0xffffff).setDepth(21); elf.setAngle(0);
       this.tweens.add({ targets: [elf, chute], x: '-=60', y: '+=26', alpha: 0, duration: 3000, onComplete: () => { elf.destroy(); chute.destroy(); } });
       this.tweens.add({ targets: chute, angle: { from: -8, to: 8 }, duration: 500, yoyo: true, repeat: 2 });
     } });
-    this.time.delayedCall(1500, () => this.say('ELVES · found him. He is fine. He has a parachute.'));
+    this.time.delayedCall(1500, () => this.say('ELVES · wrong elf. The crew elf is still aboard. This one has a parachute.'));
   }
   cracker() {
     const x = this.rocket.x + 14, y = this.rocket.y - 8; snd.cracker();
     for (const d of [-1, 1]) { const f = this.add.ellipse(x, y, 5, 14, 0xd81e2c).setStrokeStyle(0.6, 0xffd36a).setDepth(20); this.tweens.add({ targets: f, x: f.x + d * 46 - 30, y: H + 20, angle: d * 220, duration: 1700, onComplete: () => f.destroy() }); }
     const conf = this.add.particles(x, y, 'puff', { speed: { min: 20, max: 90 }, lifespan: 1400, gravityY: 30, scale: { start: S * 0.22, end: S * 0.1 }, tint: [0xff3a3a, 0x5aff6a, 0xffd36a, 0x6aa8ff, 0xffffff], emitting: false }).setDepth(21);
     conf.explode(40); this.time.delayedCall(1600, () => conf.destroy());
-    if ((this.nogo?.shown && this.nogo.i === 2) || Math.random() < 1 / 3) this.sleepyElf(x, y);
+    if (Math.random() < 1 / 3) this.sleepyElf(x, y);
     const crown = this.add.star(x, y - 4, 5, 2, 4, 0xffd36a).setDepth(21); this.tweens.add({ targets: crown, x: x - 40, y: y - 30, angle: 200, alpha: 0, duration: 2600, onComplete: () => crown.destroy() });
   }
   end() { this.ended = true; this.rumble.set(0); this.prompt.setText(''); this.hint.setText(''); this.flame.emitting = false; this.flame2.emitting = false; this.smoke.emitting = false; if (this.glitter) this.glitter.emitting = false; }
@@ -667,11 +668,11 @@ export class LaunchScene extends Phaser.Scene {
     if (this.p.gifts) { // the holiday special: presents on the stage, each falling to the North Pole, and the gift cam there
       if (WATCHED) watchAt(1); // the climb was flown fast; the presents and the gift cam at their own pace
       const n = (this.p.deploy as string[]).length; this.dep.icon.setTexture(this.stackKey(n)).setScale(S * 2.2); k.craft.setTexture(this.stackKey(n));
-      this.xo = new XmasOrbit(this.p.deploy as string[], ['epeter0', ...[0, 1, 2, 3, 4, 5].map((i) => 'epeterw' + i)].filter((k) => this.textures.exists(k)).map((k) => this.textures.get(k).getSourceImage() as CanvasImageSource)); this.xo.hold = true; // the act ends on the gift cam's last picture, never a fade back to the stage this.xo.dir = this.lastDir();
+      this.xo = new XmasOrbit(this.p.deploy as string[], ['epeter0', ...[0, 1, 2, 3, 4, 5].map((i) => 'epeterw' + i)].filter((k) => this.textures.exists(k)).map((k) => this.textures.get(k).getSourceImage() as CanvasImageSource)); this.xo.hold = true; this.xo.sharp = true; this.xo.dir = this.lastDir(); // the act ends on the gift cam's last picture, never a fade back to the stage
       if (this.textures.exists('xmas_ov')) this.textures.remove('xmas_ov');
       { // a canvas over the scene, half size on touch screens; drawn only on frames that are shown, and only while something is on it
         const R = TOUCH_SCREEN ? 2 : 4, tx = this.textures.createCanvas('xmas_ov', W * R, H * R)!, draw = (renderer: unknown) => { if (renderer) this.xmasPaint(); }; // a skipped step (game speed) fires this too, with no renderer
-        this.xov = { tx, im: this.add.image(0, 0, 'xmas_ov').setOrigin(0).setScale(1 / R).setDepth(46), R, blank: true };
+        this.xov = { tx, im: this.add.image(0, 0, 'xmas_ov').setOrigin(0).setScale(1 / R).setDepth(46), R, blank: true, words: [] };
         this.game.events.on('prerender', draw);
         this.events.once('shutdown', () => { this.game.events.off('prerender', draw); if (this.textures.exists('xmas_ov')) this.textures.remove('xmas_ov'); this.xov = undefined; });
       }
@@ -694,9 +695,14 @@ export class LaunchScene extends Phaser.Scene {
   xmasPaint() {
     const xo = this.xo, ov = this.xov; if (!xo || !ov) return;
     const live = xo.skyBusy || xo.camLive || (xo.hold && xo.cam >= 0); if (!live && ov.blank) return;
+    const final = xo.hold && xo.camDone(); if (final && ov.final) return; // the held last picture is painted once, not every frame under the card
     const { tx, R } = ov, c = tx.context; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tx.width, tx.height); c.setTransform(R, 0, 0, R, 0, 0);
     if (live) { xo.drawSky(c, { w: W, h: H, k: 1, earth: [176, 98, this.kr[0]], rd: (km) => this.kr[0] + km * this.kr[1] }); xo.drawCam(c, W, H, this.camHint(), this.waveHint()); }
-    ov.blank = !live; tx.refresh();
+    ov.blank = !live; ov.final = final; tx.refresh();
+    // the cam's own words, as Phaser text so they stay sharp where the overlay is drawn at half size
+    const ws = live ? xo.words : [], pool = ov.words;
+    while (pool.length < ws.length) pool.push(T(this, 0, 0, '', '#ffffff', 4, '700').setDepth(47).setShadow(0, 0.6, '#000000', 2));
+    pool.forEach((o, i) => { const w = ws[i]; if (!w) return void o.setVisible(false); o.setVisible(true).setText(w.s).setColor(w.col).setFontSize(w.px + 'px').setOrigin(w.al === 'center' ? 0.5 : w.al === 'right' ? 1 : 0, 0.5).setPosition(w.x * W / 320, w.y * H / 180).setAlpha(Math.max(0, Math.min(1, w.a))); });
   }
   deployUpdate(dt: number, o: L.Orbit) {
     const k = this.kick!, d = this.dep!, g = d.g.clear(), cx = W - 52, cy = 96, R = 30, n = d.names.length;
@@ -746,9 +752,9 @@ export class LaunchScene extends Phaser.Scene {
     const stars = err <= 15 && clean && !rushed ? 3 : err <= 50 ? 2 : 1, first = passes === 1 && err <= 15 && !rushed && (!this.p.afts || this.aftsMin >= 0.4);
     const corridor = this.p.afts ? ` The AFTS never had less than ${Math.max(0, Math.round(this.aftsMin * 100))}% of its corridor margin in hand.` : '';
     const notes = [err > 15 ? `orbit is ${err.toFixed(0)} km off target` : '', s.stress >= 0.5 ? `structural load reached ${(s.stress * 100).toFixed(0)}%` : '', s.heat >= 0.2 ? 'the payload took heating after an early fairing jettison' : '', this.missed ? 'a NO-GO went uncalled in the count' : '', rushed ? `${rushed} release${rushed > 1 ? 's were' : ' was'} made off the commanded line or before the stage had steadied` : ''].filter(Boolean);
-    const text = `SECO left a ${km(this.seco0!.ap)} × ${km(this.seco0!.pe)} km transfer orbit with ${(this.margin * 100).toFixed(1)}% of stage-2 propellant in hand. ${kicked ? `Curie circularised it to ${km(o.ap)} × ${km(o.pe)} km on apogee pass ${passes}; target ${km(ha)} km. ` : ''}${d ? `All ${d.names.length} payloads released one at a time, each in its own direction` : (this.p.kickPayload || this.p.payload) + ' deployed'}.${this.p.sail ? ' ' + this.p.sailNote : ''}${corridor}${notes.length ? ' For three stars: ' + notes.join('; ') + '.' : ''}`;
+    const text = `SECO left a ${km(this.seco0!.ap)} × ${km(this.seco0!.pe)} km transfer orbit with ${(this.margin * 100).toFixed(1)}% of stage-2 propellant in hand. ${kicked ? `Curie circularised it to ${km(o.ap)} × ${km(o.pe)} km on apogee pass ${passes}; target ${km(ha)} km. ` : ''}${d ? (this.p.gifts && d.names.includes(ELF) ? `All ${d.names.length - 1} presents, and then the crew elf, released one at a time, each in its own direction` : `All ${d.names.length} payloads released one at a time, each in its own direction`) : (this.p.kickPayload || this.p.payload) + ' deployed'}.${this.p.sail ? ' ' + this.p.sailNote : ''}${corridor}${notes.length ? ' For three stars: ' + notes.join('; ') + '.' : ''}`;
     const k = this.kick;
-    if (k) {
+    if (k && !this.xo) { // (the special ends on the gift cam, over all of this)
       this.banner = this.p.hundred ? 'PAYLOAD DEPLOYED · 100 LAUNCHES!' : 'PAYLOAD DEPLOYED';
       T(this, 176, 32, this.p.hundred ? 'PAYLOAD DEPLOYED · 100 LAUNCHES!' : 'PAYLOAD DEPLOYED', '#7cc56b', 9, '700').setOrigin(0.5).setDepth(44); k.tip.setText('');
       const b = this.add.particles(k.craft.x, k.craft.y, 'puff', { speed: { min: 10, max: 50 }, lifespan: 500, scale: { start: S * 0.4, end: 0 }, color: [0xffffff, 0xffd9a0, 0xff9a4a], blendMode: 'ADD', emitting: false }).setDepth(44); b.explode(18);

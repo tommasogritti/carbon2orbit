@@ -16,7 +16,7 @@ const FALL_S = 4.2, FALL_CAM = 3.4, DROP = 1.9, WORDS = ['ONE', 'TWO', 'THREE', 
 const ease = (u: number) => u * u * (3 - 2 * u), clamp01 = (u: number) => Math.max(0, Math.min(1, u)), sstep = (a: number, b: number, x: number) => ease(clamp01((x - a) / (b - a)));
 const rnd = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 /** The gift cam's ground, in its own 320 × 180 units: the igloo's dome (centre x, base y, half-width, height), where Father Christmas stands, and where the sheep lands. */
-const IG = [66, 130, 27, 25], FC = [122, 134], SHEEP = [252, 125], ELF_AT = [111, 136];
+const IG = [66, 130, 27, 25], FC = [122, 134], SHEEP = [252, 125], ELF_AT = [106, 136];
 const domeY = (x: number) => IG[1] - IG[3] * Math.sqrt(Math.max(0, 1 - ((x - IG[0]) / IG[2]) ** 2));
 
 export class XmasOrbit {
@@ -24,6 +24,12 @@ export class XmasOrbit {
   /** `elfArt`: the crew elf's sprites (standing, then the frames of a wave), if the elf is one of the payloads. */
   constructor(public names: string[], private elfArt: CanvasImageSource[] = []) {}
   /** How many of the payloads are presents (the crew elf is not one). */
+  /** With `sharp` set, the cam's own words (its header, caption, footer and hints) are not painted but listed in `words`,
+   * for the scene to show as Phaser text: on a phone the overlay is drawn at half size and they came out small and soft. */
+  sharp = false; words: { s: string; x: number; y: number; px: number; a: number; col: string; al: CanvasTextAlign }[] = [];
+  private word(c: C, s: string, x: number, y: number, px: number, a: number, col = '#ffffff', al: CanvasTextAlign = 'left') {
+    if (this.sharp) this.words.push({ s, x, y, px, a: a * c.globalAlpha, col, al }); else label(c, s, x, y, px, a, col, al);
+  }
   get np() { return this.names.filter((n) => n !== ELF).length; }
   /** The crew elf, `h` tall, centred on (x, y), tipped by `rot`; `wave` picks a frame of its wave (0: standing). */
   private elf(c: C, x: number, y: number, h: number, rot = 0, wave = 0) {
@@ -120,6 +126,7 @@ export class XmasOrbit {
   }
   /** The gift cam: every present coming in through the air, then down under its parachute into the snow by the igloo. Full screen, over everything. */
   drawCam(c: C, w: number, h: number, hint = '', waveHint = '') {
+    this.words = [];
     if (this.cam < 0 || (this.camDone() && !this.hold)) return;
     const L = this.camLen(), t = Math.min(this.t - this.cam, this.hold ? L - 0.46 : Infinity), n = this.names.length, a = sstep(0, 0.35, t) * (1 - sstep(L - 0.45, L, t));
     c.save(); c.globalAlpha = a;
@@ -137,9 +144,9 @@ export class XmasOrbit {
     // the presents, staggered: in through the air in a sheath of fire, then the parachute, then the snow
     for (let i = 0; i < n; i++) {
       const u = (t - camStart(i, n)) / FALL_CAM; if (u < 0) continue;
-      const [box, rib] = wrapOf(this.names[i]), isElf = this.names[i] === ELF, sz = isElf ? 14 : n > 1 ? 9 + (i % 3) * 1.5 : 16, j = i % 4;
+      const [box, rib] = wrapOf(this.names[i]), isElf = this.names[i] === ELF, sz = isElf ? 17 : n > 1 ? 9 + (i % 3) * 1.5 : 16, j = i % 4;
       const thing = (x: number, y: number, rot: number) => (isElf ? this.elf(c, x, y, sz, rot) : gift(c, x, y, sz, box, rib, rot));
-      const p0 = [358 - 16 * j, -21.6 + 10.8 * (i % 3)], p1 = n > 1 ? [150 + i * 18, 40 + (i % 3) * 8] : [170, 46];
+      const p0 = [358 - 16 * j, -21.6 + 10.8 * (i % 3)], p1 = isElf ? [ELF_AT[0] - 6, 36] : n > 1 ? [150 + i * 18, 40 + (i % 3) * 8] : [170, 46]; // the elf opens its canopy above its spot, so it never drifts across Father Christmas
       const land = this.landing(i, n, sz);
       const at = (uu: number) => { const e = 1 - Math.pow(1 - clamp01(uu), 1.8); return [p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e]; }; // fast out of space, then slowed by the air
       const tl = t - landAt(i, n), lbl = this.names[i] + (this.rushed[i] ? ROOF : ''), px = n > 1 ? 4.2 : 6, col = this.rushed[i] ? '#ffb36a' : '#ffffff';
@@ -151,13 +158,14 @@ export class XmasOrbit {
       } else if (tl < 0) { // under the parachute, swaying down to its spot
         const d = (t - camStart(i, n) - FALL_CAM * 0.86) / DROP, e = ease(clamp01(d)), x = p1[0] + (land[0] - p1[0]) * e + Math.sin(this.t * 2.2 + i) * 3 * (1 - e), y = p1[1] + (land[1] - p1[1]) * e;
         if (isElf) chute(c, x, y + sz * 0.2, sz * 0.7, Math.min(1, d * 6), '#2f8a4a'); else chute(c, x, y, sz, Math.min(1, d * 6)); thing(x, y, Math.sin(this.t * 2 + i) * 0.15 * (1 - e));
-        label(c, lbl, x + sz * 0.9, y - sz * 0.2, px, Math.min(1, d * 4), col);
+        if (isElf) label(c, lbl, x - sz * 0.55, y - sz * 0.2, px, Math.min(1, d * 4), col, 'right'); else label(c, lbl, x + sz * 0.9, y - sz * 0.2, px, Math.min(1, d * 4), col); // the elf's on its left, clear of Father Christmas
       } else { // down: the parachute folds away, a puff of snow, and it sits where it landed
-        if (tl < 0.4) { c.save(); c.globalAlpha *= 1 - tl / 0.4; chute(c, land[0] - tl * 15, land[1] + tl * 6, sz, 1 - tl / 0.4); c.restore(); }
+        if (tl < 0.4) { c.save(); c.globalAlpha *= 1 - tl / 0.4; if (isElf) chute(c, land[0] - tl * 15, land[1] + sz * 0.2 + tl * 6, sz * 0.7, 1 - tl / 0.4, '#2f8a4a'); else chute(c, land[0] - tl * 15, land[1] + tl * 6, sz, 1 - tl / 0.4); c.restore(); }
         if (tl < 0.6) for (let s = 0; s < 6; s++) { const an = Math.PI + (s / 5) * Math.PI, dd = tl * 14; c.fillStyle = `rgba(255,255,255,${0.9 * (1 - tl / 0.6)})`; c.beginPath(); c.arc(land[0] + Math.cos(an) * dd, land[1] + sz * 0.4 + Math.sin(an) * dd * 0.4, 0.9, 0, 7); c.fill(); }
         const sq = tl < 0.15 ? 0.85 + tl : 1, base = isElf ? sz * 0.5 : sz * 0.4; c.save(); c.translate(land[0], land[1] + base); c.scale(1 / sq, sq);
         if (isElf) this.elf(c, 0, -base, sz, 0, tl > 0.3 && tl < 3.3 ? 1 + Math.floor(tl * 9) % 6 : 0); else gift(c, 0, -base, sz, box, rib, this.rushed[i] ? 0.25 : 0); c.restore(); // the elf waves hello
-        label(c, lbl, land[0], land[1] - sz * 0.85, px, n > 1 ? 1 - sstep(0.5, 1.1, tl) : 1, col, 'center');
+        if (isElf) label(c, lbl, land[0] - sz * 0.45, land[1] - sz * 0.55, px, 1 - sstep(3, 3.6, tl), col, 'right'); // kept up while it waves
+        else label(c, lbl, land[0], land[1] - sz * 0.85, px, n > 1 ? 1 - sstep(0.5, 1.1, tl) : 1, col, 'center');
       }
     }
     // the stowaway: a sheep in felt antlers, last, on a parachute of its own, to the front of the team
@@ -179,19 +187,19 @@ export class XmasOrbit {
     // the camera's own frame: bars, a recording light, and what this is
     c.fillStyle = '#000'; c.fillRect(-320, -180, 960, 180 + 15.3); c.fillRect(-320, 164.7, 960, 180);
     c.fillStyle = Math.floor(this.t * 2) % 2 ? '#ff3b30' : 'rgba(255,59,48,.35)'; c.beginPath(); c.arc(12.8, 7.6, 1.6, 0, 7); c.fill();
-    label(c, 'GIFT CAM · NORTH POLE', 16, 7.6, 3.8, 1, '#ffffff');
+    this.word(c, 'GIFT CAM · NORTH POLE', 16, 7.6, 3.8, 1, '#ffffff');
     const np = this.np, word = WORDS[np - 1] || String(np), withElf = np < n;
-    label(c, n > 1 ? `${word} PRESENTS${withElf ? ' AND AN ELF' : ''}, FOR FATHER CHRISTMAS` : 'YOUR PRESENT, AT THE NORTH POLE', 160, 7.6, 4.6, 1, '#ffe98a', 'center');
-    if (hint) label(c, hint, 307, 172.4, 3.4, sstep(2, 2.4, t), '#aab4d4', 'right'); // in the bottom bar, clear of the page's corner buttons
+    this.word(c, n > 1 ? `${word} PRESENTS${withElf ? ' AND AN ELF' : ''}, FOR FATHER CHRISTMAS` : 'YOUR PRESENT, AT THE NORTH POLE', 160, 7.6, 4.6, 1, '#ffe98a', 'center');
+    if (hint) this.word(c, hint, 307, 172.4, 3.4, sstep(2, 2.4, t), '#aab4d4', 'right'); // in the bottom bar, clear of the page's corner buttons
     const done = t > landAt(n - 1, n) + 0.3;
-    const foot = done ? (n > 1 ? `All ${word.toLowerCase()} in the snow${withElf ? ', and the elf' : ''}. Next: the last mile, by sleigh.` : 'Father Christmas has it. He knows the way to your chimney.') : 'Wrapped in heat-shield paper. Mind the igloo.';
-    label(c, foot, 160, 172.4, 3.8, sstep(1.4, 2, t), '#cfd6ea', 'center');
-    if (waveHint && this.waved < 0) label(c, waveHint, FC[0], 140, 3.4, sstep(0.8, 1.2, t) * (1 - sstep(4, 4.5, t)), '#ffe98a', 'center');
+    const foot = done ? (n > 1 ? `All ${word.toLowerCase()} ${this.rushed.some(Boolean) ? 'at the igloo' : 'in the snow'}${withElf ? ', and the elf' : ''}. Next: the last mile, by sleigh.` : 'Father Christmas has it. He knows the way to your chimney.') : 'Wrapped in heat-shield paper. Mind the igloo.';
+    this.word(c, foot, 160, 172.4, 3.8, sstep(1.4, 2, t), '#cfd6ea', 'center');
+    if (waveHint && this.waved < 0) this.word(c, waveHint, FC[0], 140, 3.4, sstep(0.8, 1.2, t) * (1 - sstep(4, 4.5, t)), '#ffe98a', 'center');
     c.restore();
   }
   /** Where present i of n comes to rest (its centre), `sz` big: two rows on the snow; one let go off the line, on the igloo's roof. */
   private landing(i: number, n: number, sz: number): [number, number] {
-    if (this.rushed[i]) { const x = 56 + i * 5; return [x, domeY(x) - sz * (this.names[i] === ELF ? 0.45 : 0.3)]; }
+    if (this.rushed[i]) { const x = this.names[i] === ELF ? 92 : 56 + i * 5; return [x, domeY(x) - sz * (this.names[i] === ELF ? 0.45 : 0.3)]; }
     if (this.names[i] === ELF) return [ELF_AT[0], ELF_AT[1] - sz * 0.5]; // beside Father Christmas, by the door
     if (n === 1) return [160, 144 - sz * 0.4];
     return i < 3 ? [140 + i * 17, 139 - sz * 0.4] : [148 + (i - 3) * 17, 149 - sz * 0.4];

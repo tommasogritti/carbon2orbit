@@ -220,7 +220,7 @@ export class ChimneyRunScene extends Phaser.Scene {
           this.tweens.add({ targets: [c.img, c.lit], scaleY: S * 1.07, duration: 110, yoyo: true }); // the house jumps for joy
           const dn = this.add.image(c.x - camX, TOP, g.img.texture.key).setScale(S * 1.1).setDepth(4); this.tweens.add({ targets: dn, y: TOP + 6, scale: 0, duration: 150, onUpdate: () => (dn.x = c.x - V * Math.min(this.t, this.stopT)), onComplete: () => dn.destroy() }); // and down the flue it goes
           if (this.streak > 0 && this.streak % 8 === 0) snd.baa(); // the fifth reindeer joins in
-          if (c === this.cs[this.cs.length - 1]) { this.say('ONE FOR THE CREW!', 1.6); snd.hoho(); } // the last note goes down Launch Complex 1's stovepipe
+          if (c === this.cs[this.cs.length - 1]) { this.say('ONE FOR THE CREW!', 1.6, true); this.lock = this.t + 1.4; snd.sleigh(); } /* bells here: the one laugh is over the moon */ // the last note goes down Launch Complex 1's stovepipe
           else if (this.rival?.passed && this.hits === this.rival.k + 1) { /* the call above stands */ } else if (this.streak > 0 && this.streak % 8 === 0) this.say(['JINGLE ALL THE WAY!', 'WHAT FUN IT IS TO RIDE!', 'ON A ONE-HORSE OPEN SLEIGH!'][(this.streak / 8 - 1) % 3], 1.2);
           else if (this.rival && this.hits === this.rival.k && !this.rival.passed) this.say(`LEVEL WITH ${this.rival.n.toUpperCase().slice(0, 10)}!`, 1.2);
           else this.say(Math.abs(c.x - xl) <= HIT ? 'DOWN THE CHIMNEY!' : 'IN OFF THE RIM!');
@@ -254,10 +254,11 @@ export class ChimneyRunScene extends Phaser.Scene {
     // the end: the last chimney gone by, a burst of fireworks over the town, every house lit
     const last = this.cs[this.cs.length - 1];
     if (!this.over && this.t > last.t + 0.3) { // just after the last note lands, with the last houses still in view
-      this.over = true; this.endT = this.t; this.stopT = this.t; const perfect = this.hits === this.cs.length; this.say(perfect ? 'A PERFECT CAROL! MERRY CHRISTMAS, MĀHIA!' : 'MERRY CHRISTMAS, MĀHIA!', 4, true); this.call.setY(64); this.hint?.setVisible(false); carol.hits = this.cs.map((c) => c.hit);
+      this.over = true; this.endT = this.t; this.stopT = this.t; const perfect = this.hits === this.cs.length; const merry = () => { this.say(perfect ? 'A PERFECT CAROL! MERRY CHRISTMAS, MĀHIA!' : 'MERRY CHRISTMAS, MĀHIA!', 4, true); this.call.setY(64); }; if (!last.hit) merry(); /* after LC-1's note, its call stands a moment first (scheduled below) */ this.hint?.setVisible(false); carol.hits = this.cs.map((c) => c.hit);
       // the finale runs on the scene's own clock (this.t), like the tune, so the game's speed cannot cut it short
       // the town sings your carol back, fast: every chimney you rang chimes, the ones you missed stay silent; the dots keep time
       const at = (dt: number, fn: () => void) => this.sched.push([this.t + dt, fn]);
+      if (last.hit) at(1.1, merry);
       this.cs.forEach((c, i) => at(0.3 + i * 0.06, () => { if (c.hit) { for (const [, m] of c.notes) snd.ting(m, 0.8); c.lit!.setAlpha(1); } this.dotPulse = i; }));
       const sing = 0.3 + this.cs.length * 0.06; this.fin = { at: this.t, sing };
       at(sing + 0.3, () => { for (const c of this.cs) if (!c.hit) this.tweens.add({ targets: c.lit, alpha: 0.85, duration: 900 }); }); // then every house lights anyway: it is Christmas

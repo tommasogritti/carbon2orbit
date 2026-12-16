@@ -1255,7 +1255,7 @@ export const SEASONAL: LevelDef[] = [
           // Act 3: the last mile, by sleigh, over the town at night (src/scenes/ChimneyRun.ts)
           then: {
             mechanic: 'chimney-run',
-            intro: 'Seven parachutes came down in the snow by the igloo: six presents and the crew elf. His sack was full at last. Father Christmas loaded the sleigh, harnessed four reindeer and, after a long look, a fifth, and was over Māhia by midnight. “Hop on, elf,” he says. “Last mile.” Each present down a chimney rings the next note of Jingle Bells: play the whole tune.',
+            intro: 'Eight parachutes came down in the snow by the igloo: six presents, the crew elf, and one nobody had counted. His sack was full at last. Father Christmas loaded the sleigh, harnessed four reindeer and, after a long look, a fifth. “Hop on, elf,” he said. “Last mile.” They were over Māhia by midnight. Each present down a chimney rings the next note of Jingle Bells: play the whole tune.',
             how: 'Space (or tap) throws a present from the back of the sleigh. It lands where the gold ring is: throw when the ring is on a chimney, and the chimney rings the next note. Misses only leave a hole in the tune.',
             params: { gifts: true }, // after it: the send-a-present card (src/gift.ts)
           },
@@ -1272,7 +1272,7 @@ export const XMAS_JOKES = [
   'Why did Father Christmas order by rocket? Overnight delivery was too slow.',
   'What is the delivery address at the North Pole? The igloo. There is only one.',
   'Why did the presents take a polar orbit? It is the only one that goes past the house.',
-  'What do you call a reindeer on the range? A NO-GO.',
+  'Why did the sheep wear antlers to the pad? Every station had to be GO.',
   'Why did the kick stage get the job? It delivers.',
   'What does a snowman launch? A cold-gas thruster.',
   'Who checks the fairing for sleeping elves? Nobody, apparently.',

@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import { showCard, toast, hooks, watchAt, TOUCH_SCREEN, SCENE_FOR } from './core';
 import { byId, LevelDef } from './content';
 import { openLevel } from './scenes/Map';
-import { music, stopLoops, snd } from './audio';
+import { music, stopLoops, stopCarol, snd } from './audio';
 import { GIFT_TABLE, carol, COAL, coalFound } from './xmas';
 import { chimneys, SX } from './scenes/ChimneyRun';
 
@@ -114,7 +114,7 @@ export function giftArrived(scene: Phaser.Scene, g: Gift) {
 }
 
 /** A carol as played on the Chimney Run: the rung notes as bells, the missed ones as silence. */
-function playCarol(hits: boolean[]) { const cs = chimneys(), t0 = cs[0].s; cs.forEach((c, i) => { if (hits[i]) for (const [off, m] of c.notes) snd.bell(m, 1, (c.s - t0 + off) * SX); }); }
+function playCarol(hits: boolean[]) { stopCarol(); const cs = chimneys(), t0 = cs[0].s; cs.forEach((c, i) => { if (hits[i]) for (const [off, m] of c.notes) snd.bell(m, 1, (c.s - t0 + off) * SX); }); }
 
 /** After Sleigh Stage: pick a present, write a message, and share the link. */
 export function sendGiftCard(scene: Phaser.Scene, stars: number, back: () => void) {

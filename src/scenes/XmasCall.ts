@@ -48,7 +48,7 @@ export class XmasCallScene extends Phaser.Scene {
     // the words are Phaser text, so they stay sharp on a phone, where the pictures are drawn at half size
     const t = (x: number, y: number, s: string, col: string, px: number, ox = 0) => { const o = T(this, x, y, s, col, px, '700').setOrigin(ox, 0.5); this.txt.push(o); return o; };
     t(8, 9, 'NORTH POLE', '#ffe98a', 4.6); t(170, 9, 'AUCKLAND · CHRISTMAS EVE', '#ffe98a', 4.6);
-    t(8, 16, 'A MADE-UP CALL · HOLIDAY SPECIAL', '#ffffff', 3.8).setAlpha(0.75);
+    t(8, 17, 'A MADE-UP CALL · HOLIDAY SPECIAL', '#ffffff', 4.6);
     this.big = t(160, 152, '', '#ffffff', 9, 0.5); this.sub = t(160, 166, 'The North Pole is calling Auckland', '#aab4d4', 4.6, 0.5);
     this.name = t(26, 147.5, '', '#ffffff', 4.4); this.say = t(26, 160, '', '#ffffff', 6.4);
     if (!AUTO) t(312, 176, TOUCH_SCREEN ? 'TAP · NEXT     SKIP ›' : 'SPACE · NEXT    ENTER · SKIP', '#9aa3bf', 4.6, 1);
@@ -84,7 +84,7 @@ export class XmasCallScene extends Phaser.Scene {
     this.name.setText(ring ? '' : who === 'fc' ? 'FATHER CHRISTMAS' : 'PETER BECK').setColor(who === 'fc' ? '#ff6a6a' : '#7fc4ff');
     this.say.setText(ring ? '' : line.slice(0, Math.ceil(this.lt * 45)));
     c.restore();
-    for (const o of this.txt) o.setAlpha(Math.max(0, a) * (o.y === 16 ? 0.75 : 1));
+    for (const o of this.txt) o.setAlpha(Math.max(0, a) * 1);
     this.tx.refresh();
   }
 }

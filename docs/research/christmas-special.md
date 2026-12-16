@@ -337,3 +337,15 @@ A third Fable review, all fixed:
 
 On the owner's request the crew elf is the seventh and last payload (`ELF` in `src/xmas.ts`, last in the Act 2 `deploy` list). It rides beside the presents on the kick stage (the `xmas_curie<n>e` textures, on the orbit picture and the deploy dial), is released like a present, falls to the Pole on the orbit picture, and on the gift cam comes down under a green parachute and lands by Father Christmas at the igloo door, where it waves. So the elf who rides the sleigh in Act 3 got there the same way the presents did. The cam's caption is "SIX PRESENTS AND AN ELF", and the copy of Acts 2 and 3 says seven parachutes. A gift link still carries one present and no elf.
 
+## Fable review round D (16 Dec 2026)
+
+A fourth Fable review, all fixed:
+- **SECO a person can hit.** The quicker climb cut the "ENTER · SECO" prompt to half a second, still at ×4 at the cut. Now the warp is ×10 from 900 m/s to go, ×3 from 420 and ×1 from 260, and in the special the prompt shows from 900 m/s to go. Fairing to SECO is about 20 s (51 s originally).
+- **Holds, gone everywhere.** The count says "Every station is GO for Christmas", and the help panel has its own Sleigh Stage page with no hold row. The reindeer cracker joke lost its set-up and was replaced.
+- **The last chimney.** "ONE FOR THE CREW!" stands for 1.1 s before the finale's call, with sleigh bells; the one laugh is the one over the moon.
+- **Sound.** The laugh is turned down to sit with the bells and the baa. The result card's carol has its own gain (`stopCarol` in `src/audio.ts`): it fades when a tune starts, the loops stop, or a gift card plays a carol of its own. Its beat bells stop at the last chord.
+- **The elf.** The sleepy elf from the fairing is tinted and says "wrong elf. The crew elf is still aboard." The crew elf is bigger on the gift cam, lands left of Father Christmas with its label on its left, keeps a small green canopy as it folds, and lands clear of the presents when rushed. The launch's name card calls it "Payload 7 of 7 · riding the kick stage", and the result says "All six presents, and then the crew elf, released…".
+- **Story.** Act 3 opens with eight parachutes (the sheep's counts), and "Hop on, elf" comes before the flight. The footer says "at the igloo" when any present landed on it.
+- **Phone.** The gift cam's header, caption, footer and hints are Phaser text, sharp at the half-size overlay. The call's "A MADE-UP CALL" tag is 4.6 and fully opaque.
+- **Cost.** The held last picture is painted once, not every frame under the card, and the PAYLOAD DEPLOYED banner is no longer drawn beneath it.
+
