@@ -33,6 +33,7 @@ export const TOUCH_KEYS: Record<string, Key[]> = {
   Cruise: ['left', 'right', 'up', 'down', 'a'],
   Descent: ['left', 'right', 'up', 'down', 'a'],
   Platform: ['left', 'right', 'up', 'a', 'b'],
+  XmasCall: ['a', 'b'],
   Sandbar: ['left', 'right', 'up', 'a', 'b'],
   Ride: ['left', 'right', 'up', 'a'],
   Survey: ['left', 'right', 'up', 'down', 'a', 'b', 'c'],

@@ -273,6 +273,7 @@ export const snd = {
   /** A note of a carol on a church bell: the Chimney Run's chimneys ring the tune. */
   /** A light bell, one oscillator: for runs of many notes at once (the Chimney Run's replay). */
   kick: (v = 1) => tone({ f: 110, to: 45, dur: 0.12, type: 'sine', vol: 0.2 * v, bus: musicBus }), // a soft bass drum, for when the band is in full swing
+  phone: () => { for (const at of [0, 0.6]) for (const f of [400, 450]) tone({ f, dur: 0.4, type: 'sine', vol: 0.07, a: 0.01, at }); }, // a telephone's double ring
   ting: (m: number, v = 1, at = 0) => tone({ f: hz(m), dur: 0.7, type: 'sine', vol: 0.1 * v, a: 0.003, bus: musicBus, at }),
   bell: (m: number, v = 1, at = 0) => { const f = hz(m); tone({ f, dur: 1.6, type: 'sine', vol: 0.15 * v, a: 0.003, bus: musicBus, at }); tone({ f: f * 2.01, dur: 0.7, type: 'sine', vol: 0.05 * v, a: 0.002, bus: musicBus, at }); tone({ f: f * 3.0, dur: 0.3, type: 'sine', vol: 0.025 * v, a: 0.002, bus: musicBus, at }); tone({ f: f * 0.5, dur: 0.9, type: 'triangle', vol: 0.05 * v, bus: musicBus, at }); },
   /** The backing under the Chimney Run, played from its own clock: a shake of sleigh bells, and a bass note. */

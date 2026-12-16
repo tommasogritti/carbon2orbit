@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { snowfall, costumes, lightString, conga } from '../xmas';
+import { callDue } from './XmasCall';
 import { W, H, T, held, just, finish, img, fix, panel, who, hero, HX, HY, xgOn } from '../core';
 import { D, S, Fit } from '../art';
 import { CHARACTERS } from '../content';
@@ -85,6 +86,7 @@ export class PlatformScene extends Phaser.Scene {
     this.t0 = 0; // seconds of play so far: counted in update, so time spent paused (controls panel) is not charged
     stopLoops();
     if (th === 'mahia-xmas') this.coldOpen(TH.music); else music.play(TH.music);
+    if (th === 'mahia-xmas' && callDue()) { this.scene.launch('XmasCall', { back: this.scene.key }); this.scene.pause(); } // first, Father Christmas rings Peter Beck (XmasCall.ts); the act waits
     this.amb = loop(TH.amb); if (TH.amb === 'sea') this.amb.set(0.7);
     this.physics.world.setBounds(0, -200, LW, H + 400);
     this.cameras.main.setZoom(D).setBounds(0, 0, LW, H);

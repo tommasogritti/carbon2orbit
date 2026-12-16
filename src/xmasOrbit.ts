@@ -190,16 +190,27 @@ const sheepAt = (n: number) => landAt(n - 1, n) + 0.5;
 const camStart = (i: number, n: number) => 0.35 + i * Math.min(0.55, 2.9 / Math.max(1, n));
 
 function glowDot(c: C, x: number, y: number, r: number, rgb: string) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb},.95)`); g.addColorStop(0.35, `rgba(${rgb},.4)`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-/** A body coming into the air at (x, y), moving along (vx, vy): a bow of white-hot gas in front, a long tail of fire behind, sparks. */
+/**
+ * A body coming into the air at (x, y), moving along (vx, vy): a white-hot bow in front and a long soft tail of fire
+ * behind, cooling from white through gold to red as it trails off, with sparks shed along it. Drawn as overlapping soft
+ * blobs, so it has no hard edges; it flickers.
+ */
 function plasma(c: C, x: number, y: number, vx: number, vy: number, heat: number, k: number) {
-  const l = Math.hypot(vx, vy) || 1, ux = vx / l, uy = vy / l, nx = -uy, ny = ux, L = k * 30 * heat, W = k * 3.2 * (0.6 + heat * 0.6), fl = 0.85 + Math.random() * 0.3;
+  const l = Math.hypot(vx, vy) || 1, ux = vx / l, uy = vy / l, nx = -uy, ny = ux, L = k * 34 * heat, W = k * 3 * (0.6 + heat * 0.6), now = performance.now() / 1000, A = c.globalAlpha;
   c.save(); c.globalCompositeOperation = 'lighter';
-  for (const [s, col] of [[1, '255,90,40'], [0.55, '255,190,110'], [0.22, '255,245,220']] as [number, string][]) {
-    const g = c.createLinearGradient(x, y, x - ux * L * s * 1.6, y - uy * L * s * 1.6); g.addColorStop(0, `rgba(${col},${0.85 * heat * fl})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g;
-    c.beginPath(); c.moveTo(x + nx * W * s * 1.4 + ux * W * 0.4, y + ny * W * s * 1.4 + uy * W * 0.4); c.lineTo(x - ux * L * s * 1.6, y - uy * L * s * 1.6); c.lineTo(x - nx * W * s * 1.4 + ux * W * 0.4, y - ny * W * s * 1.4 + uy * W * 0.4); c.closePath(); c.fill();
+  const N = 22;
+  for (let i = N - 1; i >= 0; i--) { // the tail, from its cool end up to the body
+    const u = i / (N - 1), d = L * u ** 1.15, wob = Math.sin(now * 23 + i * 1.7) * W * 0.25 * u, r = W * (1.25 - 0.85 * u) * (0.9 + 0.2 * Math.sin(now * 31 + i));
+    const col = u < 0.18 ? '255,240,215' : u < 0.45 ? '255,190,95' : u < 0.75 ? '255,120,50' : '220,60,35';
+    c.globalAlpha = A * heat * (1 - u) ** 0.9 * 0.38; glowDot(c, x - ux * d + nx * wob, y - uy * d + ny * wob, r * 1.6, col);
   }
-  glowDot(c, x + ux * W * 0.7, y + uy * W * 0.7, W * 2.6 * fl, '255,170,120'); glowDot(c, x + ux * W * 0.5, y + uy * W * 0.5, W * 1.2, '255,250,235');
-  for (let i = 0; i < 6; i++) { const d = Math.random() * L, s = (Math.random() - 0.5) * W * 2; c.fillStyle = `rgba(255,${180 + Math.random() * 60},120,${heat})`; c.fillRect(x - ux * d + nx * s, y - uy * d + ny * s, k * 0.5, k * 0.5); }
+  c.globalAlpha = A * heat; glowDot(c, x + ux * W * 0.6, y + uy * W * 0.6, W * 2.1 * (0.92 + 0.16 * Math.random()), '255,150,90'); // the bow of hot gas in front
+  glowDot(c, x + ux * W * 0.45, y + uy * W * 0.45, W * 1.3, '255,250,235');
+  for (let i = 0; i < 10; i++) { // sparks shed along the tail, each with a short streak
+    const sd = (now * 1.7 + i * 0.137) % 1, d = L * (0.15 + sd * 0.9), sw = Math.sin(i * 12.9 + Math.floor(now * 1.7 + i * 0.137) * 7.1) * W * (0.6 + sd);
+    const px = x - ux * d + nx * sw, py = y - uy * d + ny * sw; c.globalAlpha = A * heat * (1 - sd);
+    c.strokeStyle = 'rgba(255,215,150,.9)'; c.lineWidth = k * 0.45; c.lineCap = 'round'; c.beginPath(); c.moveTo(px, py); c.lineTo(px - ux * k * 2.2, py - uy * k * 2.2); c.stroke();
+  }
   c.restore();
 }
 /** A wrapped present, centred, `s` across, turned by `rot`. */
@@ -282,8 +293,8 @@ export function sheepArt(c: C, ph: number) {
   c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(4.6, -0.6, 0.55, 0, 7); c.fill();
   c.restore();
 }
-/** Father Christmas on foot, standing at (x, y) (his boots), about 12 units wide and 22 tall: he waves, and `cheer` (0..1) throws both arms up and bounces him. Folklore, nobody real. */
-function fatherChristmas(c: C, x: number, y: number, t: number, cheer: number) {
+/** Father Christmas on foot, standing at (x, y) (his boots), about 12 units wide and 22 tall: he waves, and `cheer` (0..1) throws both arms up and bounces him; `phone`, a telephone handset at his ear instead. Folklore, nobody real. */
+export function fatherChristmas(c: C, x: number, y: number, t: number, cheer: number, phone = false) {
   const OUT = '#0b0c12', RED = '#d8142a', ln = (x0: number, y0: number, x1: number, y1: number, col: string, wd: number) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.strokeStyle = col; c.lineWidth = wd; c.stroke(); };
   const ell = (ex: number, ey: number, rx: number, ry: number, fill: string, rot = 0) => { c.beginPath(); c.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke(); };
   c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
@@ -293,11 +304,12 @@ function fatherChristmas(c: C, x: number, y: number, t: number, cheer: number) {
   ell(-2.6, -0.8, 2.1, 1.1, '#1b1b22'); ell(2.6, -0.8, 2.1, 1.1, '#1b1b22');
   // the arms: one waving, or both up for a cheer
   const arm = (sx: number, ang: number) => { const hx = sx + Math.cos(ang) * 5, hy = -13 + Math.sin(ang) * 5; ln(sx, -13, hx, hy, RED, 2); ell(hx + Math.cos(ang) * 0.8, hy + Math.sin(ang) * 0.8, 1, 1, '#2a1a10'); };
-  arm(-3.6, cheer > 0 ? Math.PI + 1 : Math.PI - 1.2); arm(3.6, cheer > 0 ? -1 : -1.1 + 0.5 * Math.sin(t * 6));
+  arm(-3.6, cheer > 0 ? Math.PI + 1 : Math.PI - 1.2); if (phone) { ln(3.6, -13, 6.6, -13.6, RED, 2); ln(6.6, -13.6, 4.4, -17, RED, 2); } else arm(3.6, cheer > 0 ? -1 : -1.1 + 0.5 * Math.sin(t * 6)); // on the phone: the elbow out, the hand at his ear
   ell(0, -10, 4.8, 5.6, RED); c.fillStyle = '#ffffff'; c.fillRect(-4.4, -5.6, 8.8, 1.4); c.fillRect(-0.6, -15, 1.2, 9.6);
   ln(-4.6, -9.4, 4.6, -9.4, '#1b1b22', 1.2); c.fillStyle = '#ffd36a'; c.fillRect(-0.9, -10, 1.8, 1.2);
   ell(0, -18, 2.6, 2.6, '#f2c8a0'); ell(0, -15.8, 3, 2.8, '#ffffff'); ell(0.4, -17.6, 0.6, 0.5, '#e88a7a'); c.fillStyle = OUT; c.fillRect(-1.1, -19, 0.5, 0.5); c.fillRect(0.9, -19, 0.5, 0.5);
   c.beginPath(); c.moveTo(-2.8, -19.6); c.lineTo(2.8, -19.6); c.quadraticCurveTo(1, -24, -4, -22.6 + Math.sin(t * 5) * 0.6); c.closePath(); c.fillStyle = RED; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke();
   ell(-4.2, -22.4 + Math.sin(t * 5) * 0.6, 1, 1, '#ffffff'); c.fillStyle = '#ffffff'; c.beginPath(); (c as any).roundRect(-3.2, -20.4, 6.4, 1.5, 0.75); c.fill();
+  if (phone) { c.save(); c.translate(3.6, -17.6); c.rotate(-0.15); c.fillStyle = '#c8102e'; c.strokeStyle = OUT; c.lineWidth = 0.35; c.beginPath(); (c as any).roundRect(-0.8, -3.2, 1.6, 6.4, 0.7); c.fill(); c.stroke(); ell(0.3, -3, 1.3, 0.9, '#c8102e'); ell(0.3, 3, 1.3, 0.9, '#c8102e'); c.restore(); ell(4.6, -16.6, 1, 1, '#2a1a10'); } // an old red telephone handset
   c.restore();
 }

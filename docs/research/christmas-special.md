@@ -301,3 +301,13 @@ The owner asked for two changes: drop XG from the special, and give the launch a
   - A gift link plays to the unwrap card.
   - Build and readme check pass.
 
+## The phone call, and smoother fire (16 Dec 2026)
+
+- **The phone call** (`src/scenes/XmasCall.ts`). Before Act 1, Father Christmas rings Peter Beck from the North Pole and asks for help.
+  - **The screen** is split. On the left is the inside of the igloo, with the nice list, an aurora through a round window, an empty sack tagged "5 MISSING", and Father Christmas on a red telephone. On the right is an office in Auckland on a summer evening, with Electron on the pad at Māhia on a screen and Peter Beck (the game's portrait) on the phone.
+  - **The call** plays as eleven subtitled lines. The one who is not talking is dimmed.
+  - **Controls:** Space or a tap moves on, and Enter, or a tap on SKIP at the top right, skips. The bot lets it play at double pace.
+  - It plays once a page load. The Platform scene launches it over itself, paused, so Act 1's clock does not run during the call.
+  - **The owner's exception.** The owner asked for this on 16 Dec 2026, as the special's one exception to the rule that real people are given no invented speech. The words are made up and the level's `after` says so. The one real thing in the call is the hat: Beck ate an Electron cap on video in March 2021, as the going-public level tells. Nothing in the call is unkind or puts a claim about the company in his mouth.
+- **The fire on the gift cam** was a stack of hard triangles and looked blocky. `plasma()` now draws a tail of soft overlapping glows that cools from white through gold to red and wobbles. It has a hot bow in front and short spark streaks along it. It respects the cam's fade.
+
