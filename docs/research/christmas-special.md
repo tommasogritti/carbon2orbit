@@ -259,7 +259,7 @@ everything made in code.
   - The result names the outcome: "You out-rang Tom, 39 to 37." / "A dead heat with Tom at 37: ring again." / "Tom keeps the bells, 37 to 35. Send one back.".
   - The name is HTML-escaped there.
   - The single act no longer claims "the fewest of the three acts".
-- **XG:** the sheep in felt antlers stands by the pad's tree, bobbing (`shaders.ts`, wool material 26.8), so the NO-GO line pays off in 3D too.
+- **XG:** the sheep in felt antlers stands by the pad's tree, bobbing (`shaders.ts`, wool material 26.8), so the NO-GO line pays off in 3D too. (Removed on 16 Dec with the rest of the special's XG.)
 - **Fixes from the review:**
   - The presents now reach the sack: they leave the line before they fly, where the line had kept pulling them back.
   - The pavlova's drip timer stops.
@@ -269,3 +269,35 @@ everything made in code.
   - "N presents still missing" at the sleigh, not "parts".
   - The title's and map's sleigh carry the sheep too.
 - **Left for another year:** the elf, aurora and star tree on XG's HUD canvas; a sleigh-bell flourish on the share confirmation.
+
+## The emergency delivery (16 Dec 2026)
+
+The owner asked for two changes: drop XG from the special, and give the launch a reason. Fable 5.2 planned it, and it was built the same day.
+
+- **The story.** Father Christmas is five presents short on Christmas Eve, and his sleigh leaves tonight. Only a rocket can get them there in time, so the crew at Māhia put the kick stage on a sledge, the Sleigh Stage.
+  - Act 1 loads the presents into it.
+  - In Act 2, Electron flies them to a polar orbit and the kick stage drops all six at his igloo at the North Pole.
+  - In Act 3, he flies them back down to Māhia with the elf aboard.
+  - The six towns (Gisborne, Wairoa, Dunedin, Auckland, Long Beach, Wallops Island) are gone.
+  - Father Christmas no longer passes on the same orbit. He waits at the Pole, and the wave moved to the gift cam.
+- **The orbit picture.** A North Pole marker sits on top of the Earth: an igloo and a striped pole (`xmas_pole`, in `xmas.ts`). Every present released curves round to it, never straight down.
+- **The gift cam** (`xmasOrbit.ts`) is now a ground view of the North Pole at night.
+  - **Backdrop, drawn once:** an aurora drawn as sharp strips, ice ridges, snow, the igloo, the Pole with its sign, and the sleigh parked with its four reindeer (`sleigh()` takes `parked` and `driver: false`).
+  - **The presents:** each comes in through the air in a sheath of fire. Then each comes down under a parachute into two rows on the snow, with a bell on each landing.
+  - **Father Christmas** stands by the door on foot (`fatherChristmas()`). He cheers each landing in, and the player can wave to him (↑, or a tap on the sky; a tap low skips).
+  - **The sheep:** the stowaway comes down last on a green parachute to the front of the team. It baas, and "That is not a reindeer." follows.
+  - **A present released off the line** lands on the igloo's roof.
+  - **Timing:** the cam runs 12 s for the level's six presents and 7.6 s for a gift link's one.
+- **The cold open** of Act 1 is now the call from the Pole: "North Pole calling Māhia: five presents short. The sleigh leaves tonight." The sleigh no longer flies across, since he is at the Pole. A "NORTH POLE · Express · tonight" board stands before the goal.
+- **The copy** changed on the intro, how-to-play, after and result cards of all three acts, on the gift-link cards ("FROM ORBIT, VIA THE NORTH POLE"), in the NO-GO poll ("a snowdrift across the igloo’s door") and in the callouts. There are three new cracker jokes.
+- **New stated facts:**
+  - It's Business Time's orbit was inclined 85°, so it passed within five degrees of latitude of the North Pole on each lap. The inclination is on the Rocket Lab mission page; the highest latitude reached equals the inclination (Wikipedia, Orbital inclination).
+  - There is no land at the North Pole, only drifting sea ice (Wikipedia, North Pole).
+  - Both sources were added to the level.
+- **XG removed.** The special's launch plays in HD when XG is chosen (`gfxTiers.ts`, `Launch.ts`). The Christmas shader code (the pad's tree, lights, wreath, sheep, the candy-cane Electron and the presents on the stage) is deleted. `shaders.ts`, `engine.ts` and `launch3d.ts` are back to what they were before the special.
+- **Checks:**
+  - The three-act bot gets three stars with SD, HD and XG chosen, and XG plays the HD look.
+  - It's Business Time in XG still gets three stars in 3D.
+  - A gift link plays to the unwrap card.
+  - Build and readme check pass.
+

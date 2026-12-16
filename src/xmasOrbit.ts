@@ -1,8 +1,7 @@
-// The holiday special in orbit (docs/research/christmas-special.md): while the kick stage hands out the presents, Father
-// Christmas goes by on his sleigh, each present falls away on the orbit picture and glows as it comes into the air, and
-// at the end a "gift cam" follows them all down through re-entry to their parachutes. All of it is drawn with the plain
-// canvas 2D API, so the same drawing serves the 2D scene (on a canvas texture over it) and XG (on the 3D view's console
-// canvas). A view is given in the context's own coordinates; `k` is how big one unit of the art is in them.
+// The holiday special in orbit (docs/research/christmas-special.md): Father Christmas is short of presents, so the kick
+// stage drops them at the North Pole. Each present falls away on the orbit picture towards the Pole, and at the end a
+// "gift cam" watches them all come in through the air and down by parachute into the snow by his igloo, where he waits
+// with the sleigh. All of it is drawn with the plain canvas 2D API onto a canvas texture over the scene.
 import { snd } from './audio';
 import { wrapOf } from './xmas';
 
@@ -11,109 +10,182 @@ type C = CanvasRenderingContext2D;
 export interface OrbitView { w: number; h: number; k: number; earth: [number, number, number]; rd: (km: number) => number }
 interface Fall { name: string; box: string; rib: string; t0: number; th0: number; km0: number; landed: boolean }
 /** Where a present let go off the commanded line ends up: the gift cam says so. */
-const ROOF = ' · on the roof';
+const ROOF = ' · on the igloo';
 
-const SLOTS = [0.1, 0.42, 0.26, 0.58, 0.74, 0.9], HZ = 0.4; // where across the frame each present comes down; the horizon, down the frame // where across the frame each present comes down
-const SANTA_S = 9, FALL_S = 4.2, CAM_S = 7.4, FALL_CAM = 3.4, WORDS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT'];
+const FALL_S = 4.2, FALL_CAM = 3.4, DROP = 1.9, WORDS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT'];
 const ease = (u: number) => u * u * (3 - 2 * u), clamp01 = (u: number) => Math.max(0, Math.min(1, u)), sstep = (a: number, b: number, x: number) => ease(clamp01((x - a) / (b - a)));
 const rnd = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+/** The gift cam's ground, in its own 320 × 180 units: the igloo's dome (centre x, base y, half-width, height), where Father Christmas stands, and where the sheep lands. */
+const IG = [66, 130, 27, 25], FC = [122, 134], SHEEP = [252, 125];
+const domeY = (x: number) => IG[1] - IG[3] * Math.sqrt(Math.max(0, 1 - ((x - IG[0]) / IG[2]) ** 2));
 
 export class XmasOrbit {
-  t = 0; santa = -1; cam = -1; dir = 1; falls: Fall[] = []; chutes = 0; rushed: boolean[] = [];
+  t = 0; cam = -1; dir = 1; falls: Fall[] = []; chutes = 0; landed = 0; baa = false; rushed: boolean[] = [];
   constructor(public names: string[]) {}
   /** A present has left the stage: where it was on the orbit picture (angle, km up). */
   release(i: number, th: number, km: number, rushed = false) { this.rushed[i] = rushed; const [box, rib] = wrapOf(this.names[i]); this.falls.push({ name: this.names[i], box, rib, t0: this.t, th0: th, km0: km, landed: false }); }
-  startSanta() { this.santa = this.t; }
   waved = -1;
-  /** The player waved: Father Christmas loops the loop, calls out and showers stars. True if he was there to see it. */
-  wave() { const u = (this.t - this.santa) / SANTA_S; if (this.santa < 0 || u < 0.08 || u > 0.85 || this.waved >= 0) return false; this.waved = this.t; return true; }
+  /** The player waved to Father Christmas on the gift cam: he cheers, calls out and showers stars. True if he was there to see it. */
+  wave() { const c = this.t - this.cam; if (this.cam < 0 || c < 0.6 || c > this.camLen() - 1 || this.waved >= 0) return false; this.waved = this.t; return true; }
   startCam() { if (this.cam < 0) this.cam = this.t; }
+  /** How long the gift cam runs: the level's six presents and then the stowaway; a gift link's one. */
+  camLen() { return this.names.length > 1 ? 12 : 7.6; }
   get camLive() { return this.cam >= 0 && !this.camDone(); }
   /** Cut the gift cam short (the player pressed to skip, two seconds in). */
-  skipCam() { if (this.camLive && this.t - this.cam > 2) this.cam = this.t - CAM_S; }
-  camDone() { return this.cam >= 0 && this.t - this.cam >= CAM_S; }
-  /** Father Christmas or a falling present still on the orbit picture: the gift cam waits for them. */
-  get skyBusy() { return (this.santa >= 0 && this.t - this.santa < SANTA_S) || this.falls.some((f) => this.t - f.t0 < FALL_S + 0.2); }
+  skipCam() { if (this.camLive && this.t - this.cam > 2) this.cam = this.t - this.camLen(); }
+  camDone() { return this.cam >= 0 && this.t - this.cam >= this.camLen(); }
+  /** A falling present still on the orbit picture: the gift cam waits for it. */
+  get skyBusy() { return this.falls.some((f) => this.t - f.t0 < FALL_S + 0.2); }
   step(dt: number) {
     this.t += dt;
-    if (this.cam >= 0) { const n = this.names.length, c = this.t - this.cam; for (let i = this.chutes; i < n; i++) if (c > camStart(i, n) + FALL_CAM * 0.86) { this.chutes = i + 1; snd.click(); } }
+    if (this.cam < 0) return;
+    const n = this.names.length, c = this.t - this.cam;
+    for (let i = this.chutes; i < n; i++) if (c > camStart(i, n) + FALL_CAM * 0.86) { this.chutes = i + 1; snd.click(); }
+    for (let i = this.landed; i < n; i++) if (c > landAt(i, n)) { this.landed = i + 1; snd.bell(n > 1 ? [79, 83, 86, 91, 95, 98][i % 6] : 86, 0.7); }
+    if (n > 1 && !this.baa && c > sheepAt(n) + DROP - 0.1) { this.baa = true; snd.baa(); }
   }
 
-  /** Father Christmas going over, and the presents falling away on the orbit picture. */
+  /** The presents falling away on the orbit picture, each curving down to the North Pole at the top of the Earth. */
   drawSky(c: C, v: OrbitView) {
-    const [cx, cy, R] = v.earth, k = v.k;
+    const [cx, cy] = v.earth, k = v.k;
     for (const f of this.falls) {
       const u = (this.t - f.t0) / FALL_S; if (u > 1.12) continue;
-      const pos = (uu: number) => { const e = Math.pow(clamp01(uu), 1.5), km = f.km0 * (1 - e), th = f.th0 + this.dir * 1.25 * uu, r = v.rd(km); return [cx + Math.sin(th) * r, cy - Math.cos(th) * r, km]; };
+      let d = (((-f.th0 * this.dir) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2); if (d < 0.6) d += Math.PI * 2; // the way round to the Pole, never straight down
+      const pos = (uu: number) => { const e = Math.pow(clamp01(uu), 1.5), km = f.km0 * (1 - e), th = f.th0 + this.dir * d * ease(clamp01(uu)), r = v.rd(km); return [cx + Math.sin(th) * r, cy - Math.cos(th) * r, km]; };
       const [x, y, km] = pos(u), [x0, y0] = pos(u - 0.02), heat = u < 1 ? sstep(110, 60, km) * (1 - sstep(0.9, 1, u)) : 0;
       if (heat > 0.01) plasma(c, x, y, x - x0, y - y0, heat, k * 0.7);
       if (u < 1) gift(c, x, y, k * 4.2 * (1 - 0.4 * u), f.box, f.rib, u * 6);
       else { const a = 1 - (u - 1) / 0.12; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = a; glowDot(c, x, y, k * 4 * (1.6 - a), '255,230,170'); c.restore(); }
     }
-    if (this.santa >= 0) {
-      const u = (this.t - this.santa) / SANTA_S, wv = this.waved >= 0 ? clamp01((this.t - this.waved) / 1.6) : 0, lp = Math.sin(wv * Math.PI * 2) * (wv > 0 && wv < 1 ? 1 : 0);
-      const x = v.w * (-0.3 + 1.6 * u) - (wv > 0 && wv < 1 ? Math.sin(wv * Math.PI * 2) * v.w * 0.05 : 0), y = v.h * ((v.k > 1 ? 0.27 : 0.34) + 0.03 * Math.sin(u * 9)) + (wv > 0 && wv < 1 ? (1 - Math.cos(wv * Math.PI * 2)) * v.h * 0.07 : 0); // the loop dips, clear of the captions above
-      if (u < 1) {
-        if (this.waved >= 0) { // a shower of stars where he looped, and his greeting
-          const st = this.t - this.waved; c.save(); c.globalCompositeOperation = 'lighter';
-          for (let i = 0; i < 40; i++) { const r = rnd(i + 7), a = r() * 6.28, d = st * (20 + r() * 60) * k, al = Math.max(0, 1 - st / 2.2); c.globalAlpha = al; glowDot(c, x + Math.cos(a) * d, y + Math.sin(a) * d + st * st * 8 * k, k * (1 + r() * 1.5), ['255,90,90', '120,255,140', '255,220,120', '140,190,255'][i % 4]); }
-          c.restore(); label(c, 'HO HO HO! MERRY CHRISTMAS!', x + 10 * k, y + 22 * k, k * 5, Math.min(1, st * 3) * (1 - sstep(2.6, 3.2, st)), '#ffe98a', 'center');
-          label(c, '…baa.', x + 10 * k, y + 29 * k, k * 3.6, sstep(0.9, 1.1, st) * (1 - sstep(2.6, 3.2, st)), '#cfd6ea', 'center'); // the fifth reindeer
-        }
-        c.save(); c.translate(x, y); c.rotate(-lp * 0.5); sleigh(c, 0, 0, k * 0.8, this.t, true); c.restore();
-      }
-    }
   }
 
   private bd?: { key: string; cv: HTMLCanvasElement };
-  /** The gift cam's still backdrop (space, the night side with its towns, the line of the air), drawn once at the context's resolution. */
-  private backdrop(w: number, h: number, k: number, px: number) {
-    const key = `${w}|${h}|${k}|${px}`; if (this.bd?.key === key) return this.bd.cv;
+  /** The gift cam's still backdrop: night over the North Pole, an aurora, the ice, the igloo, the Pole and the sleigh parked with its team. Drawn once. */
+  private backdrop(w: number, h: number, px: number) {
+    const key = `${w}|${h}|${px}`; if (this.bd?.key === key) return this.bd.cv;
     const cv = document.createElement('canvas'); cv.width = Math.ceil(w * px); cv.height = Math.ceil(h * px);
-    const c = cv.getContext('2d')!, r = rnd(5); c.setTransform(px, 0, 0, px, 0, 0);
-    const sky = c.createLinearGradient(0, 0, 0, h * 0.6); sky.addColorStop(0, '#010309'); sky.addColorStop(1, '#0b1636'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 120; i++) { c.fillStyle = `rgba(255,255,255,${0.25 + r() * 0.6})`; c.fillRect(r() * w, r() * h * 0.55, k * 0.25, k * 0.25); }
-    const ER = w * 3.2, ex = w * 0.5, ey = h * HZ + ER, hy = (x: number) => ey - Math.sqrt(Math.max(0, ER * ER - (x - ex) ** 2));
-    c.fillStyle = '#04080f'; c.beginPath(); c.arc(ex, ey, ER, 0, Math.PI * 2); c.fill();
-    c.save(); c.beginPath(); c.arc(ex, ey, ER, 0, Math.PI * 2); c.clip();
-    for (let i = 0; i < 260; i++) { const x = r() * w, d = r() ** 1.6, y = hy(x) + h * 0.015 + d * (h - hy(x)), s = k * (0.15 + d * 0.5); c.fillStyle = `rgba(255,${190 + r() * 50},${110 + r() * 60},${0.35 + r() * 0.55})`; c.fillRect(x, y, s * (1 + r() * 2), s); }
-    const sea = c.createLinearGradient(0, h * HZ, 0, h); sea.addColorStop(0, 'rgba(40,70,130,.35)'); sea.addColorStop(0.3, 'rgba(10,20,40,0)'); c.fillStyle = sea; c.fillRect(0, 0, w, h);
-    c.restore();
+    const c = cv.getContext('2d')!, r = rnd(5); c.setTransform(px * w / 320, 0, 0, px * h / 180, 0, 0);
+    const sky = c.createLinearGradient(0, 0, 0, 112); sky.addColorStop(0, '#020510'); sky.addColorStop(1, '#0a1c3a'); c.fillStyle = sky; c.fillRect(0, 0, 320, 180);
+    for (let i = 0; i < 110; i++) { c.fillStyle = `rgba(255,255,255,${0.25 + r() * 0.6})`; const s = 0.3 + r() * 0.4; c.fillRect(r() * 320, r() * 104, s, s); }
+    // the aurora: ribbons of thin upright strips along slow waves, drawn sharp
     c.save(); c.globalCompositeOperation = 'lighter';
-    for (const [wd, col, off] of [[h * 0.05, 'rgba(60,130,255,.22)', 0], [h * 0.016, 'rgba(120,190,255,.55)', 0], [h * 0.006, 'rgba(110,255,150,.35)', h * 0.022]] as [number, string, number][]) { c.strokeStyle = col; c.lineWidth = wd; c.beginPath(); c.arc(ex, ey, ER + off, Math.PI * 1.25, Math.PI * 1.75); c.stroke(); }
+    for (const [rgb, y0, y1, x0, x1, ph] of [['90,255,154', 30, 62, 0, 320, 0], ['122,208,255', 42, 70, 0, 320, 2], ['255,106,154', 22, 44, 160, 320, 4]] as [string, number, number, number, number, number][]) {
+      for (let x = x0; x < x1; x += 2.2) {
+        const wv = Math.sin(x * 0.03 + ph) * 6 + Math.sin(x * 0.011 + ph * 2) * 5, top = y0 + wv, bot = y1 + wv * 0.6, a = 0.5 + 0.5 * Math.sin(x * 0.09 + ph);
+        const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(0.7, `rgba(${rgb},${0.28 * a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+        c.fillStyle = g; c.fillRect(x, top, 2.2, bot - top);
+      }
+    }
     c.restore();
+    // far ice ridges, then the snow
+    c.fillStyle = '#7f9cc8'; c.beginPath(); c.moveTo(0, 113); for (let x = 0; x <= 320; x += 16) c.lineTo(x, 104 + r() * 6); c.lineTo(320, 113); c.closePath(); c.fill();
+    const sn = c.createLinearGradient(0, 112, 0, 165); sn.addColorStop(0, '#e6eefb'); sn.addColorStop(1, '#9db4d8'); c.fillStyle = sn; c.fillRect(0, 112, 320, 70);
+    for (const [x, y, rx] of [[30, 150, 40], [150, 158, 50], [250, 146, 45], [300, 160, 30], [100, 140, 26]]) { c.fillStyle = '#f6f9ff'; c.beginPath(); c.ellipse(x, y, rx, 3.5, 0, 0, Math.PI * 2); c.fill(); }
+    for (let i = 0; i < 60; i++) { c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(r() * 320, 114 + r() * 50, 0.4, 0.4); }
+    // the North Pole itself: a striped pole with a gold ball, and its sign
+    c.fillStyle = 'rgba(60,80,120,.25)'; c.beginPath(); c.ellipse(296, 124, 6, 1.4, 0, 0, Math.PI * 2); c.fill();
+    c.save(); c.beginPath(); c.rect(294.8, 104, 2.4, 20); c.clip(); c.fillStyle = '#ffffff'; c.fillRect(294.8, 104, 2.4, 20); c.strokeStyle = '#d8142a'; c.lineWidth = 1.1; for (let y = 100; y < 126; y += 3) { c.beginPath(); c.moveTo(294, y); c.lineTo(298, y + 2.4); c.stroke(); } c.restore();
+    c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(296, 102.4, 2.2, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(295.3, 101.7, 0.6, 0, 7); c.fill();
+    c.fillStyle = '#8a5a2a'; c.fillRect(275, 109, 19, 4.4); c.font = '700 3px "Chakra Petch", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff6dc'; c.fillText('NORTH POLE', 284.5, 111.3);
+    // the igloo: a dome of snow blocks, a tunnel with a warm light in it, a window, a stovepipe, a wreath and a string of lights
+    const [ix, iy, irx, iry] = IG;
+    c.fillStyle = 'rgba(60,80,120,.25)'; c.beginPath(); c.ellipse(ix + 8, iy + 1, irx + 14, 3, 0, 0, Math.PI * 2); c.fill();
+    const dg = c.createLinearGradient(0, iy - iry, 0, iy); dg.addColorStop(0, '#eef4ff'); dg.addColorStop(1, '#b9cbe6'); c.fillStyle = dg;
+    c.beginPath(); c.ellipse(ix, iy, irx, iry, 0, Math.PI, 0); c.closePath(); c.fill();
+    c.save(); c.beginPath(); c.ellipse(ix, iy, irx, iry, 0, Math.PI, 0); c.closePath(); c.clip(); c.strokeStyle = 'rgba(60,90,140,.35)'; c.lineWidth = 0.5;
+    for (let row = 1; row <= 4; row++) { const y = iy - row * 5.6; c.beginPath(); c.moveTo(ix - irx, y); c.lineTo(ix + irx, y); c.stroke(); for (let x = ix - irx + (row % 2) * 4; x < ix + irx; x += 8) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 5.6); c.stroke(); } }
+    c.restore(); c.strokeStyle = 'rgba(60,90,140,.6)'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(ix, iy, irx, iry, 0, Math.PI, 0); c.stroke();
+    c.fillStyle = '#dfe8f8'; c.beginPath(); c.moveTo(86, iy); c.lineTo(86, iy - 9); c.quadraticCurveTo(95, iy - 15, 104, iy - 9); c.lineTo(104, iy); c.closePath(); c.fill(); c.stroke();
+    c.save(); c.globalCompositeOperation = 'lighter'; glowDot(c, 97, iy - 4, 9, '255,190,90'); c.restore();
+    c.fillStyle = '#ffcf70'; c.beginPath(); c.moveTo(92, iy); c.lineTo(92, iy - 5.5); c.quadraticCurveTo(97.5, iy - 10, 103, iy - 5.5); c.lineTo(103, iy); c.closePath(); c.fill();
+    c.fillStyle = '#ffcf70'; c.fillRect(50.5, 114.5, 3.4, 3); c.save(); c.globalCompositeOperation = 'lighter'; glowDot(c, 52.2, 116, 6, '255,200,110'); c.restore();
+    c.fillStyle = '#3a3a44'; c.fillRect(73, 103, 2, 6);
+    c.strokeStyle = '#1f6a34'; c.lineWidth = 1.2; c.beginPath(); c.arc(97.5, iy - 15.5, 2.6, 0, 7); c.stroke(); c.fillStyle = '#d8142a'; c.fillRect(96.6, iy - 13.4, 1.8, 1.4);
+    for (let i = 0; i < 9; i++) { const x = ix - irx * 0.85 + i * (irx * 1.7 / 8), y = domeY(x) + 4; c.fillStyle = ['#ff4a4a', '#5aff7a', '#ffd36a', '#6aa8ff'][i % 4]; c.beginPath(); c.arc(x, y, 0.9, 0, 7); c.fill(); }
+    c.fillStyle = '#8a5a2a'; c.fillRect(23.4, 121, 1.2, 12); c.fillRect(13.5, 117, 22, 4.4); c.fillStyle = '#fff6dc'; c.fillText('F. CHRISTMAS', 24.5, 119.3);
+    // the sleigh, parked, its team standing in front
+    c.fillStyle = 'rgba(60,80,120,.25)'; c.beginPath(); c.ellipse(222, 133, 38, 2.6, 0, 0, Math.PI * 2); c.fill();
+    sleigh(c, 196, 127, 0.8, 0, false, { parked: true, driver: false });
     this.bd = { key, cv }; return cv;
   }
-  /** The gift cam: every present coming down through the air, glowing, and then its parachute. Full screen, over everything. */
-  drawCam(c: C, w: number, h: number, k: number, hint = '') {
+  /** The gift cam: every present coming in through the air, then down under its parachute into the snow by the igloo. Full screen, over everything. */
+  drawCam(c: C, w: number, h: number, hint = '', waveHint = '') {
     if (this.cam < 0 || this.camDone()) return;
-    const t = this.t - this.cam, n = this.names.length, a = sstep(0, 0.35, t) * (1 - sstep(CAM_S - 0.45, CAM_S, t));
+    const t = this.t - this.cam, n = this.names.length, L = this.camLen(), a = sstep(0, 0.35, t) * (1 - sstep(L - 0.45, L, t));
     c.save(); c.globalAlpha = a;
     let shake = 0; for (let i = 0; i < n; i++) { const u = (t - camStart(i, n)) / FALL_CAM; shake = Math.max(shake, u > 0.3 && u < 0.8 ? 1 - Math.abs(u - 0.5) * 2.5 : 0); }
-    c.translate((Math.random() - 0.5) * k * 0.9 * shake, (Math.random() - 0.5) * k * 0.9 * shake);
-    // space, the night side of the Earth with its towns lit, the thin blue line of the air
-    c.fillStyle = '#010309'; c.fillRect(-w, -h, w * 3, h * 3);
-    c.drawImage(this.backdrop(w, h, k, c.getTransform().a), 0, 0, w, h);
-    // the presents, staggered, each in its own sheath of fire, and then its parachute
+    c.translate((Math.random() - 0.5) * 0.9 * shake * w / 320, (Math.random() - 0.5) * 0.9 * shake * h / 180);
+    c.fillStyle = '#020510'; c.fillRect(-w, -h, w * 3, h * 3);
+    c.drawImage(this.backdrop(w, h, c.getTransform().a * 320 / w), 0, 0, w, h);
+    c.scale(w / 320, h / 180); // from here on, the cam's own 320 × 180 units
+    // smoke from the stovepipe
+    for (let i = 0; i < 3; i++) { const p = (t * 0.35 + i / 3) % 1; c.fillStyle = `rgba(220,228,240,${0.5 * (1 - p)})`; c.beginPath(); c.arc(74 + p * 6 + Math.sin(p * 6 + i) * 1.5, 101 - p * 22, 1.6 + p * 3, 0, 7); c.fill(); }
+    // Father Christmas, by the door: he cheers each present in, and a wave
+    let cheer = 0; for (let i = 0; i < Math.min(this.landed, n); i++) { const d = t - landAt(i, n); if (d >= 0 && d < 0.8) cheer = Math.max(cheer, 1 - d / 0.8); }
+    const wv = this.waved >= 0 ? this.t - this.waved : -1; if (wv >= 0 && wv < 1.6) cheer = 1;
+    fatherChristmas(c, FC[0], FC[1], this.t, cheer);
+    // the presents, staggered: in through the air in a sheath of fire, then the parachute, then the snow
     for (let i = 0; i < n; i++) {
       const u = (t - camStart(i, n)) / FALL_CAM; if (u < 0) continue;
-      const [box, rib] = wrapOf(this.names[i]), j = i % 4, p0 = [w * (1.12 - 0.05 * j), h * (-0.12 + 0.06 * (i % 3))], p1 = [w * (n > 1 ? SLOTS[i % SLOTS.length] : 0.5), h * (n > 1 ? 0.66 + 0.05 * (i % 3) : 0.62)];
+      const [box, rib] = wrapOf(this.names[i]), sz = n > 1 ? 9 + (i % 3) * 1.5 : 16, j = i % 4;
+      const p0 = [358 - 16 * j, -21.6 + 10.8 * (i % 3)], p1 = n > 1 ? [150 + i * 18, 40 + (i % 3) * 8] : [170, 46];
+      const land = this.landing(i, n, sz);
       const at = (uu: number) => { const e = 1 - Math.pow(1 - clamp01(uu), 1.8); return [p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e]; }; // fast out of space, then slowed by the air
-      const fall = Math.min(u, 0.86), [x, y] = at(fall), [xb, yb] = at(fall - 0.03), heat = sstep(0.26, 0.42, u) * (1 - sstep(0.68, 0.84, u)), sz = k * (n > 1 ? 12 + (i % 3) * 2.5 : 22) * (1 - 0.3 * fall);
-      if (u < 0.86) { if (heat > 0.01) plasma(c, x, y, x - xb, y - yb, heat, sz / 3.2); gift(c, x, y, sz, box, rib, i * 1.3 + u * 2); if (heat > 0.3) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = (heat - 0.3) * 0.8; gift(c, x, y, sz, '#ff8a3c', '#ffd36a', i * 1.3 + u * 2); c.restore(); } }
-      else { const d = u - 0.86, cxx = x - d * k * 6, cyy = y + d * k * 4; chute(c, cxx, cyy, sz, Math.min(1, d * 6)); gift(c, cxx, cyy, sz, box, rib, Math.sin(this.t * 2 + i) * 0.15); const under = cxx > w * 0.8, px = k * (n > 1 ? 4.6 : 6); // near the right edge the label goes under its present, so it runs into nobody's
-        label(c, this.names[i] + (this.rushed[i] ? ROOF : ''), under ? Math.min(cxx, w * 0.97 - px * 5) : cxx + sz * 0.9, under ? cyy + sz * 0.85 : cyy - sz * 0.2, px, Math.min(1, d * 4), this.rushed[i] ? '#ffb36a' : '#ffffff', under ? 'center' : 'left'); }
+      const tl = t - landAt(i, n), lbl = this.names[i] + (this.rushed[i] ? ROOF : ''), px = n > 1 ? 4.2 : 6, col = this.rushed[i] ? '#ffb36a' : '#ffffff';
+      if (u < 0.86) {
+        const [x, y] = at(u), [xb, yb] = at(u - 0.03), heat = sstep(0.26, 0.42, u) * (1 - sstep(0.68, 0.84, u));
+        if (heat > 0.01) plasma(c, x, y, x - xb, y - yb, heat, sz / 3.2);
+        gift(c, x, y, sz, box, rib, i * 1.3 + u * 2);
+        if (heat > 0.3) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha *= (heat - 0.3) * 0.8; gift(c, x, y, sz, '#ff8a3c', '#ffd36a', i * 1.3 + u * 2); c.restore(); }
+      } else if (tl < 0) { // under the parachute, swaying down to its spot
+        const d = (t - camStart(i, n) - FALL_CAM * 0.86) / DROP, e = ease(clamp01(d)), x = p1[0] + (land[0] - p1[0]) * e + Math.sin(this.t * 2.2 + i) * 3 * (1 - e), y = p1[1] + (land[1] - p1[1]) * e;
+        chute(c, x, y, sz, Math.min(1, d * 6)); gift(c, x, y, sz, box, rib, Math.sin(this.t * 2 + i) * 0.15 * (1 - e));
+        label(c, lbl, x + sz * 0.9, y - sz * 0.2, px, Math.min(1, d * 4), col);
+      } else { // down: the parachute folds away, a puff of snow, and it sits where it landed
+        if (tl < 0.4) { c.save(); c.globalAlpha *= 1 - tl / 0.4; chute(c, land[0] - tl * 15, land[1] + tl * 6, sz, 1 - tl / 0.4); c.restore(); }
+        if (tl < 0.6) for (let s = 0; s < 6; s++) { const an = Math.PI + (s / 5) * Math.PI, dd = tl * 14; c.fillStyle = `rgba(255,255,255,${0.9 * (1 - tl / 0.6)})`; c.beginPath(); c.arc(land[0] + Math.cos(an) * dd, land[1] + sz * 0.4 + Math.sin(an) * dd * 0.4, 0.9, 0, 7); c.fill(); }
+        const sq = tl < 0.15 ? 0.85 + tl : 1; c.save(); c.translate(land[0], land[1] + sz * 0.4); c.scale(1 / sq, sq); gift(c, 0, -sz * 0.4, sz, box, rib, this.rushed[i] ? 0.25 : 0); c.restore();
+        label(c, lbl, land[0], land[1] - sz * 0.85, px, n > 1 ? 1 - sstep(0.5, 1.1, tl) : 1, col, 'center');
+      }
+    }
+    // the stowaway: a sheep in felt antlers, last, on a parachute of its own, to the front of the team
+    if (n > 1) {
+      const d = (t - sheepAt(n)) / DROP;
+      if (d > 0) {
+        const e = ease(clamp01(d)), x = SHEEP[0], y = 20 + (SHEEP[1] - 20) * e;
+        if (d < 1) chute(c, x, y - 2, 5, Math.min(1, d * 6), '#3aa060');
+        c.save(); c.translate(x, y); c.scale(0.8, 0.8); sheepArt(c, d < 1 ? this.t * 11 : 0); c.restore();
+        const ds = (d - 1) * DROP; if (ds > 0) { label(c, '…baa.', x, y - 10, 4, sstep(0, 0.2, ds) * (1 - sstep(1.6, 1.9, ds)), '#cfd6ea', 'center'); label(c, 'That is not a reindeer.', FC[0], 104, 4.2, sstep(0.5, 0.7, ds), '#ffe98a', 'center'); }
+      }
+    }
+    // a wave: a shower of stars over Father Christmas, and his greeting
+    if (wv >= 0 && wv < 3.2) {
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 40; i++) { const r = rnd(i * 7919 + 13); r(); const an = r() * 6.28, d = wv * (20 + r() * 60), al = Math.max(0, 1 - wv / 2.2); c.globalAlpha = a * al; glowDot(c, FC[0] + Math.cos(an) * d, 120 + Math.sin(an) * d + wv * wv * 8, 1 + r() * 1.5, ['255,90,90', '120,255,140', '255,220,120', '140,190,255'][i % 4]); }
+      c.restore(); label(c, 'HO HO HO! MERRY CHRISTMAS!', FC[0], 100, 5, Math.min(1, wv * 3) * (1 - sstep(2.6, 3.2, wv)), '#ffe98a', 'center');
     }
     // the camera's own frame: bars, a recording light, and what this is
-    c.fillStyle = '#000'; c.fillRect(-w, -h, w * 3, h + h * 0.085); c.fillRect(-w, h * 0.915, w * 3, h);
-    c.fillStyle = Math.floor(this.t * 2) % 2 ? '#ff3b30' : 'rgba(255,59,48,.35)'; c.beginPath(); c.arc(w * 0.04, h * 0.042, k * 1.6, 0, 7); c.fill();
-    label(c, 'GIFT CAM · RE-ENTRY', w * 0.04 + k * 3.2, h * 0.042, k * 3.8, 1, '#ffffff');
-    label(c, n > 1 ? `${WORDS[n - 1] || n} PRESENTS, ON THEIR WAY DOWN` : 'YOUR PRESENT, ON ITS WAY DOWN', w * 0.5, h * 0.042, k * 4.6, 1, '#ffe98a', 'center');
-    if (hint) label(c, hint, w * 0.96, h * 0.042, k * 3.4, sstep(2, 2.4, t), '#aab4d4', 'right');
-    label(c, this.names.length > 1 ? 'Wrapped in heat-shield paper. Next: the last mile, by sleigh.' : 'Wrapped in heat-shield paper. Mind the chimneys.', w * 0.5, h * 0.958, k * 3.8, sstep(1.4, 2, t), '#cfd6ea', 'center');
+    c.fillStyle = '#000'; c.fillRect(-320, -180, 960, 180 + 15.3); c.fillRect(-320, 164.7, 960, 180);
+    c.fillStyle = Math.floor(this.t * 2) % 2 ? '#ff3b30' : 'rgba(255,59,48,.35)'; c.beginPath(); c.arc(12.8, 7.6, 1.6, 0, 7); c.fill();
+    label(c, 'GIFT CAM · NORTH POLE', 16, 7.6, 3.8, 1, '#ffffff');
+    label(c, n > 1 ? `${WORDS[n - 1] || n} PRESENTS, FOR FATHER CHRISTMAS` : 'YOUR PRESENT, AT THE NORTH POLE', 160, 7.6, 4.6, 1, '#ffe98a', 'center');
+    if (hint) label(c, hint, 307, 7.6, 3.4, sstep(2, 2.4, t), '#aab4d4', 'right');
+    const done = t > landAt(n - 1, n) + 0.3;
+    const foot = done ? (n > 1 ? `All ${(WORDS[n - 1] || String(n)).toLowerCase()} in the snow. Next: the last mile, by sleigh.` : 'Father Christmas has it. He knows the way to your chimney.') : 'Wrapped in heat-shield paper. Mind the igloo.';
+    label(c, foot, 160, 172.4, 3.8, sstep(1.4, 2, t), '#cfd6ea', 'center');
+    if (waveHint && this.waved < 0) label(c, waveHint, FC[0], 140, 3.4, sstep(0.8, 1.2, t) * (1 - sstep(4, 4.5, t)), '#ffe98a', 'center');
     c.restore();
   }
+  /** Where present i of n comes to rest (its centre), `sz` big: two rows on the snow; one let go off the line, on the igloo's roof. */
+  private landing(i: number, n: number, sz: number): [number, number] {
+    if (this.rushed[i]) { const x = 56 + i * 5; return [x, domeY(x) - sz * 0.3]; }
+    if (n === 1) return [160, 144 - sz * 0.4];
+    return i < 3 ? [140 + i * 17, 139 - sz * 0.4] : [148 + (i - 3) * 17, 149 - sz * 0.4];
+  }
 }
+/** When the gift cam lands present i of n, and when the stowaway's parachute appears, s. */
+const landAt = (i: number, n: number) => camStart(i, n) + FALL_CAM * 0.86 + DROP;
+const sheepAt = (n: number) => landAt(n - 1, n) + 0.5;
 /** When the gift cam picks up present i of n, s. */
 const camStart = (i: number, n: number) => 0.35 + i * Math.min(0.55, 2.9 / Math.max(1, n));
 
@@ -139,11 +211,11 @@ function gift(c: C, x: number, y: number, s: number, box: string, rib: string, r
   for (const d of [-1, 1]) { c.beginPath(); c.moveTo(0, -h * 0.8); c.bezierCurveTo(d * s * 0.42, -h * 1.7, d * s * 0.42, -h * 0.7, 0, -h * 0.8); c.fill(); }
   c.restore();
 }
-/** A round parachute, red and white, opening over (x, y). */
-function chute(c: C, x: number, y: number, s: number, open: number) {
+/** A round parachute, red (or `alt`) and white, opening over (x, y). */
+function chute(c: C, x: number, y: number, s: number, open: number, alt = '#e8414a') {
   const R = s * 1.1 * (0.3 + 0.7 * open), top = y - s * 2.4;
   c.save(); c.strokeStyle = 'rgba(230,230,230,.8)'; c.lineWidth = s * 0.03; for (const d of [-1, -0.33, 0.33, 1]) { c.beginPath(); c.moveTo(x + d * R, top); c.lineTo(x, y - s * 0.4); c.stroke(); }
-  for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#f4f4f4' : '#e8414a'; c.beginPath(); c.moveTo(x - R + (i * 2 * R) / 6, top); c.lineTo(x - R + ((i + 1) * 2 * R) / 6, top); c.lineTo(x, top - R * 0.95); c.closePath(); c.fill(); }
+  for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#f4f4f4' : alt; c.beginPath(); c.moveTo(x - R + (i * 2 * R) / 6, top); c.lineTo(x - R + ((i + 1) * 2 * R) / 6, top); c.lineTo(x, top - R * 0.95); c.closePath(); c.fill(); }
   c.beginPath(); c.ellipse(x, top, R, R * 0.95, 0, Math.PI, 0); c.strokeStyle = '#0b0c12'; c.lineWidth = s * 0.05; c.stroke(); c.restore();
 }
 function label(c: C, s: string, x: number, y: number, px: number, a: number, col = '#ffffff', al: CanvasTextAlign = 'left') {
@@ -154,25 +226,17 @@ function label(c: C, s: string, x: number, y: number, px: number, a: number, col
  * Father Christmas on his sleigh, four reindeer in front, going left to right at (x, y): the art is about 80 units long,
  * drawn `k` big. Folklore, nobody real; no named reindeer and no red nose.
  */
-export function sleigh(c: C, x: number, y: number, k: number, t: number, sheep = false) {
+export function sleigh(c: C, x: number, y: number, k: number, t: number, sheep = false, opt: { parked?: boolean; driver?: boolean } = {}) {
+  const mv = opt.parked ? 0 : 1, driver = opt.driver !== false;
   const OUT = '#0b0c12', ln = (x0: number, y0: number, x1: number, y1: number, col: string, wd: number) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.strokeStyle = col; c.lineWidth = wd; c.stroke(); };
   const ell = (ex: number, ey: number, rx: number, ry: number, fill: string, rot = 0) => { c.beginPath(); c.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke(); };
   c.save(); c.translate(x, y); c.scale(k, k); c.lineCap = 'round'; c.lineJoin = 'round';
-  c.save(); c.globalCompositeOperation = 'lighter'; glowDot(c, 22, -4, 46, '255,214,150'); for (let i = 0; i < 18; i++) { const a = 1 - i / 18; c.globalAlpha = a; glowDot(c, -16 - i * 3.4, 5 + Math.sin(t * 3 + i * 0.8) * 1.6, 1.6 + a * 1.2, '255,226,140'); } c.restore();
+  if (mv) { c.save(); c.globalCompositeOperation = 'lighter'; glowDot(c, 22, -4, 46, '255,214,150'); for (let i = 0; i < 18; i++) { const a = 1 - i / 18; c.globalAlpha = a; glowDot(c, -16 - i * 3.4, 5 + Math.sin(t * 3 + i * 0.8) * 1.6, 1.6 + a * 1.2, '255,226,140'); } c.restore(); } // the glow and the trail, in flight
   // a sheep in felt antlers, out in front: it got aboard in Act 1 and nobody checked (drawn where a fifth reindeer would be)
-  if (sheep) {
-    const dx = 22 + 4 * 12, dy = -2 + Math.sin(t * 9 + 4.4) * 1.4, ph = t * 11 + 1.7 + 3.6; ln(10, -4, dx - 4, dy, '#d8b04a', 0.3);
-    c.save(); c.translate(dx, dy);
-    for (const [lx, sg] of [[-2.8, 1], [-1.6, -1], [1.8, -1], [3, 1]] as [number, number][]) { const a = Math.sin(ph * (sg > 0 ? 1 : 1.3)) * 0.9 * sg; ln(lx, 1.6, lx + Math.sin(a) * 3.4, 1.6 + Math.cos(a) * 3.4, '#22201e', 0.9); }
-    ell(0, 0, 5.2, 3.2, '#f1ece0'); for (const [wx, wy] of [[-3, -1.6], [-0.6, -2.4], [2, -1.8], [-2, 1.4], [1.4, 1.6]]) ell(wx, wy, 1.4, 1.1, '#f7f3ea');
-    ell(5.6, -2.4, 1.8, 1.3, '#22201e', 0.3); c.fillStyle = '#ffffff'; c.fillRect(6.2, -3, 0.5, 0.5);
-    c.save(); c.translate(5.2, -3.4); c.rotate(0.25); for (const [x0, y0, x1, y1] of [[0, 0, -1.2, -3.4], [-1.2, -3.4, -2.4, -4.4], [-0.8, -2.2, 0.4, -3.4], [0.8, 0, 1.4, -3.2], [1.4, -3.2, 2.6, -3.8]]) ln(x0, y0, x1, y1, '#8a5a2a', 0.55); c.restore();
-    c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(4.6, -0.6, 0.55, 0, 7); c.fill();
-    c.restore();
-  }
+  if (sheep) { const dx = 22 + 4 * 12, dy = -2 + Math.sin(t * 9 + 4.4) * 1.4; ln(10, -4, dx - 4, dy, '#d8b04a', 0.3); c.save(); c.translate(dx, dy); sheepArt(c, t * 11 + 5.3); c.restore(); }
   // reindeer, galloping: the back one first so the front ones are on top
   for (let i = 3; i >= 0; i--) {
-    const dx = 22 + i * 12, dy = -3 + Math.sin(t * 9 + i * 1.1) * 1.2, ph = t * 11 + i * 0.9;
+    const dx = 22 + i * 12, dy = -3 + Math.sin(t * 9 + i * 1.1) * 1.2 * mv, ph = (t * 11 + i * 0.9) * mv;
     ln(10, -4, dx - 4, dy - 0.6, '#d8b04a', 0.3); // the reins
     c.save(); c.translate(dx, dy);
     for (const [lx, sg] of [[-3.6, 1], [-2.4, -1], [2.6, -1], [3.8, 1]] as [number, number][]) { const a = Math.sin(ph) * 0.8 * sg * (lx < 0 ? 1 : -1); const ex = lx + Math.sin(a + (lx < 0 ? -0.5 : 0.5)) * 4.4, ey = 1.6 + Math.cos(a) * 4.2; ln(lx, 1.4, ex, ey, '#5a3a20', 1); ln(ex, ey, ex + 0.3, ey + 0.4, '#1e140c', 1.2); }
@@ -183,13 +247,15 @@ export function sleigh(c: C, x: number, y: number, k: number, t: number, sheep =
     c.fillStyle = '#c8142e'; c.fillRect(1.4, -2.6, 1.3, 5.2); c.fillStyle = '#ffd36a'; for (const by of [-1.6, 0, 1.6]) { c.beginPath(); c.arc(2.05, by, 0.45, 0, 7); c.fill(); }
     c.restore();
   }
-  // the sack, Father Christmas, the sleigh
+  // the sack, Father Christmas (unless he is out of it), the sleigh
   ell(-9, -7, 4, 4.8, '#7a4a22'); c.save(); c.translate(-9.4, -11.6); c.rotate(-0.3); c.fillStyle = '#2f8fd8'; c.fillRect(-1.6, -1.6, 3.2, 2.6); c.fillStyle = '#ffd36a'; c.fillRect(-0.3, -1.6, 0.6, 2.6); c.restore();
-  ell(-2, -7, 4.2, 4.6, '#d8142a'); ln(-6, -5.6, 2, -5.6, '#1b1b22', 1); c.fillStyle = '#ffd36a'; c.fillRect(-2.6, -6.1, 1.2, 1);
-  const wave = -1.2 + 0.55 * Math.sin(t * 6), hx = 0.6 + Math.cos(wave) * 5, hy = -9.6 + Math.sin(wave) * 5; ln(0.4, -9.6, hx, hy, '#d8142a', 2); ln(hx, hy, hx + Math.cos(wave) * 0.6, hy + Math.sin(wave) * 0.6, '#ffffff', 2.2); ell(hx + Math.cos(wave) * 1.6, hy + Math.sin(wave) * 1.6, 1.1, 1.1, '#2a1a10');
-  ell(-1.4, -13.4, 2.6, 2.6, '#f2c8a0'); ell(-1.2, -11.2, 3, 2.6, '#ffffff'); ell(-0.6, -13.2, 0.6, 0.5, '#e88a7a'); c.fillStyle = OUT; c.fillRect(-0.2, -14.6, 0.5, 0.5);
-  c.beginPath(); c.moveTo(-4, -14.8); c.lineTo(1.2, -14.8); c.quadraticCurveTo(-2, -20, -7.4, -17 + Math.sin(t * 5) * 0.8); c.closePath(); c.fillStyle = '#d8142a'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke();
-  ell(-7.6, -16.8 + Math.sin(t * 5) * 0.8, 1, 1, '#ffffff'); c.fillStyle = '#ffffff'; c.beginPath(); (c as any).roundRect(-4.6, -15.6, 6.4, 1.6, 0.8); c.fill();
+  if (driver) { // Father Christmas himself, waving
+    ell(-2, -7, 4.2, 4.6, '#d8142a'); ln(-6, -5.6, 2, -5.6, '#1b1b22', 1); c.fillStyle = '#ffd36a'; c.fillRect(-2.6, -6.1, 1.2, 1);
+    const wave = -1.2 + 0.55 * Math.sin(t * 6), hx = 0.6 + Math.cos(wave) * 5, hy = -9.6 + Math.sin(wave) * 5; ln(0.4, -9.6, hx, hy, '#d8142a', 2); ln(hx, hy, hx + Math.cos(wave) * 0.6, hy + Math.sin(wave) * 0.6, '#ffffff', 2.2); ell(hx + Math.cos(wave) * 1.6, hy + Math.sin(wave) * 1.6, 1.1, 1.1, '#2a1a10');
+    ell(-1.4, -13.4, 2.6, 2.6, '#f2c8a0'); ell(-1.2, -11.2, 3, 2.6, '#ffffff'); ell(-0.6, -13.2, 0.6, 0.5, '#e88a7a'); c.fillStyle = OUT; c.fillRect(-0.2, -14.6, 0.5, 0.5);
+    c.beginPath(); c.moveTo(-4, -14.8); c.lineTo(1.2, -14.8); c.quadraticCurveTo(-2, -20, -7.4, -17 + Math.sin(t * 5) * 0.8); c.closePath(); c.fillStyle = '#d8142a'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke();
+    ell(-7.6, -16.8 + Math.sin(t * 5) * 0.8, 1, 1, '#ffffff'); c.fillStyle = '#ffffff'; c.beginPath(); (c as any).roundRect(-4.6, -15.6, 6.4, 1.6, 0.8); c.fill();
+  }
   c.beginPath(); c.moveTo(-13, -6); c.lineTo(-11, 4); c.lineTo(8, 4); c.quadraticCurveTo(13, 4, 13, -2); c.quadraticCurveTo(13, -6, 10, -6); c.lineTo(9, -2); c.lineTo(-8, -2); c.lineTo(-9, -6); c.closePath();
   const g = c.createLinearGradient(0, -6, 0, 4); g.addColorStop(0, '#ff4a4a'); g.addColorStop(1, '#8a0a1c'); c.fillStyle = g; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.45; c.stroke();
   ln(-12.4, -4.6, -8.6, -4.6, '#ffd36a', 0.6); ln(-10.8, 2.6, 8, 2.6, '#ffd36a', 0.6);
@@ -202,4 +268,36 @@ export function sleigh(c: C, x: number, y: number, k: number, t: number, sheep =
 export function sleighTexture(scene: Phaser.Scene) {
   if (!scene.textures.exists('xmas_fly_sleigh')) { const tx = scene.textures.createCanvas('xmas_fly_sleigh', 160 * 2, 70 * 2)!; tx.context.setTransform(2, 0, 0, 2, 0, 0); sleigh(tx.context as any, 60, 40, 0.8, 0.4, true); tx.refresh(); }
   return 'xmas_fly_sleigh';
+}
+
+/** The sheep in felt antlers, centred on its body, in the sleigh's units; `ph` swings its legs (0: standing). */
+export function sheepArt(c: C, ph: number) {
+  const OUT = '#0b0c12', ln = (x0: number, y0: number, x1: number, y1: number, col: string, wd: number) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.strokeStyle = col; c.lineWidth = wd; c.stroke(); };
+  const ell = (ex: number, ey: number, rx: number, ry: number, fill: string, rot = 0) => { c.beginPath(); c.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke(); };
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const [lx, sg] of [[-2.8, 1], [-1.6, -1], [1.8, -1], [3, 1]] as [number, number][]) { const a = Math.sin(ph * (sg > 0 ? 1 : 1.3)) * 0.9 * sg; ln(lx, 1.6, lx + Math.sin(a) * 3.4, 1.6 + Math.cos(a) * 3.4, '#22201e', 0.9); }
+  ell(0, 0, 5.2, 3.2, '#f1ece0'); for (const [wx, wy] of [[-3, -1.6], [-0.6, -2.4], [2, -1.8], [-2, 1.4], [1.4, 1.6]]) ell(wx, wy, 1.4, 1.1, '#f7f3ea');
+  ell(5.6, -2.4, 1.8, 1.3, '#22201e', 0.3); c.fillStyle = '#ffffff'; c.fillRect(6.2, -3, 0.5, 0.5);
+  c.save(); c.translate(5.2, -3.4); c.rotate(0.25); for (const [x0, y0, x1, y1] of [[0, 0, -1.2, -3.4], [-1.2, -3.4, -2.4, -4.4], [-0.8, -2.2, 0.4, -3.4], [0.8, 0, 1.4, -3.2], [1.4, -3.2, 2.6, -3.8]]) ln(x0, y0, x1, y1, '#8a5a2a', 0.55); c.restore();
+  c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(4.6, -0.6, 0.55, 0, 7); c.fill();
+  c.restore();
+}
+/** Father Christmas on foot, standing at (x, y) (his boots), about 12 units wide and 22 tall: he waves, and `cheer` (0..1) throws both arms up and bounces him. Folklore, nobody real. */
+function fatherChristmas(c: C, x: number, y: number, t: number, cheer: number) {
+  const OUT = '#0b0c12', RED = '#d8142a', ln = (x0: number, y0: number, x1: number, y1: number, col: string, wd: number) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.strokeStyle = col; c.lineWidth = wd; c.stroke(); };
+  const ell = (ex: number, ey: number, rx: number, ry: number, fill: string, rot = 0) => { c.beginPath(); c.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke(); };
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.fillStyle = 'rgba(60,80,120,.3)'; c.beginPath(); c.ellipse(x, y + 0.4, 6, 1.2, 0, 0, Math.PI * 2); c.fill();
+  c.translate(x, y - cheer * 1.5 * Math.abs(Math.sin(t * 10)));
+  ln(-2, -6, -2.4, -1.2, RED, 2.4); ln(2, -6, 2.4, -1.2, RED, 2.4);
+  ell(-2.6, -0.8, 2.1, 1.1, '#1b1b22'); ell(2.6, -0.8, 2.1, 1.1, '#1b1b22');
+  // the arms: one waving, or both up for a cheer
+  const arm = (sx: number, ang: number) => { const hx = sx + Math.cos(ang) * 5, hy = -13 + Math.sin(ang) * 5; ln(sx, -13, hx, hy, RED, 2); ell(hx + Math.cos(ang) * 0.8, hy + Math.sin(ang) * 0.8, 1, 1, '#2a1a10'); };
+  arm(-3.6, cheer > 0 ? Math.PI + 1 : Math.PI - 1.2); arm(3.6, cheer > 0 ? -1 : -1.1 + 0.5 * Math.sin(t * 6));
+  ell(0, -10, 4.8, 5.6, RED); c.fillStyle = '#ffffff'; c.fillRect(-4.4, -5.6, 8.8, 1.4); c.fillRect(-0.6, -15, 1.2, 9.6);
+  ln(-4.6, -9.4, 4.6, -9.4, '#1b1b22', 1.2); c.fillStyle = '#ffd36a'; c.fillRect(-0.9, -10, 1.8, 1.2);
+  ell(0, -18, 2.6, 2.6, '#f2c8a0'); ell(0, -15.8, 3, 2.8, '#ffffff'); ell(0.4, -17.6, 0.6, 0.5, '#e88a7a'); c.fillStyle = OUT; c.fillRect(-1.1, -19, 0.5, 0.5); c.fillRect(0.9, -19, 0.5, 0.5);
+  c.beginPath(); c.moveTo(-2.8, -19.6); c.lineTo(2.8, -19.6); c.quadraticCurveTo(1, -24, -4, -22.6 + Math.sin(t * 5) * 0.6); c.closePath(); c.fillStyle = RED; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke();
+  ell(-4.2, -22.4 + Math.sin(t * 5) * 0.6, 1, 1, '#ffffff'); c.fillStyle = '#ffffff'; c.beginPath(); (c as any).roundRect(-3.2, -20.4, 6.4, 1.5, 0.75); c.fill();
+  c.restore();
 }

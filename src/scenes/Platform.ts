@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { snowfall, costumes, lightString, conga } from '../xmas';
-import { sleighTexture } from '../xmasOrbit';
 import { W, H, T, held, just, finish, img, fix, panel, who, hero, HX, HY, xgOn } from '../core';
 import { D, S, Fit } from '../art';
 import { CHARACTERS } from '../content';
@@ -54,7 +53,7 @@ const THEMES: Record<string, { music: string; amb: 'hiss' | 'sea'; layers: [stri
   factory: { music: 'factory', amb: 'hiss', layers: [['bg_factory', 760]], hifi: 'factory', tiles: 'factory', goal: 'rosie', egg: 'engine100', pit: 'Into the cable trench!', drop: ['trimmer', 'offcut', 'Hit by a carbon offcut!'], title: 'Rosie is running', text: (t) => `Everything loaded onto Rosie’s bed in ${t} s. She marks, cuts, drills, mills and sands it: a rocket’s worth of carbon composite in 12 hours, where the hand work took more than 400.` },
   control: { music: 'launch', amb: 'hiss', layers: [['bg_control', 760]], hifi: 'control', tiles: 'control', goal: 'mc_desk', egg: 'egg_moon', pit: 'Mind the step!', drop: ['welder', 'spark', 'Sparks!'], count: 75, title: 'Lift-off: 06:13 NZST', text: (t) => `${Number(t) < 75 ? `In the room in ${t} s, before T−0.` : `In at ${t} s: Electron was already climbing on the big screen.`} Flight 50 lifts off from Launch Complex 1 and puts five Kinéis satellites into a 635 km orbit, in singles and in pairs.` },
   // the holiday special (Sleigh Stage): Māhia on a summer Christmas Eve, the same land and light, dressed for it with props (src/xmas.ts)
-  'mahia-xmas': { music: 'xmas', amb: 'sea', layers: [['bg_mahia_far', 520], ['bg_mahia_mid', 760]], hifi: 'mahia-xmas', tiles: 'mahia', goal: 'xmas_sleigh', egg: 'xmas_marmite', pit: 'Splash!', drop: ['welder', 'spark', 'Sparks!'], title: 'The sleigh is packed', text: (t) => `All five presents aboard in ${t} s. Down at the pad, Electron waits with its fairing open.` },
+  'mahia-xmas': { music: 'xmas', amb: 'sea', layers: [['bg_mahia_far', 520], ['bg_mahia_mid', 760]], hifi: 'mahia-xmas', tiles: 'mahia', goal: 'xmas_sleigh', egg: 'xmas_marmite', pit: 'Splash!', drop: ['welder', 'spark', 'Sparks!'], title: 'The Sleigh Stage is packed', text: (t) => `All five presents aboard in ${t} s. Down at the pad, Electron waits with its fairing open, and at the North Pole Father Christmas waits on Electron.` },
   stennis: { music: 'delta', amb: 'sea', layers: [['bg_stennis_far', 520], ['bg_stennis_mid', 760]], hifi: 'stennis', tiles: 'stennis', goal: 'lc3', egg: 'eureka', pit: 'Splash!', drop: ['cryoline', 'icicle', 'Hit by falling ice!'], title: 'Everything but the rocket', text: (t) => `Delivered to Wallops in ${t} s. The engine runs, the pad is open and a replacement dome is being made. What is left is the part nobody can hurry: assemble the tank, fill it, chill it, and only then name a date.` },
   listing: { music: 'heli', amb: 'hiss', layers: [['bg_listing', 760]], hifi: 'listing', tiles: 'workshop', goal: 'bell', egg: 'blender', pit: 'Fell into a funding gap!', drop: ['tickerbox', 'candle', 'Hit by a red candle!'], title: 'RKLB is trading', text: (t) => `The whole listing delivered in ${t} s. Peter Beck rings the opening bell by video link, and VACQ becomes RKLB.` },
 };
@@ -335,11 +334,9 @@ export class PlatformScene extends Phaser.Scene {
   /** Christmas Eve, the first two seconds: the sea, sleigh bells, the sleigh across the sky and his greeting, then the band.
    * The controls are live from the first frame, so it costs the player nothing. */
   coldOpen(tune: Parameters<typeof music.play>[0]) {
-    const fc = fix(this.add.image(-70, 62, sleighTexture(this)).setOrigin(0.5).setScale(0.3).setDepth(10.5));
-    this.tweens.add({ targets: fc, x: fc.x + 460, y: fc.y - 14, duration: 2400, delay: 200, onComplete: () => fc.destroy() });
-    this.time.delayedCall(200, () => snd.sleigh()); this.time.delayedCall(1000, () => snd.hoho());
+    this.time.delayedCall(200, () => snd.sleigh()); // the call from the North Pole comes in
     this.time.delayedCall(1800, () => { if (!this.done) music.play(tune); });
-    this.time.delayedCall(60, () => { this.msg.setText('Christmas Eve. Five presents, one sleigh, one pavlova.').setAlpha(1); this.tweens.killTweensOf(this.msg); this.tweens.add({ targets: this.msg, alpha: 0, delay: 2500, duration: 500 }); });
+    this.time.delayedCall(60, () => { this.msg.setText('North Pole calling Māhia: five presents short. The sleigh leaves tonight.').setAlpha(1); this.tweens.killTweensOf(this.msg); this.tweens.add({ targets: this.msg, alpha: 0, delay: 2500, duration: 500 }); });
   }
   /** Christmas, at the sleigh: the presents in the line hop into the sack one by one, each with a bell; then a sheep in antlers
    * trots up and hops aboard. Returns how much longer the act should run (ms). */

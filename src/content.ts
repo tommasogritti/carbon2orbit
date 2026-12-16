@@ -1227,12 +1227,12 @@ export const SEASONAL: LevelDef[] = [
   {
     id: 'sleigh-stage', kind: 'platform', mechanic: 'platform', status: 'flown', parent: 'its-business-time', season: 12, hero: 'elf', role: 'Launch crew · Christmas Eve',
     title: 'Sleigh Stage', date: '2026-12-24', place: 'LC-1, Māhia · a holiday special', map: { x: 275, y: 255 },
-    intro: 'A holiday special: nothing in it happened, though the facts on the cards did. It is Christmas Eve on the Māhia Peninsula, and in Aotearoa that means summer: a long warm evening, the pōhutukawa red along the cliffs, a barbecue going at the gate. Tonight the kick stage is the sleigh. First get the presents down the coast and into it; then fly them to orbit and hand out every one.',
-    how: 'Arrows to run, Space to jump. Collect the five presents and get them to the sleigh at the far end. The pavlova is halfway along, and in this heat it goes soft 10 seconds after you lift it: from there, run for the sleigh and pick up the rest on the way. A soft pavlova costs a star. Jump on gulls and rams to see them off; the sheep just bump you. Don’t fall in the sea. Three stars: no falls, a firm pavlova, and the sleigh reached inside 75 seconds.',
+    intro: 'A holiday special: nothing in it happened, though the facts on the cards did. It is Christmas Eve on the Māhia Peninsula, and in Aotearoa that means summer: a long warm evening, the pōhutukawa red along the cliffs, a barbecue going at the gate. Then word comes from the North Pole: Father Christmas is five presents short, and his sleigh leaves tonight. Only a rocket can get them there in time, so the crew have put the kick stage on a sledge and called it the Sleigh Stage. Get the presents down the coast and into it, fly them to orbit, and drop every one at his igloo. Then ride along for the last mile.',
+    how: 'Arrows to run, Space to jump. Collect the five presents and get them to the Sleigh Stage (the kick stage, on its sledge) at the far end. The pavlova is halfway along, and in this heat it goes soft 10 seconds after you lift it: from there, run for the Sleigh Stage and pick up the rest on the way. A soft pavlova costs a star. Jump on gulls and rams to see them off; the sheep just bump you. Don’t fall in the sea. Three stars: no falls, a firm pavlova, and the Sleigh Stage reached inside 75 seconds.',
     fact: 'The pōhutukawa flowers in December, which is why New Zealanders call it their Christmas tree. Electron has launched in December before: its tenth flight, “Running Out Of Fingers”, lifted off from Māhia on 6 December 2019.',
-    after: 'Nothing: Electron has never carried presents, and Curie, the kick stage’s engine, has never pulled a sleigh. The rest is true. Christmas in New Zealand falls in summer, and Launch Complex 1 stands at the tip of the Māhia Peninsula, on the east coast of the North Island. A kick stage really does hand out its payloads one at a time, each in its own direction, as on “It’s Business Time” in November 2018. The pavlova is named after the ballerina Anna Pavlova, and Australia and New Zealand have long argued over which of them it belongs to. (The crew elf, the presents, the towns they are for and the sack are the game’s own.)',
+    after: 'Nothing: Electron has never carried presents, Curie, the kick stage’s engine, has never pulled a sleigh, and nothing a kick stage lets go comes down by parachute. The rest is true. Christmas in New Zealand falls in summer, and Launch Complex 1 stands at the tip of the Māhia Peninsula, on the east coast of the North Island. A kick stage really does hand out its payloads one at a time, each in its own direction, as on “It’s Business Time” in November 2018. That flight’s orbit was inclined 85°, so on every lap it passed within five degrees of latitude of the North Pole, where there is no land, only sea ice drifting on the Arctic Ocean. The pavlova is named after the ballerina Anna Pavlova, and Australia and New Zealand have long argued over which of them it belongs to. (The crew elf, the presents, the igloo and the sack are the game’s own.)',
     egg: 'A jar of New Zealand Marmite. In November 2011 Sanitarium shut down the only production line for it, at its Christchurch factory, after the earthquake of 22 February 2011 cracked a cooling tower there. Its stocks ran out in March 2012, a shortage that became known as “Marmageddon”, and Marmite came back to the shops on 20 March 2013.',
-    sources: [WP + 'Metrosideros_excelsa', WP + 'Christmas_in_New_Zealand', WP + 'Rocket_Lab_Launch_Complex_1', WP + 'List_of_Electron_launches', RL + 'missions/launches/its-business-time/', WP + 'Pavlova', WP + 'Marmite_(New_Zealand)'],
+    sources: [WP + 'Metrosideros_excelsa', WP + 'Christmas_in_New_Zealand', WP + 'Rocket_Lab_Launch_Complex_1', WP + 'List_of_Electron_launches', RL + 'missions/launches/its-business-time/', WP + 'Orbital_inclination', WP + 'North_Pole', WP + 'Pavlova', WP + 'Marmite_(New_Zealand)'],
     params: {
       // Act 1: down the coast at Māhia to the sleigh (Platform, theme mahia-xmas; the art is src/xmas.ts). The land is Road to Māhia's.
       theme: 'mahia-xmas', width: 72,
@@ -1242,20 +1242,20 @@ export const SEASONAL: LevelDef[] = [
       melt: { part: 'Pavlova', secs: 10, label: 'PAVLOVA', say: 'The pavlova has gone soft!', soft: 'The pavlova went soft in the heat on the way.', firm: 'The pavlova went aboard firm.' },
       hazards: [], sheep: [44], egg: [36, 4], goal: 67,
       enemies: [['gull', 5, 9], ['gull', 26, 32], ['ram', 24, 28], ['gull', 33, 45], ['ram', 61, 64]],
-      signs: [[2, 'board:MERRY CHRISTMAS|Meri Kirihimete'], [6, 'xmas_bbq'], [9, 'xmas_chilly'], [13, 'xmas_pohutukawa'], [24, 'xmas_cricket'], [29, 'xmas_snowman'], [42, 'xmas_pohutukawa'], [54, 'sign'], [60, 'xmas_pohutukawa']],
+      signs: [[2, 'board:MERRY CHRISTMAS|Meri Kirihimete'], [6, 'xmas_bbq'], [9, 'xmas_chilly'], [13, 'xmas_pohutukawa'], [24, 'xmas_cricket'], [29, 'xmas_snowman'], [42, 'xmas_pohutukawa'], [54, 'sign'], [60, 'xmas_pohutukawa'], [57, 'board:NORTH POLE|Express · tonight']],
       then: {
         mechanic: 'launch',
-        intro: 'The presents are aboard. As the long summer evening comes down, Electron stands on the pad at Launch Complex 1 with the sleigh under its fairing. Fly them up, and hand them out.',
-        how: 'Fly it as you always do: Enter holds the count, ← → on the flight-director cue, ↑ ↓ throttle through Max-Q, Space for each sequence event, Enter for SECO at 500 km apogee, hold Space to circularise with Curie at apogee, Enter when the orbit is round. Then hand out the presents: ← → turn the kick stage until the white dispenser line sits on the green marker, let the body rate settle, and Space releases the next gift. Every release kicks the stage, so steady it again. A gift released off the line costs a star.',
+        intro: 'The presents are aboard. As the long summer evening comes down, Electron stands on the pad at Launch Complex 1 with the Sleigh Stage under its fairing, and Father Christmas is waiting at the North Pole. Fly them up to a polar orbit, and drop every one at his igloo.',
+        how: 'Fly it as you always do: Enter holds the count, ← → on the flight-director cue, ↑ ↓ throttle through Max-Q, Space for each sequence event, Enter for SECO at 500 km apogee, hold Space to circularise with Curie at apogee, Enter when the orbit is round. Then send the presents down: ← → turn the kick stage until the white dispenser line sits on the green marker, let the body rate settle, and Space releases the next present. Each goes its own way, so no two bump on the way down, and all of them come down at the North Pole. Every release kicks the stage, so steady it again. A present released off the line costs a star, and lands on the igloo. On the gift cam, ↑ (or a tap on the sky) waves to Father Christmas.',
         params: {
-          vehicle: 'electron', site: 'mahia', dusk: true, goal: { orbit: true, orbit_km: 500, inject_km: 210 }, twist: 'kick-stage', payload: 'Presents · six gifts',
-          deploy: ['Pavlova · Gisborne', 'Marmite · Wairoa', 'Jandals · Dunedin', 'Toy Rutherford · Auckland', 'Jersey · Long Beach', 'Socks · Wallops Island'],
+          vehicle: 'electron', site: 'mahia', dusk: true, goal: { orbit: true, orbit_km: 500, inject_km: 210 }, twist: 'kick-stage', payload: 'Presents · six, for the North Pole',
+          deploy: ['Pavlova', 'Marmite', 'Jandals', 'Toy Rutherford', 'Jersey', 'Socks'], // all six for Father Christmas's igloo
           gifts: true, // after it: the send-a-present card (src/gift.ts)
-          sail: 'The sack · it stays on the sleigh', sailNote: 'The empty sack stayed on the kick stage, ready for next year.',
+          sail: 'The sack · it stays on the kick stage', sailNote: 'All six came down by parachute at the North Pole, beside Father Christmas’s igloo. The empty sack stayed on the kick stage, ready for next year.',
           // Act 3: the last mile, by sleigh, over the town at night (src/scenes/ChimneyRun.ts)
           then: {
             mechanic: 'chimney-run',
-            intro: 'The parachutes came down over Māhia, and Father Christmas scooped every one of them into his sack. “Hop on, elf,” he says. “Last mile.” Each present down a chimney rings the next note of Jingle Bells: play the whole tune.',
+            intro: 'Six parachutes came down in the snow by the igloo, and the sack was full at last. Father Christmas loaded the sleigh, harnessed four reindeer, did not look closely at the fifth, and was over Māhia by midnight. “Hop on, elf,” he says. “Last mile.” Each present down a chimney rings the next note of Jingle Bells: play the whole tune.',
             how: 'Space (or tap) throws a present from the back of the sleigh. It lands where the gold ring is: throw when the ring is on a chimney, and the chimney rings the next note. Misses only leave a hole in the tune.',
             params: { gifts: true }, // after it: the send-a-present card (src/gift.ts)
           },
@@ -1269,7 +1269,9 @@ export const XMAS_JOKES = [
   'What is an elf’s favourite engine? A Rutherford: batteries included.',
   'Why was the pavlova nervous at Max-Q? It cracks under pressure.',
   'How does a rocket wrap a present? In a fairing, and it is off before you can say “Merry Christmas”.',
-  'Why does Father Christmas fly from Māhia? Fewer chimneys in the hazard area.',
+  'Why did Father Christmas order by rocket? Overnight delivery was too slow.',
+  'What is the delivery address at the North Pole? The igloo. There is only one.',
+  'Why did the presents take a polar orbit? It is the only one that goes past the house.',
   'What do you call a reindeer on the range? A NO-GO.',
   'Why did the kick stage get the job? It delivers.',
   'What does a snowman launch? A cold-gas thruster.',

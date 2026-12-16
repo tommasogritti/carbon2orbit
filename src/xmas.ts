@@ -5,7 +5,7 @@ import { tex, rr, el, poly, line, lg, rg, rng, text, OUT, BUSTS, urlLater, C2 } 
 
 /**
  * The presents: one table for everything that shows them. Its order is the order Sleigh Stage's kick stage hands them out
- * (the level's `deploy` list) and the order of the XG shader's colours (`gifts()` in gfx3d/shaders.ts). `a`: with its
+ * (the level's `deploy` list). `a`: with its
  * article, for sentences; `id`: its name in a gift link.
  */
 export const GIFT_TABLE = [
@@ -16,10 +16,10 @@ export const GIFT_TABLE = [
   { id: 'jersey', name: 'Jersey', a: 'a woolly jersey', box: '#3f9a5a', ribbon: '#e8414a' },
   { id: 'socks', name: 'Socks', a: 'a pair of socks', box: '#c8102e', ribbon: '#ffffff' },
 ];
-/** The secret present: found by emptying the sack in the Chimney Run (`coalFound`), sendable after that. Colour 6 in the XG shader. */
+/** The secret present: found by emptying the sack in the Chimney Run (`coalFound`), sendable after that. */
 export const COAL = { id: 'coal', name: 'Lump of coal', a: 'a lump of coal', box: '#15161c', ribbon: '#ffd36a' };
 export const coalFound = () => { try { return localStorage.getItem('c2o_coal') === '1'; } catch { return false; } };
-/** Which present a deploy entry names ('Pavlova · Gisborne'): its place in the table (6 for the coal), or -1. */
+/** Which present a deploy entry names ('Pavlova', or a gift link's 'Pavlova · for Sam'): its place in the table (6 for the coal), or -1. */
 /** The last Chimney Run as played: which chimneys rang. A gift link sent after it carries the carol (gift.ts). */
 export const carol: { hits?: boolean[]; coal?: boolean } = {};
 export const giftIndex = (name: string) => (name.startsWith(COAL.name) ? 6 : GIFT_TABLE.findIndex((g) => name.startsWith(g.name)));
@@ -104,6 +104,13 @@ export function makeXmas(scene: Phaser.Scene) {
   tex(scene, 'xmas_hat', 7, 6, (c) => { c.fillStyle = '#d8202a'; c.beginPath(); c.moveTo(0.6, 4.6); c.quadraticCurveTo(2.5, -0.5, 6.2, 1.4); c.lineTo(4.8, 2.4); c.lineTo(6, 4.6); c.closePath(); c.fill(); c.fillStyle = '#ffffff'; c.beginPath(); (c as any).roundRect(0.2, 4, 6.4, 1.6, 0.8); c.fill(); c.beginPath(); c.arc(6.1, 1.5, 0.9, 0, Math.PI * 2); c.fill(); });
   tex(scene, 'xmas_antlers', 10, 7, (c) => { c.strokeStyle = '#8a5a2a'; c.lineCap = 'round'; c.lineWidth = 0.9; for (const d of [-1, 1]) { c.beginPath(); c.moveTo(5 + d * 1, 6.5); c.lineTo(5 + d * 2.6, 2.2); c.lineTo(5 + d * 3.8, 0.6); c.moveTo(5 + d * 2.2, 3.4); c.lineTo(5 + d * 4.2, 3); c.moveTo(5 + d * 2.9, 1.6); c.lineTo(5 + d * 2.2, 0.4); c.stroke(); } c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(5, 6.2, 0.8, 0, Math.PI * 2); c.fill(); });
   // a snowflake: a soft white dot with a six-point glint
+  // the North Pole on the orbit picture, where the kick stage sends every present: Father Christmas's igloo, and the pole
+  tex(scene, 'xmas_pole', 12, 9, (c) => {
+    c.fillStyle = '#eef4ff'; c.strokeStyle = '#0b0c12'; c.lineWidth = 0.5; c.beginPath(); c.ellipse(4, 8.6, 3.6, 3.6, 0, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ffcf70'; c.beginPath(); c.ellipse(5.4, 8.6, 1, 1.4, 0, Math.PI, 0); c.fill();
+    c.fillStyle = '#ffffff'; c.fillRect(9.4, 2.4, 1.2, 6.4); c.fillStyle = '#d8142a'; for (const y of [3, 5, 7]) c.fillRect(9.4, y, 1.2, 0.9);
+    c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(10, 1.6, 1.2, 0, Math.PI * 2); c.fill();
+  });
   tex(scene, 'xmas_flake', 3, 3, (c) => { const g = c.createRadialGradient(1.5, 1.5, 0, 1.5, 1.5, 1.5); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(240,248,255,.8)'); g.addColorStop(1, 'rgba(240,248,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 3, 3);
     c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 0.12; for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3; c.beginPath(); c.moveTo(1.5 - Math.cos(a) * 1.3, 1.5 - Math.sin(a) * 1.3); c.lineTo(1.5 + Math.cos(a) * 1.3, 1.5 + Math.sin(a) * 1.3); c.stroke(); } });
   // the crew elf: standing, six walking frames, the jump, a portrait and a chip ('e')

@@ -54,7 +54,7 @@ const RULES: Record<Mechanic, Rule> = {
   // no look yet
   sandbar: { hd: false }, 'chill-down': { hd: false }, 'chimney-run': { hd: false },
   // a look, and in XG the scene draws itself in 3D in its place
-  launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
+  launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !a.params?.gifts && !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
   'orbit-ops': { hd: true, xg: true }, whiteboard: { hd: true, xg: (a) => !!WHITEBOARD_3D[a.params?.theme] },
   // a level of its own in 3D
   descent: told3d, catch: told3d, drive: told3d, survey: told3d,

@@ -30,12 +30,12 @@ const STATIONS = ['PROP', 'AVIONICS', 'GNC', 'RANGE', 'WEATHER'];
 const NOGO = ['LOX temperature out of limits', 'telemetry dropout', 'IMU alignment not converged', 'vessel in the hazard area', 'upper-level winds out of limits'];
 /** The holiday special's go/no-go poll: the same five calls, by the North Pole's own stations. */
 const XSTATIONS = ['COCOA', 'TINSEL', 'ELVES', 'REINDEER', 'SNOW'];
-const XNOGO = ['cocoa too hot to drink', 'tinsel tangled in the umbilicals', 'an elf asleep in the fairing', 'that reindeer is a sheep', 'snow is too light for a sleigh'];
+const XNOGO = ['cocoa too hot to drink', 'tinsel tangled in the umbilicals', 'an elf asleep in the fairing', 'that reindeer is a sheep', 'a snowdrift across the igloo’s door'];
 /** And its callouts, in place of launch control's (the HUD keeps the real event names: the level teaches them). */
 const XSAY: Record<string, string> = {
   'Lift-off!': 'Lift-off! Ho ho GO!', 'Ignition · engines at full thrust': 'Ignition · nine Rutherfords, jingling', 'Tower clear · begin pitch-over': 'Tower clear · sleigh bells on',
   'Max-Q passed · throttle up': 'Max-Q passed · hold on to your hats', 'MECO · main engine cutoff': 'MECO · now for the big cracker', 'Stage separation confirmed': 'Stage separation · stage 1 is off home to the workshop',
-  'Stage 2 ignition · Rutherford vacuum': 'Stage 2 ignition · dashing through the dark', 'Apogee! Welcome to space': 'Apogee! Next stop, every chimney',
+  'Stage 2 ignition · Rutherford vacuum': 'Stage 2 ignition · dashing through the dark', 'Apogee! Welcome to space': 'Apogee! Next stop, the North Pole',
 };
 const GO_LABEL: Record<string, string> = { liftoff: 'LIFT-OFF · RELEASE HOLD-DOWNS', sep: 'STAGE SEPARATION', ses: 'STAGE 2 IGNITION', fairing: 'FAIRING JETTISON', swap: 'BATTERY HOT-SWAP', dart: 'RELEASE THE DART', release: 'RELEASE TEST ARTICLE' };
 /** A scripted stand-down on the first count: `at` is the count it happens at, `lit` whether the engines are already running. */
@@ -95,12 +95,12 @@ export class LaunchScene extends Phaser.Scene {
     stopLoops(); music.play(this.p.gifts ? 'xmas-launch' : 'launch', 0);
     this.rumble = loop('rumble'); this.sea = loop('sea'); this.sea.set(0.8);
     const night = !!this.p.night, dusk = !!this.p.dusk, two = !this.ung;
-    const xg = xgOn() && can3d() && two && !!SITES_3D[this.p.site]; // XG graphics: the count and the climb are drawn in 3D (launch3d.ts), over this scene
+    const xg = xgOn() && can3d() && two && !!SITES_3D[this.p.site] && !this.p.gifts; // XG graphics: the count and the climb are drawn in 3D (launch3d.ts), over this scene; the holiday special plays in HD
     const hf = (this.hf = hifi(this, xg ? undefined : LOOKS[launchLook(this.def.id, this.p) || ''])), K = (k: string) => (hf ? hf.key(k) : k); // a look redraws these by name; which look is in gfxTiers.ts
     const sky = img(this, 0, 0, K(night ? 'sky_night' : dusk ? 'sky_dusk' : 'sky_day')).setOrigin(0);
     this.dark = this.add.rectangle(0, 0, W, H, 0x04050c, 0).setOrigin(0);
     this.stars = img(this, 0, 0, K('stars')).setOrigin(0).setAlpha(0);
-    this.xsky = this.p.gifts && !xg ? climbSky(this) : undefined; // the holiday special: an aurora, and a tree in the stars
+    this.xsky = this.p.gifts ? climbSky(this) : undefined; // the holiday special: an aurora, and a tree in the stars
     this.earth = img(this, W / 2, H + 20, K('earthlimb')).setOrigin(0.5, 0).setVisible(false);
     [[1.2, 40, 1], [2.2, 250, 2], [3.6, 120, 3], [5.5, 280, 1], [7.5, 60, 2], [10, 200, 3]].forEach(([alt, x, k]) => this.clouds.push({ o: img(this, x, -50, K('cloud' + k)).setAlpha(night ? 0.35 : dusk ? 0.8 : 0.95).setTint(dusk && !hf ? 0xffc8b0 : 0xffffff), alt }));
     this.ground = img(this, RX + 6, 136, K('site_' + this.p.site)).setOrigin(0.5, 100 / 150);
@@ -116,7 +116,7 @@ export class LaunchScene extends Phaser.Scene {
     else this.s1 = img(this, 0, 0, 'atea').setOrigin(0.5, 1);
     this.rocket = this.add.container(RX, 136, [this.flame, this.flame2, this.s1, ...(this.s2 ? [this.s2] : [])]);
     // the holiday special: a trail of red, green and gold glitter behind the plume, left hanging in the sky
-    if (this.p.gifts && !xg) this.glitter = this.add.particles(0, 0, 'xmas_flake', { speedY: { min: 20, max: 60 }, speedX: { min: -14, max: 14 }, lifespan: 1800, scale: { start: S * 2.4, end: 0 }, tint: [0xff2a3a, 0x2aff5a, 0xffc83a, 0xffffff], frequency: 14, emitting: false }).startFollow(this.rocket, 0, 14).setDepth(this.rocket.depth - 0.1);
+    if (this.p.gifts) this.glitter = this.add.particles(0, 0, 'xmas_flake', { speedY: { min: 20, max: 60 }, speedX: { min: -14, max: 14 }, lifespan: 1800, scale: { start: S * 2.4, end: 0 }, tint: [0xff2a3a, 0x2aff5a, 0xffc83a, 0xffffff], frequency: 14, emitting: false }).startFollow(this.rocket, 0, 14).setDepth(this.rocket.depth - 0.1);
     // the mission patch, where the file is present: a decal on the fairing (it is also on the level's cards)
     const pk = 'patch_' + this.def.id; this.patch = undefined;
     if (this.textures.exists(pk)) {
@@ -193,7 +193,7 @@ export class LaunchScene extends Phaser.Scene {
     this.count -= dt; this.pollT += dt;
     const c = Math.ceil(this.count);
     if (c !== this.lastC) { this.lastC = c; if (c <= 3 && c > 0) snd.count(); else if (c > 3 && this.station(Math.min(4, Math.floor(this.pollT / 0.8) - 1)) === 'go' && this.pollT < 4.9) snd.tick(); }
-    if (n && !n.shown && this.count <= n.at) { n.shown = true; snd.alarm(); this.say(`${this.stations()[n.i]} is NO-GO · ${(this.p.gifts ? XNOGO : NOGO)[n.i]}`); if (this.p.gifts && n.i === 3 && !this.x3) this.sheepOnPad(); }
+    if (n && !n.shown && this.count <= n.at) { n.shown = true; snd.alarm(); this.say(`${this.stations()[n.i]} is NO-GO · ${(this.p.gifts ? XNOGO : NOGO)[n.i]}`); if (this.p.gifts && n.i === 3) this.sheepOnPad(); }
     const bad = !!n && n.shown && !n.done;
     if (just('b') || (AUTO && bad && this.count < n!.at - 0.6)) return this.hold(bad ? `Hold called · ${this.stations()[n!.i]} is working it` : s.lit ? 'Abort after ignition · engines safed' : 'Hold called · all stations were GO');
     if (bad && this.count <= 2.3) { this.missed = true; return this.hold(`Auto-sequencer abort · ${this.stations()[n!.i]} was NO-GO and nobody called it`); }
@@ -567,7 +567,7 @@ export class LaunchScene extends Phaser.Scene {
     const k = this.kick!, s = this.s, v = this.v; if (k.done) return;
     if (this.p.plan) return this.planUpdate(dt);
     let o = L.orbit(s);
-    if (this.dep) { L.step(s, dt * 20); o = L.orbit(s); this.kickPicture(o); if (this.xo) { this.xo.dir = this.lastDir(); if ((justKey('up') || (TOUCH_SCREEN && this.input.activePointer.isDown && this.input.activePointer.y < this.scale.height / 2) || ((AUTO || WATCHED) && this.xo.santa >= 0 && this.xo.t - this.xo.santa > 3.4)) && this.xo.wave()) snd.hoho(); } this.xmasDraw(dt); return this.deployUpdate(dt, o); }
+    if (this.dep) { L.step(s, dt * 20); o = L.orbit(s); this.kickPicture(o); if (this.xo) { this.xo.dir = this.lastDir(); if ((justKey('up') || (TOUCH_SCREEN && this.input.activePointer.isDown && this.input.activePointer.y < this.scale.height / 2) || ((AUTO || WATCHED) && this.xo.cam >= 0 && this.xo.t - this.xo.cam > 3.4)) && this.xo.wave()) snd.hoho(); } this.xmasDraw(dt); return this.deployUpdate(dt, o); }
     const st = v.stages[2], need = L.vCirc(o.ap) - Math.sqrt(L.MU * (2 / (L.RE + o.ap) - 1 / o.a)), burn = need / (st.thrustVac / s.m);
     let want = held('a');
     if (AUTO) { if (!k.botDone && !k.burning && o.tAp <= burn / 2) k.burning = true; if (k.burning && (o.pe >= Math.min(o.ap - 2e3, this.m.ha) || s.prop <= 0)) { k.burning = false; k.botDone = true; } want = k.burning; }
@@ -662,34 +662,35 @@ export class LaunchScene extends Phaser.Scene {
     this.kickT[0].setText('KICK STAGE · DEPLOY'); this.kickT[1].setText('One customer at a time, each in its own direction'); this.call.setDepth(45).setY(H - 23).setFontSize(6.5);
     this.dep = { i: 0, ang: -40, rate: 0, since: 0, rushed: 0, names: this.p.deploy as string[], icon: img(this, W - 52, 96, 'curie').setScale(S * 2.6).setDepth(44), g: this.add.graphics().setDepth(43), end: 0 };
     k.tip.setText(''); snd.select();
-    if (this.p.gifts) { // the holiday special: presents on the stage, Father Christmas going by, and each present seen down through re-entry
-      if (WATCHED) watchAt(1); // the climb was flown fast; the presents, Father Christmas and the gift cam at their own pace
+    if (this.p.gifts) { // the holiday special: presents on the stage, each falling to the North Pole, and the gift cam there
+      if (WATCHED) watchAt(1); // the climb was flown fast; the presents and the gift cam at their own pace
       const n = (this.p.deploy as string[]).length; this.dep.icon.setTexture(this.stackKey(n)).setScale(S * 2.2); k.craft.setTexture(this.stackKey(n));
       this.xo = new XmasOrbit(this.p.deploy as string[]); this.xo.dir = this.lastDir();
       if (this.textures.exists('xmas_ov')) this.textures.remove('xmas_ov');
-      if (!this.x3) { // a canvas over the scene, half size on touch screens; drawn only on frames that are shown, and only while something is on it
+      { // a canvas over the scene, half size on touch screens; drawn only on frames that are shown, and only while something is on it
         const R = TOUCH_SCREEN ? 2 : 4, tx = this.textures.createCanvas('xmas_ov', W * R, H * R)!, draw = (renderer: unknown) => { if (renderer) this.xmasPaint(); }; // a skipped step (game speed) fires this too, with no renderer
         this.xov = { tx, im: this.add.image(0, 0, 'xmas_ov').setOrigin(0).setScale(1 / R).setDepth(46), R, blank: true };
         this.game.events.on('prerender', draw);
         this.events.once('shutdown', () => { this.game.events.off('prerender', draw); if (this.textures.exists('xmas_ov')) this.textures.remove('xmas_ov'); this.xov = undefined; });
       }
-      this.time.delayedCall(600, () => { this.xo?.startSanta(); this.kickT[1].setText(`Father Christmas is on the same orbit tonight. ${TOUCH_SCREEN ? 'Tap the sky' : '↑'} to wave!`); });
-      this.time.delayedCall(600 + 9000, () => this.kickT[1]?.setText('One present at a time, each its own way down')); // he has gone by
+      this.kickT[1].setText('One present at a time · all bound for the North Pole');
+      img(this, 176, 98 - this.kr[0] * 0.74 - 3.5, 'xmas_pole').setScale(S).setDepth(44); T(this, 176, 98 - this.kr[0] * 0.74 - 11, 'NORTH POLE', '#ffe98a', 4, '700').setOrigin(0.5).setDepth(44); // where they are all going: Father Christmas's igloo
     }
   }
   /** The kick stage's picture with `left` presents still aboard: the level's six, or a gift link's one. */
   stackKey(left: number) { const names = this.p.deploy as string[]; return names.length > 1 || !left ? 'xmas_curie' + left : 'xmas_curie_g' + Math.max(0, giftIndex(names[0])); }
   /** Which way round the stage is going on the orbit picture: 1 clockwise, -1 the other way. */
   lastDir() { const s = this.s, th = Math.atan2(s.x, s.y), d = Phaser.Math.Angle.Wrap(th - this.lastTh); this.lastTh = th; return Math.abs(d) < 1e-7 ? this.xo?.dir ?? 1 : d > 0 ? 1 : -1; }
-  /** Draws the holiday special's orbit overlay (in 2D: XG draws it on its own console canvas). */
-  /** What skips the gift cam, shown on it (not to someone watching a gift: the keys do nothing for them). */
-  camHint() { return WATCHED || AUTO ? '' : TOUCH_SCREEN ? 'TAP · SKIP' : 'SPACE · SKIP'; }
+  /** What skips the gift cam, and what waves on it, shown on it (not to someone watching a gift: the keys do nothing for them). */
+  camHint() { return WATCHED || AUTO ? '' : TOUCH_SCREEN ? 'TAP LOW · SKIP' : 'SPACE · SKIP'; }
+  waveHint() { return WATCHED || AUTO ? '' : TOUCH_SCREEN ? 'TAP THE SKY · WAVE' : '↑ · WAVE'; }
+  /** Draws the holiday special's orbit overlay. */
   xmasDraw(dt: number) { this.xo?.step(dt); }
   xmasPaint() {
     const xo = this.xo, ov = this.xov; if (!xo || !ov) return;
     const live = xo.skyBusy || xo.camLive; if (!live && ov.blank) return;
     const { tx, R } = ov, c = tx.context; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tx.width, tx.height); c.setTransform(R, 0, 0, R, 0, 0);
-    if (live) { xo.drawSky(c, { w: W, h: H, k: 1, earth: [176, 98, this.kr[0]], rd: (km) => this.kr[0] + km * this.kr[1] }); xo.drawCam(c, W, H, 1, this.camHint()); }
+    if (live) { xo.drawSky(c, { w: W, h: H, k: 1, earth: [176, 98, this.kr[0]], rd: (km) => this.kr[0] + km * this.kr[1] }); xo.drawCam(c, W, H, this.camHint(), this.waveHint()); }
     ov.blank = !live; tx.refresh();
   }
   deployUpdate(dt: number, o: L.Orbit) {
@@ -706,7 +707,7 @@ export class LaunchScene extends Phaser.Scene {
           if (!ready) { d.rushed++; snd.alarm(); this.cameras.main.shake(140, 0.004); } else snd.fairing();
           const a = (d.ang - 90) * DEG, sat = this.add.rectangle(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 3.2, 2.2, [0x7fd0ff, 0xffe98a, 0x7cc56b, 0xff9a7a][d.i % 4]).setStrokeStyle(0.3, 0x0b0c12).setDepth(44).setRotation(a);
           this.tweens.add({ targets: sat, x: cx + Math.cos(a) * 44, y: cy + Math.sin(a) * 44, alpha: 0, angle: sat.angle + 90, duration: 2600, onComplete: () => sat.destroy() });
-          this.say(ready ? `${d.names[d.i]} · separation confirmed` : `${d.names[d.i]} away, off the commanded line: recontact risk`);
+          this.say(this.p.gifts ? (ready ? `${d.names[d.i]} · away, bound for the North Pole` : `${d.names[d.i]} away, off the commanded line: mind the igloo`) : ready ? `${d.names[d.i]} · separation confirmed` : `${d.names[d.i]} away, off the commanded line: recontact risk`);
           if (this.xo) { const s = this.s; this.xo.release(d.i, Math.atan2(s.x, s.y), s.alt / 1000, !ready); d.icon.setTexture(this.stackKey(n - d.i - 1)); k.craft.setTexture(this.stackKey(n - d.i - 1)); }
           d.i++; d.since = 0; d.rate += (d.i % 2 ? -1 : 1) * (55 + Math.random() * 35); // the spring pushes back on the stage
         }
@@ -716,7 +717,8 @@ export class LaunchScene extends Phaser.Scene {
       d.end += dt; d.rate *= 1 - Math.min(1, dt * 3); d.ang += d.rate * dt;
       if (this.p.sail && !d.sail && d.end > 0.7) { d.sail = true; snd.click(); this.say(this.p.sail as string); }
       k.tip.setText('');
-      if (this.xo) { if (d.end > 2.2 && !this.xo.skyBusy) this.xo.startCam(); if (just('a') || just('b') || (!WATCHED && this.input.activePointer.isDown)) this.xo.skipCam(); if (!this.xo.camDone()) return; this.xov?.im.setVisible(false); }
+      // the gift cam: on a touch screen a tap low skips it, a tap on the sky waves
+      if (this.xo) { if (d.end > 2.2 && !this.xo.skyBusy) this.xo.startCam(); if (just('a') || just('b') || (!WATCHED && this.input.activePointer.isDown && (!TOUCH_SCREEN || this.input.activePointer.y >= this.scale.height / 2))) this.xo.skipCam(); if (!this.xo.camDone()) return; this.xov?.im.setVisible(false); }
       if (d.end > (this.p.sail ? 2.6 : 1.1)) { k.done = true; this.end(); return this.result(o, k.passes); }
     }
     // the stage, its dispenser axis (white) and the commanded release direction (green)
