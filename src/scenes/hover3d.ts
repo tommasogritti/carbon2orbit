@@ -218,6 +218,7 @@ export class Hover3D {
       time: t, cam, look: [cam[0] + fwd[0], cam[1] + fwd[1], cam[2] + fwd[2]], fov: this.eFov, roll: 0, shake: shake * shake * 0.6, alt: 0, travel: [0, 0], drop: 0, speed: [0, 0],
       sun: SUN, body: [1, 0, 0, 0, 1, 0, 0, 0, 1], vel: [0, 1, 0], hot: 0, scorch: 0, glow: 0, rcs: [0, 0, 0, 0], chuteAxis: [0, 1, 0], drogue: 0, main: 0, splash: -1, s2: [0, 1, 0, 0], ship: null,
       exposure: 0.34, flash: 0, camM,
+      taa: [1.35, 0.05],   // a twentieth of each frame, not a tenth: the hills' chaparral, the oaks' crowns and the wires are finer than the small picture's pixels, and a tenth let them shimmer (the owner, 16 Dec 2026)
       grade: [0.38, 1.12, 1.05, 0.32], tone: [[0.9, 0.96, 1.08, 0.01], [1.1, 1.0, 0.84, 0.35]], lens: [(0.35 + 0.25 * clamp(1 - m.agl / 6, 0, 1)) * clamp(sp / VMAX, 0, 1), Math.hypot(cam[0] - m.p[0], cam[1] - m.p[1], cam[2] - m.p[2]), 0, 0],
       hover: {
         craft: [m.p[0], m.p[1], m.p[2], this.propA], craftM: [...r2, ...u2, ...f1], craftK: [m.spin, wash, m.agl, 0],

@@ -111,6 +111,18 @@ float growth(vec2 xz, vec4 cv, vec4 L4){
   float reed = smoothstep(2.4, 2.9, dc) * smoothstep(4.4, 3.7, dc) * 1.1 * smoothstep(0.35, 0.5, n2(xz / 1.7 + 0.7));
   return max(max(ch, rp), reed) * (1.0 - cv.a) * smoothstep(2.5, 6.0, abs(L4.y)) * smoothstep(3.0, 7.0, abs(L4.w));
 }
+/** The share of the ground that growth() covers, as a pixel px metres across sees it: its noises read from the mip that fits the
+ *  pixel and the shrub-by-shrub threshold softened. Far off, where each shrub is under a pixel, the hills' chaparral is then a
+ *  steady olive mottle, not a speckle of olive and gold that changed with every jittered ray (it crawled, even while hovering). */
+float coverF(vec2 xz, vec4 cv, vec4 L4, float px){
+  float dc = abs(L4.z);
+  if (cv.r < 0.01 && dc > 11.0) return 0.0;
+  float tx = px * 512.0, n = n2f(xz / 23.0, tx / 23.0), n1 = n2f(xz / 6.5 + 0.5, tx / 6.5), n3 = n2f(xz / 2.7 + 0.2, tx / 2.7), sw = 0.18 * smoothstep(0.1, 0.6, px);
+  float ch = min(1.0, (0.7 + 1.2 * n1) / 0.9) * smoothstep(0.46 - sw, 0.66 + sw, n3 * 0.7 + n * 0.45) * smoothstep(0.05, 0.45, cv.r + (n1 - 0.5) * 0.5) * smoothstep(0.02, 0.12, cv.r);
+  float rp = min(1.0, smoothstep(11.0, 6.0, dc) * smoothstep(3.6, 4.8, dc) * (1.0 + 1.3 * n) / 0.9) * smoothstep(0.36 - sw, 0.6 + sw, n1 * 0.7 + n * 0.4 + n3 * 0.15);
+  float reed = smoothstep(2.4, 2.9, dc) * smoothstep(4.4, 3.7, dc) * smoothstep(0.35 - sw, 0.5 + sw, n2f(xz / 1.7 + 0.7, tx / 1.7));
+  return max(max(ch, rp), reed) * (1.0 - cv.a) * smoothstep(2.5, 6.0, abs(L4.y)) * smoothstep(3.0, 7.0, abs(L4.w));
+}
 float surfH(vec2 xz){ float k = inLand(xz); if (k <= 0.0) return farH(xz); vec4 L4 = landAt(xz); float g = k >= 1.0 ? L4.r : mix(farH(xz), L4.r, k); return g + growth(xz, coverAt(xz), L4) * k; }
 float surfHs(vec2 xz){ float k = inLand(xz), g = groundHs(xz); if (k <= 0.0) return g; return g + growth(xz, coverAt(xz), landAt(xz)) * k; }
 float marchLand(vec3 ro, vec3 rd, float tMax, float jit){
@@ -525,7 +537,9 @@ void main(){
     vec4 L4 = k > 0.0 ? landAt(xz) : vec4(0.0, 1e3, 1e3, 1e3), C4 = k > 0.0 ? coverAt(xz) : vec4(0.0), X4 = k > 0.0 ? auxAt(xz) : vec4(1e3, 1e3, 0.0, 1.0);
     float dRoad = L4.y < 30.0 ? pathD(xz, 0, 6) : L4.y, dCreek = L4.z < 30.0 ? pathD(xz, 6, 8) : L4.z, dBreak = L4.w < 30.0 ? pathD(xz, 14, 6) : L4.w, canopy = X4.z;
     float g = groundH(xz), above = max(surfH(xz) - g, 0.0), slope = 1.0 - N.y;
-    float nA = n2(xz / 700.0), nB = n2(xz / 140.0 + 0.3), nC = n2(xz / 31.0 + 0.6), nD = n2(xz / 9.0 + 0.1), nE = n2(xz / 2.3 + 0.8);
+    float pxa = px * inversesqrt(max(abs(dot(N, rd)), 0.15));   // the pixel's footprint on the ground, longer where it is seen edge-on
+    // the finer noises read from the mip that fits the pixel: far off each is its mean, not a speckle that changes with every jittered ray
+    float nA = n2(xz / 700.0), nB = n2(xz / 140.0 + 0.3), nC = n2f(xz / 31.0 + 0.6, pxa * 512.0 / 31.0), nD = n2f(xz / 9.0 + 0.1, pxa * 512.0 / 9.0), nE = n2f(xz / 2.3 + 0.8, pxa * 512.0 / 2.3);
     // summer-dry annual grasses: gold, paler where the wild oats stand, rusty in patches, grey where last year's is left; greener by the creek
     vec3 alb = mix(vec3(0.39, 0.34, 0.20), vec3(0.50, 0.45, 0.31), smoothstep(0.45, 0.78, nB * 0.7 + nD * 0.4));          // bleached straw, and pale wild oats
     alb = mix(alb, vec3(0.30, 0.19, 0.09), 0.3 * smoothstep(0.52, 0.8, nA * 0.6 + nC * 0.5));                                 // rusty patches
@@ -592,13 +606,16 @@ void main(){
     alb *= mix(1.0, 0.9 + 0.1 * sin(g * 2.6 + nC * 3.0), smoothstep(0.15, 0.3, slope) * smoothstep(1.3, 0.6, px) * k);
     { vec2 rc = floor(xz / 7.0), ro2 = (rc + 0.5 + (vec2(hash12(rc + 1.3), hash12(rc + 8.7)) - 0.5) * 0.6) * 7.0; float rid = hash12(rc + 4.1), rr = 0.6 + 1.6 * hash12(rc + 2.2);
       float rk = step(rid, 0.5 * smoothstep(0.14, 0.32, slope) * smoothstep(0.55, 0.75, n2(xz / 260.0 + 0.4))) * k * smoothstep(18.0, 30.0, g - uOakK.x) * step(12.0, dCreek), rd2 = length(xz - ro2);
-      if (rk > 0.0 && rd2 < rr) { float rh = sqrt(max(0.0, 1.0 - sq(rd2 / rr))); alb = mix(alb, vec3(0.40, 0.37, 0.32) * (0.75 + 0.4 * n2(xz / 0.9)), smoothstep(rr, rr * 0.85, rd2));
+      if (rk > 0.0 && rd2 < rr + pxa) { float rh = sqrt(max(0.0, 1.0 - sq(rd2 / rr))); alb = mix(alb, vec3(0.40, 0.37, 0.32) * (0.75 + 0.4 * n2f(xz / 0.9, pxa * 512.0 / 0.9)), smoothstep(rr + pxa * 0.5, min(rr * 0.85, rr - pxa * 0.5), rd2) * min(1.0, rr / pxa));
         N = normalize(N + vec3(xz.x - ro2.x, 0.0, xz.y - ro2.y) / rr * 0.9 * rh * smoothstep(rr, rr * 0.7, rd2)); } }
     // chaparral and creekside brush: dark olive clumps, brighter green by the water
-    float bush = clamp(above / 0.9, 0.0, 1.0);
+    float fk = smoothstep(0.12, 0.45, pxa);   // shrubs under a pixel: their expected cover, not whichever the ray happened to hit
+    float cs = max(abs(dot(N, rd)), 0.05), cov = 1.0 - pow(1.0 - coverF(xz, C4, L4, pxa) * k, 1.0 + 0.4 * sqrt(1.0 - cs * cs) / cs);   // seen aslant, the shrubs in front hide the gaps
+    float bush = mix(clamp(above / 0.9, 0.0, 1.0), cov, fk);
     float sk = n2(xz / 3.3 + 0.9);
     vec3 bushC = sk < 0.35 ? vec3(0.05, 0.06, 0.03) : sk < 0.5 ? vec3(0.075, 0.085, 0.05) : sk < 0.65 ? vec3(0.09, 0.075, 0.05) : vec3(0.06, 0.075, 0.055);   // chamise, scrub oak, manzanita, sage
-    bushC *= (0.75 + 0.45 * nE) * mix(0.55, 1.0, smoothstep(0.1, 0.8, above));
+    bushC = mix(bushC, vec3(0.072, 0.075, 0.047), smoothstep(0.15, 0.5, pxa));   // far off, the four together
+    bushC *= (0.75 + 0.45 * nE) * mix(0.55, 1.0, mix(smoothstep(0.1, 0.8, above), 0.85, fk));
     bushC = mix(bushC, mix(vec3(0.05, 0.10, 0.03), vec3(0.09, 0.12, 0.04), nD) * (0.8 + 0.5 * nE), smoothstep(13.0, 8.0, dCreek));   // willows by the creek
     bushC = mix(bushC, vec3(0.16, 0.17, 0.07) * (0.8 + 0.4 * nE), smoothstep(4.6, 3.8, dCreek));                                    // the reeds
     alb = mix(alb, bushC, bush);
@@ -637,7 +654,7 @@ void main(){
     sh *= craftShadow(p, uCraft.xyz, uCraftM, 1.0, spin) * craftShadow(p, uCraft2.xyz, M2, 0.0, 0.0);
     sh *= cloudSh(xz);
     alb = mix(alb, vec3(0.2, 0.155, 0.1) * (0.75 + 0.5 * nE), smoothstep(0.25, 0.9, canopy) * 0.4 * (1.0 - 0.6 * smoothstep(0.5, 0.9, sh)));   // under the crowns: leaf litter and bare earth, the straw showing where the sun gets through
-    float ao = clamp(1.0 - 0.6 * canopy, 0.3, 1.0) * mix(0.75, 1.0, bush) * mix(1.0, 0.75, smoothstep(0.5, 1.5, above) * (1.0 - bush));
+    float ao = clamp(1.0 - 0.6 * canopy, 0.3, 1.0) * mix(0.75, 1.0, bush) * mix(1.0, 0.75, smoothstep(0.5, 1.5, above) * (1.0 - bush) * (1.0 - fk));
     // close up: the grass standing over the ground, blade by blade. The ray is walked down through its top half metre and the
     // first blade it meets is what it sees: dark at their feet, pale at the seed heads, combed by the wind and the downwash.
     // Close up, thin blades in a closed sward (a hash over 1.6 cm cells, stretched up the blade); further out, to some 120 m,

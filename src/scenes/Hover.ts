@@ -65,7 +65,7 @@ export class HoverScene extends Phaser.Scene {
   }
   init(d: { def: LevelDef }) {
     this.def = d.def; this.p = d.def.params as unknown as Scenario;
-    Object.assign(this, { m: undefined, x3: undefined, score: undefined, hf: undefined, ui: undefined, crowns: [], shades: [], cows: [], cowSh: [], props: [], balloons: [], things: [], puffs: [], clouds: [], wisps: [], tx: {}, t: 0, ended: false, endT: -1, msg: '', msgT: -9, said: new Set(), lastTask: '', shakeK: 0, coach: AUTO || save.done[d.def.id] ? 0 : 1, grassT: undefined, grass2: undefined, present: undefined, taskT: -9 });
+    Object.assign(this, { m: undefined, miniFit: undefined, x3: undefined, score: undefined, hf: undefined, ui: undefined, crowns: [], shades: [], cows: [], cowSh: [], props: [], balloons: [], things: [], puffs: [], clouds: [], wisps: [], tx: {}, t: 0, ended: false, endT: -1, msg: '', msgT: -9, said: new Set(), lastTask: '', shakeK: 0, coach: AUTO || save.done[d.def.id] ? 0 : 1, grassT: undefined, grass2: undefined, present: undefined, taskT: -9 });
     // once it has been flown, the hover check after lift-off is short
     if (save.done[d.def.id] && !AUTO) this.p = { ...this.p, hover: { ...this.p.hover, hold: 1.2 } };
     this.best = bests()[d.def.id];
@@ -373,19 +373,50 @@ export class HoverScene extends Phaser.Scene {
     tx.msg.setText(this.msg).setColor(this.msgCol).setAlpha(clamp(2.6 - age, 0, 1)).setScale(1 + Math.max(0, 0.25 - age) * 0.8);
     tx.msg2.setAlpha(clamp(2.6 - age, 0, 1));
   }
+  /** The map's frame: the course (its line, the gates and the mat) fitted to the circle, north up. */
+  private miniFit?: { ox: number; oz: number; s: number };
   private drawMini() {
-    const g = this.mini, m = this.m, p = this.p, cx = 33, cy = 146, R = 27, s = R / 340; g.clear();
-    g.fillStyle(0x0b0e18, 0.55).fillCircle(cx, cy, R + 2); g.lineStyle(0.5, 0xffffff, 0.25).strokeCircle(cx, cy, R + 2);
-    const at = (x: number, z: number): V2 => { const dx = (x + 130) * s, dz = (z + 100) * s, l = Math.hypot(dx, dz); return l > R ? [cx + (dx * R) / l, cy + (dz * R) / l] : [cx + dx, cy + dz]; };
-    const cr = m.land.spec.creek; g.lineStyle(1, 0x5fa0c8, 0.7); for (let i = 0; i + 1 < cr.length; i++) { const [a1, b1] = at(cr[i][0], cr[i][1]), [a2, b2] = at(cr[i + 1][0], cr[i + 1][1]); g.lineBetween(a1, b1, a2, b2); }
-    { const P = m.poles; g.lineStyle(0.8, 0xff5a3a, 0.85);   // the power line: the one thing that ends the flight
-      for (let i = 0; i + 1 < P.length; i++) for (let k = 0; k < 4; k++) { const u0 = k / 4, u1 = (k + 1) / 4, x0 = P[i].x + (P[i + 1].x - P[i].x) * u0, z0 = P[i].z + (P[i + 1].z - P[i].z) * u0, x1 = P[i].x + (P[i + 1].x - P[i].x) * u1, z1 = P[i].z + (P[i + 1].z - P[i].z) * u1;
-        const [a1, b1] = at(x0, z0), [a2, b2] = at(x1, z1); if (Math.hypot(a1 - cx, b1 - cy) < R - 0.5 && Math.hypot(a2 - cx, b2 - cy) < R - 0.5) g.lineBetween(a1, b1, a2, b2); } }
-    const path = m.path(); g.lineStyle(0.5, 0xffffff, 0.3); for (let i = 0; i + 1 < path.length; i++) { const [a1, b1] = at(path[i][0], path[i][1]), [a2, b2] = at(path[i + 1][0], path[i + 1][1]); g.lineBetween(a1, b1, a2, b2); }
-    const [lx, lz] = at(m.land.spec.loneOak[0], m.land.spec.loneOak[1]); g.fillStyle(0x4f7a32, 1).fillCircle(lx, lz, 1.6);
-    p.gates.forEach((q, i) => { const [x, y] = at(q.at[0], q.at[1]), next = i + 1 === m.stage; g.fillStyle(i + 1 < m.stage ? 0x7cff8a : next ? ORANGE : 0xffffff, next ? 0.6 + 0.4 * Math.sin(this.t * 6) : 0.7).fillCircle(x, y, next ? 1.8 : 1.1); });
-    const [mx, mz] = at(p.mat[0], p.mat[1]); g.fillStyle(m.stage > p.gates.length ? ORANGE : 0xd8d8d8, 1).fillRect(mx - 1.4, mz - 1.4, 2.8, 2.8);
-    const [x, y] = at(m.p[0], m.p[2]), h = m.hd; g.fillStyle(0xffffff, 1).fillTriangle(x + Math.sin(h) * 3, y - Math.cos(h) * 3, x + Math.cos(h) * 1.6 - Math.sin(h) * 1.4, y + Math.sin(h) * 1.6 + Math.cos(h) * 1.4, x - Math.cos(h) * 1.6 - Math.sin(h) * 1.4, y - Math.sin(h) * 1.6 + Math.cos(h) * 1.4);
+    const g = this.mini, m = this.m, p = this.p, cx = 33, cy = 146, R = 27; g.clear();
+    g.fillStyle(0x0b0e18, 0.6).fillCircle(cx, cy, R + 2); g.lineStyle(0.5, 0xffffff, 0.25).strokeCircle(cx, cy, R + 2);
+    const path = m.path();
+    if (!this.miniFit) {
+      const pts: V2[] = [...path, ...p.gates.map((q) => q.at), p.mat];
+      const x0 = Math.min(...pts.map((q) => q[0])), x1 = Math.max(...pts.map((q) => q[0])), z0 = Math.min(...pts.map((q) => q[1])), z1 = Math.max(...pts.map((q) => q[1]));
+      const ox = (x0 + x1) / 2, oz = (z0 + z1) / 2, far = Math.max(...pts.map((q) => Math.hypot(q[0] - ox, q[1] - oz)));
+      this.miniFit = { ox, oz, s: (R - 3) / far };
+    }
+    const { ox, oz, s } = this.miniFit;
+    const at = (x: number, z: number): V2 => { const dx = (x - ox) * s, dz = (z - oz) * s, l = Math.hypot(dx, dz); return l > R ? [cx + (dx * R) / l, cy + (dz * R) / l] : [cx + dx, cy + dz]; };
+    const inside = (x: number, z: number) => Math.hypot((x - ox) * s, (z - oz) * s) < R - 0.5;
+    // a line on the land, cut into short pieces, with the pieces off the map left out
+    const line = (pts: V2[]) => { for (let i = 0; i + 1 < pts.length; i++) for (let k = 0; k < 6; k++) {
+      const u0 = k / 6, u1 = (k + 1) / 6, xa = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u0, za = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u0, xb = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u1, zb = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u1;
+      if (inside(xa, za) && inside(xb, zb)) { const [a1, b1] = at(xa, za), [a2, b2] = at(xb, zb); g.lineBetween(a1, b1, a2, b2); } } };
+    g.lineStyle(1, 0x5fa0c8, 0.6); line(m.land.spec.creek);
+    g.lineStyle(0.8, 0xff5a3a, 0.85); line(m.poles.map((q) => [q.x, q.z] as V2));   // the power line: the one thing that ends the flight
+    g.lineStyle(0.5, 0xffffff, 0.3); line(path);
+    const [lx, lz] = at(m.land.spec.loneOak[0], m.land.spec.loneOak[1]); g.fillStyle(0x4f7a32, 0.9).fillCircle(lx, lz, Math.max(1.4, 11 * s));
+    // the gates: a bar across the way through each; the ones flown green, the ones to come white, the next one big and orange
+    // (gate 1 is the next one from the start: on the mat and through the hover check too)
+    const ni = Math.max(1, m.stage), home = ni > p.gates.length, ng = home ? undefined : p.gates[ni - 1], tg = ng ? ng.at : p.mat;
+    const pulse = 0.5 + 0.5 * Math.sin(this.t * 6), live = m.phase !== 'done' && m.phase !== 'fail';
+    const bar = (x: number, y: number, n: V2, half: number) => g.lineBetween(x - n[1] * half, y + n[0] * half, x + n[1] * half, y - n[0] * half);
+    p.gates.forEach((q, i) => { if (q === ng) return; const [x, y] = at(q.at[0], q.at[1]), done = i + 1 < m.stage;
+      g.lineStyle(done ? 0.8 : 1, done ? 0x7cff8a : 0xffffff, done ? 0.55 : 0.85); bar(x, y, gateN(q), 1.7); });
+    const [mx, mz] = at(p.mat[0], p.mat[1]);
+    if (!home) g.lineStyle(0.6, 0xd8d8d8, 0.9).strokeCircle(mx, mz, 1.6).fillStyle(0xd8d8d8, 0.9).fillCircle(mx, mz, 0.55);
+    // the way to the next target: a dashed orange line from the aircraft
+    const [x, y] = at(m.p[0], m.p[2]), [tx, ty] = at(tg[0], tg[1]);
+    if (live) { const d = Math.hypot(tx - x, ty - y), n = Math.floor(d / 2.4), off = (this.t * 3) % 1;
+      g.lineStyle(0.8, ORANGE, 0.9); for (let k = 0; k < n; k++) { const u0 = ((k + off) * 2.4) / d, u1 = Math.min(1, u0 + 1.3 / d); if (u0 < 1) g.lineBetween(x + (tx - x) * u0, y + (ty - y) * u0, x + (tx - x) * u1, y + (ty - y) * u1); } }
+    // the next target: a ring that pulses out round it, and the gate's bar (or the mat) in orange on a dark disc
+    if (live) {
+      g.lineStyle(1, ORANGE, 1 - pulse).strokeCircle(tx, ty, 3.2 + 3.4 * pulse);
+      g.fillStyle(0x0b0e18, 0.75).fillCircle(tx, ty, 3.2).lineStyle(0.6, ORANGE, 1).strokeCircle(tx, ty, 3.2);
+      if (home) g.fillStyle(ORANGE, 1).fillCircle(tx, ty, 1.4);
+      else { g.lineStyle(1.8, ORANGE, 1); bar(tx, ty, gateN(ng!), 2.9); }
+    }
+    const h = m.hd; g.fillStyle(0xffffff, 1).fillTriangle(x + Math.sin(h) * 3, y - Math.cos(h) * 3, x + Math.cos(h) * 1.6 - Math.sin(h) * 1.4, y + Math.sin(h) * 1.6 + Math.cos(h) * 1.4, x - Math.cos(h) * 1.6 - Math.sin(h) * 1.4, y - Math.sin(h) * 1.6 + Math.cos(h) * 1.4);
     g.fillStyle(0xffffff, 0.6).fillTriangle(cx, cy - R - 1, cx - 1.6, cy - R + 2.4, cx + 1.6, cy - R + 2.4);
   }
   /** The line at the top right: the job now, and how to do it. */
@@ -452,6 +483,7 @@ export class HoverScene extends Phaser.Scene {
       }
       case 'miss': snd.deny(); this.say(e.s === 'high' ? 'Too high' : e.s === 'low' ? 'Too low' : 'Too wide', 'Come round and try again', RED); break;
       case 'order': if (this.t - this.msgT > 2) this.say(`Gate ${e.i} first`, this.x3 ? 'The arrows on the ground point to it' : 'The ring round the aircraft points to it', RED); break;
+      case 'check': snd.deny(); this.say('Hover check first', `Hold still between ${p.hover.lo} and ${p.hover.hi} m for ${p.hover.hold} s: then the gates count`, RED); break;
       case 'wrong': snd.deny(); this.say('Wrong way', 'Through it from the other side', RED); break;
       case 'wires': snd.alarm(); this.say('Power line ahead', 'Under the wires, low, or well over them', RED); break;
       case 'under': snd.under(); this.say('Under the wires', '', GREEN); break;
