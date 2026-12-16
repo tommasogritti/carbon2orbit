@@ -33,6 +33,8 @@ export interface Frame {
   exposure: number; flash: number;
   /** The look of the picture: vignette, saturation, split tone, sharpening. Omitted: (0.34, 1.06, 1, 0.35). */
   grade?: [number, number, number, number];
+  /** The temporal filter: the clamp's width (in deviations of the neighbourhood's colours) and the new frame's share. Omitted: (1.35, 0.1). */
+  taa?: [number, number];
   /** The drive's own grade: shadow tint (rgb) and lift, highlight tint (rgb) and the bloom's share. Omitted: the default split tone. */
   tone?: [number[], number[]];
   /** The drive's lens: motion blur (the share of a frame the shutter is open), focus distance (m), depth-of-field strength; 1 for a flat lens (no barrel or fringing: the whiteboard). */
@@ -645,7 +647,7 @@ export class Engine {
     const sb = f.survey && f.survey.bike[0] < 1e5 ? f.survey.bike : f.hover ? f.hover.veh : undefined, pb = this.prevBike;
     let vehD = [0, 0, 0, f.survey || f.hover ? 1 : 0];
     if (sb && pb && !this.reset) { const d = [sb[0] - pb[0], sb[1] - pb[1], sb[2] - pb[2]]; if (Math.hypot(d[0], d[1], d[2]) < 4) vehD = [d[0], d[1], d[2], 1]; }
-    this.use('taa', { uCur: [st.tex, 0], uHist: [h0.tex, 1], uCurRes: [st.w, st.h], uJit: jit, uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uAspect: W / H, uReset: this.reset ? 1 : 0, uVehD: vehD });
+    this.use('taa', { uCur: [st.tex, 0], uHist: [h0.tex, 1], uCurRes: [st.w, st.h], uJit: jit, uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uAspect: W / H, uReset: this.reset ? 1 : 0, uVehD: vehD, uTaaK: f.taa || [1.35, 0.1] });
     this.draw(h1); this.prev = { m, cam: f.cam, eye, tan }; this.prevBike = sb ? [sb[0], sb[1], sb[2]] : undefined; this.reset = false;
     // bloom: down the chain and back up
     let src = h1;

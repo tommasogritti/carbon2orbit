@@ -40,7 +40,7 @@ export interface Scenario {
 }
 export type Phase = 'ground' | 'spin' | 'fly' | 'landed' | 'done' | 'fail';
 export interface Input { fwd: number; turn: number; up: number; down: number; auto: boolean }
-export interface Ev { k: 'spin' | 'lift' | 'hover' | 'gate' | 'miss' | 'hit' | 'hard' | 'wire' | 'warn' | 'low' | 'egg' | 'touch' | 'auto' | 'ceiling' | 'fence' | 'done' | 'fail' | 'order' | 'wrong' | 'wires' | 'under' | 'herd'; s?: string; i?: number }
+export interface Ev { k: 'spin' | 'lift' | 'hover' | 'gate' | 'miss' | 'hit' | 'hard' | 'wire' | 'warn' | 'low' | 'egg' | 'touch' | 'auto' | 'ceiling' | 'fence' | 'done' | 'fail' | 'order' | 'check' | 'wrong' | 'wires' | 'under' | 'herd'; s?: string; i?: number }
 export interface Cow { x: number; z: number; hd: number; v: number; graze: number; run: number; seed: number }
 /** The power line: a pole (x, z) every span along `land.power`, the wires' height at the poles, their sag mid-span. */
 export interface Pole { x: number; z: number }
@@ -313,7 +313,7 @@ export class HoverModel {
       const k = -s0 / (s1 - s0), cx = prev[0] + (this.p[0] - prev[0]) * k, cz = prev[2] + (this.p[2] - prev[2]) * k, cy = prev[1] + (this.p[1] - prev[1]) * k;
       const lat = (cx - g.at[0]) * -nz + (cz - g.at[1]) * nx, alt = cy - this.ground(g.at[0], g.at[1]);
       if (Math.abs(lat) > g.w + 6) continue;   // well wide of it: not an attempt
-      if (i + 1 !== this.stage) { if (i + 1 > this.stage && this.stage >= 1) this.say({ k: 'order', i: this.stage }); continue; }
+      if (i + 1 !== this.stage) { if (this.stage === 0) this.say({ k: 'check' }); else if (i + 1 > this.stage) this.say({ k: 'order', i: this.stage }); continue; }   // before the hover check no gate counts: say so
       const why = Math.abs(lat) > g.w - 0.6 ? 'wide' : alt > g.hi ? 'high' : alt < g.lo ? 'low' : '';
       if (why) { this.missT = this.t; this.lastMiss = why; this.say({ k: 'miss', i, s: why }); continue; }
       this.passed.push(this.flown); this.stage++; this.say({ k: 'gate', i });
