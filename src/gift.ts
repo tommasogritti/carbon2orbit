@@ -8,25 +8,24 @@ import { showCard, toast, hooks, watchAt, TOUCH_SCREEN, SCENE_FOR } from './core
 import { byId, LevelDef } from './content';
 import { openLevel } from './scenes/Map';
 import { music, stopLoops, snd } from './audio';
+import { GIFT_TABLE, carol, COAL, coalFound } from './xmas';
+import { chimneys, SX } from './scenes/ChimneyRun';
 
-/** The presents, in the order Sleigh Stage hands them out (its `deploy` list). `a`: the present with its article, for sentences. */
-export const GIFTS: Record<string, { name: string; a: string; box: string; ribbon: string }> = {
-  pavlova: { name: 'Pavlova', a: 'a pavlova', box: '#f4f1ea', ribbon: '#e8414a' },
-  marmite: { name: 'Marmite', a: 'a jar of Marmite', box: '#e9b23a', ribbon: '#7a3b12' },
-  jandals: { name: 'Jandals', a: 'a pair of jandals', box: '#2f8fd8', ribbon: '#ffd36a' },
-  rutherford: { name: 'Toy Rutherford', a: 'a toy Rutherford engine', box: '#20242e', ribbon: '#ff8a3c' },
-  jersey: { name: 'Jersey', a: 'a woolly jersey', box: '#3f9a5a', ribbon: '#e8414a' },
-  socks: { name: 'Socks', a: 'a pair of socks', box: '#c8102e', ribbon: '#ffffff' },
-};
+/** The presents by their id in a link (the table and its order are in xmas.ts). */
+export const GIFTS: Record<string, (typeof GIFT_TABLE)[number]> = Object.fromEntries([...GIFT_TABLE, COAL].map((g) => [g.id, g])); // the coal always opens; it is offered once found
 export const MSG_MAX = 90, FROM_MAX = 20;
-export interface Gift { v: 1; g: string; m: string; f: string; s: number }
+export interface Gift { v: 1; g: string; m: string; f: string; s: number; /** who it is for (optional) */ t?: string; /** the sender's Chimney Run: which chimneys rang, as base64url bits */ c?: string }
 
 /** Control characters and the bidirectional overrides that can make text read differently from what was typed. */
-const clean = (s: unknown, max: number) => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const clean = (s: unknown, max: number) => Array.from((typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, ' ').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim()).slice(0, max).join('').trim(); // by code point, so an emoji is never cut in half
 const b64url = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
 
-export function encodeGift(g: Gift) { return b64url(JSON.stringify({ v: 1, g: g.g, m: clean(g.m, MSG_MAX), f: clean(g.f, FROM_MAX), s: g.s })); }
+export function encodeGift(g: Gift) { const t = clean(g.t, FROM_MAX), c = typeof g.c === 'string' && CAROL.test(g.c) ? g.c : ''; return b64url(JSON.stringify({ v: 1, g: g.g, m: clean(g.m, MSG_MAX), f: clean(g.f, FROM_MAX), s: g.s, ...(t ? { t } : {}), ...(c ? { c } : {}) })); }
+const CAROL = /^[A-Za-z0-9_-]{8}$/;
+/** A Chimney Run's hits as 8 base64url characters (48 bits, the first 43 used), and back. */
+export const carolBits = (hits: boolean[]) => { const b = new Uint8Array(6); hits.forEach((h, i) => { if (h && i < 48) b[i >> 3] |= 1 << (i & 7); }); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_'); };
+const carolHits = (c: string, n: number) => { const b = Uint8Array.from(atob(c.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0)); return Array.from({ length: n }, (_, i) => !!(b[i >> 3] & (1 << (i & 7)))); };
 /** The gift in a link's fragment, or undefined if there is none or it does not read as one. */
 export function decodeGift(hash: string): Gift | undefined {
   const m = /(?:^#|&)gift=([A-Za-z0-9_-]{1,800})(?:&|$)/.exec(hash);
@@ -35,7 +34,7 @@ export function decodeGift(hash: string): Gift | undefined {
     const o = JSON.parse(unb64url(m[1]));
     if (!o || o.v !== 1 || typeof o.g !== 'string' || !Object.prototype.hasOwnProperty.call(GIFTS, o.g)) return undefined;
     const s = Math.round(Number(o.s));
-    return { v: 1, g: o.g, m: clean(o.m, MSG_MAX), f: clean(o.f, FROM_MAX), s: s >= 1 && s <= 3 ? s : 1 };
+    return { v: 1, g: o.g, m: clean(o.m, MSG_MAX), f: clean(o.f, FROM_MAX), s: s >= 1 && s <= 3 ? s : 1, t: clean(o.t, FROM_MAX), c: typeof o.c === 'string' && CAROL.test(o.c) ? o.c : undefined };
   } catch { return undefined; }
 }
 export const giftUrl = (g: Gift) => `${location.origin}${location.pathname}#gift=${encodeGift(g)}`;
@@ -58,7 +57,7 @@ const sleigh = () => byId('sleigh-stage');
 /** The level as the recipient watches it: the one present aboard, flown by the bot. */
 function giftDef(g: Gift): LevelDef {
   const d = sleigh(), act = d.params.then; // the launch is the level's second act
-  return { ...d, mechanic: act.mechanic, how: act.how, _gift: g, params: { ...act.params, payload: GIFTS[g.g].name + ' · a present', deploy: [GIFTS[g.g].name + ' · for you'], sail: undefined, sailNote: undefined } };
+  return { ...d, mechanic: act.mechanic, how: act.how, _gift: g, params: { ...act.params, payload: GIFTS[g.g].name + ' · a present', deploy: [GIFTS[g.g].name + ' · for ' + (g.t || 'you')], sail: undefined, sailNote: undefined, then: undefined } }; // the watched launch is the whole show: no third act
 }
 const clearHash = () => history.replaceState(null, '', location.pathname + location.search);
 let skipBtn: HTMLButtonElement | undefined;
@@ -66,13 +65,16 @@ const dropSkip = () => { skipBtn?.remove(); skipBtn = undefined; };
 
 /** Someone opened a gift link: say who it is from, then fly it to them. A click first, so the sound can start. */
 export function receiveGift(scene: Phaser.Scene, g: Gift) {
-  showCard(`<div class="kicker"><span class="badge k-holiday">HOLIDAY SPECIAL</span>A PRESENT IS ON ITS WAY</div><h1><span class="gift-from"></span> launched you something</h1><p>It is going up on an Electron from Launch Complex 1, Māhia, and the kick stage will hand it to you in orbit. Watch it fly, or skip straight to the unwrapping.</p><p class="src">Carbon to Orbit is an unofficial fan game: nothing in this special happened.</p>`,
+  showCard(`<div class="kicker"><span class="badge k-holiday">HOLIDAY SPECIAL</span>A PRESENT IS ON ITS WAY</div><h1><span class="gift-to"></span><span class="gift-from"></span> launched you something</h1><p>It is going up on an Electron from Launch Complex 1, Māhia, and the kick stage will hand it to you in orbit. Watch it fly, or skip straight to the unwrapping.</p><p class="src">Carbon to Orbit is an unofficial fan game: nothing in this special happened.</p>`,
     [{ label: 'Watch the launch', fn: () => watchGift(scene, g) }, { label: 'Skip to the present', alt: true, fn: () => giftArrived(scene, g) }]);
   document.querySelector('#overlay .gift-from')!.textContent = g.f || 'Someone';
+  document.querySelector('#overlay .gift-to')!.textContent = g.t ? `${g.t}, ` : '';
 }
 function watchGift(scene: Phaser.Scene, g: Gift) {
-  watchAt(4); // the bot flies it at ×4: about a minute to orbit
+  watchAt(8); // the bot flies the climb at ×8, about half a minute; the launch drops to ×1 for the deploy (Launch.deployStart)
   scene.scene.start(SCENE_FOR.launch, { def: giftDef(g) });
+  // however the launch is left (the present arriving, the skip button, Esc to the map), the speed, the button and the link go with it
+  scene.scene.get(SCENE_FOR.launch).events.once('shutdown', () => { watchAt(0); dropSkip(); clearHash(); });
   dropSkip();
   skipBtn = document.createElement('button');
   skipBtn.id = 'gift-skip'; skipBtn.textContent = 'Skip to the present ⏭';
@@ -82,29 +84,53 @@ function watchGift(scene: Phaser.Scene, g: Gift) {
 
 /** The present arrives (the bot has flown it, or the skip button was pressed): unwrap it, with the message. */
 export function giftArrived(scene: Phaser.Scene, g: Gift) {
-  watchAt(0); dropSkip(); stopLoops(); music.stop(0.3); snd.win();
+  watchAt(0); dropSkip(); stopLoops(); music.stop(0.3); snd.sleigh();
   const gift = GIFTS[g.g];
-  showCard(`<div class="gift"><img src="${presentPic(g.g)}" alt="A wrapped present"><div><div class="kicker"><span class="badge k-holiday">HOLIDAY SPECIAL</span>DELIVERED FROM ORBIT</div><h1>${gift.a[0].toUpperCase() + gift.a.slice(1)}, for you</h1><p class="gift-msg"></p><p class="src">From <span class="gift-from"></span> · flown with ${'★'.repeat(g.s)}${'☆'.repeat(3 - g.s)}</p></div></div><p class="src">A present from Carbon to Orbit's holiday special, an unofficial fan game. Nothing in the special happened; the facts on its cards did.</p>`,
-    [{ label: 'Send one back', fn: () => { clearHash(); scene.scene.start('Map', { title: false }); scene.game.events.once('poststep', () => openLevel(scene.game.scene.getScene('Map'), sleigh())); } },
+  showCard(`<div class="gift"><button class="gift-box" aria-label="Tap the present to unwrap it"><img src="${presentPic(g.g)}" alt="A wrapped present"><span class="gift-taps">TAP TO UNWRAP · 3</span></button><div class="gift-inside"><div class="kicker"><span class="badge k-holiday">HOLIDAY SPECIAL</span>DELIVERED FROM ORBIT</div><h1>${gift.a[0].toUpperCase() + gift.a.slice(1)}, for <span class="gift-to"></span></h1>${g.g === 'coal' ? '<p class="src">Pure carbon. In this game, that is the highest compliment.</p>' : ''}<p class="gift-msg"></p><p class="src">From <span class="gift-from"></span> · flown with ${'★'.repeat(g.s)}${'☆'.repeat(3 - g.s)}</p>${g.c ? '<div class="gift-carol"><p class="src carol-line"></p><div class="carol-dots"></div><button class="alt carol-play">▶ Play their carol</button></div>' : ''}</div></div><p class="src">A present from Carbon to Orbit's holiday special, an unofficial fan game. Nothing in the special happened; the facts on its cards did. Delivered by four reindeer and one sheep.</p>`,
+    [...(g.c ? [{ label: `Out-ring ${g.f || 'them'}: play the Chimney Run`, fn: () => { // the last act alone, with their score to beat
+      clearHash(); const d = sleigh(), n3 = d.params.then.params.then, k = carolHits(g.c!, chimneys().length).filter(Boolean).length;
+      scene.scene.start('ChimneyRun', { def: { ...d, mechanic: n3.mechanic, how: n3.how, params: n3.params, _rival: { n: g.f || 'them', k } } });
+    } }] : []),
+    { label: 'Send one back', alt: !!g.c, fn: () => { clearHash(); scene.scene.start('Map', { title: false }); scene.game.events.once('poststep', () => openLevel(scene.game.scene.getScene('Map'), sleigh())); } },
       { label: 'Play the game', alt: true, fn: () => { clearHash(); scene.scene.start('Title'); } }]);
   const msg = document.querySelector('#overlay .gift-msg')!, from = document.querySelector('#overlay .gift-from')!;
   msg.textContent = g.m ? `“${g.m}”` : 'No message: just the present.';
   from.textContent = g.f || 'someone';
+  document.querySelector('#overlay .gift-to')!.textContent = g.t || 'you';
+  // the unwrapping: three taps shake the box, the third takes the lid off
+  const o = document.getElementById('overlay')!, box = o.querySelector<HTMLButtonElement>('.gift-box')!, taps = o.querySelector('.gift-taps')!, card = o.querySelector('.card')!;
+  let n = 3; card.classList.add('wrapped');
+  box.onclick = () => {
+    if (n <= 0) return; n--; box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); snd.cracker();
+    if (n > 0) taps.textContent = `TAP TO UNWRAP · ${n}`; else { taps.textContent = ''; card.classList.remove('wrapped'); box.classList.add('open'); snd.carol(); }
+  };
+  // the sender's carol, as they played it on the Chimney Run
+  if (g.c) {
+    const cs = chimneys(), hits = carolHits(g.c, cs.length), k = hits.filter(Boolean).length;
+    o.querySelector('.carol-line')!.textContent = `${g.f || 'They'} rang ${k} of ${cs.length} chimneys on the way to you.`;
+    o.querySelector('.carol-dots')!.innerHTML = hits.map((h) => `<i class="${h ? 'on' : ''}"></i>`).join('');
+    o.querySelector<HTMLButtonElement>('.carol-play')!.onclick = () => playCarol(hits);
+  }
 }
+
+/** A carol as played on the Chimney Run: the rung notes as bells, the missed ones as silence. */
+function playCarol(hits: boolean[]) { const cs = chimneys(), t0 = cs[0].s; cs.forEach((c, i) => { if (hits[i]) for (const [off, m] of c.notes) snd.bell(m, 1, (c.s - t0 + off) * SX); }); }
 
 /** After Sleigh Stage: pick a present, write a message, and share the link. */
 export function sendGiftCard(scene: Phaser.Scene, stars: number, back: () => void) {
-  const st: Gift = { v: 1, g: 'pavlova', m: '', f: '', s: Math.max(1, Math.min(3, stars || 1)) };
-  const chips = Object.entries(GIFTS).map(([id, g]) => `<button class="pick gift-pick${id === st.g ? ' on' : ''}" data-g="${id}" aria-pressed="${id === st.g}"><img src="${presentPic(id)}" alt=""><b>${g.name}</b></button>`).join('');
-  showCard(`<div class="kicker"><span class="badge k-holiday">HOLIDAY SPECIAL</span>SEND A PRESENT</div><h1>Launch one to someone</h1><p>Pick a present and write a message. You get a link: whoever opens it watches the present fly from Māhia and unwrap with your message.</p><div class="gift-picks">${chips}</div><p class="lb-name"><label>Message <input id="gift-m" maxlength="${MSG_MAX}" autocomplete="off" placeholder="Meri Kirihimete!"></label></p><p class="lb-name"><label>From <input id="gift-f" maxlength="${FROM_MAX}" autocomplete="off" placeholder="your name (optional)"></label></p><p class="src">Anyone with the link can read the message. It is kept in the link itself: nothing is sent to us.</p>`,
+  const st: Gift = { v: 1, g: carol.coal && coalFound() ? 'coal' : 'pavlova', m: '', f: '', s: Math.max(1, Math.min(3, stars || 1)), c: carol.hits ? carolBits(carol.hits) : undefined };
+  const chips = Object.entries(GIFTS).filter(([id]) => id !== 'coal' || coalFound()).map(([id, g]) => `<button class="pick gift-pick${id === st.g ? ' on' : ''}" data-g="${id}" aria-pressed="${id === st.g}"><img src="${presentPic(id)}" alt=""><b>${g.name}</b></button>`).join('');
+  showCard(`<div class="kicker"><span class="badge k-holiday">HOLIDAY SPECIAL</span>SEND A PRESENT</div><h1>Launch one to someone</h1><p>Pick a present and write a message. You get a link: whoever opens it watches the present fly from Māhia and unwrap with your message.</p>${carol.hits ? `<div class="gift-carol"><p class="src">Your carol goes with it: you rang ${carol.hits.filter(Boolean).length} of ${carol.hits.length} chimneys.</p><div class="carol-dots">${carol.hits.map((h) => `<i class="${h ? 'on' : ''}"></i>`).join('')}</div><button class="alt carol-play">▶ Hear your carol</button></div>` : ''}<div class="gift-picks">${chips}</div><p class="lb-name"><label>To <input id="gift-t" maxlength="${FROM_MAX}" autocomplete="off" placeholder="their name (optional)"></label></p><p class="lb-name"><label>Message <input id="gift-m" maxlength="${MSG_MAX}" autocomplete="off" placeholder="Meri Kirihimete!"></label></p><p class="lb-name"><label>From <input id="gift-f" maxlength="${FROM_MAX}" autocomplete="off" placeholder="your name (optional)"></label></p><p class="src">Anyone with the link can read the message. It is kept in the link itself: nothing is sent to us.</p>`,
     [{ label: 'Share the link', fn: () => shareGift(scene, st, back) }, { label: 'Back to map', alt: true, fn: back }]);
   const o = document.getElementById('overlay')!;
   o.querySelectorAll<HTMLButtonElement>('.gift-pick').forEach((b) => b.addEventListener('click', () => {
     st.g = b.dataset.g!; snd.select();
     o.querySelectorAll<HTMLButtonElement>('.gift-pick').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
   }));
+  const hits = carol.hits; if (hits) o.querySelector<HTMLButtonElement>('.carol-play')!.onclick = () => playCarol(hits);
   o.querySelector<HTMLInputElement>('#gift-m')!.addEventListener('input', (e) => { st.m = (e.target as HTMLInputElement).value; });
   o.querySelector<HTMLInputElement>('#gift-f')!.addEventListener('input', (e) => { st.f = (e.target as HTMLInputElement).value; });
+  o.querySelector<HTMLInputElement>('#gift-t')!.addEventListener('input', (e) => { st.t = (e.target as HTMLInputElement).value; });
 }
 async function shareGift(scene: Phaser.Scene, g: Gift, back: () => void) {
   const url = giftUrl(g), text = `I launched you ${GIFTS[g.g].a} to orbit 🎁🚀`;
@@ -121,6 +147,8 @@ async function shareGift(scene: Phaser.Scene, g: Gift, back: () => void) {
 hooks.giftArrived = giftArrived;
 hooks.sendGift = sendGiftCard;
 /** On boot: the gift in the link, if it has one; the title screen then opens on its card (Title.create). A link that does not read as a gift is cleared, and the game starts as if there were none. */
+// a gift link pasted into a tab that already has the game open: start again from it
+window.addEventListener('hashchange', () => { if (decodeGift(location.hash)) location.reload(); });
 export function giftAtBoot() {
   const g = decodeGift(location.hash);
   if (!g && /gift=/.test(location.hash)) clearHash();

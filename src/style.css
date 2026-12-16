@@ -211,3 +211,23 @@ body.touch.tray #gfx { right: 148px; } body.touch.tray #track { right: 186px; } 
 .card .lb-name input#gift-m, .card .lb-name input#gift-f, .card .lb-name input#gift-url { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 0; }
 #gift-skip { position: absolute; right: 12px; bottom: 12px; z-index: 4; font: 700 14px "Chakra Petch", system-ui, sans-serif; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,.3); background: rgba(12,15,26,.85); color: #ffd36a; cursor: pointer; }
 @media (max-width: 560px) { .card .gift { flex-direction: column; } }
+/* The holiday special's cards: a candy-cane border, a deep green, and snow falling behind the text */
+.card:has(.k-holiday) { position: relative; background: linear-gradient(180deg, #17302a, #0f1f1a); border: 6px solid transparent; border-image: repeating-linear-gradient(45deg, #d8202a 0 10px, #fff 10px 20px) 6; }
+.card:has(.k-holiday)::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(1.6px 1.6px at 12% 20%, #fff 50%, transparent 51%), radial-gradient(2px 2px at 38% 70%, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 64% 35%, #fff 50%, transparent 51%), radial-gradient(2.2px 2.2px at 86% 80%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 74% 10%, #fff 50%, transparent 51%);
+  background-size: 220px 220px; animation: card-snow 9s linear infinite; }
+@keyframes card-snow { from { background-position: 0 0; } to { background-position: 40px 220px; } }
+@media (prefers-reduced-motion: reduce) { .card:has(.k-holiday)::before { animation: none; } }
+.card .joke { font-style: italic; color: #ffe7a8; }
+.card button.gift-box { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.card button.gift-box:focus-visible { outline: 2px solid #ffd36a; border-radius: 8px; }
+.card .gift-taps { font: 700 12px "Chakra Petch", system-ui, sans-serif; letter-spacing: .08em; color: #ffd36a; }
+.card button.gift-box.shake img { animation: gift-shake .2s ease-in-out 2; }
+.card button.gift-box.open img { animation: gift-open .5s ease-out forwards; }
+@keyframes gift-shake { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+@keyframes gift-open { 0% { transform: scale(1); } 40% { transform: scale(1.15) translateY(-6px); } 100% { transform: scale(1); } }
+.card.wrapped .gift-msg, .card.wrapped .gift-carol { visibility: hidden; }
+.card .gift-msg { background: #e8d8b0; color: #3a2418; padding: 8px 12px; border-radius: 4px; transform: rotate(-2deg); display: inline-block; }
+.card .carol-dots { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 8px; }
+.card .carol-dots i { width: 7px; height: 7px; border-radius: 50%; background: #4a5068; }
+.card .carol-dots i.on { background: #ffd36a; box-shadow: 0 0 4px #ffd36a; }

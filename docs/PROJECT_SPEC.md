@@ -361,6 +361,7 @@ Launch control is written for players who know the vocabulary. It is a real (if 
   ground: [x0: number, x1: number, row: number][];   // solid spans; gaps are pits
   plats: [x: number, row: number, w: number][];      // floating platforms
   parts: [x: number, row: number, name: string, texture?: string][];   // collectibles, all required to finish; a texture of its own, or the plain 'part'
+  partsLabel?: string;                     // what the HUD calls the collectibles ('PARTS' unless given; Sleigh Stage: 'PRESENTS')
   melt?: { part: string; secs: number; label: string; say: string; soft: string; firm: string };   // a part that melts once carried: reach the goal within secs, or the level is capped at two stars (Sleigh Stage's pavlova)
   hazards: number[];                       // ground tiles that send you back to the last safe spot
   sheep: number[];                         // patrolling animals: knock-back, no damage

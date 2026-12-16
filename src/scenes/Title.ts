@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { W, H, T, just, img, cam, hotkeys, overlayOpen, free, xgOn } from '../core';
+import { snowfall } from '../xmas';
+import { sleighTexture } from '../xmasOrbit';
+import { W, H, T, just, img, cam, hotkeys, overlayOpen, free, xgOn, TOUCH_SCREEN } from '../core';
 import { freePlay, openLevel } from './Map';
 import { SEASONAL, inSeason } from '../content';
 import { receiveGift, Gift } from '../gift';
@@ -23,7 +25,7 @@ export class TitleScene extends Phaser.Scene {
   create(data?: { gift?: Gift }) {
     cam(this); this.t = 0; this.leaving = false;
     this.hf = this.rocket = this.flame = this.smoke = this.body = this.tags = this.wait = undefined; // Phaser keeps the scene between starts: nothing of the last picture (G from HD to XG) may be left
-    stopLoops(); music.play('map');
+    stopLoops(); music.play(SEASONAL.some((d) => inSeason(d)) ? 'xmas' : 'map'); // in December, Jingle Bells
     this.x3 = xgOn() && !Title3D.broken ? this.make3d() : undefined;
     if (!this.x3) this.world(); else { this.night(); this.star(); }
     this.words();
@@ -100,11 +102,18 @@ export class TitleScene extends Phaser.Scene {
     // in its month, a holiday special has a way in from here, so a new player need not walk the map to reach it
     const special = SEASONAL.find((d) => inSeason(d));
     if (special) {
+      snowfall(this, 50, 20);
       const open = () => { if (!overlayOpen()) { snd.select(); openLevel(this, special); } };
-      const s = T(this, W / 2, 162, `HOLIDAY SPECIAL: ${special.title.toUpperCase()} · PRESS X`, '#ffd36a', 6.2, '700').setOrigin(0.5).setLetterSpacing(0.6).setShadow(0, 1, '#000000', 4).setInteractive({ useHandCursor: true });
+      const s = T(this, W / 2, 162, `HOLIDAY SPECIAL: ${special.title.toUpperCase()} · ${TOUCH_SCREEN ? 'TAP HERE' : 'PRESS X'}`, '#ffd36a', 6.2, '700').setOrigin(0.5).setLetterSpacing(0.6).setShadow(0, 1, '#000000', 4).setInteractive({ useHandCursor: true });
       s.on('pointerdown', open);
       this.tweens.add({ targets: s, scale: 1.05, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       hotkeys.KeyX = open;
+      // how long until Christmas, by the player's own calendar
+      const day = new Date().getDate(), left = 25 - day;
+      T(this, W / 2, 20, left > 1 ? `${left} SLEEPS TO CHRISTMAS` : left === 1 ? '1 SLEEP TO CHRISTMAS' : left === 0 ? 'MERRY CHRISTMAS!' : 'STILL CHRISTMAS UNTIL THE 31ST', left === 0 ? '#ffd36a' : '#ff8a8a', 5.4, '700').setOrigin(0.5).setLetterSpacing(0.6).setShadow(0, 1, '#000000', 3);
+      // and Father Christmas crosses the top of the sky now and then, clear of the lines that say what the game is
+      const fc = this.add.image(-160, -14, sleighTexture(this)).setOrigin(0).setScale(0.32).setDepth(2);
+      this.tweens.add({ targets: fc, x: { from: -160, to: W + 20 }, y: { from: -14, to: -16 }, duration: 14000, repeat: -1, repeatDelay: 9000, delay: 2500, onRepeat: () => snd.sleigh(), onStart: () => snd.sleigh() });
     }
     hotkeys.KeyL = () => showBoard();
     hotkeys.KeyC = () => showCredits(this.game);

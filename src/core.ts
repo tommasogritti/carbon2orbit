@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { byId, CHARACTERS } from './content';
+import { byId, CHARACTERS, XMAS_JOKES } from './content';
 import { speedFactor, levelPoints } from '../leaderboard/src/rules.js';
 import type { LevelDef } from './content';
 import { D, S, UI, BUSTS } from './art';
@@ -44,7 +44,7 @@ export function patchImg(id: string) {
 }
 export const W = 320;
 export const H = 180;
-export const SCENE_FOR: Record<string, string> = { platform: 'Platform', launch: 'Launch', hotfire: 'Hotfire', 'heli-catch': 'Heli', 'orbit-raise': 'OrbitRaise', sprint: 'Sprint', 'fault-finder': 'FaultFinder', splashdown: 'Splashdown', cruise: 'Cruise', 'countdown-race': 'CountdownRace', ride: 'Ride', 'orbit-ops': 'OrbitOps', 'dual-count': 'DualCount', 'arc-lab': 'ArcLab', 'edit-bay': 'EditBay', 'slot-finder': 'SlotFinder', 'hat-trick': 'HatTrick', 'fit-out': 'FitOut', sandbar: 'Sandbar', 'chill-down': 'ChillDown', descent: 'Descent', catch: 'Catch', drive: 'Drive', whiteboard: 'Whiteboard', 'road-trip': 'RoadTrip', pursuit: 'Pursuit', eyes: 'Eyes', hover: 'Hover', resonance: 'Resonance', grain: 'Grain', survey: 'Survey' };
+export const SCENE_FOR: Record<string, string> = { platform: 'Platform', launch: 'Launch', hotfire: 'Hotfire', 'heli-catch': 'Heli', 'orbit-raise': 'OrbitRaise', sprint: 'Sprint', 'fault-finder': 'FaultFinder', splashdown: 'Splashdown', cruise: 'Cruise', 'countdown-race': 'CountdownRace', ride: 'Ride', 'orbit-ops': 'OrbitOps', 'dual-count': 'DualCount', 'arc-lab': 'ArcLab', 'edit-bay': 'EditBay', 'slot-finder': 'SlotFinder', 'hat-trick': 'HatTrick', 'fit-out': 'FitOut', sandbar: 'Sandbar', 'chill-down': 'ChillDown', descent: 'Descent', catch: 'Catch', drive: 'Drive', whiteboard: 'Whiteboard', 'road-trip': 'RoadTrip', pursuit: 'Pursuit', eyes: 'Eyes', hover: 'Hover', resonance: 'Resonance', grain: 'Grain', survey: 'Survey', 'chimney-run': 'ChimneyRun' };
 export const FONT = UI;
 
 export const plain = (s: string) => s;
@@ -454,6 +454,9 @@ export function who(s: Phaser.Scene, def: LevelDef, x: number, y: number, young 
 /** What src/gift.ts plugs into the end of a level, so that core does not import it: the unwrapping at the end of a watched gift, and the send card after a holiday special that offers one (`params.gifts`). */
 export const hooks: { giftArrived?: (scene: Phaser.Scene, g: NonNullable<LevelDef['_gift']>) => void; sendGift?: (scene: Phaser.Scene, stars: number, back: () => void) => void } = {};
 /** Shared end-of-level flow: save, show the result card, return to the map. */
+/** A cracker joke from the crew elf, a different one each card. */
+let jokeN = Math.floor(Math.random() * 100);
+const xmasJoke = () => `<p class="joke">🎉 The elf pulls a cracker: “${XMAS_JOKES[jokeN++ % XMAS_JOKES.length]}”</p>`;
 export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean; stars?: number; title: string; text: string; egg?: boolean; egg2?: boolean; secret?: boolean }) {
   // A level can be told in several acts: `params.then` names the next mechanic and its params. A successful act hands
   // over to the next one with a short card in between; stars are the worst of the acts, and nothing is saved until the last.
@@ -465,11 +468,11 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
     const go = () => scene.scene.start(SCENE_FOR[nxt.mechanic], { def: d2 });
     (window as any).__g2o.act = { id: def.id, title: r.title, stars: r.stars };
     if (new URLSearchParams(location.search).has('auto')) return void scene.time.delayedCall(300, go);
-    return showCard(`<div class="kicker">${def.title.toUpperCase()} · NEXT ACT</div><h1>${r.title}</h1><p>${r.text}</p>${nxt.intro ? `<p class="fact">${nxt.intro}</p>` : ''}${nxt.how ? `<p class="how">How to play: ${nxt.how}</p>` : ''}`, [{ label: 'Continue', fn: go }]);
+    return showCard(`<div class="kicker">${def.season ? '<span class="badge k-holiday">HOLIDAY SPECIAL</span>' : ''}${def.title.toUpperCase()} · NEXT ACT</div><h1>${r.title}</h1><p>${r.text}</p>${def.season ? xmasJoke() : ''}${nxt.intro ? `<p class="fact">${nxt.intro}</p>` : ''}${nxt.how ? `<p class="how">How to play: ${nxt.how}</p>` : ''}`, [{ label: 'Continue', fn: go }]);
   }
   if (r.success && def._stars !== undefined) r = { ...r, stars: Math.min(def._stars, r.stars || 1), egg: r.egg || def._egg };
   if (!DEV) count(r.success ? 'finish' : 'fail', def.id, { free: free.on, gfx: levelGfx ?? gfxMode() }, r.success ? r.stars || 1 : 0);
-  stopLoops(); music.stop(0.3); if (r.success) snd.win(); else snd.lose();
+  stopLoops(); music.stop(0.3); if (r.success) (def.season ? snd.carol : snd.win)(); else snd.lose();
   // points for the level: stars × 100, scaled by the average game speed it was played at; the best run is kept
   const avg = runAverage(), factor = speedFactor(avg) as number, earned = r.success ? (levelPoints(r.stars || 1, avg) as number) : 0;
   run.frames = 0; run.steps = 0;
@@ -485,7 +488,7 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
   if (r.egg2 && def.egg2 && keepEgg) save.eggs[def.id + '+2'] = true;
   const fresh = !!(scored && r.success && r.secret && def.unlocks && !save.unlocks[def.unlocks]);
   if (scored && r.success && r.secret && def.unlocks) save.unlocks[def.unlocks] = true;
-  if (scored) { save.at = def.id; persist(); } else free.at = def.id;
+  if (scored) { if (!def.season) save.at = def.id; persist(); } else free.at = def.id; // a holiday special's node can be hidden: the marker stays where it was
   const stars = r.success ? `<div class="stars">${'★'.repeat(r.stars || 1)}${'☆'.repeat(3 - (r.stars || 1))}</div>` : '';
   const eggFound = keepEgg ? save.eggs[def.id] : r.egg;
   const egg2Found = scored ? save.eggs[def.id + '+2'] : r.egg2, both = def.egg && def.egg2;
@@ -493,11 +496,12 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
     + (def.egg2 ? (egg2Found ? `<p class="fact"><b>Easter egg found:</b> ${def.egg2}</p>` : `<p class="src">There is ${both ? 'another' : 'an'} easter egg hidden in this level…</p>`) : '');
   const bonus = def.unlocks && scored ? byId(def.unlocks) : undefined; // in free play every secret is already on the map
   const secret = !bonus ? '' : save.unlocks[bonus.id] ? `<p class="fact unlock"><b>${fresh ? 'Secret unlocked' : 'Secret found'}:</b> “${bonus.title}” is now on the map, branching off this node.</p>` : `<p class="src">${def.params?.secretHint || 'A blueprint is hidden somewhere in this level. You will need a power-up to reach it.'}</p>`;
-  const html = `${r.success ? patchImg(def.id) : ''}<div class="kicker">${def.title.toUpperCase()} · ${r.success ? 'MISSION SUCCESS' : 'ANOMALY'}</div><h1>${r.title}</h1>${stars}<p>${r.text}</p>${r.success ? `<p class="fact"><b>What really happened:</b> ${def.after}</p>` : ''}${speedLine}${r.success ? watchLink(def) : ''}${egg}${r.success ? secret : ''}`;
+  const html = `${r.success ? patchImg(def.id) : ''}<div class="kicker">${def.season ? '<span class="badge k-holiday">HOLIDAY SPECIAL</span>' : ''}${def.title.toUpperCase()} · ${r.success ? 'MISSION SUCCESS' : 'ANOMALY'}</div><h1>${r.title}</h1>${stars}<p>${r.text}</p>${def.season && r.success ? `${def.params?.then === undefined && def._stars !== undefined ? '<p class="src">The stars are the fewest of the three acts.</p>' : ''}${xmasJoke()}` : ''}${r.success ? `<p class="fact"><b>What really happened:</b> ${def.after}</p>` : ''}${speedLine}${r.success ? watchLink(def) : ''}${egg}${r.success ? secret : ''}`;
   const back = () => scene.scene.start('Map', { title: false }); // without data Phaser reuses the boot data and the title card comes back
   const retry = () => scene.scene.start(scene.scene.key, { def });
-  const send = r.success && def.params?.gifts && hooks.sendGift ? [{ label: 'Send a present', fn: () => hooks.sendGift!(scene, r.stars || 1, back) }] : [];
-  showCard(html, r.success ? [...send, { label: 'Back to map', fn: back, alt: !!send.length }, { label: 'Play again', fn: retry, alt: true }] : [{ label: 'Try again', fn: retry }, { label: 'Back to map', fn: back, alt: true }]);
+  const again = def.season && def.mechanic === 'chimney-run' ? 'Play the Chimney Run again' : 'Play again';
+  const send = r.success && def.params?.gifts && hooks.sendGift ? [{ label: def.mechanic === 'chimney-run' ? 'Send a present · with your carol' : 'Send a present', fn: () => hooks.sendGift!(scene, r.stars || 1, back) }] : [];
+  showCard(html, r.success ? [...send, { label: 'Back to map', fn: back, alt: !!send.length }, { label: again, fn: retry, alt: true }] : [{ label: 'Try again', fn: retry }, { label: 'Back to map', fn: back, alt: true }]);
   (window as any).__g2o.last = { id: def.id, ...r };
   setTimeout(() => (window as any).__g2o.recStop?.(), 2200); // dev recorder, if running: leave room for the jingle
 }

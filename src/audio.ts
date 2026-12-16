@@ -254,6 +254,39 @@ export const snd = {
   clank: () => { [1740, 2310, 3120].forEach((f) => tone({ f, dur: 0.5, type: 'sine', vol: 0.07 })); noise({ dur: 0.05, vol: 0.3, type: 'highpass', f: 3500 }); tone({ f: 190, to: 110, dur: 0.2, type: 'triangle', vol: 0.2 }); },
   powerdown: () => { tone({ f: 620, to: 60, dur: 1.1, type: 'sawtooth', vol: 0.14, lp: 1500 }); },
   tick: () => tone({ f: 1400, dur: 0.05, type: 'sine', vol: 0.08 }),
+  // the holiday special
+  /** Sleigh bells shaken for about a second. */
+  sleigh: () => { const c = ac(); for (let i = 0; i < 9; i++) sleighBells(c.currentTime + 0.02 + i * 0.11 + Math.random() * 0.02, i % 2 ? 1.6 : 2.6, sfxBus); },
+  /** "Ho ho ho": three falling growls, a buzz through two vowel resonances (about 500 and 900 Hz), with bells. */
+  hoho: () => {
+    const c = ac();
+    for (let i = 0; i < 3; i++) {
+      const t = c.currentTime + 0.05 + i * 0.32, o = c.createOscillator(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain(), mix = c.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(150 - i * 8, t); o.frequency.exponentialRampToValueAtTime(105 - i * 8, t + 0.26);
+      f1.type = 'bandpass'; f1.frequency.value = 520; f1.Q.value = 6; f2.type = 'bandpass'; f2.frequency.value = 880; f2.Q.value = 7; mix.gain.value = 1;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.1, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(f1).connect(mix); o.connect(f2).connect(mix); mix.connect(g).connect(sfxBus); o.start(t); o.stop(t + 0.32);
+      noise({ dur: 0.08, vol: 0.05, type: 'bandpass', f: 1800, q: 1, at: 0.05 + i * 0.32 }); // the "h"
+    }
+    snd.sleigh();
+  },
+  /** A note of a carol on a church bell: the Chimney Run's chimneys ring the tune. */
+  /** A light bell, one oscillator: for runs of many notes at once (the Chimney Run's replay). */
+  kick: (v = 1) => tone({ f: 110, to: 45, dur: 0.12, type: 'sine', vol: 0.2 * v, bus: musicBus }), // a soft bass drum, for when the band is in full swing
+  ting: (m: number, v = 1, at = 0) => tone({ f: hz(m), dur: 0.7, type: 'sine', vol: 0.1 * v, a: 0.003, bus: musicBus, at }),
+  bell: (m: number, v = 1, at = 0) => { const f = hz(m); tone({ f, dur: 1.6, type: 'sine', vol: 0.15 * v, a: 0.003, bus: musicBus, at }); tone({ f: f * 2.01, dur: 0.7, type: 'sine', vol: 0.05 * v, a: 0.002, bus: musicBus, at }); tone({ f: f * 3.0, dur: 0.3, type: 'sine', vol: 0.025 * v, a: 0.002, bus: musicBus, at }); tone({ f: f * 0.5, dur: 0.9, type: 'triangle', vol: 0.05 * v, bus: musicBus, at }); },
+  /** The backing under the Chimney Run, played from its own clock: a shake of sleigh bells, and a bass note. */
+  jing: (v = 1) => sleighBells(ac().currentTime + 0.005, v, musicBus),
+  bass: (m: number) => { tone({ f: hz(m), dur: 0.9, type: 'triangle', vol: 0.22, lp: 700, bus: musicBus }); tone({ f: hz(m + 12), dur: 1.8, type: 'sine', vol: 0.035, bus: musicBus, a: 0.08 }); },
+  /** A Christmas cracker pulled: a sharp snap and a little paper rustle. */
+  cracker: () => { noise({ dur: 0.05, vol: 0.5, type: 'highpass', f: 1200, a: 0.001 }); tone({ f: 2400, to: 300, dur: 0.06, type: 'square', vol: 0.06, lp: 4000 }); noise({ dur: 0.4, vol: 0.05, type: 'bandpass', f: 3500, q: 0.8, at: 0.05 }); },
+  /** "We Wish You a Merry Christmas" (English, traditional), its first lines on bells, for a delivery. */
+  carol: () => {
+    const q = 0.26, notes: [number, number][] = [[67, 1], [72, 1], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5], [69, 1], [69, 1], [69, 1], [74, 1], [74, 0.5], [76, 0.5], [74, 0.5], [72, 0.5], [71, 1], [67, 1], [67, 1], [76, 1], [76, 0.5], [77, 0.5], [76, 0.5], [74, 0.5], [72, 1], [69, 1], [67, 0.5], [67, 0.5], [69, 1], [74, 1], [71, 1], [72, 3]];
+    let at = 0;
+    for (const [m, d] of notes) { const f = hz(m + 12); tone({ f, dur: Math.max(0.5, d * q * 2.4), type: 'sine', vol: 0.12, at, bus: musicBus, a: 0.004 }); tone({ f: f * 2.01, dur: 0.4, type: 'sine', vol: 0.03, at, bus: musicBus }); at += d * q; }
+    tone({ f: hz(48), dur: 1.6, vol: 0.18, at: at - 3 * q, bus: musicBus });
+  },
   // results
   win: () => {
     [72, 76, 79, 84].forEach((m, i) => tone({ f: hz(m), dur: 0.22, vol: 0.16, at: i * 0.1, bus: musicBus }));
@@ -427,8 +460,22 @@ interface Song {
   bell?: boolean; // play the lead as bells
   layers?: Partial<Record<'drums' | 'arp' | 'lead', number>>; // minimum intensity for a layer to sound
   pad?: number;
+  jingle?: string; // 16 steps of sleigh bells, 'x' a shake and 'o' a soft one
 }
 const _ = null;
+/** Jingle Bells (James Lord Pierpont, 1857), the chorus in G, as [midi, sixteenths]: the holiday special's song, and the Chimney Run's chimneys. */
+export const JINGLE_BELLS: [number, number][] = [[83, 4], [83, 4], [83, 8], [83, 4], [83, 4], [83, 8], [83, 4], [86, 4], [79, 6], [81, 2], [83, 16],
+  [84, 4], [84, 4], [84, 6], [84, 2], [84, 4], [83, 4], [83, 4], [83, 2], [83, 2], [83, 4], [81, 4], [81, 4], [83, 4], [81, 8], [86, 8],
+  [83, 4], [83, 4], [83, 8], [83, 4], [83, 4], [83, 8], [83, 4], [86, 4], [79, 6], [81, 2], [83, 16],
+  [84, 4], [84, 4], [84, 6], [84, 2], [84, 4], [83, 4], [83, 4], [83, 2], [83, 2], [86, 4], [86, 4], [84, 4], [81, 4], [79, 16]];
+/** Its chords, a bar each: [root (bass octave), ...intervals]. */
+export const JINGLE_CHORDS = [[43, 4, 7], [43, 4, 7], [43, 4, 7], [43, 4, 7], [48, 4, 7], [43, 4, 7], [45, 4, 7, 10], [50, 4, 7, 10], [43, 4, 7], [43, 4, 7], [43, 4, 7], [43, 4, 7], [48, 4, 7], [43, 4, 7], [50, 4, 7, 10], [43, 4, 7]];
+/** A tune written as [midi, sixteenths] one after another (0: a rest), cut into the bars `lead` wants. */
+function tune(...notes: [number, number][]): Note[][] {
+  const bars: Note[][] = []; let at = 0;
+  for (const [m, len] of notes) { const b = Math.floor(at / 16); (bars[b] ||= []); if (m) bars[b].push([at % 16, m, len]); at += len; }
+  return bars;
+}
 const SONGS: Record<string, Song> = {
   // World map: bright, adventurous, C major
   map: {
@@ -568,6 +615,36 @@ const SONGS: Record<string, Song> = {
     arp: [_, _, _, _, 2, _, _, _, _, _, 3, _, _, _, 1, _],
     lead: [[[0, 79, 8], [8, 88, 8]], [[4, 84, 10]], [[0, 81, 8], [8, 88, 8]], [[4, 86, 12]]],
   },
+  // The holiday special (Sleigh Stage): public-domain carols, as melodies only.
+  // Jingle Bells (James Lord Pierpont, 1857), the chorus, in G: Act 1, the title in December, the Chimney Run.
+  xmas: {
+    name: 'xmas', bpm: 118, pad: 0.8, bell: true, jingle: 'x.o.x.o.x.o.x.oo',
+    chords: JINGLE_CHORDS,
+    bass: [0, _, _, _, 7, _, _, _, 0, _, _, _, 7, _, _, _],
+    arp: [_, _, 1, _, _, _, 2, _, _, _, 1, _, _, _, 2, _],
+    drums: { k: 'x.......x.......', s: '....x.......x...', h: '..x...x...x...x.' },
+    lead: tune(...JINGLE_BELLS),
+  },
+  // Deck the Halls (Welsh, 16th century), in C, with drums under it: the Christmas launch.
+  'xmas-launch': {
+    name: 'xmas-launch', bpm: 132, pad: 0.9, layers: { drums: 1, arp: 1, lead: 0 }, jingle: 'x.x.x.x.x.x.x.x.',
+    chords: [[48, 4, 7], [48, 4, 7], [41, 4, 7], [43, 4, 7, 10], [48, 4, 7], [48, 4, 7], [41, 4, 7], [43, 4, 7, 10], [43, 4, 7], [43, 4, 7], [50, 4, 7], [43, 4, 7], [48, 4, 7], [48, 4, 7], [41, 4, 7], [43, 4, 7, 10]],
+    bass: [0, _, 0, _, 7, _, 0, _, 0, _, 0, _, 7, _, 12, _],
+    arp: [0, 2, 1, 2, 0, 2, 1, 2, 0, 2, 1, 2, 0, 2, 3, 2],
+    drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.' },
+    lead: tune([79, 6], [77, 2], [76, 4], [74, 4], [72, 4], [74, 4], [76, 4], [72, 4], [74, 2], [76, 2], [77, 2], [74, 2], [76, 6], [74, 2], [72, 4], [71, 4], [72, 8],
+      [79, 6], [77, 2], [76, 4], [74, 4], [72, 4], [74, 4], [76, 4], [72, 4], [74, 2], [76, 2], [77, 2], [74, 2], [76, 6], [74, 2], [72, 4], [71, 4], [72, 8],
+      [74, 6], [76, 2], [77, 4], [74, 4], [76, 6], [77, 2], [79, 4], [74, 4], [76, 2], [78, 2], [79, 4], [81, 2], [83, 2], [84, 4], [83, 4], [81, 4], [79, 8],
+      [79, 6], [77, 2], [76, 4], [74, 4], [72, 4], [74, 4], [76, 4], [72, 4], [81, 2], [81, 2], [81, 2], [81, 2], [79, 6], [77, 2], [76, 4], [74, 4], [72, 8]),
+  },
+  // Joy to the World (Lowell Mason's tune, 1839), slow, on bells: orbit, and the presents going down.
+  'xmas-space': {
+    name: 'xmas-space', bpm: 76, pad: 1.5, bell: true, jingle: 'o.......o.......',
+    chords: [[48, 4, 7, 11], [41, 4, 7], [43, 4, 7], [48, 4, 7]],
+    bass: [0, _, _, _, _, _, _, _, 7, _, _, _, _, _, _, _],
+    arp: [_, _, _, _, 2, _, _, _, _, _, 3, _, _, _, 1, _],
+    lead: tune([84, 6], [83, 2], [81, 6], [79, 2], [77, 4], [76, 4], [74, 4], [72, 4], [79, 2], [81, 6], [81, 2], [83, 6], [83, 2], [84, 14]),
+  },
 };
 /** A song that has been set up to play: the default score's, or the current soundtrack's tune of the same name. */
 interface Cued { name: string; bpm: number; steps: number; play(step: number, t: number, spb: number): void }
@@ -624,6 +701,13 @@ function drum(kind: 'k' | 's' | 'h', t: number, bus: AudioNode) {
   else { f.type = 'highpass'; f.frequency.value = 7500; g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04); }
   s.connect(f).connect(g).connect(bus); s.start(t, Math.random()); s.stop(t + 0.2);
 }
+/** A shake of sleigh bells: a bright noise tick and a few small bells, slightly out of tune with each other. */
+function sleighBells(t: number, v: number, bus: AudioNode) {
+  const c = ac(), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = noiseBuf; s.loop = true;
+  f.type = 'highpass'; f.frequency.value = 6500; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05 * v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  s.connect(f).connect(g).connect(bus); s.start(t, Math.random()); s.stop(t + 0.12);
+  for (const fr of [2630, 3490, 4210]) voice('sine', fr * (0.99 + Math.random() * 0.02), t + Math.random() * 0.012, 0.16, 0.012 * v, bus);
+}
 /** One sixteenth of the default score. */
 function classicStep(song: Song, step: number, t: number, spb: number, bus: AudioNode) {
   const bar = Math.floor(step / 16) % song.chords.length, s = step % 16, [root, ...iv] = song.chords[bar];
@@ -632,6 +716,7 @@ function classicStep(song: Song, step: number, t: number, spb: number, bus: Audi
   if (s === 0) for (const m of [root + 12, ...iv.map((i) => root + 12 + i)]) voicePad(hz(m + 12), t, spb * 16, 0.022 * (song.pad ?? 1), bus);
   const b = song.bass[s]; if (b !== null && b !== undefined) voice('triangle', hz(root + b), t, spb * 2.2, 0.26, bus, 700);
   const a = song.arp?.[s]; if (a !== null && a !== undefined && on('arp')) voice(song.bell ? 'sine' : 'square', hz(tones[a % tones.length] + 12), t, song.bell ? 1.2 : spb * 1.6, song.bell ? 0.05 : 0.045, bus, song.bell ? undefined : 2400);
+  const j = song.jingle?.[s]; if (j === 'x' || j === 'o') sleighBells(t, j === 'x' ? 1 : 0.5, bus);
   if (song.drums && on('drums')) { if (song.drums.k[s] === 'x') drum('k', t, bus); if (song.drums.s[s] === 'x') drum('s', t, bus); if (song.drums.h[s] === 'x') drum('h', t, bus); }
   if (on('lead')) for (const [ls, m, len] of song.lead?.[bar % (song.lead?.length || 1)] || []) if (ls === s) {
     if (song.bell) { voice('sine', hz(m), t, 2.4, 0.11, bus); voice('sine', hz(m) * 2.01, t, 1.2, 0.025, bus); }

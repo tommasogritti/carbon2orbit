@@ -10,19 +10,27 @@ type C = CanvasRenderingContext2D;
 /** Where to draw: the context's width and height, art scale, the Earth on the orbit picture, and the radius an altitude (km) is drawn at. */
 export interface OrbitView { w: number; h: number; k: number; earth: [number, number, number]; rd: (km: number) => number }
 interface Fall { name: string; box: string; rib: string; t0: number; th0: number; km0: number; landed: boolean }
+/** Where a present let go off the commanded line ends up: the gift cam says so. */
+const ROOF = ' · on the roof';
 
-const SLOTS = [0.1, 0.42, 0.26, 0.58, 0.74, 0.9]; // where across the frame each present comes down
+const SLOTS = [0.1, 0.42, 0.26, 0.58, 0.74, 0.9], HZ = 0.4; // where across the frame each present comes down; the horizon, down the frame // where across the frame each present comes down
 const SANTA_S = 9, FALL_S = 4.2, CAM_S = 7.4, FALL_CAM = 3.4, WORDS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT'];
 const ease = (u: number) => u * u * (3 - 2 * u), clamp01 = (u: number) => Math.max(0, Math.min(1, u)), sstep = (a: number, b: number, x: number) => ease(clamp01((x - a) / (b - a)));
 const rnd = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 export class XmasOrbit {
-  t = 0; santa = -1; cam = -1; dir = 1; falls: Fall[] = []; chutes = 0;
+  t = 0; santa = -1; cam = -1; dir = 1; falls: Fall[] = []; chutes = 0; rushed: boolean[] = [];
   constructor(public names: string[]) {}
   /** A present has left the stage: where it was on the orbit picture (angle, km up). */
-  release(i: number, th: number, km: number) { const [box, rib] = wrapOf(this.names[i]); this.falls.push({ name: this.names[i], box, rib, t0: this.t, th0: th, km0: km, landed: false }); }
+  release(i: number, th: number, km: number, rushed = false) { this.rushed[i] = rushed; const [box, rib] = wrapOf(this.names[i]); this.falls.push({ name: this.names[i], box, rib, t0: this.t, th0: th, km0: km, landed: false }); }
   startSanta() { this.santa = this.t; }
+  waved = -1;
+  /** The player waved: Father Christmas loops the loop, calls out and showers stars. True if he was there to see it. */
+  wave() { const u = (this.t - this.santa) / SANTA_S; if (this.santa < 0 || u < 0.08 || u > 0.85 || this.waved >= 0) return false; this.waved = this.t; return true; }
   startCam() { if (this.cam < 0) this.cam = this.t; }
+  get camLive() { return this.cam >= 0 && !this.camDone(); }
+  /** Cut the gift cam short (the player pressed to skip, two seconds in). */
+  skipCam() { if (this.camLive && this.t - this.cam > 2) this.cam = this.t - CAM_S; }
   camDone() { return this.cam >= 0 && this.t - this.cam >= CAM_S; }
   /** Father Christmas or a falling present still on the orbit picture: the gift cam waits for them. */
   get skyBusy() { return (this.santa >= 0 && this.t - this.santa < SANTA_S) || this.falls.some((f) => this.t - f.t0 < FALL_S + 0.2); }
@@ -42,48 +50,72 @@ export class XmasOrbit {
       if (u < 1) gift(c, x, y, k * 4.2 * (1 - 0.4 * u), f.box, f.rib, u * 6);
       else { const a = 1 - (u - 1) / 0.12; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = a; glowDot(c, x, y, k * 4 * (1.6 - a), '255,230,170'); c.restore(); }
     }
-    if (this.santa >= 0) { const u = (this.t - this.santa) / SANTA_S; if (u < 1) sleigh(c, v.w * (-0.3 + 1.6 * u), v.h * (0.27 + 0.03 * Math.sin(u * 9)), k * 0.8, this.t); }
+    if (this.santa >= 0) {
+      const u = (this.t - this.santa) / SANTA_S, wv = this.waved >= 0 ? clamp01((this.t - this.waved) / 1.6) : 0, lp = Math.sin(wv * Math.PI * 2) * (wv > 0 && wv < 1 ? 1 : 0);
+      const x = v.w * (-0.3 + 1.6 * u) - (wv > 0 && wv < 1 ? Math.sin(wv * Math.PI * 2) * v.w * 0.05 : 0), y = v.h * ((v.k > 1 ? 0.27 : 0.34) + 0.03 * Math.sin(u * 9)) + (wv > 0 && wv < 1 ? (1 - Math.cos(wv * Math.PI * 2)) * v.h * 0.07 : 0); // the loop dips, clear of the captions above
+      if (u < 1) {
+        if (this.waved >= 0) { // a shower of stars where he looped, and his greeting
+          const st = this.t - this.waved; c.save(); c.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < 40; i++) { const r = rnd(i + 7), a = r() * 6.28, d = st * (20 + r() * 60) * k, al = Math.max(0, 1 - st / 2.2); c.globalAlpha = al; glowDot(c, x + Math.cos(a) * d, y + Math.sin(a) * d + st * st * 8 * k, k * (1 + r() * 1.5), ['255,90,90', '120,255,140', '255,220,120', '140,190,255'][i % 4]); }
+          c.restore(); label(c, 'HO HO HO! MERRY CHRISTMAS!', x + 10 * k, y + 22 * k, k * 5, Math.min(1, st * 3) * (1 - sstep(2.6, 3.2, st)), '#ffe98a', 'center');
+          label(c, '…baa.', x + 10 * k, y + 29 * k, k * 3.6, sstep(0.9, 1.1, st) * (1 - sstep(2.6, 3.2, st)), '#cfd6ea', 'center'); // the fifth reindeer
+        }
+        c.save(); c.translate(x, y); c.rotate(-lp * 0.5); sleigh(c, 0, 0, k * 0.8, this.t, true); c.restore();
+      }
+    }
   }
 
-  /** The gift cam: every present coming down through the air, glowing, and then its parachute. Full screen, over everything. */
-  drawCam(c: C, w: number, h: number, k: number) {
-    if (this.cam < 0 || this.camDone()) return;
-    const t = this.t - this.cam, n = this.names.length, a = sstep(0, 0.35, t) * (1 - sstep(CAM_S - 0.45, CAM_S, t)), r = rnd(5);
-    c.save(); c.globalAlpha = a;
-    let shake = 0; for (let i = 0; i < n; i++) { const u = (t - camStart(i, n)) / FALL_CAM; shake = Math.max(shake, u > 0.3 && u < 0.8 ? 1 - Math.abs(u - 0.5) * 2.5 : 0); }
-    c.translate((Math.random() - 0.5) * k * 0.9 * shake, (Math.random() - 0.5) * k * 0.9 * shake);
-    // space, the night side of the Earth with its towns lit, the thin blue line of the air
-    const sky = c.createLinearGradient(0, 0, 0, h * 0.6); sky.addColorStop(0, '#010309'); sky.addColorStop(1, '#0b1636'); c.fillStyle = sky; c.fillRect(-w, -h, w * 3, h * 3);
+  private bd?: { key: string; cv: HTMLCanvasElement };
+  /** The gift cam's still backdrop (space, the night side with its towns, the line of the air), drawn once at the context's resolution. */
+  private backdrop(w: number, h: number, k: number, px: number) {
+    const key = `${w}|${h}|${k}|${px}`; if (this.bd?.key === key) return this.bd.cv;
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(w * px); cv.height = Math.ceil(h * px);
+    const c = cv.getContext('2d')!, r = rnd(5); c.setTransform(px, 0, 0, px, 0, 0);
+    const sky = c.createLinearGradient(0, 0, 0, h * 0.6); sky.addColorStop(0, '#010309'); sky.addColorStop(1, '#0b1636'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
     for (let i = 0; i < 120; i++) { c.fillStyle = `rgba(255,255,255,${0.25 + r() * 0.6})`; c.fillRect(r() * w, r() * h * 0.55, k * 0.25, k * 0.25); }
-    const ER = w * 3.2, ex = w * 0.5, ey = h * 0.56 + ER, hy = (x: number) => ey - Math.sqrt(Math.max(0, ER * ER - (x - ex) ** 2));
+    const ER = w * 3.2, ex = w * 0.5, ey = h * HZ + ER, hy = (x: number) => ey - Math.sqrt(Math.max(0, ER * ER - (x - ex) ** 2));
     c.fillStyle = '#04080f'; c.beginPath(); c.arc(ex, ey, ER, 0, Math.PI * 2); c.fill();
     c.save(); c.beginPath(); c.arc(ex, ey, ER, 0, Math.PI * 2); c.clip();
     for (let i = 0; i < 260; i++) { const x = r() * w, d = r() ** 1.6, y = hy(x) + h * 0.015 + d * (h - hy(x)), s = k * (0.15 + d * 0.5); c.fillStyle = `rgba(255,${190 + r() * 50},${110 + r() * 60},${0.35 + r() * 0.55})`; c.fillRect(x, y, s * (1 + r() * 2), s); }
-    const sea = c.createLinearGradient(0, h * 0.56, 0, h); sea.addColorStop(0, 'rgba(40,70,130,.35)'); sea.addColorStop(0.3, 'rgba(10,20,40,0)'); c.fillStyle = sea; c.fillRect(0, 0, w, h);
+    const sea = c.createLinearGradient(0, h * HZ, 0, h); sea.addColorStop(0, 'rgba(40,70,130,.35)'); sea.addColorStop(0.3, 'rgba(10,20,40,0)'); c.fillStyle = sea; c.fillRect(0, 0, w, h);
     c.restore();
     c.save(); c.globalCompositeOperation = 'lighter';
     for (const [wd, col, off] of [[h * 0.05, 'rgba(60,130,255,.22)', 0], [h * 0.016, 'rgba(120,190,255,.55)', 0], [h * 0.006, 'rgba(110,255,150,.35)', h * 0.022]] as [number, string, number][]) { c.strokeStyle = col; c.lineWidth = wd; c.beginPath(); c.arc(ex, ey, ER + off, Math.PI * 1.25, Math.PI * 1.75); c.stroke(); }
     c.restore();
+    this.bd = { key, cv }; return cv;
+  }
+  /** The gift cam: every present coming down through the air, glowing, and then its parachute. Full screen, over everything. */
+  drawCam(c: C, w: number, h: number, k: number, hint = '') {
+    if (this.cam < 0 || this.camDone()) return;
+    const t = this.t - this.cam, n = this.names.length, a = sstep(0, 0.35, t) * (1 - sstep(CAM_S - 0.45, CAM_S, t));
+    c.save(); c.globalAlpha = a;
+    let shake = 0; for (let i = 0; i < n; i++) { const u = (t - camStart(i, n)) / FALL_CAM; shake = Math.max(shake, u > 0.3 && u < 0.8 ? 1 - Math.abs(u - 0.5) * 2.5 : 0); }
+    c.translate((Math.random() - 0.5) * k * 0.9 * shake, (Math.random() - 0.5) * k * 0.9 * shake);
+    // space, the night side of the Earth with its towns lit, the thin blue line of the air
+    c.fillStyle = '#010309'; c.fillRect(-w, -h, w * 3, h * 3);
+    c.drawImage(this.backdrop(w, h, k, c.getTransform().a), 0, 0, w, h);
     // the presents, staggered, each in its own sheath of fire, and then its parachute
     for (let i = 0; i < n; i++) {
       const u = (t - camStart(i, n)) / FALL_CAM; if (u < 0) continue;
-      const [box, rib] = wrapOf(this.names[i]), j = i % 4, p0 = [w * (1.12 - 0.05 * j), h * (-0.12 + 0.06 * (i % 3))], p1 = [w * (n > 1 ? SLOTS[i % SLOTS.length] : 0.45), h * (0.8 + 0.035 * (i % 3))];
+      const [box, rib] = wrapOf(this.names[i]), j = i % 4, p0 = [w * (1.12 - 0.05 * j), h * (-0.12 + 0.06 * (i % 3))], p1 = [w * (n > 1 ? SLOTS[i % SLOTS.length] : 0.5), h * (n > 1 ? 0.66 + 0.05 * (i % 3) : 0.62)];
       const at = (uu: number) => { const e = 1 - Math.pow(1 - clamp01(uu), 1.8); return [p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e]; }; // fast out of space, then slowed by the air
-      const fall = Math.min(u, 0.86), [x, y] = at(fall), [xb, yb] = at(fall - 0.03), heat = sstep(0.22, 0.38, u) * (1 - sstep(0.66, 0.84, u)), sz = k * (8 + (i % 3) * 2) * (1 - 0.35 * fall);
+      const fall = Math.min(u, 0.86), [x, y] = at(fall), [xb, yb] = at(fall - 0.03), heat = sstep(0.26, 0.42, u) * (1 - sstep(0.68, 0.84, u)), sz = k * (n > 1 ? 12 + (i % 3) * 2.5 : 22) * (1 - 0.3 * fall);
       if (u < 0.86) { if (heat > 0.01) plasma(c, x, y, x - xb, y - yb, heat, sz / 3.2); gift(c, x, y, sz, box, rib, i * 1.3 + u * 2); if (heat > 0.3) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = (heat - 0.3) * 0.8; gift(c, x, y, sz, '#ff8a3c', '#ffd36a', i * 1.3 + u * 2); c.restore(); } }
-      else { const d = u - 0.86, cxx = x - d * k * 6, cyy = y + d * k * 4; chute(c, cxx, cyy, sz, Math.min(1, d * 6)); gift(c, cxx, cyy, sz, box, rib, Math.sin(this.t * 2 + i) * 0.15); const left = cxx > w * 0.8; label(c, this.names[i], cxx + (left ? -sz * 1.1 : sz * 1.1), cyy - sz * 0.2, k * 3.6, Math.min(1, d * 4), '#ffffff', left ? 'right' : 'left'); }
+      else { const d = u - 0.86, cxx = x - d * k * 6, cyy = y + d * k * 4; chute(c, cxx, cyy, sz, Math.min(1, d * 6)); gift(c, cxx, cyy, sz, box, rib, Math.sin(this.t * 2 + i) * 0.15); const under = cxx > w * 0.8, px = k * (n > 1 ? 4.6 : 6); // near the right edge the label goes under its present, so it runs into nobody's
+        label(c, this.names[i] + (this.rushed[i] ? ROOF : ''), under ? Math.min(cxx, w * 0.97 - px * 5) : cxx + sz * 0.9, under ? cyy + sz * 0.85 : cyy - sz * 0.2, px, Math.min(1, d * 4), this.rushed[i] ? '#ffb36a' : '#ffffff', under ? 'center' : 'left'); }
     }
     // the camera's own frame: bars, a recording light, and what this is
     c.fillStyle = '#000'; c.fillRect(-w, -h, w * 3, h + h * 0.085); c.fillRect(-w, h * 0.915, w * 3, h);
     c.fillStyle = Math.floor(this.t * 2) % 2 ? '#ff3b30' : 'rgba(255,59,48,.35)'; c.beginPath(); c.arc(w * 0.04, h * 0.042, k * 1.6, 0, 7); c.fill();
     label(c, 'GIFT CAM · RE-ENTRY', w * 0.04 + k * 3.2, h * 0.042, k * 3.8, 1, '#ffffff');
     label(c, n > 1 ? `${WORDS[n - 1] || n} PRESENTS, ON THEIR WAY DOWN` : 'YOUR PRESENT, ON ITS WAY DOWN', w * 0.5, h * 0.042, k * 4.6, 1, '#ffe98a', 'center');
-    label(c, 'Wrapped in heat-shield paper. Mind the chimneys.', w * 0.5, h * 0.958, k * 3.8, sstep(1.4, 2, t), '#cfd6ea', 'center');
+    if (hint) label(c, hint, w * 0.96, h * 0.042, k * 3.4, sstep(2, 2.4, t), '#aab4d4', 'right');
+    label(c, this.names.length > 1 ? 'Wrapped in heat-shield paper. Next: the last mile, by sleigh.' : 'Wrapped in heat-shield paper. Mind the chimneys.', w * 0.5, h * 0.958, k * 3.8, sstep(1.4, 2, t), '#cfd6ea', 'center');
     c.restore();
   }
 }
 /** When the gift cam picks up present i of n, s. */
-const camStart = (i: number, n: number) => 0.35 + i * Math.min(0.55, 2.4 / Math.max(1, n));
+const camStart = (i: number, n: number) => 0.35 + i * Math.min(0.55, 2.9 / Math.max(1, n));
 
 function glowDot(c: C, x: number, y: number, r: number, rgb: string) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb},.95)`); g.addColorStop(0.35, `rgba(${rgb},.4)`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
 /** A body coming into the air at (x, y), moving along (vx, vy): a bow of white-hot gas in front, a long tail of fire behind, sparks. */
@@ -122,11 +154,22 @@ function label(c: C, s: string, x: number, y: number, px: number, a: number, col
  * Father Christmas on his sleigh, four reindeer in front, going left to right at (x, y): the art is about 80 units long,
  * drawn `k` big. Folklore, nobody real; no named reindeer and no red nose.
  */
-function sleigh(c: C, x: number, y: number, k: number, t: number) {
+export function sleigh(c: C, x: number, y: number, k: number, t: number, sheep = false) {
   const OUT = '#0b0c12', ln = (x0: number, y0: number, x1: number, y1: number, col: string, wd: number) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.strokeStyle = col; c.lineWidth = wd; c.stroke(); };
   const ell = (ex: number, ey: number, rx: number, ry: number, fill: string, rot = 0) => { c.beginPath(); c.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); c.strokeStyle = OUT; c.lineWidth = 0.35; c.stroke(); };
   c.save(); c.translate(x, y); c.scale(k, k); c.lineCap = 'round'; c.lineJoin = 'round';
   c.save(); c.globalCompositeOperation = 'lighter'; glowDot(c, 22, -4, 46, '255,214,150'); for (let i = 0; i < 18; i++) { const a = 1 - i / 18; c.globalAlpha = a; glowDot(c, -16 - i * 3.4, 5 + Math.sin(t * 3 + i * 0.8) * 1.6, 1.6 + a * 1.2, '255,226,140'); } c.restore();
+  // a sheep in felt antlers, out in front: it got aboard in Act 1 and nobody checked (drawn where a fifth reindeer would be)
+  if (sheep) {
+    const dx = 22 + 4 * 12, dy = -2 + Math.sin(t * 9 + 4.4) * 1.4, ph = t * 11 + 1.7 + 3.6; ln(10, -4, dx - 4, dy, '#d8b04a', 0.3);
+    c.save(); c.translate(dx, dy);
+    for (const [lx, sg] of [[-2.8, 1], [-1.6, -1], [1.8, -1], [3, 1]] as [number, number][]) { const a = Math.sin(ph * (sg > 0 ? 1 : 1.3)) * 0.9 * sg; ln(lx, 1.6, lx + Math.sin(a) * 3.4, 1.6 + Math.cos(a) * 3.4, '#22201e', 0.9); }
+    ell(0, 0, 5.2, 3.2, '#f1ece0'); for (const [wx, wy] of [[-3, -1.6], [-0.6, -2.4], [2, -1.8], [-2, 1.4], [1.4, 1.6]]) ell(wx, wy, 1.4, 1.1, '#f7f3ea');
+    ell(5.6, -2.4, 1.8, 1.3, '#22201e', 0.3); c.fillStyle = '#ffffff'; c.fillRect(6.2, -3, 0.5, 0.5);
+    c.save(); c.translate(5.2, -3.4); c.rotate(0.25); for (const [x0, y0, x1, y1] of [[0, 0, -1.2, -3.4], [-1.2, -3.4, -2.4, -4.4], [-0.8, -2.2, 0.4, -3.4], [0.8, 0, 1.4, -3.2], [1.4, -3.2, 2.6, -3.8]]) ln(x0, y0, x1, y1, '#8a5a2a', 0.55); c.restore();
+    c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(4.6, -0.6, 0.55, 0, 7); c.fill();
+    c.restore();
+  }
   // reindeer, galloping: the back one first so the front ones are on top
   for (let i = 3; i >= 0; i--) {
     const dx = 22 + i * 12, dy = -3 + Math.sin(t * 9 + i * 1.1) * 1.2, ph = t * 11 + i * 0.9;
@@ -153,4 +196,10 @@ function sleigh(c: C, x: number, y: number, k: number, t: number) {
   ln(-8, 4, -8, 7, '#d8b04a', 0.7); ln(5, 4, 5, 7, '#d8b04a', 0.7);
   c.beginPath(); c.moveTo(-14, 7); c.lineTo(10, 7); c.quadraticCurveTo(16, 7, 15.4, 2.4); c.quadraticCurveTo(15, 0.6, 13.6, 1.6); c.strokeStyle = '#d8b04a'; c.lineWidth = 1.2; c.stroke();
   c.restore();
+}
+
+/** Father Christmas's sleigh as a texture (made once), for the title and the map to fly across. Returns its key. */
+export function sleighTexture(scene: Phaser.Scene) {
+  if (!scene.textures.exists('xmas_fly_sleigh')) { const tx = scene.textures.createCanvas('xmas_fly_sleigh', 160 * 2, 70 * 2)!; tx.context.setTransform(2, 0, 0, 2, 0, 0); sleigh(tx.context as any, 60, 40, 0.8, 0.4, true); tx.refresh(); }
+  return 'xmas_fly_sleigh';
 }

@@ -4,7 +4,7 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'hover' | 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
+  mechanic?: 'hover' | 'chimney-run' | 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
   parent?: string; // bonus nodes only: the map node they branch from
   season?: number; // holiday specials (SEASONAL): the month, 1–12, in which the node is on the map
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
@@ -1228,7 +1228,7 @@ export const SEASONAL: LevelDef[] = [
     id: 'sleigh-stage', kind: 'platform', mechanic: 'platform', status: 'flown', parent: 'its-business-time', season: 12, hero: 'elf', role: 'Launch crew · Christmas Eve',
     title: 'Sleigh Stage', date: '2026-12-24', place: 'LC-1, Māhia · a holiday special', map: { x: 275, y: 255 },
     intro: 'A holiday special: nothing in it happened, though the facts on the cards did. It is Christmas Eve on the Māhia Peninsula, and in Aotearoa that means summer: a long warm evening, the pōhutukawa red along the cliffs, a barbecue going at the gate. Tonight the kick stage is the sleigh. First get the presents down the coast and into it; then fly them to orbit and hand out every one.',
-    how: 'Arrows to run, Space to jump. Collect the five presents and get them to the sleigh at the far end. Pick up the pavlova last: in this heat it goes soft 15 seconds after you lift it, and a soft pavlova costs a star. Jump on gulls and rams to see them off; the sheep just bump you. Don’t fall in the sea. Three stars: no falls, a firm pavlova, and the sleigh reached inside 75 seconds.',
+    how: 'Arrows to run, Space to jump. Collect the five presents and get them to the sleigh at the far end. The pavlova is halfway along, and in this heat it goes soft 10 seconds after you lift it: from there, run for the sleigh and pick up the rest on the way. A soft pavlova costs a star. Jump on gulls and rams to see them off; the sheep just bump you. Don’t fall in the sea. Three stars: no falls, a firm pavlova, and the sleigh reached inside 75 seconds.',
     fact: 'The pōhutukawa flowers in December, which is why New Zealanders call it their Christmas tree. Electron has launched in December before: its tenth flight, “Running Out Of Fingers”, lifted off from Māhia on 6 December 2019.',
     after: 'Nothing: Electron has never carried presents, and Curie, the kick stage’s engine, has never pulled a sleigh. The rest is true. Christmas in New Zealand falls in summer, and Launch Complex 1 stands at the tip of the Māhia Peninsula, on the east coast of the North Island. A kick stage really does hand out its payloads one at a time, each in its own direction, as on “It’s Business Time” in November 2018. The pavlova is named after the ballerina Anna Pavlova, and Australia and New Zealand have long argued over which of them it belongs to. (The crew elf, the presents, the towns they are for and the sack are the game’s own.)',
     egg: 'A jar of New Zealand Marmite. In November 2011 Sanitarium shut down the only production line for it, at its Christchurch factory, after the earthquake of 22 February 2011 cracked a cooling tower there. Its stocks ran out in March 2012, a shortage that became known as “Marmageddon”, and Marmite came back to the shops on 20 March 2013.',
@@ -1238,8 +1238,8 @@ export const SEASONAL: LevelDef[] = [
       theme: 'mahia-xmas', width: 72,
       ground: [[0, 10, 9], [11, 18, 8], [21, 30, 9], [33, 40, 8], [41, 50, 9], [53, 71, 9]],
       plats: [[16, 6, 2], [20, 2, 2], [22, 7, 3], [35, 6, 2], [46, 7, 3], [56, 7, 2]],
-      parts: [[14, 6, 'Jandals', 'xmas_p_jandals'], [23, 6, 'Toy Rutherford', 'xmas_p_toyrutherford'], [38, 6, 'Jersey', 'xmas_p_jersey'], [47, 6, 'Socks', 'xmas_p_socks'], [57, 6, 'Pavlova', 'xmas_p_pavlova']],
-      melt: { part: 'Pavlova', secs: 15, label: 'PAVLOVA', say: 'The pavlova has gone soft!', soft: 'The pavlova went soft in the heat on the way.', firm: 'The pavlova went aboard firm.' },
+      parts: [[14, 6, 'Jandals', 'xmas_p_jandals'], [23, 6, 'Toy Rutherford', 'xmas_p_toyrutherford'], [38, 6, 'Pavlova', 'xmas_p_pavlova'], [47, 6, 'Socks', 'xmas_p_socks'], [57, 6, 'Jersey', 'xmas_p_jersey']], partsLabel: 'PRESENTS',
+      melt: { part: 'Pavlova', secs: 10, label: 'PAVLOVA', say: 'The pavlova has gone soft!', soft: 'The pavlova went soft in the heat on the way.', firm: 'The pavlova went aboard firm.' },
       hazards: [], sheep: [44], egg: [36, 4], goal: 67,
       enemies: [['gull', 5, 9], ['gull', 26, 32], ['ram', 24, 28], ['gull', 33, 45], ['ram', 61, 64]],
       signs: [[2, 'board:MERRY CHRISTMAS|Meri Kirihimete'], [6, 'xmas_bbq'], [9, 'xmas_chilly'], [13, 'xmas_pohutukawa'], [24, 'xmas_cricket'], [29, 'xmas_snowman'], [42, 'xmas_pohutukawa'], [54, 'sign'], [60, 'xmas_pohutukawa']],
@@ -1252,10 +1252,29 @@ export const SEASONAL: LevelDef[] = [
           deploy: ['Pavlova · Gisborne', 'Marmite · Wairoa', 'Jandals · Dunedin', 'Toy Rutherford · Auckland', 'Jersey · Long Beach', 'Socks · Wallops Island'],
           gifts: true, // after it: the send-a-present card (src/gift.ts)
           sail: 'The sack · it stays on the sleigh', sailNote: 'The empty sack stayed on the kick stage, ready for next year.',
+          // Act 3: the last mile, by sleigh, over the town at night (src/scenes/ChimneyRun.ts)
+          then: {
+            mechanic: 'chimney-run',
+            intro: 'The parachutes came down over Māhia, and Father Christmas scooped every one of them into his sack. “Hop on, elf,” he says. “Last mile.” Each present down a chimney rings the next note of Jingle Bells: play the whole tune.',
+            how: 'Space (or tap) throws a present from the back of the sleigh. It lands where the gold ring is: throw when the ring is on a chimney, and the chimney rings the next note. Misses only leave a hole in the tune.',
+            params: { gifts: true }, // after it: the send-a-present card (src/gift.ts)
+          },
         },
       },
     },
   },
+];
+/** The crew elf's cracker jokes, original, one on each of the holiday special's cards. The elf is fictional. */
+export const XMAS_JOKES = [
+  'What is an elf’s favourite engine? A Rutherford: batteries included.',
+  'Why was the pavlova nervous at Max-Q? It cracks under pressure.',
+  'How does a rocket wrap a present? In a fairing, and it is off before you can say “Merry Christmas”.',
+  'Why does Father Christmas fly from Māhia? Fewer chimneys in the hazard area.',
+  'What do you call a reindeer on the range? A NO-GO.',
+  'Why did the kick stage get the job? It delivers.',
+  'What does a snowman launch? A cold-gas thruster.',
+  'Who checks the fairing for sleeping elves? Nobody, apparently.',
+  'Why did the sheep join the sleigh team? Somebody said “ewe can fly”.',
 ];
 /** Whether a holiday special is on the map today (local date). */
 export const inSeason = (d: LevelDef, now = new Date()) => d.season === now.getMonth() + 1;

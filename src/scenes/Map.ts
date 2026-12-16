@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { W, H, T, just, save, persist, DEV, free, setFree, showCard, closeCard, overlayOpen, toast, srcLinks, watchLink, patchImg, cardPhoto, KIND_LABEL, SCENE_FOR, img, panel, hero, hotkeys, xgOn, gfxMode } from '../core';
 import { D, S, MAPW, MAPH, BUSTS, DIAGRAMS } from '../art';
 import { LEVELS, BONUS, PEOPLE, SEASONAL, CHARACTERS, LevelDef, eggsIn, inSeason } from '../content';
+import { sleighTexture } from '../xmasOrbit';
 import { snd, music, stopLoops } from '../audio';
 import { tally, showBoard } from '../leaderboard';
 import { count } from '../stats';
@@ -188,9 +189,15 @@ export class MapScene extends Phaser.Scene {
       if (!x3?.skyTrail(a, f.map, 0xe8414a, 1)) for (let k = 1; k < n; k++) { const q = arc(a, f.map, k / n), c = k % 2 ? 0xe8414a : 0x4fc46a; pg.fillStyle(0x0b0c12, 0.5).fillCircle(q.x, q.y + 0.5, 1.3); pg.fillStyle(c).fillCircle(q.x, q.y, 0.95); lit?.fillStyle(c, 0.14).fillCircle(q.x, q.y, 2); }
       const glow = img(this, f.map.x, f.map.y, 'puff').setScale(S * 2.2).setTint(0xffd36a).setBlendMode('ADD').setDepth(2);
       this.tweens.add({ targets: glow, alpha: 0.35, scale: S * 2.8, duration: 700, yoyo: true, repeat: -1 });
-      img(this, f.map.x, f.map.y, 'n_' + f.kind).setDepth(3);
+      const bb = img(this, f.map.x, f.map.y - 12, 'xmas_bauble').setOrigin(0.5, 0.1).setScale(S * 1.25).setDepth(3); // the stop is a bauble, swinging
+      this.tweens.add({ targets: bb, angle: { from: -7, to: 7 }, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       if (save.done[f.id]) lift(img(this, f.map.x + 6.5, f.map.y - 6.5, 'check').setDepth(4), -6.5);
       else lift(T(this, f.map.x, f.map.y + 13, 'HOLIDAY SPECIAL', '#ffd9d9', 5, '700').setOrigin(0.5).setDepth(4).setShadow(0, 1, '#000', 2), 13);
+    }
+    if (festive().length) { // and Father Christmas crosses the view now and then
+      const fc = this.add.image(0, 0, sleighTexture(this)).setOrigin(0).setScale(0.32).setDepth(5).setVisible(false);
+      const fly = () => { const v = this.cameras.main.worldView; fc.setPosition(v.x - 110, v.y + v.height * 0.3).setVisible(true); snd.sleigh(); this.tweens.add({ targets: fc, x: v.right + 10, y: v.y + v.height * 0.2, duration: 11000, onComplete: () => fc.setVisible(false) }); };
+      this.time.addEvent({ delay: 25000, startAt: 21000, loop: true, callback: fly });
     }
     for (const p of folk()) { // people: a violet trail and a small figure
       const a = parentOf(p).map, n = Math.ceil(Phaser.Math.Distance.Between(a.x, a.y, p.map.x, p.map.y) / 5);

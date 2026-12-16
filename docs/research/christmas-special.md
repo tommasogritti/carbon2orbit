@@ -24,8 +24,8 @@ Built as one level using `params.then` (one act hands off to the next; nothing i
   - **SD:** the plain Māhia layers.
   - **XG:** Māhia has no 3D set, so XG shows the HD look.
   - **Props** (`signs`): a "MERRY CHRISTMAS · Meri Kirihimete" board, a barbecue, a chilly bin, three pōhutukawa in flower, beach cricket stumps and a bat, a snowman made of sand in a Santa hat, and Onenui Station's sign.
-- **Collect:** five presents, drawn as boxes in their own colours (`parts` may now name a texture as a fourth element): jandals, a toy Rutherford, a jersey, socks and, last, the pavlova. The goal is the sleigh: the gold-wrapped kick stage on a red sledge, with Curie's nozzle, a bow and a sack.
-- **The pavlova melts** (`params.melt`, new in `Platform.ts`). Once you lift it the HUD counts down 15 s. If it reaches 0, "The pavlova has gone soft!", and Act 1 is capped at two stars; the result line says whether it went aboard firm. It is placed last, near the sleigh.
+- **Collect:** five presents, drawn as boxes in their own colours (`parts` may now name a texture as a fourth element): jandals, a toy Rutherford, the pavlova (halfway along, since the review of 15 Dec), socks and a jersey. The goal is the sleigh: the gold-wrapped kick stage on a red sledge, with Curie's nozzle, a bow and a sack.
+- **The pavlova melts** (`params.melt`, new in `Platform.ts`). Once you lift it the HUD counts down 10 s (15 s until the review: with the pavlova by the sleigh it had no bite), so from there you run for the sleigh. If it reaches 0, "The pavlova has gone soft!", and Act 1 is capped at two stars; the result line says whether it went aboard firm. It is placed last, near the sleigh.
 - **Trouble:** gulls and rams, as on Road to Māhia, and one sheep that bumps. Onenui is sheep and beef country, and the karoro is the gull already drawn for it. The sprinkler idea was dropped: the platform scene's cycling hazard is drawn as a rocket test stand. A blue crab was considered and dropped too: the one already drawn is a Chesapeake crab, which does not belong at Māhia.
 - **Egg:** a jar of New Zealand Marmite and "Marmageddon", from Wikipedia's Marmite (New Zealand) page: Sanitarium shut its only line, in Christchurch, in November 2011 after the 22 February 2011 earthquake cracked a cooling tower; stocks ran out in March 2012; Marmite was back in the shops on 20 March 2013. The egg is shown on the result card but never saved (`keepEgg` in `core.finish`), because the score counts every saved egg.
 - **Result card:** for a holiday special it says the run "is not scored, and it does not count toward the leaderboard", in place of the points line. The level's `after` adds the sourced pavlova fact: it is named after Anna Pavlova, and Australia and New Zealand dispute it.
@@ -96,7 +96,7 @@ After the result card, a **"Send a gift"** card appears:
 
 1. ~~Level def, the December gate, and Act 2 with gifts as plain deploys.~~ **Done 15 Dec 2026.** The bot finishes with three stars in SD and in XG (`?level=sleigh-stage&auto=1&fast=8`), and `its-business-time` still gets three. `npm run build` and `npm run readme -- --check` pass. Act 2 is the whole level for now. Act 1 is chained in front with `params.then` in step 3.
 2. ~~Gift link encode and decode, the recipient view (bot flight plus unwrap card), and share or copy.~~ **Done 15 Dec 2026**, in `src/gift.ts`:
-   - **Link.** `#gift=` + base64url JSON `{ v, g, m, f, s }`. The chimney count `c` is left for step 4. Gift ids follow the level's deploy list: pavlova, marmite, jandals, rutherford, jersey, socks.
+   - **Link.** `#gift=` + base64url JSON `{ v, g, m, f, s }`, and an optional `t`, who it is for (added 15 Dec: it shows on the card and the parachute's label). The chimney count `c` is left for step 4. Gift ids follow the level's deploy list: pavlova, marmite, jandals, rutherford, jersey, socks.
    - **Wiring.** Core reaches the gift code through `hooks` in `src/core.ts`, so it never imports `gift.ts`. `finish()` ends a watched flight (`def._gift`) on the unwrap card, saving and counting nothing. A level with `params.gifts` offers **Send a present** first on its result card.
    - **Watching.** The launch bot runs whenever `def._gift` is set (`AUTO` in `Launch.ts`), at ×4 through `watchAt()`, which is not saved. A **Skip to the present** button sits over the flight.
    - **Sharing.** On touch screens it uses `navigator.share`; elsewhere it copies to the clipboard. If both fail, the link is on the card to copy.
@@ -119,3 +119,153 @@ Checks, as always: `npm run build`, `npm run readme -- --check`, the bot at `?le
 - **D2: scoring.** Out of scoring entirely: it is in `SEASONAL`, not `BONUS`, and left out of `ALL()`. So it needs no season bump, and the secrets count stays as it is. Finishing it still saves its stars locally, which gives the map's check mark. It has no easter egg: `tally()` counts every saved egg key, so an egg here would leak into the score. Act 1's egg in step 3 must either be left unsaved or `tally()` must count only the eggs of `ALL()`.
 - **D3: December link preview.** A festive `og:image` and description site-wide in December (step 5).
 - **D4: after Christmas.** Hidden after 31 December, and back every December.
+
+## Review fixes (15 Dec 2026)
+
+An outside review of steps 1 to 3 led to these changes:
+- **Watching a gift:** the climb runs at ×8 and the deploy at ×1. The keys do nothing while the bot flies. Leaving the launch in any way resets the speed and removes the skip button and the link. A gift link pasted into an open tab reloads the game.
+- **The map:** a seasonal level no longer moves the map marker, since its node can be hidden. `&act=2` works only on the dev server.
+- **The orbit overlay (2D):** it is painted once per shown frame and only while something is on it, at half size on touch screens, and freed when the scene ends. The gift cam's still backdrop is drawn once.
+- **The gift cam:** the presents and labels are bigger and the horizon is higher. Space or a tap skips it after 2 s. A present let go off the line lands "on the roof". A single gift comes down large and centred.
+- **One table for the presents:** `GIFT_TABLE` in `xmas.ts`. The XG stack shows only the presents still aboard, in the same colours as 2D. The XG mast lights are round bulbs, and the HD bulbs are dimmer under bloom.
+
+## Going overboard (15 Dec 2026)
+
+The owner asked for three rounds of ideas from an outside designer to make the special "the ultimate Rocket Lab Christmas
+experience", with accuracy no longer a rule. The project's other rules stand: no Rocket Lab logos, no invented speech
+for real people, nothing trademarked (no named or red-nosed reindeer), carols only as public-domain melodies, and
+everything made in code.
+
+### Round 1, built
+
+- **Carols, in `audio.ts`, written with `tune()` and played on bells and sleigh bells (a new `jingle` layer):**
+  - `xmas`: Jingle Bells, for Act 1 and the title in December.
+  - `xmas-launch`: Deck the Halls, for the launch.
+  - `xmas-space`: Joy to the World, for orbit.
+  - The result and unwrap cards play `snd.carol()` (We Wish You a Merry Christmas) in place of the win jingle.
+  - New effects: `snd.hoho`, `snd.sleigh` and `snd.cracker`.
+- **Snow, in a New Zealand summer:** `snowfall()` in `xmas.ts` falls over Act 1, the launch (gone by 6 km) and the title. It is fixed to the camera and offset for its ×4 zoom.
+- **The candy-cane Electron:**
+  - In 2D, `candyRocket()` repaints the rocket's textures as `xmas_electron_*`, with a holly sprig on the fairing.
+  - In XG, stripes wind round the body in `shadeVeh` when `uXmas` is on.
+  - The fairing comes off as a Christmas cracker: a snap, red and gold halves, confetti and a paper crown.
+- **Wave back:** while Father Christmas passes, ↑ (or a tap) makes him loop the loop, shout "HO HO HO! MERRY CHRISTMAS!" and shower stars. The bot and a watched gift wave for you.
+
+### Round 2, built
+
+- **Act 3, the Chimney Run** (`mechanic: 'chimney-run'`, `src/scenes/ChimneyRun.ts`, chained as the launch act's `then`):
+  - Father Christmas has scooped up the parachutes, and the elf rides at the back of his sleigh over a snowy town at night.
+  - Space or a tap throws a present forward. It falls on a parabola, and the dotted path and gold ring show where it will land.
+  - **The chimneys are the tune.** Jingle Bells' chorus (`JINGLE_BELLS` in `audio.ts`) has one chimney per note of a quarter or longer, and a short note joins the chimney before it. That makes 43 chimneys in about 40 s.
+  - The geometry makes a throw on the beat land on the beat: the town goes by at 60 u/s, a present is tossed at 60 u/s and falls at 292 u/s² from y 50 to the chimney tops at 126.
+  - A hit (within 5 units, or 9 "in off the rim") rings the chimney's notes on bells, lights the house and puffs smoke. A miss lands on the roof.
+  - The scene plays its own backing from its own clock (sleigh bells every beat, the bar's bass), so the game's speed cannot pull the music and the chimneys apart.
+  - **Scoring:** a strip of dots shows the tune as played. Three stars for 85% of the chimneys, two for 55%. It never fails.
+  - **Ending:** fireworks, every house lights, "MERRY CHRISTMAS, MĀHIA!". The bot hits all 43.
+  - `?act=3` on the dev server starts it directly.
+- **A Christmas climb:**
+  - The poll's stations become COCOA, TINSEL, ELVES, REINDEER and SNOW, with festive NO-GO reasons.
+  - Launch control's callouts gain a festive version (`XSAY` in `Launch.ts`). The HUD keeps the real event names, since the level teaches them.
+  - In 2D a trail of red, green and gold glitter follows the plume.
+- **The gift cam** points on to the last mile. In SD, Father Christmas's pass is lower, so it clears the captions.
+
+### Round 3, built
+
+- **The Chimney Run becomes a rhythm game:**
+  - A present now falls for exactly one beat (`TF = 4·SX`, and the fall's G follows from it). A throw on the beat lands on the next beat, and the hint says so.
+  - **The sack:** one present a chimney plus 12 spares (`SACK n` on the HUD), so hammering the button runs it dry.
+  - **Aiming:** the ring is bigger (14 × 5) and swells on each beat. A bobbing gold arrow marks the next chimney still to ring.
+  - **A hit:** the house jumps (scaleY ×1.07), the present drops into the flue, and sparks fly.
+  - A second present into a lit chimney goes down quietly instead of breaking the streak.
+  - **The town:** unlit houses have dim blue windows and their bulb strings at 35%. Christmas trees fill the two long-note gaps in the street.
+  - A clean run says "A PERFECT CAROL!" with twice the fireworks.
+  - **Input:** two-thumb tapping (`addPointer(2)`) and the mouse both throw. The sleigh's canvas is redrawn at half size on phones.
+  - The scene has its own help panel, and the last card's button says "Play the Chimney Run again".
+- **"Your carol, as played":**
+  - The Chimney Run keeps its hits (`carol` in `xmas.ts`), and a gift link sent afterwards carries them as `c`: 8 base64url characters, one bit per chimney, validated on decode.
+  - The unwrap card shows the sender's 43 dots, "Tom rang 37 of 43 chimneys on the way to you.", and **▶ Play their carol**, which rings the chimneys they hit at the tune's own spacing.
+  - A watched gift drops the launch act's `then`, so the recipient's show ends at the unwrap.
+- **The unwrap ritual:** the present starts wrapped, "TAP TO UNWRAP · 3". Each tap shakes it with a cracker snap, and the third opens it and plays the carol sting. The message is on a kraft-paper tag.
+- **Holiday cards:**
+  - Every card with the HOLIDAY SPECIAL badge gets a candy-cane border, a deep green and slow CSS snow (still under `prefers-reduced-motion`).
+  - The act and result cards of the special carry the badge and a cracker joke from the crew elf (`XMAS_JOKES` in `content.ts`, original jokes, a fictional teller).
+  - The result card notes that the stars are the fewest of the three acts.
+- **Title:** a "n SLEEPS TO CHRISTMAS" line (MERRY CHRISTMAS! on the 25th, STILL CHRISTMAS UNTIL THE 31ST after), and Father Christmas's sleigh crosses the sky every 23 s with sleigh bells.
+- **Act 1 in costume:** gulls wear Santa hats, and sheep and rams wear felt antlers with a gold bell (`costumes()` in `xmas.ts`, kept on their heads each frame).
+### Round 4: the leftovers, built
+
+- **Act 1:** fairy lights hang between neighbouring props on the same stretch of ground (`lightString()` in `xmas.ts`, a bulb every 6 units in red, green, gold and blue, twinkling in two sets). The presents you pick up follow you in a line (`conga()`), each a few steps behind the one before, and the pavlova wobbles.
+- **The climb, 2D only:** above 80 km, an aurora in three ribbons (green, blue, pink) sways behind the rocket. Once the fairing is off, a Christmas tree drawn in fifteen stars with faint constellation lines fades in between the left panels and the rocket (`climbSky()`).
+- **The map:** the holiday special's stop is a red bauble with a gold cap, swinging. Father Christmas's sleigh crosses the view every 25 s (`sleighTexture()` in `xmasOrbit.ts`, shared with the title).
+- **Link preview:** crawlers read `index.html`'s tags and run no script, so the `holiday-preview` plugin in `vite.config.ts` swaps them in a build made in December. `XMAS=1` forces the swap and `XMAS=0` turns it off. The preview is `public/og-xmas.jpg` (1200 × 630, from the Chimney Run, retaken with the dev recorder). The next build after December swaps back, so deploy once in January.
+
+### Round 5 (Fable round A: fun and memorable), built
+
+- **The fifth reindeer, a running gag:** a sheep in felt antlers.
+  - At the end of Act 1 it trots up and hops onto the sleigh ("Baa?"). The result text: "A sheep in antlers got aboard. Nobody checked."
+  - The poll's REINDEER NO-GO is "that reindeer is a sheep", and in 2D a sheep in antlers trots across the pad (`sheepOnPad` in `Launch.ts`).
+  - It flies at the front of Father Christmas's team (`sleigh(…, sheep)` in `xmasOrbit.ts`), in orbit and over the town. In orbit "…baa." follows his greeting, and in the Chimney Run it baas on every 8-streak.
+  - The final card says "Pulled by four reindeer and one sheep", and the unwrap card "Delivered by four reindeer and one sheep."
+- **Act 1's payoff** (`loadSleigh` and `sag` in `Platform.ts`):
+  - At the sleigh, the presents in the line hop into the sack one by one with bells, and the sleigh squashes on each.
+  - A pavlova that went soft sags and drips behind you, and lands in the sack with "…squelch.".
+- **An elf asleep in the fairing** (`sleepyElf`, 2D): after the ELVES NO-GO always, otherwise one flight in three. He tumbles out of the cracker fairing ("z z") and drifts down under a red parachute. The callout: "ELVES · found him. He is fine. He has a parachute."
+- **The secret present, a lump of coal:** emptying the sack in the Chimney Run throws one last box, the coal (`COAL` in `xmas.ts`, colour 6 in the XG shader). From then on it is in the send picker (`localStorage c2o_coal`); a link always opens it. The unwrap says "Pure carbon. In this game, that is the highest compliment."
+- **The Chimney Run:**
+  - A present that crosses chimney height at a town tree lands under it ("UNDER THE TREE!"), keeping the streak. All of them: "EVERY TREE IN TOWN!".
+  - **The finale**, on the scene's own clock (`sched`, so game speed cannot cut it short):
+    1. The town stops scrolling, with seven more houses at the end of the street.
+    2. Your carol plays back as fast one-oscillator chimes (`snd.ting`) while the dots pulse in step; missed chimneys stay silent.
+    3. The rest of the street lights up.
+    4. The sleigh climbs away, then crosses the moon in silhouette.
+    5. Fireworks, plus a gold burst on the moon for a perfect run.
+- **"Out-ring them":** a gift link carrying a carol offers "Out-ring Tom: play the Chimney Run". It starts the third act alone, with the sender's count on the HUD and "ONE UP ON TOM!" when you pass it. Its end card can send a present back with your own carol.
+- **Fixes:**
+  - the town's doors (a line lost behind a comment);
+  - the carol is cleared at each run's start;
+  - the wave hint clears once he has gone by;
+  - on touch, only a tap in the upper half waves;
+  - the per-frame listeners of `costumes()` and `conga()` are removed when the scene shuts down (a restarted scene keeps its listeners).
+
+### Round 6 (Fable round B: sound, feel, XG, the first and last ten seconds), built
+
+- **A cold open for Act 1** (`coldOpen` in `Platform.ts`):
+  - for 1.8 s only the sea plays;
+  - sleigh bells, and the sleigh (sheep in front) crosses the sky;
+  - "HO HO HO" at 1 s;
+  - the line "Christmas Eve. Five presents, one sleigh, one pavlova.";
+  - then Jingle Bells.
+  - The controls are live from the first frame, so nothing is charged to the player.
+- **Comic silence at the sleigh:**
+  - The band stops as you reach it.
+  - Each present lands with a bell and a small shake; the sheep trots up on six ticks, hops aboard, and its "Baa?" lands in quiet.
+  - A held beat before the card.
+- **The band joins in** (Chimney Run):
+  - A count-in over the lead-in bells (D, D, D, G: "3, 2, 1, THROW!").
+  - At an 8-streak the chord's third and fifth come in on the off-beats; at 16 a soft bass drum (`snd.kick`) and fuller bells.
+  - A miss sends it back to bells alone.
+  - A dead-centre hit adds a sparkle an octave up and a tiny shake; a present on a roof knocks snow off.
+- **One tune at a time in the finale:**
+  - The scene no longer plays the carol itself; the card does, after it.
+  - Fewer fireworks, after the replay.
+  - A bell chord (G) and "HO HO HO" as the silhouette crosses the moon, then a baa, then quiet.
+  - The call moves below the moon, and the "SPACE on the beat" hint goes.
+- **Your carol on the send card:**
+  - "Your carol goes with it: you rang k of 43 chimneys.", the dots, and "▶ Hear your carol".
+  - The result button reads "Send a present · with your carol".
+  - A coal found this run comes preselected.
+- **Out-ring, paid off:**
+  - "LEVEL WITH TOM!".
+  - The result names the outcome: "You out-rang Tom, 39 to 37." / "A dead heat with Tom at 37: ring again." / "Tom keeps the bells, 37 to 35. Send one back.".
+  - The name is HTML-escaped there.
+  - The single act no longer claims "the fewest of the three acts".
+- **XG:** the sheep in felt antlers stands by the pad's tree, bobbing (`shaders.ts`, wool material 26.8), so the NO-GO line pays off in 3D too.
+- **Fixes from the review:**
+  - The presents now reach the sack: they leave the line before they fly, where the line had kept pulling them back.
+  - The pavlova's drip timer stops.
+  - The coal reveal is short and holds for 2.4 s, unoverwritten.
+  - The pad sheep baas after the alarm, not under it, and walks between the side panels.
+  - The sleepy elf and his parachute are larger.
+  - "N presents still missing" at the sleigh, not "parts".
+  - The title's and map's sleigh carry the sheep too.
+- **Left for another year:** the elf, aurora and star tree on XG's HUD canvas; a sleigh-bell flourish on the share confirmation.
