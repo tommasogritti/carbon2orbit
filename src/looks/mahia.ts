@@ -49,7 +49,7 @@ function mid(c: C2) {
   const r = rng(6); for (let i = 0; i < 900; i++) { const x = r() * MID, y = 92 + r() * 46; line(c, x, y, x - 0.9 - r() * 0.8, y - 0.5 - r() * 0.8, r() < 0.5 ? 'rgba(14,60,40,.2)' : 'rgba(200,236,150,.16)', 0.25); } // grass laid over by the wind
   c.globalCompositeOperation = 'source-over';
 }
-function tiles(scene: Phaser.Scene) {
+export function tiles(scene: Phaser.Scene) {
   // wet turf on dark soil, and a rock ledge with moss on it
   tex(scene, 't_hf_mahia', 16, 16, (c) => {
     c.fillStyle = lg(c, 0, 0, 0, 16, [0, '#7a5433'], [1, '#432c1b']); c.fillRect(0, 0, 16, 16);
