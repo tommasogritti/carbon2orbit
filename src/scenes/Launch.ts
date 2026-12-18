@@ -716,9 +716,19 @@ export class LaunchScene extends Phaser.Scene {
         if (d.since < 1) snd.deny();
         else {
           if (!ready) { d.rushed++; snd.alarm(); this.cameras.main.shake(140, 0.004); } else snd.fairing();
-          const a = (d.ang - 90) * DEG, sat = this.add.rectangle(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 3.2, 2.2, [0x7fd0ff, 0xffe98a, 0x7cc56b, 0xff9a7a][d.i % 4]).setStrokeStyle(0.3, 0x0b0c12).setDepth(44).setRotation(a);
-          this.tweens.add({ targets: sat, x: cx + Math.cos(a) * 44, y: cy + Math.sin(a) * 44, alpha: 0, angle: sat.angle + 90, duration: 2600, onComplete: () => sat.destroy() });
-          this.say(this.p.gifts ? (ready ? `${d.names[d.i]} · away, bound for the North Pole` : `${d.names[d.i]} away, off the commanded line: mind the igloo`) : ready ? `${d.names[d.i]} · separation confirmed` : `${d.names[d.i]} away, off the commanded line: recontact risk`);
+          const a = (d.ang - 90) * DEG, isElf = this.p.gifts && d.names[d.i] === ELF && this.textures.exists('epeter0');
+          if (isElf) {
+            /* the crew elf leaves the dial as itself: a hop, a slow tumble, and a wave on the way out */
+            snd.jump();
+            const elf = this.add.image(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 'epeter0').setScale(S * 0.26).setDepth(44).setRotation(a + Math.PI / 2);
+            const waves = [0, 1, 2, 3, 4, 5].map((i) => 'epeterw' + i).filter((key) => this.textures.exists(key));
+            let f = 0; const wave = waves.length ? this.time.addEvent({ delay: 110, loop: true, callback: () => elf.setTexture(waves[f++ % waves.length]) }) : undefined;
+            this.tweens.add({ targets: elf, x: cx + Math.cos(a) * 44, y: cy + Math.sin(a) * 44, alpha: 0, angle: elf.angle + 200, duration: 3000, onComplete: () => { wave?.remove(); elf.destroy(); } });
+          } else {
+            const sat = this.add.rectangle(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 3.2, 2.2, [0x7fd0ff, 0xffe98a, 0x7cc56b, 0xff9a7a][d.i % 4]).setStrokeStyle(0.3, 0x0b0c12).setDepth(44).setRotation(a);
+            this.tweens.add({ targets: sat, x: cx + Math.cos(a) * 44, y: cy + Math.sin(a) * 44, alpha: 0, angle: sat.angle + 90, duration: 2600, onComplete: () => sat.destroy() });
+          }
+          this.say(isElf ? (ready ? 'Crew elf · away. It waved.' : 'Crew elf away, off the line: it waved anyway') : this.p.gifts ? (ready ? `${d.names[d.i]} · away, bound for the North Pole` : `${d.names[d.i]} away, off the commanded line: mind the igloo`) : ready ? `${d.names[d.i]} · separation confirmed` : `${d.names[d.i]} away, off the commanded line: recontact risk`);
           if (this.xo) { const s = this.s; this.xo.release(d.i, Math.atan2(s.x, s.y), s.alt / 1000, !ready); d.icon.setTexture(this.stackKey(n - d.i - 1)); k.craft.setTexture(this.stackKey(n - d.i - 1)); }
           d.i++; d.since = 0; d.rate += (d.i % 2 ? -1 : 1) * (55 + Math.random() * 35); // the spring pushes back on the stage
         }
