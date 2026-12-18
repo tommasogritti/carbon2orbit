@@ -5,6 +5,7 @@
 // from the LINZ elevation model (src/drive/stages.json, made by scripts/drive-data.mjs); the fences, marker posts,
 // bush, flax, toetoe and signs are placed here, by rule, where such things stand on roads like these.
 import type { DriveTex } from '../gfx3d/engine';
+import { runAll } from '../slice';
 
 export interface StageRaw {
   id: string; name: string; road: string; km: [number, number]; len: number; o: [number, number];
@@ -15,7 +16,7 @@ export interface StageRaw {
 export interface Data { origin: [number, number]; total: number; credit: string; region: { x0: number; z0: number; step: number; nx: number; nz: number; h: string }; stages: any[] }
 
 const dec = (s: string) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
-const i16 = (s: string) => new Int16Array(dec(s)), u8 = (s: string) => new Uint8Array(dec(s));
+export const i16 = (s: string) => new Int16Array(dec(s)); const u8 = (s: string) => new Uint8Array(dec(s));
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const sstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** A small seeded random, so every visit grows the same trees in the same places. */
@@ -126,8 +127,10 @@ export interface Thing { k: number; x: number; z: number; y: number; a: number; 
 export interface Stage { raw: any; track: Track; tex: DriveTex; ground: (x: number, z: number) => number; things: Thing[]; egg?: [number, number]; blueprint?: [number, number]; cattle?: number; pad?: [number, number, number, number]; curves: [sign: number, apex: number, advisory: number, signed: boolean][] }
 
 const N = 1024, CELL = 6;
-/** Lay one stage out: this takes a few hundred milliseconds, so the scene does it while the picture is faded out. */
-export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Stage {
+/** Lay one stage out, at once (for the sims). It takes most of a second on a fast computer, so the scene lays it out with stageSteps, a few milliseconds a frame. */
+export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Stage { return runAll(stageSteps(data, idx, atlas)); }
+/** Lay one stage out, yielding every few milliseconds' work (slice.ts), so a loading card or a fade keeps moving meanwhile. */
+export function* stageSteps(data: Data, idx: number, atlas?: TexImageSource): Generator<void, Stage> {
   const raw = data.stages[idx], track = new Track(raw.road, raw.len), id = raw.id as string;
   const rand = rng(1234 + idx * 7919);
   // the box: the road and 560 m round it
@@ -143,10 +146,13 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
   // a bridge's deck runs straight from one abutment to the other, clear of the water
   if (track.bridge[0] < track.bridge[1]) { const [ja] = track.at(track.bridge[0] - 4), [jb] = track.at(track.bridge[1] + 4), ya = track.y[ja], yb = track.y[jb]; for (let j = ja; j <= jb; j++) { const u = (j - ja) / Math.max(1, jb - ja); track.y[j] = Math.max(ya + (yb - ya) * u, 5.5) + Math.sin(u * Math.PI) * 0.6; } }
   const seaAt = (x: number, z: number) => { const i = clamp(Math.round((x - D.x0) / D.step), 0, D.nx - 1), j = clamp(Math.round((z - D.z0) / D.step), 0, D.nz - 1); return seaD[j * D.nx + i] === 1; };
+  yield;
   const coast = segsOf(raw.lines.coast || []), cg = new NearField(coast, bx, bz, size, 280);
+  yield;
   // the road's distance field
   const rs: number[] = []; for (let i = 0; i + 1 < track.n; i++) rs.push(track.x[i], track.z[i], track.x[i + 1], track.z[i + 1]);
   const rg = new NearField(Float32Array.from(rs), bx, bz, size, 170);
+  yield;
   // far from the road only the side and the rough distance matter: a coarse field from every fifth point
   const CN = 72, coarse = new Float32Array(CN * CN * 2);
   for (let j = 0; j < CN; j++) for (let i = 0; i < CN; i++) {
@@ -155,25 +161,36 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
     coarse[(j * CN + i) * 2] = Math.sign(bdd || 1) * Math.sqrt(bd); coarse[(j * CN + i) * 2 + 1] = bs;
   }
   const coarseAt = (x: number, z: number, c: number) => { const fi = clamp(((x - bx) / size) * CN - 0.5, 0, CN - 1.001), fj = clamp(((z - bz) / size) * CN - 0.5, 0, CN - 1.001), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, A = (a: number, b: number) => coarse[(b * CN + a) * 2 + c]; return A(i, j) * (1 - u) * (1 - v) + A(i + 1, j) * u * (1 - v) + A(i, j + 1) * (1 - u) * v + A(i + 1, j + 1) * u * v; };
+  yield;
   // what covers the ground: polygons drawn into masks
   const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true })!;
+  // (drawn sharp, then blurred once: a canvas filter blurs each fill on its own, which took a second for Wairoa's 237 outlines)
+  const cvB = document.createElement('canvas'); cvB.width = cvB.height = N; const gB = cvB.getContext('2d', { willReadFrequently: true })!;
+  const read = (blur: number) => {
+    let d: Uint8ClampedArray;
+    if (blur) { gB.setTransform(1, 0, 0, 1, 0, 0); gB.clearRect(0, 0, N, N); gB.filter = `blur(${blur}px)`; gB.drawImage(cv, 0, 0); gB.filter = 'none'; d = gB.getImageData(0, 0, N, N).data; }
+    else d = g.getImageData(0, 0, N, N).data;
+    const o = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) o[i] = d[i * 4 + 3]; return o;
+  };
   const layer = (polys: number[][] | undefined, blur = 0) => {
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.filter = blur ? `blur(${blur}px)` : 'none'; g.fillStyle = '#fff';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.filter = 'none'; g.fillStyle = '#fff';
     g.setTransform(1 / px, 0, 0, 1 / px, -bx / px, -bz / px);
     for (const p of polys || []) { if (p.length < 6) continue; g.beginPath(); g.moveTo(p[0] / 10, p[1] / 10); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i] / 10, p[i + 1] / 10); g.closePath(); g.fill('evenodd'); }
-    const d = g.getImageData(0, 0, N, N).data, o = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) o[i] = d[i * 4 + 3]; return o;
+    return read(blur);
   };
   const strokes = (lines: number[][] | undefined, w: number, blur: number) => {
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.filter = blur ? `blur(${blur}px)` : 'none'; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.filter = 'none'; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
     g.setTransform(1 / px, 0, 0, 1 / px, -bx / px, -bz / px); g.lineWidth = w;
     for (const p of lines || []) { g.beginPath(); g.moveTo(p[0] / 10, p[1] / 10); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i] / 10, p[i + 1] / 10); g.stroke(); }
-    const d = g.getImageData(0, 0, N, N).data, o = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) o[i] = d[i * 4 + 3]; return o;
+    return read(blur);
   };
   const water = layer(raw.polys.water, 2), wood = layer(raw.polys.wood, 1.5), scrub = layer([...(raw.polys.scrub || []), ...(raw.polys.wet || [])], 1.5), sand = layer(raw.polys.sand, 2);
+  yield;
   const town = layer(raw.polys.town || [], 3), farm = layer(raw.polys.farm, 3), cliff = strokes(raw.lines.cliff, 16, 3);
+  yield;
   const railSegs = segsOf(raw.lines.rail || []), railG = new NearField(railSegs, bx, bz, size, 12);
   const road = new Float32Array(N * N * 4), mask = new Uint8Array(N * N * 4), mask2 = new Uint8Array(N * N * 4), groundBase = new Float32Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  for (let j = 0; j < N; j++) { if (!(j & 7)) yield; for (let i = 0; i < N; i++) {
     const x = bx + (i + 0.5) * px, z = bz + (j + 0.5) * px, o = (j * N + i) * 4, k = j * N + i;
     // the road: nearest point, how far to its right, how far along
     const r = rg.near(x, z, 150);
@@ -218,7 +235,8 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
     const rr = railSegs.length ? railG.near(x, z, 8) : { i: -1, d: 9, t: 0 };
     let rv = 0; if (rr.i >= 0) { const sg = railG.seg, ex = sg[rr.i + 2] - sg[rr.i], ez = sg[rr.i + 3] - sg[rr.i + 1], side = (x - sg[rr.i]) * ez - (z - sg[rr.i + 1]) * ex >= 0 ? 1 : -1; rv = clamp(Math.round(((side * rr.d) / 8 * 0.5 + 0.5) * 254) + 1, 1, 255); }
     mask2[o] = town[k]; mask2[o + 1] = farm[k]; mask2[o + 2] = cliff[k]; mask2[o + 3] = rv;
-  }
+  } }
+  yield;
   // ---- at the range: the pad's hard standing, levelled, and the road ending beside it (LC-1A, where the map puts it)
   let padAt: [number, number, number, number] | undefined;
   if (id === 'onenui') {
@@ -238,6 +256,7 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
   const maskAt = (x: number, z: number, ch: number) => tex(mask, x, z, ch) / 255, mask2At = (x: number, z: number, ch: number) => tex(mask2, x, z, ch) / 255;
   const nearRoad = (x: number, z: number) => Math.abs(tex(road, x, z, 0));
 
+  yield;
   // ---- the things that stand by the road
   const things: Thing[] = [];
   const add = (t: Thing) => { things.push(t); return t; };
@@ -276,7 +295,7 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
     else tree(x, z, 3, 8 + rand() * 8, 4 + rand() * 3);
   }
   const R2 = 470;
-  for (let zz = bz; zz < bz + size; zz += 6.5) for (let xx = bx; xx < bx + size; xx += 6.5) {
+  for (let zz = bz; zz < bz + size; zz += 6.5) { yield; for (let xx = bx; xx < bx + size; xx += 6.5) {
     const x = xx + (hash(xx, zz) - 0.5) * 5.5, z = zz + (hash(zz, xx) - 0.5) * 5.5, dr = nearRoad(x, z);
     if (dr > R2) continue;
     const w2 = track.width(tex(road, x, z, 1)) / 2; if (dr < w2 + 2.2) continue;
@@ -296,7 +315,7 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
     const wetish = vnoise(x / 90, z / 90);                                       // cabbage trees stand in the damper hollows, now and then
     if (h < 0.0011 * (0.3 + 1.7 * wetish * wetish) && dr > w2 + 6) { tree(x, z, 4, 5 + rand() * 4, 0); continue; }
     if (h > 0.9992 && dr > 30) { const r = rand(), n = r < 0.5 ? 3 : 1; for (let q = 0; q < n; q++) tree(x + (rand() - 0.5) * 9, z + (rand() - 0.5) * 9, r < 0.6 ? 1 : 0, 12 + rand() * 8, 5 + rand() * 2); continue; }   // a macrocarpa or a few pines for shelter
-  }
+  } }
   // the verges: flax and toetoe on the banks, more of them by the sea; driftwood on the beaches
   const stepS = 3;
   const sStart = track.s0 + 8, sEnd = track.s0 + (track.n - 1) * 4 - 8;
@@ -385,6 +404,7 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
   if (id === 'mahia') { const s = 430, w2 = track.width(s) / 2, [x, z] = track.pos(s, -(w2 + 0.45)); blueprint = [s, -(w2 + 0.45)]; add({ k: 18, x, z, y: ground(x, z) + 0.02, a: track.head(s) + 0.4, b: 0, c: 0, d: 0 }); }
 
   if (padAt) { const [px, , pz, hd] = padAt, c = Math.cos(hd), sn = Math.sin(hd); for (let i = things.length - 1; i >= 0; i--) { const t = things[i], dx = t.x - px, dz = t.z - pz, u = dx * c + dz * sn, v = -dx * sn + dz * c; if (u > -110 && u < 60 && v > -58 && v < 42 && t.k !== 9 && t.k !== 15 && t.k !== 14) things.splice(i, 1); } }   // the hard standing is clear
+  yield;
   // ---- what stands, as heights over the ground (lowest leaf or eave in red, inverted; top in green; solid in blue), for
   // shadows and for the shade under trees: a coarse picture of the things, which the renderer marches like the hills
   g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none'; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
@@ -406,11 +426,14 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
     else if (t.k === 19) { g.save(); g.translate(t.x, t.z); g.rotate(t.a); g.fillStyle = col(0, 1.5, 255); g.fillRect(-0.9, -2.3, 1.8, 4.6); g.restore(); }
   }
   g.globalCompositeOperation = 'source-over';
+  yield;
   const od = g.getImageData(0, 0, N, N).data;
+  yield;
   g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'blur(3px)'; g.drawImage(cv, 0, 0); g.filter = 'none';
   const ob = g.getImageData(0, 0, N, N).data, occ = new Uint8Array(N * N * 4);
   for (let i = 0; i < N * N; i++) { occ[i * 4] = od[i * 4]; occ[i * 4 + 1] = od[i * 4 + 1]; occ[i * 4 + 2] = od[i * 4 + 2]; occ[i * 4 + 3] = ob[i * 4 + 1]; }
   let hmax = 0; for (let i = 0; i < N * N; i++) hmax = Math.max(hmax, road[i * 4 + 3] + od[i * 4 + 1] * 0.25);
+  yield;
   // ---- the grid: every cell lists what may stand in it
   const cells = Math.ceil(size / CELL), grid = new Float32Array(cells * cells * 8), fill = new Uint8Array(cells * cells);
   let dropped = 0;
@@ -427,6 +450,7 @@ export function buildStage(data: Data, idx: number, atlas?: TexImageSource): Sta
   if (dropped) console.info(`drive ${id}: ${dropped} cell entries dropped (cells full)`);
   const rows = Math.max(1, Math.ceil(things.length / 2048)), objs = new Float32Array(4096 * rows * 4);
   things.forEach((t, i) => { const o = ((Math.floor(i / 2048) * 4096) + (i % 2048) * 2) * 4; objs.set([t.x, t.z, t.y, t.k, t.a, t.b, t.c, t.d], o); });
+  yield;
   // ---- the road's table
   const prof = new Float32Array(track.n * 4); for (let j = 0; j < track.n; j++) prof.set([track.w[j], track.k[j], track.centre[j], track.y[j]], j * 4);
   // and its centre line, point by point, for the shader to measure the seal's edge exactly (the road texture's metre texels stepped it)

@@ -3,7 +3,9 @@ import { W, H, T, held, just, finish, cam, hero, xgOn, SCENE_FOR } from '../core
 import { snd, music, stopLoops, loop, Loop } from '../audio';
 import type { LevelDef } from '../content';
 import { can3d, getEngine, Engine, Frame, V3, norm } from '../gfx3d/engine';
-import { buildStage, signAtlas, Stage, Data } from '../drive/world';
+import { stageSteps, signAtlas, Stage, Data } from '../drive/world';
+import { runSliced } from '../slice';
+import { driveCard, driveMap } from './driveLoad';
 
 const AUTO = new URLSearchParams(location.search).has('auto');
 const G = 9.81, clamp = Phaser.Math.Clamp, lerp = Phaser.Math.Linear;
@@ -56,37 +58,49 @@ export class DriveScene extends Phaser.Scene {
   camMode = 0; camH = 0; camP: V3 = [0, 4, -11]; fresh = true; horn = 0; callText = ''; callT = 0; egg = false; secret = false; bump = 0; dust = 0;
   fall: Fall | null = null; gap: [number, number, number] = [0, -1, 0];
   sheep: Sheep[] = []; cars: Car[] = []; carT = 3; said: Record<string, boolean> = {}; times: number[] = []; sun: V3 | null = null; notes: Record<string, string> = {};
-  eng?: Engine; box?: HTMLDivElement; hudC?: HTMLCanvasElement; diesel?: Loop; tyres?: Loop; sea?: Loop; airhorn?: Loop; botHorn = 0; ready = false; idle = 0; fdt = 1 / 60; lastP = -1; atlas?: HTMLCanvasElement; settle = false;
+  eng?: Engine; box?: HTMLDivElement; hudC?: HTMLCanvasElement; diesel?: Loop; tyres?: Loop; sea?: Loop; airhorn?: Loop; botHorn = 0; ready = false; building = false; run = 0; idle = 0; fdt = 1 / 60; lastP = -1; atlas?: HTMLCanvasElement; settle = false;
   constructor() { super('Drive'); }
   help(): { title: string; rows: [keys: string, does: string][]; note?: string } {
     return { title: 'Drive to the pad', rows: [['↑', 'Accelerate (the truck is governed at 90 km/h)'], ['↓', 'Brake; held at a standstill, reverse'], ['← →', 'Steer. Let go and the truck keeps to the road’s bends and straightens up along it'], ['Space', 'The horn, for as long as you hold it: sheep move off the road for it'], ['Enter', 'Change the camera: behind, low, or from the cab']], note: 'New Zealand drives on the left. Hard corners, bumps at speed and a fast run along the verge strain the load’s straps; the bar on the right shows how much. The verge is rough but drivable; the fence line, the water and a real drop are not. Slow right down for the cattle stop.' };
   }
   init(d: { def: LevelDef }) {
     this.def = d.def; const p = d.def.params || {}; this.sun = p.sun ? norm(p.sun) : null; this.notes = p.notes || {};
-    Object.assign(this, { si: 0, s: 0, d: -1.7, psi: 0, v: 0, steer: 0, curv: 0, key: 0, t: 0, clock: 0, started: false, strain: 0, shift: 0, ended: false, fade: 1, fadeDir: -1, cardT: 0, penalty: 0, crashes: 0, stops: 0, fall: null, gap: [0, -1, 0], camMode: 0, fresh: true, horn: 0, callText: '', egg: false, secret: false, sheep: [], said: {}, times: [], ready: false, idle: 0, st: undefined });
+    Object.assign(this, { si: 0, s: 0, d: -1.7, psi: 0, v: 0, steer: 0, curv: 0, key: 0, t: 0, clock: 0, started: false, strain: 0, shift: 0, ended: false, fade: 1, fadeDir: -1, cardT: 0, penalty: 0, crashes: 0, stops: 0, fall: null, gap: [0, -1, 0], camMode: 0, fresh: true, horn: 0, callText: '', egg: false, secret: false, sheep: [], said: {}, times: [], ready: false, building: false, idle: 0, st: undefined });
   }
   create() {
     const fb = SCENE_FOR[this.def.params?.fallback as string] as string | undefined, fdef = { ...this.def, params: this.def.params?.walk, how: this.def.params?.walkHow || this.def.how };
     if (!xgOn() || !can3d()) { if (fb) return void this.scene.start(fb, { def: fdef }); }
     cam(this); stopLoops(); this.cameras.main.setBackgroundColor('#05070a');
-    const wait = T(this, W / 2, H / 2, 'Laying the road to Māhia…', '#8fa3c8', 7, '600').setOrigin(0.5);
+    // while it loads, a card (driveLoad.ts): the job, a tip, the route once the road's data has come, and how far it has got
+    const card = driveCard(this, this.def), run = ++this.run, stale = () => run !== this.run || !this.scene.isActive();
     const draw = () => this.present();
     this.game.events.on('postrender', draw);
     this.events.once('shutdown', () => { this.game.events.off('postrender', draw); this.box?.remove(); this.box = undefined; this.ready = false; });
     this.time.delayedCall(60, async () => {
+      let st: Stage;
       try {
-        this.world = (await (DATA[this.def.params?.data ?? 'mahia'] || DATA.mahia)()).default as unknown as Data;
+        this.world = (await (DATA[this.def.params?.data ?? 'mahia'] || DATA.mahia)()).default as unknown as Data; if (stale()) return;
+        driveMap(card, this.world);
+        card.stage(1); await card.shown(); if (stale()) return;
         this.eng = getEngine(); this.eng.drive(); this.atlas = signAtlas();
-      } catch (e) { console.error(e); if (fb) return void this.scene.start(fb, { def: fdef }); throw e; }
-      if (!this.scene.isActive()) return;
-      wait.destroy(); this.mount(); this.enter(0);
+        card.stage(2); await card.shown(); if (stale()) return;
+        st = await runSliced(stageSteps(this.world, 0, this.atlas)); if (stale()) return;   // the first stretch, a few milliseconds a frame, so the card keeps moving
+        card.stage(3); await card.shown(); if (stale()) return;
+      } catch (e) { console.error(e); if (stale()) return; if (fb) return void this.scene.start(fb, { def: fdef }); throw e; }
+      this.mount(); this.enter(0, st); card.done();
       music.play('mahia'); this.diesel = loop('diesel'); this.tyres = loop('tyres'); this.sea = loop('sea'); this.airhorn = loop('airhorn');
       this.ready = true;
     });
   }
-  /** Lay the next stretch of road out, and put the truck at its start. */
-  enter(i: number) {
-    this.si = i; const st = (this.st = buildStage(this.world!, i, this.atlas));   // laid out while the picture is faded out
+  /** The next stretch: laid out while the picture is black, a few milliseconds a frame (so the page does not stand still), then entered. */
+  next() {
+    if (this.building) return; this.building = true;
+    const run = this.run, i = this.si + 1;
+    void runSliced(stageSteps(this.world!, i, this.atlas)).then((st) => { if (run !== this.run || !this.scene.isActive()) return; this.building = false; this.enter(i, st); });
+  }
+  /** Put the truck at the start of stretch i, laid out (stageSteps in world.ts). */
+  enter(i: number, st: Stage) {
+    this.si = i; this.st = st;
     this.eng!.setDrive(st.tex); this.eng!.cut();
     const w2 = st.track.width(0) / 2;
     this.s = 0; this.d = st.track.kind(0) & 1 ? 0 : -w2 / 2; this.psi = 0; this.steer = 0; this.curv = 0; this.key = 0; this.v = i === 0 ? 0 : Math.min(this.v, 15);
@@ -97,7 +111,8 @@ export class DriveScene extends Phaser.Scene {
   }
   mount() {
     const box = (this.box = document.createElement('div')); box.id = 'gfx3d';
-    box.style.cssText = 'position:absolute;z-index:3;pointer-events:none;overflow:hidden';
+    box.style.cssText = 'position:absolute;z-index:3;pointer-events:none;overflow:hidden;opacity:0;transition:opacity 0.5s ease-in';
+    requestAnimationFrame(() => requestAnimationFrame(() => { box.style.opacity = '1'; }));   // over the loading card, which stays under it
     const hud = (this.hudC = document.createElement('canvas'));
     for (const c of [this.eng!.canvas, hud]) { c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; box.appendChild(c); }
     document.getElementById('stage')!.appendChild(box); this.fit();
@@ -120,7 +135,7 @@ export class DriveScene extends Phaser.Scene {
     if (this.fadeDir !== 0) {
       this.fade = clamp(this.fade + this.fadeDir * dt * 1.6, 0, 1);
       if (this.fadeDir > 0 && this.fade >= 1) {
-        if (this.si + 1 < this.world!.stages.length) { this.enter(this.si + 1); return; }
+        if (this.si + 1 < this.world!.stages.length) { this.next(); return; }
       }
       if (this.fadeDir < 0 && this.fade <= 0) this.fadeDir = 0;
     }

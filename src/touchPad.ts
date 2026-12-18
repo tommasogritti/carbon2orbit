@@ -36,6 +36,7 @@ export const TOUCH_KEYS: Record<string, Key[]> = {
   Sandbar: ['left', 'right', 'up', 'a', 'b'],
   Ride: ['left', 'right', 'up', 'a'],
   Survey: ['left', 'right', 'up', 'down', 'a', 'b', 'c'],
+  Hover: ['left', 'right', 'up', 'down', 'a', 'b', 'c'],
 };
 export const touchKeys = (scene: string): Key[] => TOUCH_KEYS[scene] || ALL;
 

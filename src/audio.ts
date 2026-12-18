@@ -135,6 +135,37 @@ export const snd = {
   // platform levels
   jump: () => tone({ f: 300, to: 620, dur: 0.14, type: 'sine', vol: 0.16 }),
   land: () => noise({ dur: 0.07, vol: 0.09, f: 320 }),
+  /** A gate passed: a small bell, a step further up the F major pentatonic each time (F G A C D F G A, from F5). */
+  chime: (i: number) => { const f = hz([77, 79, 81, 84, 86, 89, 91, 93][Math.max(0, Math.min(7, i))]);
+    tone({ f, dur: 1.1, type: 'sine', vol: 0.13, a: 0.004 }); tone({ f: f * 2.0, dur: 0.6, type: 'sine', vol: 0.045, a: 0.003 }); tone({ f: f * 2.76, dur: 0.35, type: 'sine', vol: 0.03, a: 0.002 }); tone({ f: f * 0.5, dur: 0.5, type: 'triangle', vol: 0.03, a: 0.01 }); },
+  /** The hover check passed: two soft bells rising, A to C, under the gates' chimes. */
+  steady: () => { for (const [m, at] of [[69, 0], [72, 0.13]]) { const f = hz(m); tone({ f, dur: 0.9, type: 'sine', vol: 0.1, a: 0.004, at }); tone({ f: f * 2, dur: 0.45, type: 'sine', vol: 0.03, a: 0.003, at }); } },
+  /** A cymbal swelling into a moment, for dur seconds, then cut. */
+  swell: (dur: number) => { noise({ dur, vol: 0.07, type: 'highpass', f: 4500, to: 7500, a: dur * 0.92 }); noise({ dur: dur * 0.95, vol: 0.03, type: 'bandpass', f: 9000, q: 0.6, a: dur * 0.9 }); },
+  /** Between the balloons: the downwash thrums their skins, a low soft knock and a hum that falls. */
+  thrum: () => { tone({ f: hz(41), to: hz(36), dur: 0.55, type: 'sine', vol: 0.12, a: 0.01, vib: 0.05 }); noise({ dur: 0.3, vol: 0.05, type: 'bandpass', f: 260, q: 3, a: 0.01 }); tone({ f: hz(53), to: hz(48), dur: 0.4, type: 'sine', vol: 0.05, a: 0.01, at: 0.08 }); },
+  /** Skids set down softly on the grass: two quick dry brushes, a little thump under them. */
+  scuff: () => { noise({ dur: 0.16, vol: 0.1, type: 'bandpass', f: 1500, to: 650, q: 0.8, a: 0.01 }); noise({ dur: 0.2, vol: 0.08, type: 'bandpass', f: 1200, to: 500, q: 0.8, a: 0.01, at: 0.07 }); tone({ f: 72, to: 46, dur: 0.16, type: 'sine', vol: 0.16 }); },
+  /** Under the power line: a fast rush of air, and two notes rising, C to F. */
+  under: () => { noise({ dur: 0.45, vol: 0.09, type: 'bandpass', f: 700, to: 2400, q: 0.7, a: 0.12 }); noise({ dur: 0.5, vol: 0.06, type: 'bandpass', f: 2400, to: 600, q: 0.8, a: 0.02, at: 0.38 });
+    for (const [m, at] of [[72, 0.12], [77, 0.24]]) { const f = hz(m); tone({ f, dur: 0.9, type: 'sine', vol: 0.11, a: 0.004, at }); tone({ f: f * 2, dur: 0.45, type: 'sine', vol: 0.035, a: 0.003, at }); tone({ f: f * 3.01, dur: 0.25, type: 'sine', vol: 0.02, a: 0.002, at }); } },
+  /** A red-tailed hawk, some way off: a hoarse scream that falls away. */
+  hawk: () => { tone({ f: 2950, to: 2050, dur: 1.5, type: 'sawtooth', vol: 0.035, lp: 4000, a: 0.09, vib: 0.012 }); tone({ f: 2950 * 1.5, to: 2050 * 1.5, dur: 1.3, type: 'sine', vol: 0.01, a: 0.09 }); noise({ dur: 1.4, vol: 0.035, type: 'bandpass', f: 2700, to: 1900, q: 5, a: 0.1 }); },
+  /** A cow lowing, across the field: from A down to F, through a nasal mouth. */
+  moo: () => { const c = ac(), t = c.currentTime, o = c.createOscillator(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(hz(45) * 0.97, t); o.frequency.linearRampToValueAtTime(hz(45), t + 0.25); o.frequency.exponentialRampToValueAtTime(hz(41), t + 1.4);
+    f1.type = 'bandpass'; f1.frequency.setValueAtTime(420, t); f1.frequency.linearRampToValueAtTime(720, t + 0.5); f1.frequency.linearRampToValueAtTime(380, t + 1.4); f1.Q.value = 2.5; f2.type = 'lowpass'; f2.frequency.value = 1400;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.22, t + 0.2); g.gain.setValueAtTime(0.22, t + 1.0); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+    o.connect(f1).connect(f2).connect(g).connect(sfxBus); o.start(t); o.stop(t + 1.55); },
+  /** A tape gate's ribbon, in the downwash as it goes over it: a quick flutter and a snap. */
+  tape: () => { const c = ac(), t = c.currentTime, src = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(), am = c.createGain(), l = c.createOscillator(), lg = c.createGain();
+    src.buffer = noiseBuf; src.loop = true; bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 1.2; l.type = 'square'; l.frequency.setValueAtTime(42, t); l.frequency.linearRampToValueAtTime(28, t + 0.4); lg.gain.value = 0.5; am.gain.value = 0.5; l.connect(lg).connect(am.gain);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.11, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    src.connect(bp).connect(am).connect(g).connect(sfxBus); src.start(t, Math.random()); l.start(t); src.stop(t + 0.5); l.stop(t + 0.5);
+    noise({ dur: 0.05, vol: 0.08, type: 'highpass', f: 3500, at: 0.02 }); },
+  /** Down on the mat: a held chord of F, swelling in and dying slowly. */
+  resolve: () => { for (const [m, v] of [[53, 0.07], [57, 0.05], [60, 0.05], [65, 0.05], [72, 0.03]] as [number, number][]) { const f = hz(m);
+    tone({ f, dur: 4.5, type: 'sine', vol: v, a: 0.35 }); tone({ f: f * 1.003, dur: 4.2, type: 'triangle', vol: v * 0.35, a: 0.4, lp: 1800 }); } },
   pickup: () => { tone({ f: 880, dur: 0.08, vol: 0.14 }); tone({ f: 1320, dur: 0.16, vol: 0.14, at: 0.07 }); tone({ f: 2640, dur: 0.2, type: 'sine', vol: 0.04, at: 0.07 }); },
   egg: () => [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone({ f, dur: 0.5, type: 'sine', vol: 0.11, at: i * 0.07 })),
   hurt: () => { tone({ f: 320, to: 90, dur: 0.3, type: 'sawtooth', vol: 0.16, lp: 1400 }); noise({ dur: 0.25, vol: 0.14, type: 'highpass', f: 2500 }); },
@@ -234,7 +265,10 @@ export const snd = {
 
 // ---------------------------------------------------------------- continuous loops
 export interface Loop { set(level: number, tone?: number): void; stop(): void }
-type LoopKind = 'rumble' | 'rotor' | 'sea' | 'hiss' | 'whine' | 'diesel' | 'tyres' | 'airhorn' | 'car';
+/** Which of the eVTOL's sounds plays: A, four buzzing voices; B, eight props pulsing and the air they throw; C, B softer and airier. Dev: `__g2o.evtolVoice`. */
+export let evtolVoice: 'A' | 'B' | 'C' = 'B';
+export function setEvtolVoice(v: 'A' | 'B' | 'C') { evtolVoice = v; }
+type LoopKind = 'rumble' | 'rotor' | 'sea' | 'hiss' | 'whine' | 'diesel' | 'tyres' | 'airhorn' | 'car' | 'evtol' | 'grass' | 'hum';
 const loops = new Set<Loop>();
 export function loop(kind: LoopKind): Loop {
   const c = ac(), t = c.currentTime, g = c.createGain(); g.gain.value = 0; g.connect(sfxBus);
@@ -255,6 +289,24 @@ export function loop(kind: LoopKind): Loop {
   } else if (kind === 'sea') { // waves: slow swell of filtered noise
     const lp = c.createBiquadFilter(), sw = c.createGain(), lfo = osc('sine', 0.13), lg = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 650;
     sw.gain.value = 0.6; lg.gain.value = 0.4; lfo.connect(lg).connect(sw.gain); src().connect(lp).connect(sw).connect(g); peak = 0.11;
+  } else if (kind === 'grass') { // wind over dry grass and through oaks: a low breath that rises and falls in gusts, the stalks' dry rustle riding on the gusts, a leafy hush above. set(level): how hard it blows, 0..1
+    const lo = c.createBiquadFilter(), lg0 = c.createGain(), gust = c.createGain(); lo.type = 'lowpass'; lo.frequency.value = 380; lo.Q.value = 0.3; lg0.gain.value = 0.55; gust.gain.value = 0.5;
+    src().connect(lo).connect(lg0).connect(gust).connect(g);
+    // two slow swells, not in step, so the gusts never repeat
+    for (const [f, k] of [[0.071, 0.28], [0.173, 0.18]]) { const l = osc('sine', f), lgn = c.createGain(); lgn.gain.value = k; l.connect(lgn).connect(gust.gain); }
+    const rs = c.createBiquadFilter(), rs2 = c.createBiquadFilter(), rg = c.createGain(); rs.type = 'bandpass'; rs.frequency.value = 2600; rs.Q.value = 0.7; rs2.type = 'highshelf'; rs2.frequency.value = 6000; rs2.gain.value = -9;
+    rg.gain.value = 0.0; src().connect(rs).connect(rs2).connect(rg).connect(g);
+    for (const [f, k] of [[0.071, 0.05], [0.31, 0.025], [2.3, 0.012]]) { const l = osc('sine', f), lgn = c.createGain(); lgn.gain.value = k; l.connect(lgn).connect(rg.gain); }
+    const cst = c.createConstantSource(); cst.offset.value = 0.06; cst.connect(rg.gain); cst.start(t); nodes.push(cst);
+    const hu = c.createBiquadFilter(), hg2 = c.createGain(); hu.type = 'bandpass'; hu.frequency.value = 900; hu.Q.value = 0.5; hg2.gain.value = 0.18; src().connect(hu).connect(hg2).connect(gust);
+    tune = (x) => { lo.frequency.setTargetAtTime(300 + 250 * x, c.currentTime, 0.5); cst.offset.setTargetAtTime(0.04 + 0.08 * x, c.currentTime, 0.5); };
+    peak = 0.38;
+  } else if (kind === 'hum') { // a power line close by: the buzz of the wires (pitched on B flat, in the music's F, rather than the mains' 60 Hz) and the crackle of the corona. set(level)
+    const b = osc('sawtooth', 116.5), bf = c.createBiquadFilter(), bg = c.createGain(); bf.type = 'bandpass'; bf.frequency.value = 350; bf.Q.value = 0.9; bg.gain.value = 0.22; b.connect(bf).connect(bg).connect(g);
+    const f0 = osc('sine', 58.27), f0g = c.createGain(); f0g.gain.value = 0.3; f0.connect(f0g).connect(g);
+    const wob = osc('sine', 0.37), wg = c.createGain(); wg.gain.value = 0.06; wob.connect(wg).connect(bg.gain);
+    const cr = c.createBiquadFilter(), crg = c.createGain(), am = osc('square', 116.5), amg = c.createGain(); cr.type = 'highpass'; cr.frequency.value = 3800; crg.gain.value = 0.05; amg.gain.value = 0.05; am.connect(amg).connect(crg.gain); src().connect(cr).connect(crg).connect(g);
+    peak = 0.16;
   } else if (kind === 'hiss') { // steam
     const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 5200; hp.Q.value = 0.9; src().connect(hp).connect(g); peak = 0.05;
   } else if (kind === 'diesel') { // a six-cylinder truck engine: firing pulses, a deep hum, the turbo's whistle; tone is rpm 0..1 (idle to governed)
@@ -320,6 +372,36 @@ export function loop(kind: LoopKind): Loop {
       stop() { if (!loops.delete(me)) return; g.gain.setTargetAtTime(0, c.currentTime, 0.05); nodes.forEach((x) => x.stop(c.currentTime + 0.4)); },
     };
     loops.add(me); return me;
+  } else if (kind === 'evtol' && evtolVoice !== 'A') { // a personal eVTOL (the hover level), as its eight props sound: four coaxial pairs, the upper and the lower prop of a pair turning opposite ways at a little different speeds. Each prop's blades pass at its blade rate with a pulsing, buzzing tone rich in harmonics, beating against the others; the air they throw down roars and swishes at the same rate; the motors whine faintly above. tone 0..1 is thrust: about 0.55 hovers, with the blade rate on F (174.6 Hz, an octave over the level's music's F)
+    const soft = evtolVoice === 'C', H = 28, re = new Float32Array(H + 1), im = new Float32Array(H + 1), rr = (() => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+    for (let n = 1; n <= H; n++) { const a = (soft ? 1 / n ** 1.35 : 1 / n ** 0.95) * (n % 2 ? 1 : 0.75); const ph = rr() * 6.283; re[n] = a * Math.cos(ph); im[n] = a * Math.sin(ph); }
+    const wave = c.createPeriodicWave(re, im), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = 2400; lp.connect(g);
+    const det = [0, 0.011, -0.009, 0.021, -0.016, 0.006, -0.004, 0.015], rot: OscillatorNode[] = [], chops: OscillatorNode[] = [];
+    det.forEach((d, i) => {
+      const o = c.createOscillator(); o.setPeriodicWave(wave); o.frequency.value = 175 * (1 + d); o.start(t); nodes.push(o); rot.push(o);
+      const og = c.createGain(); og.gain.value = soft ? 0.035 : 0.05; o.connect(og).connect(lp);
+      const ch = osc('sine', 87.5 * (1 + d)), cg = c.createGain(); cg.gain.value = 0.012 + 0.006 * (i % 3); ch.connect(cg).connect(og.gain); chops.push(ch);   // each blade a little unlike its twin: the prop's own turning rate shows
+    });
+    // the downwash: noise roaring low, and swishing at the blade rate
+    const roar = c.createBiquadFilter(), rg2 = c.createGain(); roar.type = 'lowpass'; roar.frequency.value = 380; rg2.gain.value = soft ? 0.5 : 0.36; src().connect(roar).connect(rg2).connect(g);
+    const sw = c.createBiquadFilter(), sg = c.createGain(), am = osc('sine', 175), amg = c.createGain(); sw.type = 'bandpass'; sw.frequency.value = 1300; sw.Q.value = 0.7; sg.gain.value = soft ? 0.3 : 0.2; amg.gain.value = soft ? 0.18 : 0.12;
+    am.connect(amg).connect(sg.gain); src().connect(sw).connect(sg).connect(g);
+    const wh = osc('sine', 175 * 6.5), wg = c.createGain(); wg.gain.value = 0.008; wh.connect(wg).connect(g);
+    tune = (x) => {
+      const n = c.currentTime, f = 175 * Math.pow(2, (x - 0.55) * 0.9);   // thrust goes as the square of the props' speed: ±0.45 of thrust is about ±5 semitones
+      rot.forEach((o, i) => o.frequency.setTargetAtTime(f * (1 + det[i]), n, 0.09)); chops.forEach((o, i) => o.frequency.setTargetAtTime(f * 0.5 * (1 + det[i]), n, 0.09));
+      am.frequency.setTargetAtTime(f, n, 0.09); wh.frequency.setTargetAtTime(f * 6.5, n, 0.09);
+      lp.frequency.setTargetAtTime((soft ? 1400 : 1800) + 1800 * x, n, 0.12); roar.frequency.setTargetAtTime(260 + 300 * x, n, 0.12);
+      rg2.gain.setTargetAtTime((soft ? 0.3 : 0.2) + 0.45 * x, n, 0.12); sw.frequency.setTargetAtTime(900 + 900 * x, n, 0.12);
+    };
+    peak = soft ? 0.5 : 0.54;   // as loud as A at a hover
+  } else if (kind === 'evtol') { // a personal eVTOL (the hover level): eight props in four stacked pairs. Each pair buzzes at its blade rate, a little off the others so they beat; the motors whine above; the air they push hisses. tone 0..1 is thrust: about 0.55 hovers, on F (87 Hz), the key of the level's music
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.7; lp.connect(g);
+    const det = [1, 1.013, 0.988, 1.024], os = det.map((d) => { const o = osc('sawtooth', 87 * d), og = c.createGain(); og.gain.value = 0.16; o.connect(og).connect(lp); return o; });
+    const wh = osc('triangle', 700), wg = c.createGain(); wg.gain.value = 0.022; wh.connect(wg).connect(g);
+    const bp = c.createBiquadFilter(), ng = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.6; ng.gain.value = 0.35; src().connect(bp).connect(ng).connect(g);
+    tune = (x) => { const n = c.currentTime, f = 66 + 38 * x; os.forEach((o, i) => o.frequency.setTargetAtTime(f * det[i], n, 0.12)); wh.frequency.setTargetAtTime(f * 8.03, n, 0.12); lp.frequency.setTargetAtTime(600 + 900 * x, n, 0.15); ng.gain.setTargetAtTime(0.18 + 0.4 * x, n, 0.15); bp.frequency.setTargetAtTime(700 + 700 * x, n, 0.15); };
+    peak = 0.3;
   } else { // whine: electric pump motor
     const o = osc('sawtooth', 300), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 3; o.connect(bp).connect(g);
     tune = (x) => { o.frequency.setTargetAtTime(160 + 900 * x, c.currentTime, 0.06); bp.frequency.setTargetAtTime(500 + 1800 * x, c.currentTime, 0.06); }; peak = 0.12;
@@ -612,10 +694,45 @@ export async function renderMusic(track: string, plan: [song: string, bars: numb
     }
     if (g) { g.gain.setValueAtTime(1, t); g.gain.linearRampToValueAtTime(0.0001, t + tail * 0.9); }
   } finally { ({ ctx, master, out, musicBus, sfxBus, noiseBuf, intensity } = live); }
-  const buf = await off.startRendering(), n = buf.length, ch = [buf.getChannelData(0), buf.getChannelData(1)];
+  return wavOf(await off.startRendering());
+}
+/** A rendered buffer as a 16-bit stereo WAV file. */
+function wavOf(buf: AudioBuffer): Blob {
+  const SR = buf.sampleRate, n = buf.length, ch = [buf.getChannelData(0), buf.getChannelData(1)];
   const view = new DataView(new ArrayBuffer(44 + n * 4)), str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
   str(0, 'RIFF'); view.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 2, true);
   view.setUint32(24, SR, true); view.setUint32(28, SR * 4, true); view.setUint16(32, 4, true); view.setUint16(34, 16, true); str(36, 'data'); view.setUint32(40, n * 4, true);
   for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) view.setInt16(44 + i * 4 + c * 2, Math.max(-1, Math.min(1, ch[c][i])) * 32767, true);
   return new Blob([view], { type: 'audio/wav' });
+}
+/**
+ * Dev tool: one engine loop played offline through the game's mixer and returned as a WAV file, driven by `plan`, a list
+ * of [seconds, level, tone] that is followed in straight lines, set sixty times a second as a scene would.
+ */
+/** Dev tool: render one-shot effects offline, through the game's mixer: `fx` is called at each of `at` (s) with its index. */
+export async function renderFx(fx: (i: number) => void, at: number[], dur: number): Promise<Blob> {
+  const SR = 48000, off = new OfflineAudioContext(2, Math.ceil(dur * SR), SR);
+  let now = 0;
+  const lent = new Proxy(off, { get(o, k) { if (k === 'currentTime') return now; const v = Reflect.get(o, k, o); return typeof v === 'function' ? v.bind(o) : v; } });
+  const live = { ctx, master, out, musicBus, sfxBus, noiseBuf };
+  ctx = lent as unknown as AudioContext; wire(off, LEVEL);
+  try { at.forEach((t, i) => { now = t; fx(i); }); } finally { ({ ctx, master, out, musicBus, sfxBus, noiseBuf } = live); }
+  return wavOf(await off.startRendering());
+}
+export async function renderLoop(kind: LoopKind, plan: [t: number, level: number, tone: number][], dur: number): Promise<Blob> {
+  const SR = 48000, off = new OfflineAudioContext(2, Math.ceil(dur * SR), SR);
+  let now = 0;
+  const lent = new Proxy(off, { get(o, k) { if (k === 'currentTime') return now; const v = Reflect.get(o, k, o); return typeof v === 'function' ? v.bind(o) : v; } });
+  const live = { ctx, master, out, musicBus, sfxBus, noiseBuf };
+  ctx = lent as unknown as AudioContext; wire(off, LEVEL);
+  try {
+    const l = loop(kind);
+    for (let t = 0; t < dur; t += 1 / 60) {
+      now = t; let k = 0; while (k + 1 < plan.length && plan[k + 1][0] <= t) k++;
+      const a = plan[k], b = plan[Math.min(k + 1, plan.length - 1)], u = b[0] > a[0] ? Math.min(1, (t - a[0]) / (b[0] - a[0])) : 0;
+      l.set(a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u);
+    }
+    loops.delete(l);
+  } finally { ({ ctx, master, out, musicBus, sfxBus, noiseBuf } = live); }
+  return wavOf(await off.startRendering());
 }

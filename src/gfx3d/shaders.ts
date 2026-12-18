@@ -1105,6 +1105,7 @@ export const TAA = `#version 300 es
 precision highp float;
 in vec2 vUV; out vec4 o;
 uniform sampler2D uCur, uHist; uniform vec2 uCurRes, uJit; uniform mat3 uCamM, uPrevM; uniform vec3 uCamD, uWorldD; uniform float uTan, uAspect, uReset;
+uniform vec2 uTaaK;   // the clamp's width in deviations, and the share of the new frame (the level's taa; the hover level's valley, full of detail finer than its pixels, takes less of each frame)
 uniform vec4 uVehD;   // a body that goes through the world on its own (the survey's bike and rider): how far it went since the last frame (m), and w 1 when its pixels nearer than 60 m carry their distance in km in alpha, as far ones do (nothing else near is above zero then: the survey's other pixels nearer than 60 m carry -t)
 bool onVeh(float a){ return uVehD.w > 0.5 && a > 0.0 && a < 0.06; }
 bool near(float a){ return a < 0.0 || onVeh(a); }   // a vehicle, or anything near in the survey
@@ -1122,7 +1123,7 @@ void main(){
   // the stretch of it a static point would have been (at 16 m/s from the furthest camera that was some twenty pixels: the rider smeared)
   vec3 P = near(dn) ? dir * nearD(dn) + uCamD - (onVeh(dn) ? uVehD.xyz : vec3(0.0)) : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD;
   vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5;
-  float w = 0.1;
+  float w = uTaaK.y;
   // on the bike's outline the bike holds still on the screen while the ground slides by under it: a pixel beside it gets back a
   // blend of bike and of ground from somewhere else, which came through the clamp as dark specks along its edges. There the frame
   // itself counts for half and the clamp is tighter (only where uVehD.w is 1: nothing else is a body). The bike's own pixels on its
@@ -1133,7 +1134,7 @@ void main(){
   if (uReset > 0.5 || pl.z <= 0.0 || any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0)))) w = 1.0;
   vec4 h4 = texture(uHist, puv); if (near(h4.a) != near(dn) && !edge) w = 1.0;   // a vehicle's history over the ground, or the ground's over a vehicle: start afresh (but not on the bike's outline, where a ray falls now on it and now past it)
   vec3 h = tm(h4.rgb);
-  float gk = edge ? (own ? 1.1 : 0.9) : 1.35; h = clamp(h, m1 - sg * gk - 0.002, m1 + sg * gk + 0.002);
+  float gk = edge ? (own ? 1.1 : 0.9) : uTaaK.x; h = clamp(h, m1 - sg * gk - 0.002, m1 + sg * gk + 0.002);
   o = vec4(itm(mix(h, c, w)), texture(uCur, (floor(uv * uCurRes) + 0.5) * px).a);   // the depth rides along in alpha: the drive's reflections read it next frame
 }`;
 

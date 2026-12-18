@@ -4,7 +4,7 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
+  mechanic?: 'hover' | 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
   parent?: string; // bonus nodes only: the map node they branch from
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
   status: 'flown' | 'in-progress' | 'announced';
@@ -930,6 +930,56 @@ export const LEVELS: LevelDef[] = [
         { key: 'lng', name: 'LNG · LIQUID METHANE', short: 'LNG', boil: -162, color: 0x9be28a, gain: 1.7, cool: 0.1, tankCool: 0.13, warm: 0.4, fill: 0.095, use: 0.011, open: ['drain', 'vent', 'press'] },
       ],
       leaks: [[0, 2, 2, 1.2], [1, 4, 3, 1.5], [0, 0, 4, 1]], // [line, joint, step, seconds into its hold]: a flange on the oxygen line, the LNG quick disconnect, a flange again at test pressure
+    },
+  },
+  {
+    id: 'founders-edition', kind: 'minigame', mechanic: 'hover', status: 'flown', role: 'Founder and CEO · 2026',
+    title: 'A Different Kind of Flight', date: 'late 2026', place: 'California', map: { x: 589, y: 234 },
+    intro: 'Late in 2026 Peter Beck, who has spent twenty years building rockets, climbs into an aircraft of a smaller kind: a Jetson ONE, a single-seat electric aircraft that takes off and lands straight up and down (an eVTOL). It weighs 115 kg with its batteries, about as much as a heavy man, and lifts on eight electric motors and eight propellers on four folding arms. Its maker, Jetson, flew him on an introductory flight in California, over a field of dry golden grass with oaks on the hills round it. Its flight computer holds a hover on its own: one hand on the stick, and the aircraft does the rest. Your turn: lift off, hold a steady hover, fly the course round the field, and put it back on its mat.',
+    how: 'The aircraft flies like the real one: let go of everything and it stops and hovers where it is. ↑ flies ahead (hold it for more speed, up to its limit of 102 km/h), ↓ slows it and backs it up, ← → turn it. Space (or A) climbs and, on the ground, starts the motors and lifts off; Enter (or B) descends; let go of both and it holds its height. Shift (or C) lands it where it is: its radar brings it down gently, and any stick takes it back. THE COURSE: first a hover between 2 and 4 m for three seconds; then through the gates in order (the arrow points to the next, the tape on the right shows the height its band asks for): flags out across the field, two tapes to fly under down an avenue of oaks by the creek, round the giant oak (the middle gate a tape under its boughs), balloons high over the valley; then back down onto the mat, slowly. A power line crosses the course: pass under its wires low, or well over them, as touching them ends the flight. Three stars: touch nothing, land soft and square on the mat, beat the par; two of the three give two stars. On a touch screen: the pad flies it, the buttons climb, descend and land.',
+    fact: 'The Jetson ONE is flown with one hand: a single joystick does height and direction, and the flight computer holds a hover hands-free. Its makers list as its safety a frame of aluminium round the pilot, a radar that lands it on its own, a ballistic parachute, spare batteries, and the ability to keep flying with a motor out. Software limits it to 102 km/h. In the United States it flies as an ultralight under the FAA’s Part 103 rules, which need no pilot’s licence; its makers say the FAA validated that in 2025.',
+    after: 'In early November 2026, just before the UP.Summit at Kennedy Space Center, Jetson announced that Peter Beck had become the owner of a Jetson ONE, and that his first flight had been in California, recently: the release does not say where or when. He called the flight “a revelation”, and praised “the simplicity, the responsiveness, the sheer joy of flight”. His own aircraft, a Founders Edition, had been delivered, and was expected to be airborne by Christmas, pending regulatory approvals. The course, its gates, the creek and the oak, the cattle and the battery that runs five times faster than the real one’s twenty minutes are the game’s own; the field is drawn from the country in Jetson’s video, a field of golden grass among oaks and hills.',
+    egg: 'A present under the oaks. Peter Beck’s own Jetson ONE, a Founders Edition, had been delivered by early November 2026, and Jetson said it was expected to be airborne by Christmas, pending regulatory approvals.',
+    watch: { url: 'https://www.youtube.com/watch?v=rYQSunLQiwo', label: '“Jetson ONE - Rocket Lab Founder Sir Peter Beck Takes Flight”, Jetson’s video of the flight (YouTube, November 2026)' },
+    sources: ['https://jetson.com/news/jetson-peter-beck', 'https://www.youtube.com/watch?v=rYQSunLQiwo', 'https://jetson.com/jetson-one', 'https://www.ecfr.gov/current/title-14/chapter-I/subchapter-F/part-103'],
+    // The course is the game's own (see `after`). Metres, x east and z south, on a square of land 1.8 km across (src/hover/land.ts); the mat is the origin.
+    params: {
+      land: {
+        seed: 5, half: 900, field: { c: [30, -40], r: [430, 300] },
+        creek: [[-910, -120], [-620, -170], [-380, -245], [-150, -262], [80, -238], [300, -282], [540, -252], [910, -330]],
+        road: [[-46, 58], [-130, 150], [-270, 270], [-440, 430], [-700, 640], [-910, 700]],
+        firebreak: [[-640, -455], [-330, -505], [-40, -490], [260, -530], [560, -500], [880, -540]],
+        fence: [[-430, 120], [-200, 175], [120, 150], [400, 90], [470, -120]],
+        power: [[-910, -168], [-560, -180], [-300, -178], [-120, -160], [60, -62], [420, 8], [910, 52]],
+        ridge: { z: -560, h: 190 },
+        knolls: [[330, 270, 24, 70], [-470, 140, 12, 90], [520, -80, 14, 80], [-520, -330, 20, 110], [-262, -80, 5, 60]],   // the last: the rise the big oak stands on
+        loneOak: [-262, -80, 17, 27, 5.5], tank: [330, 270], camp: [-48, 52],
+        // a strip cut for hay along the first leg, and its round bales in loose pairs either side of the way to gate 1 (clear of the pole at 0, -95)
+        hay: { path: [[3, -28], [-19, -168]], w: 16 },
+        bales: [[5.3, -42, 78], [7.4, -45.2, 96], [-19.1, -64, 101], [-21.8, -66.4, 86], [0.4, -78, 92], [2.9, -81.4, 73],
+          [-26.9, -125, 88], [-29.6, -122.6, 104], [-4.6, -140, 81], [-2.2, -143.2, 99], [-27.6, -158, 94], [-29.4, -161.6, 77]],
+        clear: [[14, 8]],
+        // the avenue of valley oaks along the creek that the two tape gates are strung across: a pair to each 25 m cell, 12.5 m either side
+        // of the line, their crowns broad enough nearly to meet over it, high enough to fly under
+        plant: [-62.5, -87.5, -112.5, -137.5, -162.5, -187.5].flatMap((x, i) => [[x, -237.5, 11 + (i * 0.37 % 1) * 0.8, 15 + (i * 0.61 % 1) * 2, 4.5], [x, -212.5, 11 + (i * 0.73 % 1) * 0.8, 15 + (i * 0.29 % 1) * 2, 4.5]] as [number, number, number, number, number][]),
+      },
+      mat: [0, 0], mat2: [14, 8],
+      hover: { lo: 2, hi: 4, hold: 3 },
+      gates: [
+        { at: [-20, -180], dir: 340, w: 6, lo: 2, hi: 8, kind: 'flags', say: 'Out across the field, under the power line' },
+        { at: [-62.5, -225], dir: 270, w: 4.5, lo: 1.5, hi: 5, kind: 'tape', say: 'Low, down the avenue of oaks: under the tape' },
+        { at: [-187.5, -225], dir: 270, w: 4.5, lo: 1.5, hi: 5, kind: 'tape', say: 'Still low: under the next tape' },
+        { at: [-287, -80], dir: 180, w: 5, lo: 3, hi: 12, kind: 'flags', say: 'Across the power line, then round the big oak' },
+        { at: [-262, -67], dir: 90, w: 4, lo: 1.5, hi: 4.5, kind: 'tape', say: 'Under the big oak’s boughs: low, under the tape' },
+        { at: [-237, -80], dir: 0, w: 5, lo: 3, hi: 12, kind: 'flags', say: 'And out round the other side' },
+        { at: [-100, -36], dir: 90, w: 7, lo: 20, hi: 32, kind: 'balloons', say: 'Climb: between the balloons, high over the valley' },
+      ],
+      landing: { r: 2.4, sink: 0.8, drift: 0.7, centre: 1.2 },
+      par: 85, ceiling: 40, fence: 620,
+      battery: { hover: 0.42, speed: 0.012, climb: 0.08, warn: 30, low: 12 },
+      wind: { to: [0.8, 0.3], speed: 2.5, gust: 0.6 },
+      cattle: [[55, -45, 6], [380, -140, 7], [-520, 60, 5], [150, 330, 6]],
+      egg: [150, -247],
     },
   },
   {
