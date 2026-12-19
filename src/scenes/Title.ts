@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { snowfall } from '../xmas';
 import { sleighTexture } from '../xmasOrbit';
-import { W, H, T, just, img, cam, hotkeys, overlayOpen, free, xgOn, TOUCH_SCREEN } from '../core';
+import { W, H, T, just, img, cam, hotkeys, overlayOpen, free, save, xgOn, TOUCH_SCREEN } from '../core';
 import { freePlay, openLevel } from './Map';
-import { SEASONAL, inSeason } from '../content';
+import { SEASONAL, inSeason, LevelDef } from '../content';
 import { receiveGift, Gift } from '../gift';
 import { S } from '../art';
 import { music, stopLoops, snd } from '../audio';
@@ -13,6 +13,9 @@ import { showCredits } from '../contributors';
 import { hifi, HiFi } from '../hifi';
 import { LOOKS } from '../hifiLooks';
 import { Title3D } from './title3d';
+
+/** The holiday special that Start opens: the one in season, until it has been finished. Free play goes to the regular game at any time. */
+const holidayStart = (): LevelDef | undefined => (free.on ? undefined : SEASONAL.find((d) => inSeason(d) && !save.done[d.id]));
 
 /** The title screen: the whole canvas, an Electron climbing past the Earth's limb, and the way in. In XG the climb is drawn in 3D under the words (title3d.ts), coming up over the stars once the renderer is ready. */
 export class TitleScene extends Phaser.Scene {
@@ -92,20 +95,21 @@ export class TitleScene extends Phaser.Scene {
     let x = 62;
     for (const [key, label] of kinds) { img(this, x, 117, key).setScale(S * 0.8); const l = T(this, x + 8, 117, label, '#dfe6f7', 5.2, '700').setOrigin(0, 0.5).setShadow(0, 1, '#000000', 3); x += 8 + l.width + 12; }
     // the way in
-    const t = tally();
-    const go = T(this, W / 2, 139, t.levels ? 'PRESS ENTER TO CONTINUE' : 'PRESS ENTER TO START', '#ffffff', 11.5, '700').setOrigin(0.5).setLetterSpacing(0.6).setShadow(0, 1, '#000000', 5);
+    const t = tally(), first = holidayStart(), press = TOUCH_SCREEN ? 'TAP' : 'PRESS ENTER';
+    const go = T(this, W / 2, 139, first ? `${press} TO START CHRISTMAS` : t.levels ? `${press} TO CONTINUE` : `${press} TO START`, '#ffffff', 11.5, '700').setOrigin(0.5).setLetterSpacing(0.6).setShadow(0, 1, '#000000', 5);
     this.tweens.add({ targets: go, alpha: 0.25, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    T(this, W / 2, 151, t.levels ? `${t.levels} of ${t.of} levels played · ${t.score.toLocaleString('en-NZ')} points` : `${t.of} levels across thirty years`, '#ffe98a', 6).setOrigin(0.5).setShadow(0, 1, '#000000', 3);
+    T(this, W / 2, 151, first ? `Holiday special: ${first.title}` : t.levels ? `${t.levels} of ${t.of} levels played · ${t.score.toLocaleString('en-NZ')} points` : `${t.of} levels across thirty years`, '#ffe98a', 6).setOrigin(0.5).setShadow(0, 1, '#000000', 3);
     T(this, 6, H - 5, `v${VERSION} · season ${SEASON}`, '#8fa3c8', 4.8, '700').setOrigin(0, 1).setShadow(0, 1, '#000000', 3);
     T(this, W / 2, H - 5, 'H controls   L leaderboard   C credits   F full screen   M sound', '#b8c6e6', 4.8, '700').setOrigin(0.5, 1).setShadow(0, 1, '#000000', 3);
     T(this, W - 6, H - 5, 'Not affiliated with Rocket Lab', '#8fa3c8', 4.8, '700').setOrigin(1, 1).setShadow(0, 1, '#000000', 3);
-    // in its month, a holiday special has a way in from here, so a new player need not walk the map to reach it
+    // in its month, a holiday special is what Start opens until it is finished; this line is then the way to the regular game, and afterwards the way back to the special
     const special = SEASONAL.find((d) => inSeason(d));
     if (special) {
       snowfall(this, 50, 20);
       const open = () => { if (!overlayOpen()) { snd.select(); openLevel(this, special); } };
-      const s = T(this, W / 2, 162, `HOLIDAY SPECIAL: ${special.title.toUpperCase()} · ${TOUCH_SCREEN ? 'TAP HERE' : 'PRESS X'}`, '#ffd36a', 6.2, '700').setOrigin(0.5).setLetterSpacing(0.6).setShadow(0, 1, '#000000', 4).setInteractive({ useHandCursor: true });
-      s.on('pointerdown', open);
+      const s = T(this, W / 2, 162, first ? `REGULAR GAME: FREE PLAY · ${TOUCH_SCREEN ? 'TAP HERE' : 'PRESS P'}` : `HOLIDAY SPECIAL: ${special.title.toUpperCase()} · ${TOUCH_SCREEN ? 'TAP HERE' : 'PRESS X'}`, '#ffd36a', 6.2, '700').setOrigin(0.5).setLetterSpacing(0.6).setShadow(0, 1, '#000000', 4);
+      s.setInteractive({ hitArea: new Phaser.Geom.Rectangle(-s.height, -s.height, s.width + 2 * s.height, 3 * s.height), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true }); // a thumb needs more than the line's own height
+      s.on('pointerdown', first ? () => freePlay(this.game) : open);
       this.tweens.add({ targets: s, scale: 1.05, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       hotkeys.KeyX = open;
       // how long until Christmas, by the player's own calendar
@@ -128,9 +132,11 @@ export class TitleScene extends Phaser.Scene {
     this.rocket.setPosition(20, H + 86).setAlpha(1);
     this.tweens.add({ targets: this.rocket, x: 152, y: -30, duration: 15000, ease: 'Quad.easeIn', onComplete: () => this.time.delayedCall(3500, () => this.fly()) });
   }
-  help() { return { title: 'Title screen', rows: [['Enter', 'Start, or carry on where you left off'], ['P', 'Free play: pick any level from a list. Nothing is scored'], ['L', 'Your score and the leaderboard'], ['C', 'Who made the game, and its source'], ['F', 'Full screen on or off']] as [string, string][] }; }
+  help() { return { title: 'Title screen', rows: [['Enter', holidayStart() ? 'Play the holiday special. Once it is finished, this starts the regular game' : 'Start, or carry on where you left off'], ['P', 'Free play: pick any level from a list. Nothing is scored'], ['L', 'Your score and the leaderboard'], ['C', 'Who made the game, and its source'], ['F', 'Full screen on or off']] as [string, string][] }; }
   start() {
     if (this.leaving || overlayOpen()) return;
+    const first = holidayStart();
+    if (first) { snd.select(); return openLevel(this, first); }
     this.leaving = true; snd.select();
     for (const c of this.cameras.cameras) c.fadeOut(350, 5, 6, 12); // the HUD camera too, when the hi-fi layer has made one
     this.time.delayedCall(360, () => this.scene.start('Map', free.on ? { title: false, pick: true } : { title: tally().levels === 0 }));

@@ -501,7 +501,7 @@ export function finish(scene: Phaser.Scene, def: LevelDef, r: { success: boolean
   const retry = () => scene.scene.start(scene.scene.key, { def });
   const again = def.season && def.mechanic === 'chimney-run' ? 'Play the Chimney Run again' : 'Play again';
   const send = r.success && def.params?.gifts && hooks.sendGift ? [{ label: def.mechanic === 'chimney-run' ? 'Send a present · with your carol' : 'Send a present', fn: () => hooks.sendGift!(scene, r.stars || 1, back) }] : [];
-  showCard(html, r.success ? [...send, { label: 'Back to map', fn: back, alt: !!send.length }, { label: again, fn: retry, alt: true }] : [{ label: 'Try again', fn: retry }, { label: 'Back to map', fn: back, alt: true }]);
+  showCard(html, r.success ? [...send, { label: def.season ? 'Continue to the regular game' : 'Back to map', fn: back, alt: !!send.length }, { label: again, fn: retry, alt: true }] : [{ label: 'Try again', fn: retry }, { label: 'Back to map', fn: back, alt: true }]);
   (window as any).__g2o.last = { id: def.id, ...r };
   setTimeout(() => (window as any).__g2o.recStop?.(), 2200); // dev recorder, if running: leave room for the jingle
 }

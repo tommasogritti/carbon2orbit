@@ -213,6 +213,8 @@ body.touch.tray #gfx { right: 148px; } body.touch.tray #track { right: 186px; } 
 @media (max-width: 560px) { .card .gift { flex-direction: column; } }
 /* The holiday special's cards: a candy-cane border, a deep green, and snow falling behind the text */
 .card:has(.k-holiday) { position: relative; background: linear-gradient(180deg, #17302a, #0f1f1a); border: 6px solid transparent; border-image: repeating-linear-gradient(45deg, #d8202a 0 10px, #fff 10px 20px) 6; }
+/* the special is what Start opens in December: on a phone its card's buttons stay in view under the text */
+@media (max-height: 520px), (max-width: 620px) { .card:has(.k-holiday) .btns { position: sticky; bottom: -18px; z-index: 1; margin: 6px 0 -18px; padding: 8px 0 14px; background: #0f1f1a; } }
 .card:has(.k-holiday)::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
   background-image: radial-gradient(1.6px 1.6px at 12% 20%, #fff 50%, transparent 51%), radial-gradient(2px 2px at 38% 70%, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 64% 35%, #fff 50%, transparent 51%), radial-gradient(2.2px 2.2px at 86% 80%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 74% 10%, #fff 50%, transparent 51%);
   background-size: 220px 220px; animation: card-snow 9s linear infinite; }

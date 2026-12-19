@@ -35,7 +35,8 @@ export function openLevel(scene: Phaser.Scene, def: LevelDef) {
   const locked = !playable(def);
   const kind = locked ? 'locked' : def.kind;
   const head = `${patchImg(def.id)}<div class="kicker">${free.on ? '<span class="badge k-free">FREE PLAY</span>' : ''}${isFestive(def) ? '<span class="badge k-holiday">HOLIDAY SPECIAL</span>' : ''}<span class="badge k-${kind}">${locked ? 'COMING ' + def.date.toUpperCase() : KIND_LABEL[def.kind]}</span>${def.status === 'in-progress' ? '<span class="badge k-locked">STORY STILL UNFOLDING</span>' : ''}${def.date} · ${def.place}</div><h1>${def.title}</h1><p>${def.intro}</p><p class="fact"><b>Did you know?</b> ${def.fact}</p>`;
-  const back = { label: 'Back to map', fn: () => {}, alt: true };
+  const back = scene.scene.key !== 'Title' ? { label: 'Back to map', fn: () => {}, alt: true } // a holiday special opened from the title screen: the regular game is one button away
+    : save.done[def.id] || free.on ? { label: 'Back', fn: () => {}, alt: true } : { label: 'Regular game (free play)', fn: () => freePlay(scene.game), alt: true };
   if (def.kind === 'person') { // meeting someone: facts and a picture, never invented speech
     const pic = def.photo || (def.portrait !== undefined ? { file: '', page: '', src: BUSTS[def.portrait], caption: def.title + ', as drawn in the game.', credit: def.portraitCredit || 'Likeness from the photo on Rocket Lab’s team page; no freely licensed photo is available.' } : undefined);
     showCard(head + srcLinks(def.sources), [{ label: 'Good to meet you', fn: () => { if (free.on) return; save.met[def.id] = true; save.done[def.id] = 3; persist(); scene.scene.restart({ title: false }); } }], pic);
