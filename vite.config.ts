@@ -11,6 +11,21 @@ const LB_FILE = join('recordings', 'leaderboard-dev.json');
 export default defineConfig({
   define: { __VERSION__: JSON.stringify(pkg.version) },
   plugins: [{
+    // Link previews: crawlers read index.html's tags and run no script, so a build made in December (or with XMAS=1; XMAS=0 turns it off)
+    // swaps them for the holiday special's, so a shared present previews as one. A later build swaps them back.
+    name: 'holiday-preview',
+    apply: 'build',
+    transformIndexHtml(html) {
+      const on = process.env.XMAS ? process.env.XMAS === '1' : new Date().getMonth() === 11;
+      if (!on) return html;
+      const title = 'Someone launched you a present · Carbon to Orbit’s holiday special', alt = 'A sleigh over a snowy town at night, every house lit, fireworks: the holiday special of Carbon to Orbit, drawn in code';
+      return html
+        .replaceAll('https://carbon2orbit.com/og-image.jpg', 'https://carbon2orbit.com/og-xmas.jpg')
+        .replace(/(<meta property="og:title" content=")[^"]*/, `$1${title}`).replace(/(<meta name="twitter:title" content=")[^"]*/, `$1${title}`)
+        .replace(/(<meta property="og:image:alt" content=")[^"]*/, `$1${alt}`).replace(/(<meta name="twitter:image:alt" content=")[^"]*/, `$1${alt}`)
+        .replace(/(<meta property="og:description" content=")[^"]*/, '$1Sleigh Stage, the holiday special of an unofficial, open-source Rocket Lab fan game: fly a present to orbit, then down a chimney. Free in the browser.');
+    },
+  }, {
     // Dev-only stand-in for the Cloudflare leaderboard (leaderboard/src/worker.js): same API and rules, rows kept in a local file.
     name: 'leaderboard-dev',
     apply: 'serve',

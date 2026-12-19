@@ -4,8 +4,9 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'hover' | 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
+  mechanic?: 'hover' | 'chimney-run' | 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
   parent?: string; // bonus nodes only: the map node they branch from
+  season?: number; // holiday specials (SEASONAL): the month, 1–12, in which the node is on the map
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
   status: 'flown' | 'in-progress' | 'announced';
   title: string;
@@ -28,7 +29,9 @@ export interface LevelDef {
   sources: string[];
   params?: any;
   /** Set by the engine while a level in several acts is being played (see `then` in core.finish): the worst stars so far, and whether the egg has been earned. */
-  _stars?: number; _egg?: boolean;
+  _stars?: number; _egg?: boolean; /** out-ring mode (gift.ts): the Chimney Run alone, against a gift link's sender; it saves nothing */ _rival?: { n: string; k: number };
+  /** Set while a holiday special's gift link is being watched (src/gift.ts): the bot flies it, and it ends on the unwrapping. */
+  _gift?: { v: 1; g: string; m: string; f: string; s: number };
 }
 /** How many easter eggs a level holds. */
 export const eggsIn = (d: LevelDef) => (d.egg ? 1 : 0) + (d.egg2 ? 1 : 0);
@@ -1083,6 +1086,8 @@ export interface Character {
   trait?: 'reporter' | 'host';
   /** For a running mate: who they are and why they are in this level, shown on the level's intro card. */
   note?: string;
+  /** A made-up character (the holiday special's crew elf): nobody real, so no likeness to source. */
+  fictional?: boolean;
 }
 export const CHARACTERS: Character[] = [
   { id: 'peter', pre: '', name: 'Peter Beck', role: 'Founder and CEO', since: 1995, likeness: 'A tall mop of tight dark curls, a broad face, black top and jeans.' },
@@ -1091,6 +1096,7 @@ export const CHARACTERS: Character[] = [
   { id: 'madison', pre: 'm', name: 'Madison Malone', role: 'NZ Herald · host of Markets with Madison', since: 2023, trait: 'host', likeness: 'Long, straight brown hair parted in the centre and worn loose past the shoulders, darker at the crown and lighter in the lengths; a round, full face with a soft chin; hazel eyes under defined dark brows; a broad smile that shows her teeth; a black crew-neck tee. Here, on a winter morning, she has a black jacket over it and carries a small handheld camera with a light on it.', note: 'In 2024 a senior business journalist at the NZ Herald and the host of its investment show <i>Markets with Madison</i> (she was bylined Madison Reidy when it began, in February 2023). Rocket Lab gave the show exclusive access to its mission control in Auckland for this launch, and her report from inside the room was published on 23 June 2024. She appears with her agreement. Her walk in from the street, her jacket and the camera she carries are the game’s own; the game gives her no words.' },
   { id: 'iglesias', pre: 'ci', name: 'Mrs. Iglesias', role: 'creator of the YouTube channel Space Lab', since: 2026, likeness: 'A big mane of loose, springy curls past the shoulders, dark at the roots and auburn to golden in the lengths; dark sunglasses; a wide smile that shows her teeth; a black tee.' },
   { id: 'shaun', pre: 's', name: 'Shaun D’Mello', role: 'an engineer at Rocket Lab since 2014, today Vice President, Neutron', since: 2014, likeness: 'Short dark hair, close at the sides and brushed up on top; clean-shaven; a rounded face with dark brows; blazer over an open-neck white shirt.' },
+  { id: 'elf', pre: 'e', name: 'the crew elf', role: 'Launch crew · Christmas Eve', since: 2026, fictional: true, likeness: 'A red elf hat with a white brim, pointed ears, an orange hi-vis vest over a green tee, khaki shorts and jandals.' },
 ];
 
 /** People you can meet: small nodes off the main path. Facts only, no invented quotes. */
@@ -1211,5 +1217,68 @@ export const PEOPLE: LevelDef[] = [
     sources: ['https://rocketlabcorp.com/about/team/', 'https://rocketlabcorp.com/updates/rocket-lab-appoints-adam-spice-as-chief-financial-officer', 'https://www.maxlinear.com/news/press-releases/2018/maxlinear-announces-the-departure-of-its-cfo-and-r', WP + 'Rocket_Lab'],
   },
 ];
+/**
+ * Holiday specials: not chapters. Nothing in them happened, and each says so on its intro card; the facts on its cards are
+ * still sourced. A special is on the map only in its `season` month (always with `?level=<id>`, and in developer mode),
+ * and it is left out of ALL(), so it never counts toward stars, points or the leaderboard's maximum.
+ * Design: docs/research/christmas-special.md.
+ */
+export const SEASONAL: LevelDef[] = [
+  {
+    id: 'sleigh-stage', kind: 'platform', mechanic: 'platform', status: 'flown', parent: 'its-business-time', season: 12, hero: 'elf', role: 'Launch crew · Christmas Eve',
+    title: 'Sleigh Stage', date: '2026-12-24', place: 'LC-1, Māhia · a holiday special', map: { x: 275, y: 255 },
+    intro: 'A holiday special: nothing in it happened, though the facts on the cards did. It is Christmas Eve on the Māhia Peninsula, and in Aotearoa that means summer: a long warm evening, the pōhutukawa red along the cliffs, a barbecue going at the gate. Then word comes from the North Pole: Father Christmas is five presents short, and his sleigh leaves tonight. Only a rocket can get them there in time, so the crew have put the kick stage on a sledge and called it the Sleigh Stage. Get the presents down the coast and into it, fly them to orbit, and drop every one at his igloo. Then ride along for the last mile.',
+    how: 'Arrows to run, Space to jump. Collect the five presents and get them to the Sleigh Stage (the kick stage, on its sledge) at the far end. The pavlova is halfway along, and in this heat it goes soft 10 seconds after you lift it: from there, run for the Sleigh Stage and pick up the rest on the way. A soft pavlova costs a star. Jump on gulls and rams to see them off; the sheep just bump you. Don’t fall in the sea. Three stars: no falls, a firm pavlova, and the Sleigh Stage reached inside 75 seconds.',
+    fact: 'The pōhutukawa flowers in December, which is why New Zealanders call it their Christmas tree. Electron has launched in December before: its tenth flight, “Running Out Of Fingers”, lifted off from Māhia on 6 December 2019.',
+    after: 'None of it. Electron has never carried presents, Curie, the kick stage’s engine, has never pulled a sleigh, and nothing a kick stage lets go comes down by parachute. Peter Beck never took a call from Father Christmas: the call, and his words in it, are made up for the special. The hat is real: he had said he would eat his hat if Rocket Lab ever reused a rocket, and in the Neutron announcement video, in March 2021, he put an Electron cap in a blender and ate it. A kick stage does hand out its payloads one at a time, as on “It’s Business Time” in November 2018, and that flight’s orbit was inclined 85°: on every lap it passed within five degrees of latitude of the North Pole, where there is no land, only drifting sea ice. The pavlova is named after the ballerina Anna Pavlova. (The elf, the presents, the igloo and the sack are the game’s own.)',
+    egg: 'A jar of New Zealand Marmite. In November 2011 Sanitarium shut down the only production line for it, at its Christchurch factory, after the earthquake of 22 February 2011 cracked a cooling tower there. Its stocks ran out in March 2012, a shortage that became known as “Marmageddon”, and Marmite came back to the shops on 20 March 2013.',
+    sources: [WP + 'Metrosideros_excelsa', WP + 'Christmas_in_New_Zealand', WP + 'Rocket_Lab_Launch_Complex_1', WP + 'List_of_Electron_launches', RL + 'missions/launches/its-business-time/', WP + 'Orbital_inclination', WP + 'North_Pole', 'https://www.youtube.com/watch?v=agqxJw5ISdk', WP + 'Pavlova', WP + 'Marmite_(New_Zealand)'],
+    params: {
+      // Act 1: down the coast at Māhia to the sleigh (Platform, theme mahia-xmas; the art is src/xmas.ts). The land is Road to Māhia's.
+      theme: 'mahia-xmas', width: 72,
+      ground: [[0, 10, 9], [11, 18, 8], [21, 30, 9], [33, 40, 8], [41, 50, 9], [53, 71, 9]],
+      plats: [[16, 6, 2], [20, 2, 2], [22, 7, 3], [35, 6, 2], [46, 7, 3], [56, 7, 2]],
+      parts: [[14, 6, 'Jandals', 'xmas_p_jandals'], [23, 6, 'Toy Rutherford', 'xmas_p_toyrutherford'], [38, 6, 'Pavlova', 'xmas_p_pavlova'], [47, 6, 'Socks', 'xmas_p_socks'], [57, 6, 'Jersey', 'xmas_p_jersey']], partsLabel: 'PRESENTS',
+      melt: { part: 'Pavlova', secs: 10, label: 'PAVLOVA', say: 'The pavlova has gone soft!', soft: 'The pavlova went soft in the heat on the way.', firm: 'The pavlova went aboard firm.' },
+      hazards: [], sheep: [44], egg: [36, 4], goal: 67,
+      enemies: [['gull', 5, 9], ['gull', 26, 32], ['ram', 24, 28], ['gull', 33, 45], ['ram', 61, 64]],
+      signs: [[2, 'board:MERRY CHRISTMAS|Meri Kirihimete'], [6, 'xmas_bbq'], [9, 'xmas_chilly'], [13, 'xmas_pohutukawa'], [24, 'xmas_cricket'], [29, 'xmas_snowman'], [42, 'xmas_pohutukawa'], [54, 'sign'], [57, 'board:NORTH POLE|Express · tonight'], [60, 'xmas_pohutukawa']],
+      then: {
+        mechanic: 'launch',
+        intro: 'The presents are aboard. As the long summer evening comes down, Electron stands on the pad at Launch Complex 1 with the Sleigh Stage under its fairing, and Father Christmas is waiting at the North Pole. Five presents, and a jar of Marmite that nobody will own up to packing: six. The crew elf rides along on the kick stage, to help with the last mile. Fly them up to a polar orbit, and drop every one at his igloo, the elf last.',
+        how: 'Fly it as you always do (no holds tonight: every station is GO for Christmas): ← → on the flight-director cue, ↑ ↓ throttle through Max-Q, Space for each sequence event, Enter for SECO at 500 km apogee, hold Space to circularise with Curie at apogee, Enter when the orbit is round. Then send the presents down: ← → turn the kick stage until the white dispenser line sits on the green marker, let the body rate settle, and Space releases the next present; the crew elf goes last, on a parachute of its own. Every release kicks the stage, so steady it again. Anything released off the line costs a star, and lands on the igloo.',
+        params: {
+          vehicle: 'electron', site: 'mahia', dusk: true, goal: { orbit: true, orbit_km: 500, inject_km: 210 }, twist: 'kick-stage', payload: 'Presents · six, and an elf',
+          deploy: ['Pavlova', 'Marmite', 'Jandals', 'Toy Rutherford', 'Jersey', 'Socks', 'Crew elf'], // all six for Father Christmas's igloo, then the elf (ELF in src/xmas.ts), last
+          gifts: true, // after it: the send-a-present card (src/gift.ts)
+          sail: 'The sack · it stays on the kick stage', sailNote: 'All six came down by parachute at Father Christmas’s igloo, and the crew elf after them. The empty sack stayed on the kick stage, ready for next year.',
+          // Act 3: the last mile, by sleigh, over the town at night (src/scenes/ChimneyRun.ts)
+          then: {
+            mechanic: 'chimney-run',
+            intro: 'Eight parachutes came down in the snow by the igloo: six presents, the crew elf, and one nobody had counted. His sack was full at last. Father Christmas loaded the sleigh, harnessed four reindeer and, after a long look, a fifth. “Hop on, elf,” he said. “Last mile.” They were over Māhia by midnight. Each present down a chimney rings the next note of Jingle Bells: play the whole tune.',
+            how: 'Space (or tap) throws a present from the back of the sleigh. It lands where the gold ring is: throw when the ring is on a chimney, and the chimney rings the next note. Misses only leave a hole in the tune.',
+            params: { gifts: true }, // after it: the send-a-present card (src/gift.ts)
+          },
+        },
+      },
+    },
+  },
+];
+/** The crew elf's cracker jokes, original, one on each of the holiday special's cards. The elf is fictional. */
+export const XMAS_JOKES = [
+  'What is an elf’s favourite engine? A Rutherford: batteries included.',
+  'Why was the pavlova nervous at Max-Q? It cracks under pressure.',
+  'How does a rocket wrap a present? In a fairing, and it is off before you can say “Merry Christmas”.',
+  'Why did Father Christmas order by rocket? Overnight delivery was too slow.',
+  'What is the delivery address at the North Pole? The igloo. There is only one.',
+  'Why did the presents take a polar orbit? It is the only one that goes past the house.',
+  'Why did the sheep wear antlers to the pad? Every station had to be GO.',
+  'Why did the kick stage get the job? It delivers.',
+  'What does a snowman launch? A cold-gas thruster.',
+  'Who checks the fairing for sleeping elves? Nobody, apparently.',
+  'Why did the sheep join the sleigh team? Somebody said “ewe can fly”.',
+];
+/** Whether a holiday special is on the map today (local date). */
+export const inSeason = (d: LevelDef, now = new Date()) => d.season === now.getMonth() + 1;
 export const ALL = () => [...LEVELS, ...BONUS, ...PEOPLE];
-export const byId = (id: string) => ALL().find((l) => l.id === id)!;
+export const byId = (id: string) => [...ALL(), ...SEASONAL].find((l) => l.id === id)!;

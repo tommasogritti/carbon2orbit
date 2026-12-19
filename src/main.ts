@@ -8,11 +8,15 @@ import { makeArt, drawnWhenAsked, D } from './art';
 import { makeBackdrops } from './backdrops';
 import { recStream, unlock, audioState, renderMusic, renderLoop, renderFx, setEvtolVoice, snd } from './audio';
 import { byId, LEVELS } from './content';
+import { giftAtBoot } from './gift';
+import { makeXmas } from './xmas';
 import { MapScene, openLevel, freePlay } from './scenes/Map';
 import { PlatformScene } from './scenes/Platform';
 import { LaunchScene } from './scenes/Launch';
 import { HotfireScene } from './scenes/Hotfire';
 import { HeliScene } from './scenes/Heli';
+import { ChimneyRunScene } from './scenes/ChimneyRun';
+import { XmasCallScene } from './scenes/XmasCall';
 import { OrbitRaiseScene } from './scenes/OrbitRaise';
 import { SprintScene } from './scenes/Sprint';
 import { TitleScene } from './scenes/Title';
@@ -49,11 +53,18 @@ class Boot extends Phaser.Scene {
   constructor() { super('Boot'); }
   preload() { for (const [id, url] of Object.entries(PATCHES)) this.load.image('patch_' + id, url); } // mission patches, for the fairing decal
   create() {
-    drawnWhenAsked(this, () => { makeArt(this); makeCreators(this); makeBackdrops(this); makeRoadTrip(this); }); // each texture is drawn the first time a screen asks for it (art.ts)
+    drawnWhenAsked(this, () => { makeArt(this); makeCreators(this); makeBackdrops(this); makeRoadTrip(this); makeXmas(this); }); // each texture is drawn the first time a screen asks for it (art.ts)
     noteLevelGfx(this.game); // every scene exists by now
     const q = new URLSearchParams(location.search);
     const lvl = q.get('level');
-    if (lvl && byId(lvl)) this.scene.start(SCENE_FOR[byId(lvl).mechanic!], { def: byId(lvl) });
+    const gift = giftAtBoot();
+    if (gift) this.scene.start('Title', { gift }); // a gift link: the title screen, opened on the present's card
+    else if (lvl && byId(lvl)) {
+      let def = byId(lvl); const nxt = def.params?.then; // `&act=2`, on the dev server only: straight to a level's second act (for checking it)
+      if (import.meta.env.DEV && q.get('act') === '2' && nxt) def = { ...def, mechanic: nxt.mechanic, how: nxt.how || def.how, params: nxt.params, _stars: 3 };
+      const n3 = nxt?.params?.then; if (import.meta.env.DEV && q.get('act') === '3' && n3) def = { ...def, mechanic: n3.mechanic, how: n3.how || def.how, params: n3.params, _stars: 3 };
+      this.scene.start(SCENE_FOR[def.mechanic!], { def });
+    }
     else if (q.has('notitle')) this.scene.start('Map', { title: false });
     else this.scene.start('Title');
   }
@@ -65,7 +76,7 @@ Promise.all(['500', '600', '700'].map((w) => document.fonts.load(`${w} 16px "Cha
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, fullscreenTarget: 'stage' },
     render: { antialias: true, roundPixels: false, transparent: true }, // a canvas that can be clear: the XG map shows the 3D picture under it (scenes/map3d.ts); every scene still clears it to the colour below
     physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 620 } } },
-    scene: [Boot, TitleScene, MapScene, PlatformScene, LaunchScene, HotfireScene, HeliScene, OrbitRaiseScene, SprintScene, FaultFinderScene, SplashdownScene, CruiseScene, CountdownRaceScene, RideScene, OrbitOpsScene, DualCountScene, ArcLabScene, EditBayScene, SlotFinderScene, HatTrickScene, FitOutScene, SandbarScene, ChillDownScene, DescentScene, CatchScene, DriveScene, WhiteboardScene, RoadTripScene, PursuitScene, EyesScene, HoverScene, ResonanceScene, GrainScene, SurveyScene],
+    scene: [Boot, TitleScene, MapScene, PlatformScene, LaunchScene, HotfireScene, HeliScene, ChimneyRunScene, XmasCallScene, OrbitRaiseScene, SprintScene, FaultFinderScene, SplashdownScene, CruiseScene, CountdownRaceScene, RideScene, OrbitOpsScene, DualCountScene, ArcLabScene, EditBayScene, SlotFinderScene, HatTrickScene, FitOutScene, SandbarScene, ChillDownScene, DescentScene, CatchScene, DriveScene, WhiteboardScene, RoadTripScene, PursuitScene, EyesScene, HoverScene, ResonanceScene, GrainScene, SurveyScene],
   });
   const opaque = () => { const r = game.renderer as any; if (r?.config) r.config.backgroundColor = Phaser.Display.Color.ValueToColor('#05060c'); };
   if (game.renderer) opaque(); else game.events.once('boot', opaque);

@@ -36,6 +36,7 @@ const EVE_LOOK: Record<string, string> = {
   'lc-2': 'wallops-dusk',
   haste: 'wallops-night',
   'paschens-law': 'lc1-desert',
+  'sleigh-stage': 'lc1-desert', // the holiday special: a midsummer evening at LC-1
 };
 /** The hi-fi look a launch takes (a key of `LOOKS`), or undefined for the plain look. */
 export function launchLook(id: string, p: { site?: string; night?: boolean; dusk?: boolean }) {
@@ -51,9 +52,9 @@ const RULES: Record<Mechanic, Rule> = {
   'dual-count': { hd: true }, hotfire: { hd: true }, 'heli-catch': { hd: true }, 'orbit-raise': { hd: true }, sprint: { hd: true },
   'fault-finder': { hd: true }, splashdown: { hd: true }, cruise: { hd: true }, 'countdown-race': { hd: true }, 'arc-lab': { hd: true }, 'road-trip': { hd: true },
   // no look yet
-  sandbar: { hd: false }, 'chill-down': { hd: false },
+  sandbar: { hd: false }, 'chill-down': { hd: false }, 'chimney-run': { hd: false },
   // a look, and in XG the scene draws itself in 3D in its place
-  launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
+  launch: { hd: (a) => !!launchLook(a.id, a.params || {}), xg: (a) => !a.params?.gifts && !VEHICLES[a.params?.vehicle]?.unguided && (SITES_3D_AT as readonly string[]).includes(a.params?.site) },
   'orbit-ops': { hd: true, xg: true }, whiteboard: { hd: true, xg: (a) => !!WHITEBOARD_3D[a.params?.theme] },
   // a level of its own in 3D
   descent: told3d, catch: told3d, drive: told3d, survey: told3d,
