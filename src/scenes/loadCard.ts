@@ -72,6 +72,7 @@ export class LoadCard {
     this.s.tweens.add({ targets: this.c, alpha: 0, duration: FADE, ease: 'Sine.easeIn', onComplete: () => { this.s.events.off('update', this.tick); this.c.destroy(); } });
   }
   private step(dt: number) {
+    if (!this.c.scene) return; // the fade can end in this same update: the card is destroyed, but Phaser still calls this once more, and a tip changed then would stop the game
     this.t += dt; this.stT += dt;
     // the bar: up to where the last stage ended at once, then creeping on toward where this one ends, never quite there until it does
     const S = this.spec.stages, a = this.st ? S[this.st - 1][1] : 0, b = S[this.st][1], want = a + (b - a) * (1 - Math.exp(-this.stT / 1.6));
