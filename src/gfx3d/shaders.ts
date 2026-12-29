@@ -1105,6 +1105,7 @@ export const TAA = `#version 300 es
 precision highp float;
 in vec2 vUV; out vec4 o;
 uniform sampler2D uCur, uHist; uniform vec2 uCurRes, uJit; uniform mat3 uCamM, uPrevM; uniform vec3 uCamD, uWorldD; uniform float uTan, uAspect, uReset;
+uniform vec3 uCrop;   // a closer look at a picture that is drawn flat (the factory floor's): where the last frame's crop had a point of this one's, as offset and scale (0, 0, 1 elsewhere)
 uniform vec2 uTaaK;   // the clamp's width in deviations, and the share of the new frame (the level's taa; the hover level's valley, full of detail finer than its pixels, takes less of each frame)
 uniform vec4 uVehD;   // a body that goes through the world on its own (the survey's bike and rider): how far it went since the last frame (m), and w 1 when its pixels nearer than 60 m carry their distance in km in alpha, as far ones do (nothing else near is above zero then: the survey's other pixels nearer than 60 m carry -t)
 bool onVeh(float a){ return uVehD.w > 0.5 && a > 0.0 && a < 0.06; }
@@ -1122,7 +1123,7 @@ void main(){
   // where the point was a frame ago, seen from the camera then: the bike's own going taken off, so its history is its own and not
   // the stretch of it a static point would have been (at 16 m/s from the furthest camera that was some twenty pixels: the rider smeared)
   vec3 P = near(dn) ? dir * nearD(dn) + uCamD - (onVeh(dn) ? uVehD.xyz : vec3(0.0)) : dn >= 2950.0 ? dir * 1.0e7 : dir * dn * 1000.0 + uWorldD;
-  vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5;
+  vec3 pl = P * uPrevM; vec2 puv = pl.xy / (pl.z * uTan * vec2(uAspect, 1.0)) * 0.5 + 0.5; puv = uCrop.xy + puv * uCrop.z;
   float w = uTaaK.y;
   // on the bike's outline the bike holds still on the screen while the ground slides by under it: a pixel beside it gets back a
   // blend of bike and of ground from somewhere else, which came through the clamp as dark specks along its edges. There the frame

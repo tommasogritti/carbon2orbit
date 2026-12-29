@@ -12,6 +12,7 @@ import { PURSUIT } from './pursuit';
 import { EYES } from './eyes';
 import { HOVER } from './hover';
 import { HULL } from './hull';
+import { FLOOR, FLOOR_BAKE } from './floor';
 import { GRAIN } from './grain';
 import { FITOUT } from './fitout';
 import { SURVEY, SURVEY_SUN } from './survey';
@@ -102,6 +103,12 @@ export interface Frame {
     sky: [number, number, number, number];    // cirrus, sun shafts, stars, how far the night sky has turned (rad)
     wx: [number, number, number, number]; wxh: [number, number, number, number];   // the cloud: cover, how far it overrides the weather map, towers, 0; the gap towards the sun (km wide, how clear), 0, 0
     wind: number;
+  };
+  /** Feed the Line (scenes/floor3d.ts): the factory hall, its still light baked in layers (bakeFloor()), with what moves traced live. Its own programs (gfx3d/floor.ts). */
+  floor?: {
+    dyn: Float32Array; n: number;             // the solids that move, packed as the hall's are (scenes/floor3d.ts pack()), and how many groups
+    k: [number, number, number, number];      // how bright: the high-bays, the daylight, the rooms; how far the door is up 0..1
+    room: V3; zoom: V3; lp: Float32Array; lc: Float32Array; // each room's lamps; the small lights: place and reach, colour (eight of each)
   };
   /** Quiet the hull (scenes/hull3d.ts): act one's hull in its shed, seen obliquely and without perspective so that it lines up with the HUD, or act two's bench. Its own program (gfx3d/hull.ts). */
   hull?: {
@@ -218,6 +225,7 @@ export class Engine {
   private progs: Record<string, Prog> = {};
   private n3!: WebGLTexture; private wx!: WebGLTexture; private n2!: WebGLTexture;
   private sceneT?: Target; private hist: Target[] = []; private bloom: Target[] = [];
+  private zoom0?: V3;   // the floor's closer look, a frame ago
   private frame = 0; private prev?: { m: number[]; cam: V3; eye?: V3; tan?: number }; private prevBike?: V3; private reset = true; private last = -1;
   private timer: any; private query: WebGLQuery | null = null; private pending: WebGLQuery | null = null;
   /** Share of the canvas's pixels the scene is ray-marched at; the engine moves it to hold the frame time. */
@@ -449,6 +457,34 @@ export class Engine {
   }
   /** Build the fit-out level's program (once; it throws if it does not compile). */
   fitout() { if (!this.progs.fitout) this.progs.fitout = this.program(FITOUT, 'fitout'); }
+  /** Build Feed the Line's two programs (once; it throws if one does not compile). */
+  floor() { if (!this.progs.floorBake) this.progs.floorBake = this.program(FLOOR_BAKE, 'floorBake'); if (!this.progs.floor) this.progs.floor = this.program(FLOOR, 'floor'); }
+  private fl?: { stat: WebGLTexture; dyn: WebGLTexture; n: number; lanes: Float32Array; lay: Target[]; took: number[] };
+  private data32(d: Float32Array | null) {   // four numbers to a texel, 1024 texels to a row
+    const gl = this.gl, t = gl.createTexture()!, h = d ? d.length / 4096 : 4; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 1024, h, 0, gl.RGBA, gl.FLOAT, d);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST); return t;
+  }
+  /** Hand Feed the Line its hall (packed: scenes/floor3d.ts) and its lanes, and start its light afresh at a size in pixels. */
+  setFloor(stat: Float32Array, n: number, lanes: Float32Array, w: number, h: number, seed = 0): object {   // seed: how many samples the light already gathered at another size counts for, stretched to this one
+    this.floor(); const old = seed > 0 ? this.fl : undefined; if (!old) this.dropFloor(); const gl = this.gl; w = Math.round(w); h = Math.round(h);
+    this.fl = { stat: this.data32(stat), dyn: this.data32(null), n, lanes, lay: [0, 1, 2, 3, 4].map(() => this.target(w, h)), took: [0, 0, 0] };
+    for (const l of this.fl.lay) { gl.bindFramebuffer(gl.FRAMEBUFFER, l.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    if (old) { for (let i = 0; i < 3; i++) { const a = old.lay[i], b = this.fl.lay[i]; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fb); gl.blitFramebuffer(0, 0, a.w, a.h, 0, 0, b.w, b.h, gl.COLOR_BUFFER_BIT, gl.LINEAR); this.fl.took[i] = Math.min(seed, old.took[i]); } this.freeFloor(old); }
+    this.bakePass(10, this.fl.lay[3], 0); this.bakePass(11, this.fl.lay[4], 0); this.reset = true; return this.fl;
+  }
+  /** Let the hall's textures go (they are big). */
+  dropFloor(mine?: object) { if (!this.fl || (mine && mine !== this.fl)) return; this.freeFloor(this.fl); this.fl = undefined; }   // mine: what setFloor() gave back, so that a load given up late does not drop the next one's hall
+  private freeFloor(f: NonNullable<Engine['fl']>) { this.gl.deleteTexture(f.stat); this.gl.deleteTexture(f.dyn); f.lay.forEach((t) => this.free(t)); }
+  private bakePass(layer: number, t: Target, i: number) {
+    const f = this.fl!; this.use('floorBake', { uRes: [t.w, t.h], uLayer: layer, uFrame: i, uStatT: [f.stat, 0], uSignT: [this.signT || this.n2, 1], uN2: [this.n2, 2], uStatN: [f.n, 0], uLane: f.lanes }); this.draw(t);
+  }
+  /** One more sample of a layer of the hall's light (0 the high-bays, 1 the daylight, 2 the rooms), averaged into what is there: all of it, or one band of `of` across the picture (0 first), so that a big picture's sample is spread over frames. Returns how many it has. */
+  bakeFloor(layer: number, band = 0, of = 1) {
+    const f = this.fl, gl = this.gl; if (!f || this.lost) return 1e9; const i = f.took[layer], h = f.lay[layer].h, y = Math.floor((h * band) / of); if (band === of - 1) f.took[layer]++;
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, f.lay[layer].w, Math.floor((h * (band + 1)) / of) - y); gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / (i + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); this.bakePass(layer, f.lay[layer], i); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); return f.took[layer];
+  }
+  /** Wait until the graphics card has done what it was asked (for timing the bake). */
+  sync() { const gl = this.gl; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.HALF_FLOAT, new Uint16Array(4)); }
   /** Build the hull level's program (once; it throws if it does not compile). */
   hull() { if (!this.progs.hull) this.progs.hull = this.program(HULL, 'hull'); }
   /** Build the grey bar's program (once; it throws if it does not compile). */
@@ -532,9 +568,9 @@ export class Engine {
   }
   /** Size the canvas in device pixels; the targets follow at the next frame. */
   resize(w: number, h: number) { w = Math.max(16, Math.round(w)); h = Math.max(16, Math.round(h)); if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; this.reset = true; } }
-  private targets() {
-    const W = this.canvas.width, H = this.canvas.height; this.scale = Math.min(this.scale, Math.sqrt(1.1e6 / (W * H)));   // never ray-march more than about a million pixels: a 4K canvas is filled from a smaller picture over time
-    const sw = Math.max(8, Math.round(W * this.scale / 2) * 2), sh = Math.max(8, Math.round(H * this.scale / 2) * 2);
+  private targets(cap = 1.1e6) {
+    const W = this.canvas.width, H = this.canvas.height; this.scale = Math.min(this.scale, Math.sqrt(cap / (W * H)));   // never ray-march more than about a million pixels: a 4K canvas is filled from a smaller picture over time
+    const exact = cap > 1.1e6 && this.scale > 0.999, sw = exact ? W : Math.max(8, Math.round(W * this.scale / 2) * 2), sh = exact ? H : Math.max(8, Math.round(H * this.scale / 2) * 2);
     if (!this.sceneT || this.sceneT.w !== sw || this.sceneT.h !== sh) { this.free(this.sceneT); this.sceneT = this.target(sw, sh); }
     if (!this.hist[0] || this.hist[0].w !== W || this.hist[0].h !== H) {
       this.hist.forEach((t) => this.free(t)); this.bloom.forEach((t) => this.free(t));
@@ -546,7 +582,7 @@ export class Engine {
   render(f: Frame) {
     const gl = this.gl; if (this.lost) return;
     this.finish(); // a lazy engine drawn before it was built: wait for it
-    this.targets();
+    this.targets(f.floor ? 2.1e6 : undefined);   // (the factory hall is mostly read from its baked light: it can afford twice the pixels)
     const st = this.sceneT!, W = this.canvas.width, H = this.canvas.height;
     // the camera: a look-at with a little roll, and a shake that is all rotation
     const sk = f.shake, t = f.time;
@@ -556,7 +592,7 @@ export class Engine {
     [rt, up] = [[rt[0] * cr + up[0] * sr, rt[1] * cr + up[1] * sr, rt[2] * cr + up[2] * sr], [up[0] * cr - rt[0] * sr, up[1] * cr - rt[1] * sr, up[2] * cr - rt[2] * sr]];
     const m = f.camM || [...rt, ...up, ...fw], tan = Math.tan((f.fov * Math.PI) / 360);
     const hal = (i: number, b: number) => { let r = 0, k = 1 / b; for (; i > 0; i = Math.floor(i / b), k /= b) r += k * (i % b); return r; };
-    const jit = [hal((this.frame % 16) + 1, 2) - 0.5, hal((this.frame % 16) + 1, 3) - 0.5];
+    const jit = f.floor && st.w >= W - 1 ? [0, 0] : [hal((this.frame % 16) + 1, 2) - 0.5, hal((this.frame % 16) + 1, 3) - 0.5];   // (the factory hall, at full size, is smooth already: a shift and back would only blur it)
     const camAlt = f.alt + f.cam[1] / 1000, camXZ = [f.travel[0] + f.cam[0] / 1000 + 600, f.travel[1] + f.cam[2] / 1000 + 900];
     if (this.timer && !this.pending && !this.query) { this.query = gl.createQuery(); gl.beginQuery(this.timer.TIME_ELAPSED_EXT, this.query!); }
     const at = performance.now(), gap = at - this.shown; this.shown = at; if (gap > 2 && gap < 250) this.gaps.push(gap);
@@ -609,6 +645,12 @@ export class Engine {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uN2: [this.n2, 2],
       uHullK: [hl.k[0], this.quality, hl.k[2], hl.k[3]], uHullC: hl.c, uPanR: hl.rect, uPanK: hl.ring, uSens: hl.sens, uFix: hl.fix, uPlate: hl.plate, uPatch: hl.patch,
     }); }
+    else if (f.floor && this.progs.floor && this.fl) { const fr = f.floor, F = this.fl;
+      gl.bindTexture(gl.TEXTURE_2D, F.dyn); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, fr.dyn.length / 4096, gl.RGBA, gl.FLOAT, fr.dyn);
+      this.use('floor', {
+        uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uN2: [this.n2, 2], uStatT: [F.stat, 0], uDynT: [F.dyn, 1], uSignT: [this.signT || this.n2, 3], uStatN: [F.n, 0], uDynN: [fr.n, 0], uLane: F.lanes,
+        uL0: [F.lay[0].tex, 4], uL1: [F.lay[1].tex, 5], uL2: [F.lay[2].tex, 6], uG0: [F.lay[3].tex, 7], uG1: [F.lay[4].tex, 8], uLitK: fr.k, uZoom: fr.zoom, uRoomK: fr.room, uLitP: fr.lp, uLitC: fr.lc,
+      }); }
     else if (f.survey && this.progs.survey && this.vu) { const sv = f.survey, S = this.vt, su = this.vu; this.use('survey', {
       uRes: [st.w, st.h], uJit: jit, uTime: f.time, uFrame: this.frame % 1024, uCam: f.cam, uCamM: m, uTan: tan, uAlt: camAlt, uXZ: camXZ, uWave: [f.cam[0], f.cam[2]], uSun: f.sun,
       uMode: 1, uSite: [0, Math.max(sv.pad[1], 0) / 1000, 0, sv.smoke], uSplash: -1, uShip: [1e6, 0, 0], uSea: 0, uHeli: [1e6, 0, 0],
@@ -647,7 +689,8 @@ export class Engine {
     const sb = f.survey && f.survey.bike[0] < 1e5 ? f.survey.bike : f.hover ? f.hover.veh : undefined, pb = this.prevBike;
     let vehD = [0, 0, 0, f.survey || f.hover ? 1 : 0];
     if (sb && pb && !this.reset) { const d = [sb[0] - pb[0], sb[1] - pb[1], sb[2] - pb[2]]; if (Math.hypot(d[0], d[1], d[2]) < 4) vehD = [d[0], d[1], d[2], 1]; }
-    this.use('taa', { uCur: [st.tex, 0], uHist: [h0.tex, 1], uCurRes: [st.w, st.h], uJit: jit, uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uAspect: W / H, uReset: this.reset ? 1 : 0, uVehD: vehD, uTaaK: f.taa || [1.35, 0.1] });
+    const z1 = f.floor?.zoom, z0 = this.zoom0 || z1, zk = z1 && z0 ? z0[2] / z1[2] : 1, crop = z1 && z0 ? [z0[0] * (1 - z0[2]) + z1[0] * (z0[2] - zk), z0[1] * (1 - z0[2]) + z1[1] * (z0[2] - zk), zk] : [0, 0, 1]; this.zoom0 = z1;
+    this.use('taa', { uCrop: crop, uCur: [st.tex, 0], uHist: [h0.tex, 1], uCurRes: [st.w, st.h], uJit: jit, uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uAspect: W / H, uReset: this.reset ? 1 : 0, uVehD: vehD, uTaaK: f.taa || [1.35, 0.1] });
     this.draw(h1); this.prev = { m, cam: f.cam, eye, tan }; this.prevBike = sb ? [sb[0], sb[1], sb[2]] : undefined; this.reset = false;
     // bloom: down the chain and back up
     let src = h1;
@@ -655,7 +698,7 @@ export class Engine {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { const s = this.bloom[i]; this.use('up', { uTex: [s.tex, 0], uPx: [1 / s.w, 1 / s.h] }); this.draw(this.bloom[i - 1]); }
     gl.disable(gl.BLEND);
-    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hover || f.hull || f.grain || f.fitout || f.survey ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
+    this.use('post', { uTex: [h1.tex, 0], uBloom: [this.bloom[0].tex, 1], uBloomS: [this.bloom[Math.min(3, this.bloom.length - 1)].tex, 2], uPx: [1 / W, 1 / H], uExp: f.exposure, uTime: f.time, uShake: f.shake, uFlash: f.flash, uAspect: W / H, uGhost: (f.launch || f.drive || f.plat || f.eyes || f.hover || f.hull || f.grain || f.fitout || f.survey || f.floor ? 1e4 : 1.6) / Math.max(f.exposure, 0.01), uGrade: f.grade || [0.34, 1.06, 1, 0.35], uRain: dv ? dv.sky[3] : 0, uToneS: f.tone ? f.tone[0] : [0, 0, 0, 0], uToneH: f.tone ? f.tone[1] : [0, 0, 0, 0],
       uDepth: [st.tex, 3], uCamM: m, uPrevM: pv.m, uCamD: camD, uWorldD: worldD, uTan: tan, uLens: f.lens || [0, 0, 0, 0], uVehD: vehD });
     this.draw(null, W, H);
     if (this.query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.pending = this.query; this.query = null; }
@@ -671,7 +714,10 @@ export class Engine {
    *  every level at the lowest scale and quality. So a frame's time is the second lowest of twelve readings, and never more than the mean time
    *  from one frame to the next over the same stretch: a card that delivers a frame every 8 ms is not spending 14 on each. */
   private took: number[] = []; private gaps: number[] = []; private shown = 0;
+  /** Set while work that will soon be over (the factory hall's light being gathered) shares the frame: the scale is not judged by it. */
+  hold = false;
   private adapt() {
+    if (this.hold) { this.took.length = this.gaps.length = 0; return; }
     if (this.took.length < 12) return;
     let ms = this.took.sort((a, b) => a - b)[1]; this.took.length = 0;
     if (this.gaps.length >= 12) ms = Math.min(ms, this.gaps.reduce((a, b) => a + b, 0) / this.gaps.length);

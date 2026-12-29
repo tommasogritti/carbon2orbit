@@ -4,7 +4,7 @@ export type Kind = 'platform' | 'launch' | 'minigame' | 'card' | 'person';
 export interface LevelDef {
   id: string;
   kind: Kind;
-  mechanic?: 'hover' | 'chimney-run' | 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
+  mechanic?: 'floor' | 'hover' | 'chimney-run' | 'platform' | 'launch' | 'hotfire' | 'heli-catch' | 'orbit-raise' | 'sprint' | 'fault-finder' | 'splashdown' | 'cruise' | 'countdown-race' | 'ride' | 'orbit-ops' | 'dual-count' | 'arc-lab' | 'edit-bay' | 'slot-finder' | 'hat-trick' | 'fit-out' | 'sandbar' | 'chill-down' | 'descent' | 'catch' | 'drive' | 'whiteboard' | 'road-trip' | 'pursuit' | 'eyes' | 'resonance' | 'grain' | 'survey';
   parent?: string; // bonus nodes only: the map node they branch from
   season?: number; // holiday specials (SEASONAL): the month, 1–12, in which the node is on the map
   unlocks?: string; // platform levels: the bonus node opened by finding this level's hidden blueprint
@@ -984,6 +984,19 @@ export const LEVELS: LevelDef[] = [
       cattle: [[55, -45, 6], [380, -140, 7], [-520, 60, 5], [150, 330, 6]],
       egg: [150, -247],
     },
+  },
+  {
+    id: 'feed-the-line', kind: 'minigame', mechanic: 'floor', status: 'flown', role: 'Production technician · Auckland',
+    title: 'Feed the Line', date: 'late 2026', place: 'Auckland Production Complex, Aotearoa New Zealand', map: { x: 140, y: 228 },
+    intro: 'In December 2026 Rocket Lab put out a long tour of its Auckland factory, led by Peter Beck: a white hall with glossy red aisles, glass rooms down one side, and Electrons lying on their stands along the main line. Carbon is laid into moulds by hand in the laminate room. A robot called Rosie trims, drills and sands the big carbon parts. Valves and small tubes are built up in a glass room of their own, then go across to the line. Today you are a production technician with an electric tug, the stands on the line are empty, and one Electron is wanted by the end of the shift.',
+    how: 'Arrows drive the tug along the red lanes. Space (or A) picks up, and sets down where a thing is wanted. The tug carries one thing at a time. Every station says on its tag what it WANTS, how long it is WORKING, and when it is READY with something to collect. The line in the middle takes the next few parts of the build in any order; the strip along the bottom shows which it wants now. Start the slow jobs first, and make the short runs while they work. Finish before the shift ends for two stars, and with time to spare for three.',
+    fact: 'A manifold on Electron’s first stage has nine outlets, one for each engine, so on the tour it goes by the name “nonopus”.',
+    after: 'The tour, published on 2 December 2026, shows what this level is drawn from: the hall seen from its mezzanine, the stores, the laminate room, where Beck explains that carbon fibre is strong only along its direction, Rosie at work on a black stage, the glass room where valves, pipes and tubes are made up for the main integration area, and a kick stage for a customer who was not named. The tour does not show how the stations are laid out, so the plan of this floor is the game’s own, and so are the tug, the routes, the dock, every time on the clock and an Electron built in one shift. The engines come from outside because Rocket Lab builds its Rutherfords in Long Beach, California: ten to a rocket, the nine you fetch for the first stage and one, with a long nozzle for the vacuum, that sits out of sight in the second. The crates of three are the game’s. Some steps are left out or moved. Carbon parts are cured in an oven before they are trimmed. The nose fairing is not built here, so this rocket is about two and a half metres short. And a real kick stage gets its satellites and its fairing at the launch site, and only then goes on the rocket.',
+    egg: 'The visual management board. On the tour, Beck stops at a white board on the Auckland floor that carries the production status of every vehicle in the building. The video blurs what is on it, so this one says nothing either.',
+    watch: { url: 'https://www.youtube.com/watch?v=VOqsEHfkqOI', label: '“Working At Rocket Lab | Factory Tour with Peter Beck”, Rocket Lab’s video (YouTube, December 2026)' },
+    sources: ['https://www.youtube.com/watch?v=VOqsEHfkqOI', WP + 'Rocket_Lab_Electron', WP + 'Rutherford_(rocket_engine)', 'https://rocketlabusa.com/assets/Electron-Payload-User-Guide-7.0-v6.pdf', 'https://satnews.com/2019/11/13/rosie-rocks-rocket-lab/'],
+    // The floor's lanes, stations and times are src/floor/spec.ts (spec §10.32); anything given here replaces them.
+    params: { theme: 'auckland' },
   },
   {
     id: 'neutron', kind: 'launch', mechanic: 'launch', status: 'announced',
